@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Mvvm;
@@ -7,16 +9,33 @@ namespace Ghostman.ViewModels;
 public class ResponseViewModel : ObservableObject
 {
     const string Empty = "No response yet";
+    const int MaxMatches = 10_000;
 
-    string status = Empty, body = "", headers = "", notice = "";
+    public static ResponseView[] ViewModes { get; } = Enum.GetValues<ResponseView>();
+
+    string status = Empty, body = "", headers = "", notice = "", searchText = "", treeMessage = "";
     ResponseResult? last;
     SavedResponse? selectedSaved;
+    ResponseView viewMode = ResponseView.Pretty;
+    readonly List<int> matches = new();
+    int currentMatch = -1;
+
+    public ResponseViewModel()
+    {
+        CopyCommand = new(Copy);
+        ExpandAllCommand = new(() => SetExpanded(true));
+        CollapseAllCommand = new(() => SetExpanded(false));
+        NextMatchCommand = new(() => StepMatch(+1));
+        PreviousMatchCommand = new(() => StepMatch(-1));
+    }
 
     public string Status { get => status; set => Set(ref status, value); }
+
+    /// <summary>The body text as the current view shows it (indented JSON, or raw).</summary>
     public string Body { get => body; private set => Set(ref body, value); }
     public string Headers { get => headers; private set => Set(ref headers, value); }
 
-    /// <summary>One-line feedback about the last save, rename or export; cleared when another response is shown.</summary>
+    /// <summary>One-line feedback about the last save, rename, export or copy; cleared when another response is shown.</summary>
     public string Notice { get => notice; set => Set(ref notice, value); }
 
     /// <summary>The response currently shown, live or saved. Null before the first send.</summary>
@@ -26,7 +45,7 @@ public class ResponseViewModel : ObservableObject
         private set { last = value; Raise(); Raise(nameof(HasResponse)); Raise(nameof(CanSave)); }
     }
 
-    /// <summary>True when there is a real HTTP response to export (not an error, not empty).</summary>
+    /// <summary>True when there is a real HTTP response to export or copy (not an error, not empty).</summary>
     public bool HasResponse => last?.IsHttpResponse == true;
 
     /// <summary>Only a live response can be saved; a saved one is already stored.</summary>
@@ -41,6 +60,109 @@ public class ResponseViewModel : ObservableObject
         get => selectedSaved;
         set { if (value != null) ShowSaved(value); }
     }
+
+    // ---- views: pretty / raw / tree ----
+
+    public ResponseView ViewMode
+    {
+        get => viewMode;
+        set
+        {
+            if (viewMode == value) return;
+            viewMode = value;
+            Raise();
+            Raise(nameof(IsTextView));
+            Raise(nameof(IsTreeView));
+            Redisplay();
+        }
+    }
+
+    public bool IsTextView => viewMode != ResponseView.Tree;
+    public bool IsTreeView => viewMode == ResponseView.Tree;
+
+    /// <summary>The text that Copy and Export use: the raw body in Raw view, otherwise indented when it is JSON.</summary>
+    public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body);
+
+    /// <summary>Root of the JSON tree (zero or one node); empty when the body is not JSON.</summary>
+    public ObservableCollection<JsonTreeNode> JsonTree { get; } = new();
+
+    /// <summary>Why the tree is empty, e.g. "Response is not JSON."; blank when there is a tree.</summary>
+    public string TreeMessage { get => treeMessage; private set => Set(ref treeMessage, value); }
+
+    public RelayCommand ExpandAllCommand { get; }
+    public RelayCommand CollapseAllCommand { get; }
+
+    // ---- copy ----
+
+    public RelayCommand CopyCommand { get; }
+
+    /// <summary>Set by the view: puts text on the clipboard.</summary>
+    public Action<string>? CopyToClipboard { get; set; }
+
+    void Copy()
+    {
+        if (!HasResponse || CopyToClipboard == null) return;
+        try
+        {
+            CopyToClipboard(DisplayText);
+            Notice = "Copied to clipboard.";
+        }
+        catch (ExternalException e)   // the clipboard can be locked by another program
+        {
+            Notice = $"Could not copy: {e.Message}";
+        }
+    }
+
+    // ---- search in the shown text ----
+
+    public string SearchText
+    {
+        get => searchText;
+        set { if (Set(ref searchText, value)) RecomputeMatches(); }
+    }
+
+    public int MatchCount => matches.Count;
+
+    /// <summary>"3 of 12", "No matches", or blank when nothing is being searched.</summary>
+    public string SearchSummary =>
+        searchText == "" || !IsTextView ? "" :
+        matches.Count == 0 ? "No matches" :
+        $"{currentMatch + 1} of {matches.Count}{(matches.Count >= MaxMatches ? "+" : "")}";
+
+    /// <summary>The current match, for the view to select and scroll to; null when there is none.</summary>
+    public TextSpan? HighlightSpan => currentMatch < 0 ? null : new TextSpan(matches[currentMatch], searchText.Length);
+
+    public RelayCommand NextMatchCommand { get; }
+    public RelayCommand PreviousMatchCommand { get; }
+
+    void StepMatch(int direction)
+    {
+        if (matches.Count == 0) return;
+        currentMatch = (currentMatch + direction + matches.Count) % matches.Count;
+        RaiseSearchState();
+    }
+
+    void RecomputeMatches()
+    {
+        matches.Clear();
+        currentMatch = -1;
+        if (searchText != "" && IsTextView)
+        {
+            for (var at = 0; matches.Count < MaxMatches && (at = body.IndexOf(searchText, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += searchText.Length)
+                matches.Add(at);
+            if (matches.Count > 0) currentMatch = 0;
+        }
+        RaiseSearchState();
+    }
+
+    void RaiseSearchState()
+    {
+        Raise(nameof(MatchCount));
+        Raise(nameof(SearchSummary));
+        Raise(nameof(HighlightSpan));
+    }
+
+    // ---- showing responses ----
 
     public void Show(ResponseResult r)
     {
@@ -68,7 +190,8 @@ public class ResponseViewModel : ObservableObject
         SetSelectedSaved(null);
         Last = null;
         Status = Empty;
-        Body = Headers = Notice = "";
+        Headers = Notice = "";
+        Redisplay();
     }
 
     void SetSelectedSaved(SavedResponse? value)
@@ -82,8 +205,38 @@ public class ResponseViewModel : ObservableObject
     {
         Last = r;
         Status = statusLine;
-        Body = r.Body;
         Headers = r.Headers;
+        Redisplay();
+    }
+
+    // Recomputes everything derived from the response and the view mode.
+    void Redisplay()
+    {
+        Body = DisplayText;
+        RebuildTree();
+        RecomputeMatches();      // after Body so the highlight lands on the new text
+        Raise(nameof(DisplayText));
+    }
+
+    void RebuildTree()
+    {
+        JsonTree.Clear();
+        TreeMessage = "";
+        if (viewMode != ResponseView.Tree || last == null) return;     // built only when the tree is on screen
+        var root = JsonTreeBuilder.Build(last.Body);
+        if (root == null) TreeMessage = last.IsHttpResponse ? "Response is not JSON." : "";
+        else JsonTree.Add(root);
+    }
+
+    void SetExpanded(bool expanded)
+    {
+        foreach (var root in JsonTree) Visit(root, root, expanded);
+
+        static void Visit(JsonTreeNode node, JsonTreeNode root, bool expanded)
+        {
+            node.IsExpanded = expanded || node == root;   // the root stays open so something remains visible
+            foreach (var child in node.Children) Visit(child, root, expanded);
+        }
     }
 
     static string Describe(ResponseResult r) => r.Error != null

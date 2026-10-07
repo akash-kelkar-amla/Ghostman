@@ -248,7 +248,69 @@
                 <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}"/>
             </DockPanel>
             <TabControl Grid.Row="3">
-                <TabItem Header="Body"><TextBox x:Name="ResponseBody" Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Body, Mode=OneWay}"/></TabItem>
+                <TabItem Header="Body">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,4,0,4">
+                            <ComboBox x:Name="ViewModePicker" DockPanel.Dock="Left" Width="80" Margin="0,0,4,0"
+                                      ItemsSource="{x:Static vm:ResponseViewModel.ViewModes}" SelectedItem="{Binding Response.ViewMode}"
+                                      ToolTip="Pretty: indented JSON. Raw: exactly as received. Tree: collapsible JSON."/>
+                            <Button x:Name="CopyButton" DockPanel.Dock="Left" Content="Copy" Padding="8,0" Margin="0,0,4,0"
+                                    IsEnabled="{Binding Response.HasResponse}" Command="{Binding Response.CopyCommand}" ToolTip="Copy the body as shown"/>
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"
+                                        Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
+                                <Button x:Name="ExpandAllButton" Content="Expand all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.ExpandAllCommand}"/>
+                                <Button x:Name="CollapseAllButton" Content="Collapse all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.CollapseAllCommand}"/>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                        Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock x:Name="SearchSummary" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,6,0" Text="{Binding Response.SearchSummary}"/>
+                                <Button x:Name="PreviousMatchButton" Content="&#9650;" Width="24" Command="{Binding Response.PreviousMatchCommand}" ToolTip="Previous match (Shift+Enter)"/>
+                                <Button x:Name="NextMatchButton" Content="&#9660;" Width="24" Margin="2,0,0,0" Command="{Binding Response.NextMatchCommand}" ToolTip="Next match (Enter)"/>
+                            </StackPanel>
+                            <Grid Margin="0,0,6,0">
+                                <TextBox x:Name="SearchBox" Text="{Binding Response.SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding Response.IsTextView}" ToolTip="Find in the body (Enter: next, Shift+Enter: previous)">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Return" Command="{Binding Response.NextMatchCommand}"/>
+                                        <KeyBinding Key="Return" Modifiers="Shift" Command="{Binding Response.PreviousMatchCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="Find in body" Foreground="Gray" IsHitTestVisible="False" Margin="5,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                        <Grid>
+                            <TextBox x:Name="ResponseBody" Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Body, Mode=OneWay}"
+                                     mvvm:TextBoxHighlight.Span="{Binding Response.HighlightSpan}"
+                                     Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}"/>
+                            <Grid Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
+                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="Consolas">
+                                    <TreeView.ItemContainerStyle>
+                                        <Style TargetType="TreeViewItem">
+                                            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        </Style>
+                                    </TreeView.ItemContainerStyle>
+                                    <TreeView.ItemTemplate>
+                                        <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                            <TextBlock Text="{Binding Display}"/>
+                                        </HierarchicalDataTemplate>
+                                    </TreeView.ItemTemplate>
+                                </TreeView>
+                                <TextBlock x:Name="TreeMessageText" Text="{Binding Response.TreeMessage}" Foreground="Gray" Margin="8"/>
+                            </Grid>
+                        </Grid>
+                    </DockPanel>
+                </TabItem>
                 <TabItem Header="Headers"><TextBox Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Headers, Mode=OneWay}"/></TabItem>
             </TabControl>
         </Grid>

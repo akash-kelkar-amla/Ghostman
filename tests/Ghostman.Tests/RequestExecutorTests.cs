@@ -17,7 +17,7 @@ public class RequestExecutorTests
         new(new HttpClient(new StubHandler(respond)));
 
     [Fact]
-    public async Task Returns_status_pretty_json_and_size()
+    public async Task Returns_status_the_body_exactly_as_received_and_size()
     {
         var ex = Executor(_ => new(HttpStatusCode.OK) { Content = new StringContent("{\"a\":1}", Encoding.UTF8, "application/json") });
 
@@ -26,7 +26,7 @@ public class RequestExecutorTests
         Assert.Null(r.Error);
         Assert.Equal(200, r.Status);
         Assert.Equal(7, r.SizeBytes);
-        Assert.Contains("\"a\": 1", r.Body);
+        Assert.Equal("{\"a\":1}", r.Body);   // not indented: views format it
         Assert.Contains("Content-Type", r.Headers);
     }
 

@@ -13,4 +13,7 @@ public static class ResponseFile
     }
 
     public static void Write(string path, ResponseResult r) => File.WriteAllText(path, r.Body);
+
+    /// <summary>Writes exactly the text a viewer is showing (pretty or raw).</summary>
+    public static void WriteText(string path, string text) => File.WriteAllText(path, text);
 }
