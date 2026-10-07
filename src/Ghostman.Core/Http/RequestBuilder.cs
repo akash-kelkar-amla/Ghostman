@@ -44,11 +44,62 @@ public static class RequestBuilder
 
     static void ApplyBody(HttpRequestMessage req, RequestDef r, EnvironmentSet? env)
     {
-        if (r.Body == "" || r.Method is "GET" or "HEAD") return;
+        if (r.Method is "GET" or "HEAD") return;
+        req.Content = r.BodyType switch
+        {
+            BodyType.UrlEncoded => UrlEncoded(r, env),
+            BodyType.FormData => FormData(r, env),
+            _ => Raw(r, env),
+        };
+    }
+
+    static HttpContent? Raw(RequestDef r, EnvironmentSet? env)
+    {
+        if (r.Body == "") return null;
         var explicitType = r.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value;
         var trimmed = r.Body.TrimStart();
         var looksJson = trimmed.StartsWith('{') || trimmed.StartsWith('[');
-        req.Content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
-        req.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(explicitType ?? (looksJson ? "application/json" : "text/plain"));
+        var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse(explicitType ?? (looksJson ? "application/json" : "text/plain"));
+        return content;
+    }
+
+    static HttpContent? UrlEncoded(RequestDef r, EnvironmentSet? env)
+    {
+        var fields = r.UrlEncodedFields.Where(f => f.Enabled && f.Key != "")
+            .Select(f => new KeyValuePair<string, string>(Resolve(f.Key, env), Resolve(f.Value, env))).ToList();
+        return fields.Count == 0 ? null : new FormUrlEncodedContent(fields);
+    }
+
+    /// <summary>
+    /// Multipart body. A file field streams from disk; the stream is owned by the returned content and
+    /// released when the request message is disposed. A missing or unreadable file throws an IOException,
+    /// which the executor reports as an error result.
+    /// </summary>
+    static HttpContent? FormData(RequestDef r, EnvironmentSet? env)
+    {
+        var fields = r.FormDataFields.Where(f => f.Enabled && f.Key != "").ToList();
+        if (fields.Count == 0) return null;
+
+        var form = new MultipartFormDataContent();
+        try
+        {
+            foreach (var f in fields)
+            {
+                var name = Resolve(f.Key, env);
+                var value = Resolve(f.Value, env);
+                if (!f.IsFile) { form.Add(new StringContent(value, Encoding.UTF8), name); continue; }
+
+                var file = new StreamContent(File.OpenRead(value));
+                file.Headers.ContentType = MediaTypeHeaderValue.Parse(MimeTypes.For(Path.GetExtension(value)));
+                form.Add(file, name, Path.GetFileName(value));
+            }
+        }
+        catch
+        {
+            form.Dispose();   // releases the files already opened
+            throw;
+        }
+        return form;
     }
 }

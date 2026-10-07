@@ -12,13 +12,15 @@ public class RequestExecutor(HttpClient http)
         var sw = Stopwatch.StartNew();
         try
         {
-            using var res = await http.SendAsync(RequestBuilder.Build(request, env), ct);
+            using var message = RequestBuilder.Build(request, env);   // disposing it also releases any uploaded file streams
+            using var res = await http.SendAsync(message, ct);
             var bytes = await res.Content.ReadAsByteArrayAsync(ct);
             var headers = string.Join("\n", res.Headers.Concat(res.Content.Headers).Select(h => $"{h.Key}: {string.Join(", ", h.Value)}"));
             return new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, headers,
                 BodyFormatter.Pretty(Encoding.UTF8.GetString(bytes)), null);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
+                                 or IOException or UnauthorizedAccessException)
         {
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
         }

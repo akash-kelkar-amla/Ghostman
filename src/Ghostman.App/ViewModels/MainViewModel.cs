@@ -27,6 +27,14 @@ public class MainViewModel : ObservableObject
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
         Collections.RequestRenamed += OnRequestRenamed;
+
+        // Every tab has its own editor; each asks the one file picker the view provides.
+        foreach (var tab in Tabs.Items) tab.Editor.AskFilePath = () => AskFilePath?.Invoke();
+        Tabs.Items.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems != null)
+                foreach (RequestTabViewModel tab in e.NewItems) tab.Editor.AskFilePath = () => AskFilePath?.Invoke();
+        };
         Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); };
 
         SaveCommand = new(Save);
@@ -50,6 +58,9 @@ public class MainViewModel : ObservableObject
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
     public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
+
+    /// <summary>Set by the view: lets the user pick a file to upload in a form-data field; null when cancelled.</summary>
+    public Func<string?>? AskFilePath { get; set; }
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
