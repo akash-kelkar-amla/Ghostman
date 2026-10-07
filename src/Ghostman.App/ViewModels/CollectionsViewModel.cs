@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using Ghostman.Mvvm;
 using Ghostman.Core.Models;
@@ -22,6 +23,7 @@ public class CollectionsViewModel : ObservableObject
         RenameCommand = new(Rename);
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(MoveTo);
+        SortCommand = new(SortRequests);
         Items.CollectionChanged += (_, _) => Raise(nameof(MoveTargets));
     }
 
@@ -34,6 +36,10 @@ public class CollectionsViewModel : ObservableObject
     public RelayCommand RenameCommand { get; }
     public RelayCommand DuplicateCommand { get; }
     public RelayCommand<Collection> MoveCommand { get; }
+    public RelayCommand<RequestSort> SortCommand { get; }
+
+    /// <summary>True when a collection (not a request) is selected; only collections can be sorted.</summary>
+    public bool IsCollectionSelected => selected is Collection;
 
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, string?>? AskRename { get; set; }
@@ -55,7 +61,7 @@ public class CollectionsViewModel : ObservableObject
     public object? Selected
     {
         get => selected;
-        set { selected = value; Raise(); Raise(nameof(CanMove)); Raise(nameof(MoveTargets)); }
+        set { selected = value; Raise(); Raise(nameof(CanMove)); Raise(nameof(MoveTargets)); Raise(nameof(IsCollectionSelected)); }
     }
 
     /// <summary>True when the selected request could go to another collection.</summary>
@@ -217,6 +223,35 @@ public class CollectionsViewModel : ObservableObject
         current = target;
         Raise(nameof(MoveTargets));
         Raise(nameof(CanMove));
+    }
+
+    // Reorders the selected collection's requests in place (so the tree and open tabs keep their items).
+    // The sort is stable and the new order is what gets saved.
+    void SortRequests(RequestSort mode)
+    {
+        if (Selected is not Collection collection) return;
+
+        var names = StringComparer.CurrentCultureIgnoreCase;
+        IOrderedEnumerable<RequestDef> sorted = mode switch
+        {
+            RequestSort.NameAscending => collection.Requests.OrderBy(r => r.Name, names),
+            RequestSort.NameDescending => collection.Requests.OrderByDescending(r => r.Name, names),
+            _ => collection.Requests.OrderBy(r => MethodRank(r.Method)).ThenBy(r => r.Name, names),
+        };
+
+        var target = sorted.ToList();
+        for (var i = 0; i < target.Count; i++)
+        {
+            var at = collection.Requests.IndexOf(target[i]);
+            if (at != i) collection.Requests.Move(at, i);
+        }
+    }
+
+    // Unknown methods go after the standard ones.
+    static int MethodRank(string method)
+    {
+        var rank = Array.IndexOf(RequestEditorViewModel.Methods, method.ToUpperInvariant());
+        return rank < 0 ? RequestEditorViewModel.Methods.Length : rank;
     }
 
     void Delete()

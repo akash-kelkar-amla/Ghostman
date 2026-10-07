@@ -60,6 +60,16 @@
                                                     </Style>
                                                 </MenuItem.ItemContainerStyle>
                                             </MenuItem>
+                                            <MenuItem Header="Sort requests"
+                                                      Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem Header="By name (A to Z)" CommandParameter="{x:Static vm:RequestSort.NameAscending}"
+                                                          Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                                <MenuItem Header="By name (Z to A)" CommandParameter="{x:Static vm:RequestSort.NameDescending}"
+                                                          Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                                <MenuItem Header="By method" CommandParameter="{x:Static vm:RequestSort.Method}"
+                                                          Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                            </MenuItem>
                                             <Separator/>
                                             <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                         </ContextMenu>

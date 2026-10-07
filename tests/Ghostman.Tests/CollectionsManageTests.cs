@@ -210,4 +210,127 @@ public class CollectionsManageTests
         Assert.Contains(nameof(CollectionsViewModel.MoveTargets), raised);
         Assert.Contains(nameof(CollectionsViewModel.CanMove), raised);
     }
+
+    // ---- sort ----
+
+    static RequestDef Req(string name, string method) => new() { Name = name, Method = method };
+
+    static (CollectionsViewModel vm, Collection col) Sortable(params RequestDef[] requests)
+    {
+        var col = Col("c", requests);
+        var vm = Vm(col);
+        vm.OnSelectionChanged(col);
+        return (vm, col);
+    }
+
+    [Fact]
+    public void Sort_by_name_ascending_ignores_case()
+    {
+        var (vm, col) = Sortable(Req("beta", "GET"), Req("Alpha", "GET"), Req("charlie", "GET"));
+
+        vm.SortCommand.Execute(RequestSort.NameAscending);
+
+        Assert.Equal(["Alpha", "beta", "charlie"], col.Requests.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Sort_by_name_descending()
+    {
+        var (vm, col) = Sortable(Req("a", "GET"), Req("c", "GET"), Req("b", "GET"));
+
+        vm.SortCommand.Execute(RequestSort.NameDescending);
+
+        Assert.Equal(["c", "b", "a"], col.Requests.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Sort_by_method_uses_the_standard_order_then_name_with_unknown_methods_last()
+    {
+        var (vm, col) = Sortable(
+            Req("z-delete", "DELETE"), Req("b-post", "POST"), Req("x-custom", "PURGE"),
+            Req("a-post", "POST"), Req("m-get", "get"), Req("p-put", "PUT"));
+
+        vm.SortCommand.Execute(RequestSort.Method);
+
+        Assert.Equal(["m-get", "a-post", "b-post", "p-put", "z-delete", "x-custom"], col.Requests.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Sort_is_stable_for_equal_keys()
+    {
+        var first = Req("same", "GET");
+        var second = Req("same", "POST");
+        var (vm, col) = Sortable(first, second);
+
+        vm.SortCommand.Execute(RequestSort.NameAscending);
+
+        Assert.Same(first, col.Requests[0]);
+        Assert.Same(second, col.Requests[1]);
+    }
+
+    [Fact]
+    public void Sort_reorders_in_place_keeping_the_same_request_objects_and_does_nothing_when_already_sorted()
+    {
+        var a = Req("a", "GET");
+        var b = Req("b", "GET");
+        var (vm, col) = Sortable(b, a);
+        var moves = 0;
+        col.Requests.CollectionChanged += (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Move) moves++; };
+
+        vm.SortCommand.Execute(RequestSort.NameAscending);
+        Assert.Equal([a, b], col.Requests);
+        var after = moves;
+
+        vm.SortCommand.Execute(RequestSort.NameAscending);   // already sorted
+        Assert.Equal(after, moves);
+        Assert.True(vm.IsStored(a));
+    }
+
+    [Fact]
+    public void Sort_only_touches_the_selected_collection_and_ignores_a_selected_request()
+    {
+        var r1 = Req("b", "GET");
+        var r2 = Req("a", "GET");
+        var other = Col("other", Req("z", "GET"), Req("y", "GET"));
+        var col = Col("c", r1, r2);
+        var vm = Vm(col, other);
+
+        vm.OnSelectionChanged(r1);                            // a request is selected
+        vm.SortCommand.Execute(RequestSort.NameAscending);
+        Assert.Equal([r1, r2], col.Requests);
+
+        vm.OnSelectionChanged(col);
+        vm.SortCommand.Execute(RequestSort.NameAscending);
+        Assert.Equal([r2, r1], col.Requests);
+        Assert.Equal(["z", "y"], other.Requests.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Sorting_an_empty_or_single_request_collection_is_fine()
+    {
+        var (vm, col) = Sortable();
+        vm.SortCommand.Execute(RequestSort.Method);
+        Assert.Empty(col.Requests);
+
+        var (vm2, col2) = Sortable(Req("only", "GET"));
+        vm2.SortCommand.Execute(RequestSort.NameDescending);
+        Assert.Single(col2.Requests);
+    }
+
+    [Fact]
+    public void IsCollectionSelected_follows_the_selection_and_is_announced()
+    {
+        var r = Req("a", "GET");
+        var col = Col("c", r);
+        var vm = Vm(col);
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        vm.OnSelectionChanged(col);
+        Assert.True(vm.IsCollectionSelected);
+
+        vm.OnSelectionChanged(r);
+        Assert.False(vm.IsCollectionSelected);
+        Assert.Contains(nameof(CollectionsViewModel.IsCollectionSelected), raised);
+    }
 }

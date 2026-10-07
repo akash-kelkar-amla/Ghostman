@@ -10,8 +10,8 @@ public class RelayCommand(Action execute, Func<bool>? canExecute = null) : IComm
     public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 
-/// <summary>Command that receives the bound CommandParameter (e.g. a menu item's target collection).</summary>
-public class RelayCommand<T>(Action<T> execute) : ICommand where T : class
+/// <summary>Command that receives the bound CommandParameter (e.g. a menu item's target collection or a sort mode).</summary>
+public class RelayCommand<T>(Action<T> execute) : ICommand
 {
     public event EventHandler? CanExecuteChanged { add { } remove { } }
     public bool CanExecute(object? parameter) => parameter is T;
