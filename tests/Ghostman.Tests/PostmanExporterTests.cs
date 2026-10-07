@@ -1,0 +1,135 @@
+using System.Text.Json;
+using Ghostman.Core.Models;
+using Ghostman.Core.Postman;
+
+namespace Ghostman.Tests;
+
+public class PostmanExporterTests
+{
+    static Collection Sample()
+    {
+        var get = new RequestDef { Name = "List", Method = "GET", Url = "http://x.test/items", Auth = new() { Type = AuthType.Bearer, Token = "t0k" } };
+        get.Params.Add(new() { Key = "page", Value = "2" });
+        get.Params.Add(new() { Key = "off", Value = "1", Enabled = false });
+        get.Headers.Add(new() { Key = "Accept", Value = "application/json" });
+        get.Headers.Add(new() { Key = "X-Off", Value = "1", Enabled = false });
+        get.SavedResponses.Add(new SavedResponse { Name = "ok", Status = 200, Reason = "OK", Headers = "Content-Type: application/json\nX-A: b", Body = "{\"a\":1}" });
+
+        var post = new RequestDef { Name = "Create", Method = "POST", Url = "http://x.test/items", Body = "{\"n\":1}" };
+        post.Auth = new() { Type = AuthType.ApiKey, KeyName = "k", KeyValue = "v", InQuery = true };
+        return new Collection { Name = "Shop", Requests = { get, post } };
+    }
+
+    static JsonElement Export(Collection c) => JsonDocument.Parse(PostmanExporter.Export(c)).RootElement;
+
+    [Fact]
+    public void Writes_v21_info_and_one_item_per_request()
+    {
+        var root = Export(Sample());
+
+        Assert.Equal("Shop", root.GetProperty("info").GetProperty("name").GetString());
+        Assert.Equal(PostmanExporter.SchemaUrl, root.GetProperty("info").GetProperty("schema").GetString());
+        Assert.Equal(["List", "Create"], root.GetProperty("item").EnumerateArray().Select(i => i.GetProperty("name").GetString()));
+    }
+
+    [Fact]
+    public void Url_raw_has_the_enabled_query_and_the_query_array_keeps_disabled_ones()
+    {
+        var url = Export(Sample()).GetProperty("item")[0].GetProperty("request").GetProperty("url");
+
+        Assert.Equal("http://x.test/items?page=2", url.GetProperty("raw").GetString());
+        var query = url.GetProperty("query");
+        Assert.Equal(2, query.GetArrayLength());
+        Assert.True(query[1].GetProperty("disabled").GetBoolean());
+        Assert.False(query[0].TryGetProperty("disabled", out _));
+    }
+
+    [Fact]
+    public void Headers_carry_the_disabled_flag()
+    {
+        var headers = Export(Sample()).GetProperty("item")[0].GetProperty("request").GetProperty("header");
+
+        Assert.Equal(2, headers.GetArrayLength());
+        Assert.True(headers[1].GetProperty("disabled").GetBoolean());
+    }
+
+    [Fact]
+    public void Auth_is_written_in_postmans_key_value_array_form()
+    {
+        var items = Export(Sample()).GetProperty("item");
+
+        var bearer = items[0].GetProperty("request").GetProperty("auth");
+        Assert.Equal("bearer", bearer.GetProperty("type").GetString());
+        Assert.Equal("token", bearer.GetProperty("bearer")[0].GetProperty("key").GetString());
+        Assert.Equal("t0k", bearer.GetProperty("bearer")[0].GetProperty("value").GetString());
+
+        var apikey = items[1].GetProperty("request").GetProperty("auth").GetProperty("apikey");
+        Assert.Equal(["key", "value", "in"], apikey.EnumerateArray().Select(e => e.GetProperty("key").GetString()));
+        Assert.Equal("query", apikey[2].GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Body_is_raw_with_a_language_hint_and_absent_when_empty()
+    {
+        var items = Export(Sample()).GetProperty("item");
+
+        var body = items[1].GetProperty("request").GetProperty("body");
+        Assert.Equal("raw", body.GetProperty("mode").GetString());
+        Assert.Equal("{\"n\":1}", body.GetProperty("raw").GetString());
+        Assert.Equal("json", body.GetProperty("options").GetProperty("raw").GetProperty("language").GetString());
+        Assert.False(items[0].GetProperty("request").TryGetProperty("body", out _));
+    }
+
+    [Fact]
+    public void Saved_responses_are_exported_as_examples()
+    {
+        var example = Export(Sample()).GetProperty("item")[0].GetProperty("response")[0];
+
+        Assert.Equal("ok", example.GetProperty("name").GetString());
+        Assert.Equal("OK", example.GetProperty("status").GetString());
+        Assert.Equal(200, example.GetProperty("code").GetInt32());
+        Assert.Equal(["Content-Type", "X-A"], example.GetProperty("header").EnumerateArray().Select(h => h.GetProperty("key").GetString()));
+        Assert.Equal("{\"a\":1}", example.GetProperty("body").GetString());
+    }
+
+    [Fact]
+    public void An_unnamed_request_is_named_after_its_url()
+    {
+        var c = new Collection { Name = "c", Requests = { new RequestDef { Url = "http://x.test" } } };
+
+        Assert.Equal("http://x.test", Export(c).GetProperty("item")[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void Export_then_import_round_trips_what_ghostman_supports()
+    {
+        var original = Sample();
+
+        var back = PostmanImporter.Import(PostmanExporter.Export(original));
+
+        Assert.Empty(back.Warnings);
+        Assert.Equal("Shop", back.Collection.Name);
+        var (a, b) = (original.Requests[0], back.Collection.Requests[0]);
+        Assert.Equal((a.Name, a.Method, a.Url), (b.Name, b.Method, b.Url));
+        Assert.Equal(a.Params.Select(p => (p.Key, p.Value, p.Enabled)), b.Params.Select(p => (p.Key, p.Value, p.Enabled)));
+        Assert.Equal(a.Headers.Select(h => (h.Key, h.Value, h.Enabled)), b.Headers.Select(h => (h.Key, h.Value, h.Enabled)));
+        Assert.Equal((a.Auth.Type, a.Auth.Token), (b.Auth.Type, b.Auth.Token));
+        Assert.Equal(a.SavedResponses[0].Body, b.SavedResponses[0].Body);
+        Assert.Equal(a.SavedResponses[0].Headers, b.SavedResponses[0].Headers);
+
+        var (c, d) = (original.Requests[1], back.Collection.Requests[1]);
+        Assert.Equal(c.Body, d.Body);
+        Assert.Equal((AuthType.ApiKey, "k", "v", true), (d.Auth.Type, d.Auth.KeyName, d.Auth.KeyValue, d.Auth.InQuery));
+    }
+
+    [Fact]
+    public void Special_characters_survive_json_escaping()
+    {
+        var c = new Collection { Name = "q\"uote \\ and é", Requests = { new RequestDef { Name = "n", Url = "http://x", Body = "line1\nline2 \"x\"" } } };
+
+        var back = PostmanImporter.Import(PostmanExporter.Export(c)).Collection;
+
+        Assert.Equal(c.Name, back.Name);
+        Assert.Equal(c.Requests[0].Body, back.Requests[0].Body);
+    }
+}

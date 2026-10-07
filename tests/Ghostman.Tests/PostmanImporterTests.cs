@@ -1,0 +1,193 @@
+using Ghostman.Core.Models;
+using Ghostman.Core.Postman;
+
+namespace Ghostman.Tests;
+
+public class PostmanImporterTests
+{
+    const string Sample = """
+    {
+      "info": { "name": "Shop API", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+      "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{token}}", "type": "string" } ] },
+      "variable": [ { "key": "baseUrl", "value": "http://x.test" } ],
+      "item": [
+        {
+          "name": "List products",
+          "request": {
+            "method": "get",
+            "header": [ { "key": "Accept", "value": "application/json" }, { "key": "X-Off", "value": "1", "disabled": true } ],
+            "url": {
+              "raw": "{{baseUrl}}/products?page=2&sort=name",
+              "host": [ "{{baseUrl}}" ], "path": [ "products" ],
+              "query": [ { "key": "page", "value": "2" }, { "key": "sort", "value": "name", "disabled": true } ]
+            }
+          },
+          "response": [
+            {
+              "name": "ok", "status": "OK", "code": 200,
+              "header": [ { "key": "Content-Type", "value": "application/json" } ],
+              "body": "{\"items\":[]}"
+            }
+          ]
+        },
+        {
+          "name": "Admin",
+          "item": [
+            {
+              "name": "Create user",
+              "request": {
+                "method": "POST",
+                "auth": { "type": "basic", "basic": [ { "key": "username", "value": "u" }, { "key": "password", "value": "p" } ] },
+                "body": { "mode": "raw", "raw": "{ \"name\": \"ann\" }" },
+                "url": "http://x.test/users"
+              }
+            },
+            {
+              "name": "Nested",
+              "item": [
+                { "name": "Ping", "request": { "method": "GET", "url": { "raw": "http://x.test/ping" } } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+    """;
+
+    static PostmanImportResult Import(string json = Sample) => PostmanImporter.Import(json);
+
+    [Fact]
+    public void Reads_name_and_flattens_folders_into_prefixed_request_names()
+    {
+        var c = Import().Collection;
+
+        Assert.Equal("Shop API", c.Name);
+        Assert.Equal(["List products", "Admin / Create user", "Admin / Nested / Ping"], c.Requests.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Maps_method_url_params_and_headers_with_disabled_flags()
+    {
+        var r = Import().Collection.Requests[0];
+
+        Assert.Equal("GET", r.Method);
+        Assert.Equal("{{baseUrl}}/products", r.Url);
+        Assert.Equal([("page", "2", true), ("sort", "name", false)], r.Params.Select(p => (p.Key, p.Value, p.Enabled)));
+        Assert.Equal([("Accept", true), ("X-Off", false)], r.Headers.Select(h => (h.Key, h.Enabled)));
+    }
+
+    [Fact]
+    public void Collection_level_auth_is_inherited_by_requests_without_their_own()
+    {
+        var c = Import().Collection;
+
+        Assert.Equal(AuthType.Bearer, c.Requests[0].Auth.Type);
+        Assert.Equal("{{token}}", c.Requests[0].Auth.Token);
+        Assert.Equal(AuthType.Bearer, c.Requests[2].Auth.Type);   // two folders deep
+    }
+
+    [Fact]
+    public void Request_level_auth_overrides_the_inherited_one()
+    {
+        var r = Import().Collection.Requests[1];
+
+        Assert.Equal(AuthType.Basic, r.Auth.Type);
+        Assert.Equal(("u", "p"), (r.Auth.User, r.Auth.Pass));
+    }
+
+    [Fact]
+    public void Raw_body_and_string_url_are_read()
+    {
+        var r = Import().Collection.Requests[1];
+
+        Assert.Equal("POST", r.Method);
+        Assert.Equal("http://x.test/users", r.Url);
+        Assert.Equal("{ \"name\": \"ann\" }", r.Body);
+    }
+
+    [Fact]
+    public void Examples_become_saved_responses()
+    {
+        var saved = Import().Collection.Requests[0].SavedResponses.Single();
+
+        Assert.Equal("ok", saved.Name);
+        Assert.Equal((200, "OK"), (saved.Status, saved.Reason));
+        Assert.Equal("Content-Type: application/json", saved.Headers);
+        Assert.Equal("{\"items\":[]}", saved.Body);
+        Assert.Equal(12, saved.SizeBytes);
+    }
+
+    [Fact]
+    public void Collection_variables_are_reported_not_silently_dropped()
+    {
+        Assert.Contains("collection variables not imported", Import().Warnings);
+    }
+
+    [Fact]
+    public void Unsupported_bodies_auth_and_scripts_are_reported()
+    {
+        var json = """
+        { "info": { "name": "x" }, "item": [
+          { "name": "form", "event": [ { "listen": "test", "script": { "exec": [ "x" ] } } ],
+            "request": { "method": "POST", "url": "http://a", "body": { "mode": "formdata", "formdata": [] }, "auth": { "type": "oauth2" } } },
+          { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "urlencoded" } } }
+        ] }
+        """;
+
+        var result = Import(json);
+
+        Assert.Equal(2, result.RequestCount);
+        Assert.All(result.Collection.Requests, r => Assert.Equal("", r.Body));
+        Assert.Contains(result.Warnings, w => w.StartsWith("2 request(s)"));
+        Assert.Contains(result.Warnings, w => w.Contains("oauth2"));
+        Assert.Contains(result.Warnings, w => w.Contains("scripts in 1 item"));
+    }
+
+    [Fact]
+    public void Url_without_raw_is_assembled_from_parts_and_query_string_url_is_split()
+    {
+        var json = """
+        { "info": { "name": "x" }, "item": [
+          { "name": "parts", "request": { "method": "GET", "url": { "protocol": "https", "host": [ "api", "example", "com" ], "port": "8443", "path": [ "v1", "things" ] } } },
+          { "name": "qs", "request": "http://a.test/p?x=1&y=2" }
+        ] }
+        """;
+
+        var c = Import(json).Collection;
+
+        Assert.Equal("https://api.example.com:8443/v1/things", c.Requests[0].Url);
+        Assert.Equal("http://a.test/p", c.Requests[1].Url);
+        Assert.Equal(["x", "y"], c.Requests[1].Params.Select(p => p.Key));
+    }
+
+    [Fact]
+    public void ApiKey_auth_reads_name_value_and_location()
+    {
+        var json = """
+        { "info": { "name": "x" }, "item": [ { "name": "k", "request": { "method": "GET", "url": "http://a",
+          "auth": { "type": "apikey", "apikey": [ { "key": "key", "value": "api_key" }, { "key": "value", "value": "s" }, { "key": "in", "value": "query" } ] } } } ] }
+        """;
+
+        var a = Import(json).Collection.Requests[0].Auth;
+
+        Assert.Equal((AuthType.ApiKey, "api_key", "s", true), (a.Type, a.KeyName, a.KeyValue, a.InQuery));
+    }
+
+    [Theory]
+    [InlineData("not json at all")]
+    [InlineData("[]")]
+    [InlineData("{ \"info\": { \"name\": \"x\" } }")]
+    [InlineData("{ \"item\": \"nope\" }")]
+    public void Rejects_files_that_are_not_collections(string json) =>
+        Assert.Throws<PostmanFormatException>(() => PostmanImporter.Import(json));
+
+    [Fact]
+    public void Missing_name_gets_a_default_and_empty_collection_is_fine()
+    {
+        var result = Import("{ \"item\": [] }");
+
+        Assert.Equal("Imported collection", result.Collection.Name);
+        Assert.Equal(0, result.RequestCount);
+        Assert.Empty(result.Warnings);
+    }
+}
