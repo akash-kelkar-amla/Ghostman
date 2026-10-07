@@ -117,7 +117,14 @@
                 </TabItem>
             </TabControl>
 
-            <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,8,0,4" FontWeight="SemiBold" Text="{Binding Response.Status}"/>
+            <DockPanel Grid.Row="2" Margin="0,8,0,4">
+                <Button DockPanel.Dock="Right" x:Name="ExportResponseButton" Content="Export..." Padding="8,0" Margin="4,0,0,0"
+                        IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Write the response body to a file"/>
+                <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Content="Save response" Padding="8,0" Margin="4,0,0,0"
+                        IsEnabled="{Binding Response.HasResponse}" Command="{Binding SaveResponseCommand}" ToolTip="Keep this response with the saved request"/>
+                <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" Margin="8,0" Foreground="Gray" VerticalAlignment="Center" Text="{Binding Response.Notice}"/>
+                <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Response.Status}"/>
+            </DockPanel>
             <TabControl Grid.Row="3">
                 <TabItem Header="Body"><TextBox x:Name="ResponseBody" Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Body, Mode=OneWay}"/></TabItem>
                 <TabItem Header="Headers"><TextBox Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Headers, Mode=OneWay}"/></TabItem>

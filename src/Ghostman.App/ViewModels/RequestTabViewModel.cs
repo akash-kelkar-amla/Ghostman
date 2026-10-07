@@ -15,6 +15,7 @@ public class RequestTabViewModel : ObservableObject
         if (request != null) Editor.Load(request);
         Origin = origin;
         Response = new();
+        if (request?.SavedResponse != null) Response.ShowSaved(request.SavedResponse);
         SendCommand = new(() => send(this));
         CloseCommand = new(() => close(this));
         Editor.PropertyChanged += (_, _) => Raise(nameof(Title));

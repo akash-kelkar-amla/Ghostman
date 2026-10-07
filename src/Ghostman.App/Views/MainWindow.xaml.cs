@@ -1,4 +1,5 @@
 using System.Windows;
+using Microsoft.Win32;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Views;
@@ -13,6 +14,11 @@ public partial class MainWindow : Window
         DataContext = this.vm = vm;
         vm.Environments.EditRequested += () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
         vm.AskSaveTarget = dialog => new SaveRequestDialog(dialog) { Owner = this }.ShowDialog() == true;
+        vm.AskExportPath = suggested =>
+        {
+            var picker = new SaveFileDialog { FileName = suggested, Filter = "JSON (*.json)|*.json|Text (*.txt)|*.txt|All files (*.*)|*.*" };
+            return picker.ShowDialog(this) == true ? picker.FileName : null;
+        };
         Closing += (_, _) => vm.Persist();
     }
 
