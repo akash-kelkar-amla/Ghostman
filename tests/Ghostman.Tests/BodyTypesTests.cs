@@ -1,0 +1,364 @@
+using System.Net;
+using System.Text;
+using Ghostman.Core.Http;
+using Ghostman.Core.Models;
+using Ghostman.Core.Postman;
+using Ghostman.Core.Storage;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Tests;
+
+public class BodyTypesTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "ghostman-body-" + Guid.NewGuid());
+    public BodyTypesTests() => Directory.CreateDirectory(dir);
+    public void Dispose() => Directory.Delete(dir, true);
+
+    string TempFile(string name, string content)
+    {
+        var path = Path.Combine(dir, name);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    static RequestDef Post(BodyType type) => new() { Method = "POST", Url = "http://x.test/u", BodyType = type };
+
+    static string Read(HttpRequestMessage m) => m.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+
+    // ---- model / compatibility ----
+
+    [Fact]
+    public void Requests_saved_before_body_types_existed_load_as_raw_with_their_body()
+    {
+        var json = """{ "Name": "old", "Method": "POST", "Url": "http://x", "Body": "{\"a\":1}" }""";
+
+        var r = System.Text.Json.JsonSerializer.Deserialize<RequestDef>(json)!;
+
+        Assert.Equal(BodyType.Raw, r.BodyType);
+        Assert.Equal("{\"a\":1}", r.Body);
+        Assert.Empty(r.UrlEncodedFields);
+        Assert.Empty(r.FormDataFields);
+    }
+
+    [Fact]
+    public void Body_type_and_fields_round_trip_through_clone_duplicate_and_the_json_store()
+    {
+        var r = Post(BodyType.FormData);
+        r.UrlEncodedFields.Add(new KeyValue { Key = "u", Value = "1", Enabled = false });
+        r.FormDataFields.Add(new FormField { Key = "avatar", Value = @"C:\x\a.png", IsFile = true });
+        r.FormDataFields.Add(new FormField { Key = "name", Value = "ann" });
+
+        foreach (var copy in new[] { r.Clone(), r.Duplicate() })
+        {
+            Assert.Equal(BodyType.FormData, copy.BodyType);
+            Assert.True(copy.FormDataFields[0].IsFile);
+            Assert.False(copy.UrlEncodedFields[0].Enabled);
+        }
+
+        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"));
+        store.Save(new AppData { History = { r } });
+        var loaded = store.Load().History[0];
+        Assert.Equal(BodyType.FormData, loaded.BodyType);
+        Assert.Equal(["avatar", "name"], loaded.FormDataFields.Select(f => f.Key));
+        Assert.Equal([true, false], loaded.FormDataFields.Select(f => f.IsFile));
+        Assert.Contains("\"FormData\"", File.ReadAllText(Path.Combine(dir, "d.json")));
+    }
+
+    [Fact]
+    public void KeyValue_and_FormField_notify_on_change()
+    {
+        var f = new FormField();
+        var raised = new List<string?>();
+        f.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        f.Value = "v";
+        f.IsFile = true;
+        f.Value = "v";                     // unchanged
+
+        Assert.Equal(["Value", "IsFile"], raised);
+    }
+
+    // ---- url-encoded ----
+
+    [Fact]
+    public void UrlEncoded_sends_enabled_fields_encoded_with_variables_resolved()
+    {
+        var r = Post(BodyType.UrlEncoded);
+        r.UrlEncodedFields.Add(new KeyValue { Key = "user", Value = "{{who}}" });
+        r.UrlEncodedFields.Add(new KeyValue { Key = "q", Value = "a b&c" });
+        r.UrlEncodedFields.Add(new KeyValue { Key = "off", Value = "1", Enabled = false });
+        r.UrlEncodedFields.Add(new KeyValue { Key = "", Value = "ignored" });
+        var env = new EnvironmentSet { Vars = { new() { Key = "who", Value = "ann" } } };
+
+        using var msg = RequestBuilder.Build(r, env);
+
+        Assert.Equal("application/x-www-form-urlencoded", msg.Content!.Headers.ContentType!.MediaType);
+        Assert.Equal("user=ann&q=a+b%26c", Read(msg));
+    }
+
+    [Fact]
+    public void UrlEncoded_ignores_the_raw_body_and_with_no_fields_sends_nothing()
+    {
+        var r = Post(BodyType.UrlEncoded);
+        r.Body = "raw text that must not be sent";
+
+        using var msg = RequestBuilder.Build(r, null);
+
+        Assert.Null(msg.Content);
+    }
+
+    [Fact]
+    public void Raw_ignores_structured_fields()
+    {
+        var r = Post(BodyType.Raw);
+        r.Body = "hello";
+        r.UrlEncodedFields.Add(new KeyValue { Key = "k", Value = "v" });
+        r.FormDataFields.Add(new FormField { Key = "k", Value = "v" });
+
+        using var msg = RequestBuilder.Build(r, null);
+
+        Assert.Equal("hello", Read(msg));
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("HEAD")]
+    public void Get_and_head_never_send_a_structured_body(string method)
+    {
+        var r = Post(BodyType.UrlEncoded);
+        r.Method = method;
+        r.UrlEncodedFields.Add(new KeyValue { Key = "k", Value = "v" });
+
+        using var msg = RequestBuilder.Build(r, null);
+
+        Assert.Null(msg.Content);
+    }
+
+    // ---- multipart form-data ----
+
+    [Fact]
+    public void FormData_sends_text_and_file_parts_with_filename_and_content_type()
+    {
+        var path = TempFile("note.json", "{\"hello\":\"world\"}");
+        var r = Post(BodyType.FormData);
+        r.FormDataFields.Add(new FormField { Key = "title", Value = "{{t}}" });
+        r.FormDataFields.Add(new FormField { Key = "attachment", Value = "{{dir}}/note.json", IsFile = true });
+        r.FormDataFields.Add(new FormField { Key = "off", Value = "x", Enabled = false });
+        var env = new EnvironmentSet { Vars = { new() { Key = "t", Value = "My note" }, new() { Key = "dir", Value = dir.Replace('\\', '/') } } };
+
+        using var msg = RequestBuilder.Build(r, env);
+        var body = Read(msg);
+
+        Assert.Equal("multipart/form-data", msg.Content!.Headers.ContentType!.MediaType);
+        Assert.Contains("name=title", body);
+        Assert.Contains("My note", body);
+        Assert.Contains("name=attachment", body);
+        Assert.Contains("filename=note.json", body);
+        Assert.Contains("Content-Type: application/json", body);
+        Assert.Contains("{\"hello\":\"world\"}", body);
+        Assert.DoesNotContain("name=off", body);
+    }
+
+    [Fact]
+    public void FormData_with_a_missing_file_throws_an_IOException_and_releases_files_already_opened()
+    {
+        var first = TempFile("first.txt", "1");
+        var r = Post(BodyType.FormData);
+        r.FormDataFields.Add(new FormField { Key = "a", Value = first, IsFile = true });
+        r.FormDataFields.Add(new FormField { Key = "b", Value = Path.Combine(dir, "missing.txt"), IsFile = true });
+
+        Assert.ThrowsAny<IOException>(() => RequestBuilder.Build(r, null));
+
+        File.Delete(first);                         // would throw if the first stream were still open
+        Assert.False(File.Exists(first));
+    }
+
+    [Theory]
+    [InlineData(".png", "image/png")]
+    [InlineData(".JPG", "image/jpeg")]
+    [InlineData(".pdf", "application/pdf")]
+    [InlineData(".weird", "application/octet-stream")]
+    [InlineData("", "application/octet-stream")]
+    public void Upload_content_type_follows_the_extension(string ext, string expected) =>
+        Assert.Equal(expected, MimeTypes.For(ext));
+
+    // ---- executor ----
+
+    class RecordingHandler : HttpMessageHandler
+    {
+        public string? Body;
+        public string? ContentType;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ContentType = request.Content?.Headers.ContentType?.ToString();
+            Body = request.Content == null ? null : await request.Content.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") };
+        }
+    }
+
+    [Fact]
+    public async Task Executor_uploads_the_file_then_releases_it()
+    {
+        var path = TempFile("up.txt", "FILE-CONTENT");
+        var r = Post(BodyType.FormData);
+        r.FormDataFields.Add(new FormField { Key = "f", Value = path, IsFile = true });
+        var handler = new RecordingHandler();
+
+        var result = await new RequestExecutor(new HttpClient(handler)).ExecuteAsync(r, null);
+
+        Assert.Null(result.Error);
+        Assert.Contains("FILE-CONTENT", handler.Body);
+        Assert.StartsWith("multipart/form-data", handler.ContentType);
+        File.Delete(path);                          // the stream must be closed after the send
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Executor_reports_a_missing_upload_file_as_an_error_result_without_sending()
+    {
+        var r = Post(BodyType.FormData);
+        r.FormDataFields.Add(new FormField { Key = "f", Value = Path.Combine(dir, "nope.bin"), IsFile = true });
+        var handler = new RecordingHandler();
+
+        var result = await new RequestExecutor(new HttpClient(handler)).ExecuteAsync(r, null);
+
+        Assert.NotNull(result.Error);
+        Assert.Contains("nope.bin", result.Error);
+        Assert.Null(handler.Body);
+    }
+
+    // ---- editor view model ----
+
+    [Fact]
+    public void Switching_body_type_announces_the_panel_flags_and_keeps_every_types_content()
+    {
+        var vm = new RequestEditorViewModel();
+        vm.Body = "raw";
+        vm.UrlEncodedFields.Add(new KeyValue { Key = "k", Value = "v" });
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        vm.BodyType = BodyType.FormData;
+
+        Assert.True(vm.IsFormDataBody);
+        Assert.False(vm.IsRawBody);
+        Assert.Contains(nameof(RequestEditorViewModel.IsFormDataBody), raised);
+        Assert.Contains(nameof(RequestEditorViewModel.IsRawBody), raised);
+
+        vm.BodyType = BodyType.Raw;
+        Assert.Equal("raw", vm.Body);
+        Assert.Single(vm.UrlEncodedFields);
+    }
+
+    [Fact]
+    public void Browse_sets_the_path_and_marks_the_row_as_a_file_and_cancel_changes_nothing()
+    {
+        var vm = new RequestEditorViewModel();
+        var row = new FormField { Key = "avatar", Value = "old" };
+        vm.FormDataFields.Add(row);
+
+        vm.AskFilePath = () => null;
+        vm.BrowseFileCommand.Execute(row);
+        Assert.Equal(("old", false), (row.Value, row.IsFile));
+
+        vm.AskFilePath = () => @"C:\pics\me.png";
+        vm.BrowseFileCommand.Execute(row);
+        Assert.Equal((@"C:\pics\me.png", true), (row.Value, row.IsFile));
+    }
+
+    [Fact]
+    public void Loading_a_request_shows_its_body_type_and_fields()
+    {
+        var r = Post(BodyType.UrlEncoded);
+        r.UrlEncodedFields.Add(new KeyValue { Key = "k", Value = "v" });
+        var vm = new RequestEditorViewModel();
+
+        vm.Load(r);
+
+        Assert.Equal(BodyType.UrlEncoded, vm.BodyType);
+        Assert.True(vm.IsUrlEncodedBody);
+        Assert.Equal("k", vm.UrlEncodedFields.Single().Key);
+    }
+
+    // ---- postman ----
+
+    [Fact]
+    public void Postman_import_reads_urlencoded_and_formdata_bodies()
+    {
+        var json = """
+        { "info": { "name": "x" }, "item": [
+          { "name": "enc", "request": { "method": "POST", "url": "http://a", "body": { "mode": "urlencoded",
+              "urlencoded": [ { "key": "a", "value": "1" }, { "key": "b", "value": "2", "disabled": true } ] } } },
+          { "name": "form", "request": { "method": "POST", "url": "http://b", "body": { "mode": "formdata",
+              "formdata": [ { "key": "t", "value": "text", "type": "text" },
+                            { "key": "f", "type": "file", "src": "C:\\files\\a.png" },
+                            { "key": "g", "type": "file", "src": [ "C:\\files\\b.png", "C:\\files\\c.png" ], "disabled": true } ] } } }
+        ] }
+        """;
+
+        var result = PostmanImporter.Import(json);
+        var (enc, form) = (result.Collection.Requests[0], result.Collection.Requests[1]);
+
+        Assert.Empty(result.Warnings);
+        Assert.Equal(BodyType.UrlEncoded, enc.BodyType);
+        Assert.Equal([("a", "1", true), ("b", "2", false)], enc.UrlEncodedFields.Select(f => (f.Key, f.Value, f.Enabled)));
+        Assert.Equal(BodyType.FormData, form.BodyType);
+        Assert.Equal(
+            [("t", "text", false, true), ("f", @"C:\files\a.png", true, true), ("g", @"C:\files\b.png", true, false)],
+            form.FormDataFields.Select(f => (f.Key, f.Value, f.IsFile, f.Enabled)));
+    }
+
+    [Fact]
+    public void Postman_export_writes_urlencoded_and_formdata_and_round_trips()
+    {
+        var enc = Post(BodyType.UrlEncoded);
+        enc.Name = "enc";
+        enc.UrlEncodedFields.Add(new KeyValue { Key = "a", Value = "1" });
+        enc.UrlEncodedFields.Add(new KeyValue { Key = "b", Value = "2", Enabled = false });
+        var form = Post(BodyType.FormData);
+        form.Name = "form";
+        form.FormDataFields.Add(new FormField { Key = "t", Value = "text" });
+        form.FormDataFields.Add(new FormField { Key = "f", Value = @"C:\files\a.png", IsFile = true });
+        var original = new Collection { Name = "c", Requests = { enc, form } };
+
+        var json = PostmanExporter.Export(original);
+        using (var doc = System.Text.Json.JsonDocument.Parse(json))
+        {
+            var items = doc.RootElement.GetProperty("item");
+            var body0 = items[0].GetProperty("request").GetProperty("body");
+            Assert.Equal("urlencoded", body0.GetProperty("mode").GetString());
+            Assert.True(body0.GetProperty("urlencoded")[1].GetProperty("disabled").GetBoolean());
+            var file = items[1].GetProperty("request").GetProperty("body").GetProperty("formdata")[1];
+            Assert.Equal("file", file.GetProperty("type").GetString());
+            Assert.Equal(@"C:\files\a.png", file.GetProperty("src").GetString());
+            Assert.False(file.TryGetProperty("value", out _));
+        }
+
+        var back = PostmanImporter.Import(json);
+        Assert.Empty(back.Warnings);
+        Assert.Equal(BodyType.UrlEncoded, back.Collection.Requests[0].BodyType);
+        Assert.Equal([false, true], back.Collection.Requests[1].FormDataFields.Select(f => f.IsFile));
+        Assert.Equal(@"C:\files\a.png", back.Collection.Requests[1].FormDataFields[1].Value);
+    }
+
+    [Fact]
+    public void Postman_export_omits_a_structured_body_with_no_fields()
+    {
+        var r = Post(BodyType.FormData);
+        r.Name = "empty";
+
+        using var doc = System.Text.Json.JsonDocument.Parse(PostmanExporter.Export(new Collection { Name = "c", Requests = { r } }));
+
+        Assert.False(doc.RootElement.GetProperty("item")[0].GetProperty("request").TryGetProperty("body", out _));
+    }
+
+    [Fact]
+    public void Postman_binary_and_graphql_bodies_are_still_reported_as_skipped()
+    {
+        var json = """{ "info": { "name": "x" }, "item": [ { "name": "g", "request": { "method": "POST", "url": "http://a", "body": { "mode": "graphql" } } } ] }""";
+
+        var result = PostmanImporter.Import(json);
+
+        Assert.Contains(result.Warnings, w => w.Contains("binary-file or graphql"));
+    }
+}

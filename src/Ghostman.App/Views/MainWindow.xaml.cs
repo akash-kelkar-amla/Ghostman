@@ -34,6 +34,11 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman collection (*.json)|*.json|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
+        vm.AskFilePath = () =>
+        {
+            var picker = new OpenFileDialog { Title = "Choose a file to upload" };
+            return picker.ShowDialog(this) == true ? picker.FileName : null;
+        };
         Closing += (_, _) => vm.Persist();
     }
 

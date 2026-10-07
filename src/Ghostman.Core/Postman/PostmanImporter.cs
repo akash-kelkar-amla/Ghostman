@@ -127,10 +127,48 @@ public static class PostmanImporter
     static void ReadBody(JsonElement? body, RequestDef def, Skipped skipped)
     {
         if (body is not { ValueKind: JsonValueKind.Object } b) return;
-        var mode = Str(b, "mode");
-        if (mode == "raw") def.Body = Str(b, "raw");
-        else if (mode is not ("" or "none")) skipped.Bodies++;
+        switch (Str(b, "mode"))
+        {
+            case "" or "none":
+                break;
+            case "raw":
+                def.Body = Str(b, "raw");
+                break;
+            case "urlencoded":
+                def.BodyType = BodyType.UrlEncoded;
+                foreach (var f in Items(b, "urlencoded"))
+                    if (Str(f, "key") is { Length: > 0 } key)
+                        def.UrlEncodedFields.Add(new KeyValue { Key = key, Value = Str(f, "value"), Enabled = !Bool(f, "disabled") });
+                break;
+            case "formdata":
+                def.BodyType = BodyType.FormData;
+                foreach (var f in Items(b, "formdata"))
+                    if (Str(f, "key") is { Length: > 0 } key)
+                    {
+                        var isFile = Str(f, "type") == "file";
+                        def.FormDataFields.Add(new FormField
+                        {
+                            Key = key, IsFile = isFile, Enabled = !Bool(f, "disabled"),
+                            Value = isFile ? FilePath(f) : Str(f, "value"),
+                        });
+                    }
+                break;
+            default:   // binary file, graphql
+                skipped.Bodies++;
+                break;
+        }
     }
+
+    static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
+        Prop(parent, name) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];
+
+    // "src" is a path string, or a list of paths when several files were chosen; Ghostman keeps the first.
+    static string FilePath(JsonElement field) => Prop(field, "src") switch
+    {
+        { ValueKind: JsonValueKind.String } s => s.GetString() ?? "",
+        { ValueKind: JsonValueKind.Array } a when a.GetArrayLength() > 0 && a[0].ValueKind == JsonValueKind.String => a[0].GetString() ?? "",
+        _ => "",
+    };
 
     static void ReadAuth(JsonElement? auth, RequestDef def, Skipped skipped)
     {
@@ -213,7 +251,7 @@ public static class PostmanImporter
         public List<string> ToWarnings()
         {
             var w = new List<string>();
-            if (Bodies > 0) w.Add($"{Bodies} request(s) with form-data/urlencoded/file/graphql bodies imported without a body");
+            if (Bodies > 0) w.Add($"{Bodies} request(s) with binary-file or graphql bodies imported without a body");
             if (AuthTypes.Count > 0) w.Add($"unsupported auth skipped ({string.Join(", ", AuthTypes)})");
             if (Scripts > 0) w.Add($"scripts in {Scripts} item(s) not imported");
             if (Variables) w.Add("collection variables not imported");

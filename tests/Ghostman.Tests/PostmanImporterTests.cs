@@ -129,8 +129,8 @@ public class PostmanImporterTests
         var json = """
         { "info": { "name": "x" }, "item": [
           { "name": "form", "event": [ { "listen": "test", "script": { "exec": [ "x" ] } } ],
-            "request": { "method": "POST", "url": "http://a", "body": { "mode": "formdata", "formdata": [] }, "auth": { "type": "oauth2" } } },
-          { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "urlencoded" } } }
+            "request": { "method": "POST", "url": "http://a", "body": { "mode": "file", "file": {} }, "auth": { "type": "oauth2" } } },
+          { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "graphql", "graphql": {} } } }
         ] }
         """;
 

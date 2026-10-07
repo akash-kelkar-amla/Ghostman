@@ -36,7 +36,7 @@ public static class PostmanExporter
         w.WriteStartObject("request");
         w.WriteString("method", r.Method);
         WriteHeaders(w, r.Headers);
-        WriteBody(w, r.Body);
+        WriteBody(w, r);
         WriteAuth(w, r.Auth);
         WriteUrl(w, r);
         w.WriteEndObject();
@@ -63,18 +63,49 @@ public static class PostmanExporter
         w.WriteEndArray();
     }
 
-    static void WriteBody(Utf8JsonWriter w, string body)
+    static void WriteBody(Utf8JsonWriter w, RequestDef r)
     {
-        if (body == "") return;
-        var trimmed = body.TrimStart();
-        w.WriteStartObject("body");
-        w.WriteString("mode", "raw");
-        w.WriteString("raw", body);
-        w.WriteStartObject("options");
-        w.WriteStartObject("raw");
-        w.WriteString("language", trimmed.StartsWith('{') || trimmed.StartsWith('[') ? "json" : "text");
-        w.WriteEndObject();
-        w.WriteEndObject();
+        switch (r.BodyType)
+        {
+            case BodyType.UrlEncoded when r.UrlEncodedFields.Count > 0:
+                w.WriteStartObject("body");
+                w.WriteString("mode", "urlencoded");
+                w.WriteStartArray("urlencoded");
+                foreach (var f in r.UrlEncodedFields) WriteField(w, f, "text");
+                w.WriteEndArray();
+                w.WriteEndObject();
+                break;
+            case BodyType.FormData when r.FormDataFields.Count > 0:
+                w.WriteStartObject("body");
+                w.WriteString("mode", "formdata");
+                w.WriteStartArray("formdata");
+                foreach (var f in r.FormDataFields) WriteField(w, f, f.IsFile ? "file" : "text");
+                w.WriteEndArray();
+                w.WriteEndObject();
+                break;
+            case BodyType.Raw when r.Body != "":
+                var trimmed = r.Body.TrimStart();
+                w.WriteStartObject("body");
+                w.WriteString("mode", "raw");
+                w.WriteString("raw", r.Body);
+                w.WriteStartObject("options");
+                w.WriteStartObject("raw");
+                w.WriteString("language", trimmed.StartsWith('{') || trimmed.StartsWith('[') ? "json" : "text");
+                w.WriteEndObject();
+                w.WriteEndObject();
+                w.WriteEndObject();
+                break;
+        }
+    }
+
+    // A file field carries its path in "src", a text field its text in "value".
+    static void WriteField(Utf8JsonWriter w, KeyValue f, string type)
+    {
+        w.WriteStartObject();
+        w.WriteString("key", f.Key);
+        w.WriteString(type == "file" ? "src" : "value", f.Value);
+        w.WriteString("type", type);
+        if (!f.Enabled) w.WriteBoolean("disabled", true);
         w.WriteEndObject();
     }
 

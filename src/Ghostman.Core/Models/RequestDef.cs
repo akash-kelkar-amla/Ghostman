@@ -27,6 +27,10 @@ public class RequestDef : INotifyPropertyChanged
     public ObservableCollection<KeyValue> Params { get; set; } = new();
     public ObservableCollection<KeyValue> Headers { get; set; } = new();
     public string Body { get; set; } = "";
+    public BodyType BodyType { get; set; } = BodyType.Raw;
+    /// <summary>Fields sent when <see cref="BodyType"/> is UrlEncoded. Kept apart from <see cref="FormDataFields"/> so switching type loses nothing.</summary>
+    public ObservableCollection<KeyValue> UrlEncodedFields { get; set; } = new();
+    public ObservableCollection<FormField> FormDataFields { get; set; } = new();
     public AuthDef Auth { get; set; } = new();
     /// <summary>Responses kept with a stored request. Not part of the editable working copy (see <see cref="Clone"/>).</summary>
     public ObservableCollection<SavedResponse> SavedResponses { get; set; } = new();
