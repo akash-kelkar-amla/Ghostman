@@ -13,11 +13,11 @@ public class CollectionsViewModelTests
     }
 
     [Fact]
-    public void Save_without_any_collection_fails()
+    public void Save_without_any_collection_returns_null()
     {
         var vm = new CollectionsViewModel([]);
 
-        Assert.False(vm.Save(new RequestDef { Url = "u" }));
+        Assert.Null(vm.Save(new RequestDef { Url = "u" }, null));
     }
 
     [Fact]
@@ -25,35 +25,45 @@ public class CollectionsViewModelTests
     {
         var vm = Vm(out var col);
 
-        Assert.True(vm.Save(new RequestDef { Url = "http://x" }));
-        Assert.Equal("http://x", col.Requests.Single().Name);
+        var saved = vm.Save(new RequestDef { Url = "http://x" }, null);
+
+        Assert.Same(saved, col.Requests.Single());
+        Assert.Equal("http://x", saved!.Name);
     }
 
     [Fact]
-    public void Saving_an_opened_request_replaces_it_instead_of_adding()
+    public void Save_adds_to_the_selected_collection()
+    {
+        var vm = Vm(out _);
+        var second = new Collection { Name = "second" };
+        vm.Items.Add(second);
+        vm.OnSelectionChanged(second);
+
+        vm.Save(new RequestDef { Name = "a" }, null);
+
+        Assert.Single(second.Requests);
+    }
+
+    [Fact]
+    public void Saving_with_a_saved_origin_replaces_it_instead_of_adding()
     {
         var vm = Vm(out var col);
-        var saved = new RequestDef { Name = "a", Url = "1" };
-        col.Requests.Add(saved);
-        vm.OnSelectionChanged(saved);
+        var origin = new RequestDef { Name = "a", Url = "1" };
+        col.Requests.Add(origin);
 
-        vm.Save(new RequestDef { Name = "a", Url = "2" });
+        vm.Save(new RequestDef { Name = "a", Url = "2" }, origin);
 
         Assert.Equal("2", col.Requests.Single().Url);
     }
 
     [Fact]
-    public void Detach_makes_the_next_save_a_new_entry()
+    public void Saving_with_a_deleted_origin_adds_a_new_entry()
     {
         var vm = Vm(out var col);
-        var saved = new RequestDef { Name = "a" };
-        col.Requests.Add(saved);
-        vm.OnSelectionChanged(saved);
-        vm.Detach();
 
-        vm.Save(new RequestDef { Name = "b" });
+        vm.Save(new RequestDef { Name = "b" }, new RequestDef { Name = "gone" });
 
-        Assert.Equal(2, col.Requests.Count);
+        Assert.Single(col.Requests);
     }
 
     [Fact]
