@@ -1,4 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Ghostman.ViewModels;
 
@@ -20,6 +23,7 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
         vm.AskRename = current => TextPromptDialog.Ask(this, "Rename response", "Name", current);
+        vm.Collections.AskRename = current => TextPromptDialog.Ask(this, "Rename", "Name", current);
         vm.Collections.AskImportPath = () =>
         {
             var picker = new OpenFileDialog { Filter = "Postman collection (*.json)|*.json|All files (*.*)|*.*" };
@@ -36,4 +40,14 @@ public partial class MainWindow : Window
     // TreeView.SelectedItem cannot be bound, so the view forwards the selection.
     void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         vm.Collections.OnSelectionChanged(e.NewValue);
+
+    // Right-click selects the item under the mouse so the context menu acts on it (selecting a request also opens it).
+    void Tree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        for (var node = e.OriginalSource as DependencyObject; node != null; node = Parent(node))
+            if (node is TreeViewItem item) { item.IsSelected = true; return; }
+    }
+
+    static DependencyObject? Parent(DependencyObject node) =>
+        node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
 }
