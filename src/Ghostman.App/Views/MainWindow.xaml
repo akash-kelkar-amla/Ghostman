@@ -291,10 +291,11 @@
                         </DockPanel>
                         <Grid>
                             <TextBox x:Name="ResponseBody" Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Body, Mode=OneWay}"
+                                     TextWrapping="Wrap" HorizontalScrollBarVisibility="Disabled"
                                      mvvm:TextBoxHighlight.Span="{Binding Response.HighlightSpan}"
                                      Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}"/>
                             <Grid Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
-                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="Consolas">
+                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="Consolas" mvvm:ScrollBehavior.WheelScrolls="True">
                                     <TreeView.ItemContainerStyle>
                                         <Style TargetType="TreeViewItem">
                                             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>

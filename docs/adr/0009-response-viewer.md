@@ -13,6 +13,8 @@ The response body was a single read-only text box showing indented JSON. Users w
 - **Find in body:** case-insensitive, non-overlapping matches over the shown text (capped at 10,000), "3 of 12" summary, Next/Previous (Enter / Shift+Enter) that wrap around. It follows Pretty/Raw because it searches the displayed text, and is off in Tree view.
 - **Highlight:** `TextBox.SelectionStart` is not bindable, so a small attached property (`TextBoxHighlight.Span`) selects and scrolls to the current match (`HighlightSpan`) and keeps the selection visible while the search box has focus. It applies after the text binding has settled.
 
+- **Scrolling:** the text views wrap long lines (a minified JSON body is one very long line, so with no wrap there is nothing to scroll vertically and the wheel appears dead). The tree view uses `ScrollBehavior.WheelScrolls`: a `TreeView`'s scroll viewer only receives wheel events that start on an item, so over the empty space beside or below the items (or the tree's border) the wheel was ignored; the behaviour handles the tunnelling `PreviewMouseWheel` and scrolls the inner viewer wherever the pointer is, and steps aside when there is nothing to scroll. `ResponseScrollTests` drives the real window off-screen with the same event sequence real input raises.
+
 ## Options considered
 - Store both raw and pretty on `ResponseResult`: rejected, doubles memory and changes the record every test constructs; pretty is cheap to derive.
 - A syntax-highlighting editor control (AvalonEdit): rejected for now, a new dependency just to highlight matches; the attached property is ~20 lines.
