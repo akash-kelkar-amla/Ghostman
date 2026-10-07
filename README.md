@@ -1,6 +1,6 @@
 # Ghostman
 
-A small Postman-style HTTP client for Windows, built with WPF on .NET 8. No NuGet packages.
+A small Postman-style HTTP client for Windows, built with WPF on .NET 8. No NuGet packages in the app (xUnit in tests).
 
 ## Requirements
 - Windows 10/11
@@ -8,10 +8,16 @@ A small Postman-style HTTP client for Windows, built with WPF on .NET 8. No NuGe
 
 ## Run
 ```bash
-dotnet run
+dotnet run --project src/Ghostman.App
 ```
 
-Build only: `dotnet build`. Self-check of request building (exit code 0 = pass): `dotnet run -- --selftest`.
+Build: `dotnet build`. Tests: `dotnet test`.
+
+## Layout
+- `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
+- `src/Ghostman.App` – WPF views and view models.
+- `tests/Ghostman.Tests` – xUnit tests.
+- `docs/adr` – architecture decisions.
 
 ## Features
 - Request builder: method, URL, query params, headers, body (JSON content type is auto-set when the body starts with `{` or `[`).

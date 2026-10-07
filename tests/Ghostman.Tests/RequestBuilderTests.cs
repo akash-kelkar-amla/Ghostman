@@ -1,0 +1,98 @@
+using Ghostman.Core.Http;
+using Ghostman.Core.Models;
+
+namespace Ghostman.Tests;
+
+public class RequestBuilderTests
+{
+    static RequestDef Req(string url = "http://x.test/a", string method = "GET") => new() { Url = url, Method = method };
+
+    [Fact]
+    public void Appends_enabled_params_encoded_and_skips_disabled()
+    {
+        var r = Req("http://x.test/a?z=1");
+        r.Params.Add(new() { Key = "q", Value = "a b" });
+        r.Params.Add(new() { Key = "off", Value = "1", Enabled = false });
+
+        Assert.Equal("http://x.test/a?z=1&q=a%20b", RequestBuilder.Build(r, null).RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void Resolves_environment_variables_in_url()
+    {
+        var env = new EnvironmentSet { Vars = { new() { Key = "base", Value = "http://x.test" } } };
+
+        Assert.Equal("http://x.test/a", RequestBuilder.Build(Req("{{base}}/a"), env).RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void Adds_enabled_headers()
+    {
+        var r = Req();
+        r.Headers.Add(new() { Key = "X-One", Value = "1" });
+        r.Headers.Add(new() { Key = "X-Off", Value = "2", Enabled = false });
+
+        var msg = RequestBuilder.Build(r, null);
+
+        Assert.True(msg.Headers.Contains("X-One"));
+        Assert.False(msg.Headers.Contains("X-Off"));
+    }
+
+    [Fact]
+    public void Bearer_auth_sets_authorization_header()
+    {
+        var r = Req(); r.Auth = new() { Type = AuthType.Bearer, Token = "t0k" };
+
+        var h = RequestBuilder.Build(r, null).Headers.Authorization!;
+
+        Assert.Equal(("Bearer", "t0k"), (h.Scheme, h.Parameter));
+    }
+
+    [Fact]
+    public void Basic_auth_base64_encodes_user_and_password()
+    {
+        var r = Req(); r.Auth = new() { Type = AuthType.Basic, User = "u", Pass = "p" };
+
+        Assert.Equal("dTpw", RequestBuilder.Build(r, null).Headers.Authorization!.Parameter);
+    }
+
+    [Fact]
+    public void ApiKey_goes_in_header_by_default_and_query_when_requested()
+    {
+        var r = Req(); r.Auth = new() { Type = AuthType.ApiKey, KeyName = "k", KeyValue = "v" };
+        Assert.True(RequestBuilder.Build(r, null).Headers.Contains("k"));
+
+        r.Auth.InQuery = true;
+        var msg = RequestBuilder.Build(r, null);
+        Assert.False(msg.Headers.Contains("k"));
+        Assert.EndsWith("?k=v", msg.RequestUri!.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("{\"a\":1}", "application/json")]
+    [InlineData("[1]", "application/json")]
+    [InlineData("hello", "text/plain")]
+    public void Body_content_type_is_guessed_from_content(string body, string expected)
+    {
+        var r = Req(method: "POST"); r.Body = body;
+
+        Assert.Equal(expected, RequestBuilder.Build(r, null).Content!.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public void Explicit_content_type_header_wins()
+    {
+        var r = Req(method: "POST"); r.Body = "{}";
+        r.Headers.Add(new() { Key = "Content-Type", Value = "application/xml" });
+
+        Assert.Equal("application/xml", RequestBuilder.Build(r, null).Content!.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public void Get_never_sends_a_body()
+    {
+        var r = Req(); r.Body = "ignored";
+
+        Assert.Null(RequestBuilder.Build(r, null).Content);
+    }
+}

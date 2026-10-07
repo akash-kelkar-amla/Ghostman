@@ -1,0 +1,26 @@
+using System.Diagnostics;
+using System.Text;
+using Ghostman.Core.Models;
+
+namespace Ghostman.Core.Http;
+
+/// <summary>Sends requests and reports failures as a result, never as an exception.</summary>
+public class RequestExecutor(HttpClient http)
+{
+    public async Task<ResponseResult> ExecuteAsync(RequestDef request, EnvironmentSet? env, CancellationToken ct = default)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            using var res = await http.SendAsync(RequestBuilder.Build(request, env), ct);
+            var bytes = await res.Content.ReadAsByteArrayAsync(ct);
+            var headers = string.Join("\n", res.Headers.Concat(res.Content.Headers).Select(h => $"{h.Key}: {string.Join(", ", h.Value)}"));
+            return new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, headers,
+                BodyFormatter.Pretty(Encoding.UTF8.GetString(bytes)), null);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException)
+        {
+            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
+        }
+    }
+}
