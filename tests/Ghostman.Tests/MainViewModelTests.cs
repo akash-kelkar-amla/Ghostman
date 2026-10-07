@@ -38,30 +38,122 @@ public class MainViewModelTests
         Assert.Same(vm.Tabs.Selected.Editor, vm.Editor);
     }
 
-    [Fact]
-    public void Save_links_the_tab_to_the_stored_request_so_the_next_save_overwrites()
+    // Makes the save dialog "confirm" with the given choices; returns how many times it was shown.
+    static Func<int> Confirm(MainViewModel vm, Action<SaveRequestViewModel>? choose = null)
     {
-        var data = new AppData { Collections = { new Collection { Name = "c" } } };
-        var vm = Vm(data);
-        vm.Editor.Url = "http://x/1";
+        var shown = 0;
+        vm.AskSaveTarget = d => { shown++; choose?.Invoke(d); return true; };
+        return () => shown;
+    }
 
-        vm.SaveCommand.Execute(null);
-        vm.Editor.Url = "http://x/2";
-        vm.SaveCommand.Execute(null);
-
-        var saved = data.Collections[0].Requests.Single();
-        Assert.Equal("http://x/2", saved.Url);
-        Assert.Same(saved, vm.Tabs.Selected.Origin);
+    static AppData WithCollections(params string[] names)
+    {
+        var data = new AppData();
+        foreach (var n in names) data.Collections.Add(new Collection { Name = n });
+        return data;
     }
 
     [Fact]
-    public void Save_without_a_collection_reports_it_on_that_tab()
+    public void Save_of_a_new_request_asks_and_stores_it_in_the_chosen_collection()
     {
-        var vm = Vm();
+        var data = WithCollections("one", "two");
+        var vm = Vm(data);
+        var shown = Confirm(vm, d => { d.Name = "login"; d.SelectedCollection = data.Collections[1]; });
+        vm.Editor.Url = "http://x/1";
 
         vm.SaveCommand.Execute(null);
 
-        Assert.Equal("Add a collection first.", vm.Response.Status);
+        Assert.Equal(1, shown());
+        Assert.Empty(data.Collections[0].Requests);
+        var saved = data.Collections[1].Requests.Single();
+        Assert.Equal("login", saved.Name);
+        Assert.Equal("http://x/1", saved.Url);
+        Assert.Same(saved, vm.Tabs.Selected.Origin);
+        Assert.Equal("login", vm.Editor.Name);
+    }
+
+    [Fact]
+    public void Save_of_an_already_saved_request_overwrites_without_asking()
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        var shown = Confirm(vm, d => d.Name = "r");
+        vm.Editor.Url = "http://x/1";
+        vm.SaveCommand.Execute(null);
+
+        vm.Editor.Url = "http://x/2";
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(1, shown());
+        Assert.Equal("http://x/2", data.Collections[0].Requests.Single().Url);
+    }
+
+    [Fact]
+    public void SaveAs_always_asks_and_adds_a_second_entry()
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        var shown = Confirm(vm, d => d.Name = "r");
+        vm.Editor.Url = "http://x/1";
+        vm.SaveCommand.Execute(null);
+
+        vm.SaveAsCommand.Execute(null);
+
+        Assert.Equal(2, shown());
+        Assert.Equal(2, data.Collections[0].Requests.Count);
+    }
+
+    [Fact]
+    public void Cancelling_the_dialog_saves_nothing()
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        vm.AskSaveTarget = _ => false;
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.Empty(data.Collections[0].Requests);
+        Assert.Null(vm.Tabs.Selected.Origin);
+    }
+
+    [Fact]
+    public void Save_without_a_view_does_nothing()
+    {
+        var data = WithCollections("one");
+
+        Vm(data).SaveCommand.Execute(null);
+
+        Assert.Empty(data.Collections[0].Requests);
+    }
+
+    [Fact]
+    public void A_new_collection_name_creates_the_collection_and_saves_into_it()
+    {
+        var data = new AppData();
+        var vm = Vm(data);
+        Confirm(vm, d => { d.Name = "login"; d.NewCollectionName = " Auth "; });
+
+        vm.SaveCommand.Execute(null);
+
+        var created = data.Collections.Single();
+        Assert.Equal("Auth", created.Name);
+        Assert.Equal("login", created.Requests.Single().Name);
+    }
+
+    [Fact]
+    public void Dialog_is_prefilled_with_name_or_url_and_the_current_collection()
+    {
+        var data = WithCollections("one", "two");
+        var vm = Vm(data);
+        vm.Collections.OnSelectionChanged(data.Collections[1]);
+        vm.Editor.Url = "http://x/1";
+        SaveRequestViewModel? seen = null;
+        vm.AskSaveTarget = d => { seen = d; return false; };
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal("http://x/1", seen!.Name);
+        Assert.Same(data.Collections[1], seen.SelectedCollection);
     }
 
     [Fact]

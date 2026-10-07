@@ -38,29 +38,36 @@ public class CollectionsViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// Overwrites <paramref name="origin"/> if it is still saved, otherwise adds to the current (or first) collection.
-    /// Returns the stored request, or null when there is no collection to save into.
-    /// </summary>
-    public RequestDef? Save(RequestDef copy, RequestDef? origin)
+    /// <summary>The collection last selected in the tree (or the parent of the selected request), if it still exists.</summary>
+    public Collection? Current => current != null && Items.Contains(current) ? current : null;
+
+    /// <summary>Replaces <paramref name="origin"/> in its collection. Returns the stored copy, or null if origin is not stored anywhere.</summary>
+    public RequestDef? Overwrite(RequestDef copy, RequestDef? origin)
     {
-        if (copy.Name == "") copy.Name = copy.Url;
         var home = origin == null ? null : Items.FirstOrDefault(c => c.Requests.Contains(origin));
-        if (home != null)
-        {
-            home.Requests[home.Requests.IndexOf(origin!)] = copy;
-            return copy;
-        }
-        var target = current != null && Items.Contains(current) ? current : Items.FirstOrDefault();
-        if (target == null) return null;
-        target.Requests.Add(copy);
+        if (home == null) return null;
+        home.Requests[home.Requests.IndexOf(origin!)] = copy;
         return copy;
+    }
+
+    public RequestDef AddTo(Collection target, RequestDef copy)
+    {
+        target.Requests.Add(copy);
+        current = target;
+        return copy;
+    }
+
+    public Collection Create(string name)
+    {
+        var collection = new Collection { Name = name.Trim() };
+        Items.Add(collection);
+        return collection;
     }
 
     void Add()
     {
         if (NewName.Trim() == "") return;
-        Items.Add(new Collection { Name = NewName.Trim() });
+        Create(NewName);
         NewName = "";
     }
 
