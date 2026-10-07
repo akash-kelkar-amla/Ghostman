@@ -27,6 +27,7 @@ Build: `dotnet build`. Tests: `dotnet test`.
 - Auth: Bearer, Basic, API key (header or query string). Only the fields for the selected type are used.
 - Collections: **Save** asks for a name and a collection (or a new one) the first time, then overwrites silently; **Save as...** always asks and stores a new copy. Click a saved request to open it in a tab; **Delete** removes the selected collection or request.
 - History: last 100 sent requests, click to reload.
+- Postman import/export: **Import...** reads a Postman collection (v2.0/v2.1 JSON) as a new collection; **Export...** writes the selected collection as v2.1 (saved responses become examples). Folders are flattened to "Folder / Request"; unsupported parts (form-data/urlencoded/file bodies, OAuth and other auth types, scripts, collection variables) are skipped and listed in a notice under the collections.
 - Environments: **Edit** next to the environment selector to add environments and `{{variable}}` values. Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
 
 ## Data

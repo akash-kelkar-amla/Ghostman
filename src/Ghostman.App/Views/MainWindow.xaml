@@ -28,6 +28,12 @@
                 <Button DockPanel.Dock="Right" Content="Add" Padding="8,0" Margin="4,0,0,0" Command="{Binding Collections.AddCommand}"/>
                 <TextBox x:Name="NewCollectionName" Text="{Binding Collections.NewName, UpdateSourceTrigger=PropertyChanged}" ToolTip="New collection name"/>
             </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                <Button x:Name="ImportButton" Content="Import..." Padding="8,0" Command="{Binding Collections.ImportCommand}" ToolTip="Import a Postman collection (v2.0/v2.1 JSON)"/>
+                <Button x:Name="ExportButton" Content="Export..." Padding="8,0" Margin="4,0,0,0" Command="{Binding Collections.ExportCommand}" ToolTip="Export the selected collection as a Postman collection"/>
+            </StackPanel>
+            <TextBlock x:Name="CollectionsNotice" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Gray" TextWrapping="Wrap"
+                       Text="{Binding Collections.Notice}"/>
             <TabControl>
                 <TabItem Header="Collections">
                     <TreeView x:Name="Tree" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged">
