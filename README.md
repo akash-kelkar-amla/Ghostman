@@ -1,0 +1,28 @@
+# Ghostman
+
+A small Postman-style HTTP client for Windows, built with WPF on .NET 8. No NuGet packages.
+
+## Requirements
+- Windows 10/11
+- .NET 8 SDK (`global.json` pins SDK 8 even if SDK 10 is installed)
+
+## Run
+```bash
+dotnet run
+```
+
+Build only: `dotnet build`. Self-check of request building (exit code 0 = pass): `dotnet run -- --selftest`.
+
+## Features
+- Request builder: method, URL, query params, headers, body (JSON content type is auto-set when the body starts with `{` or `[`).
+- Response viewer: status, time, size, pretty-printed JSON, headers.
+- Auth: Bearer, Basic, API key (header or query string). Only the fields for the selected type are used.
+- Collections: add a collection, select it and press **Save** to store the current request; click a saved request to load it; **Delete** removes the selected collection or request.
+- History: last 100 sent requests, click to reload.
+- Environments: **Edit** next to the environment selector to add environments and `{{variable}}` values. Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
+
+## Data
+Saved to `%APPDATA%\Ghostman\data.json` when the window closes. Delete the file to reset.
+
+## Not included
+Scripts/tests, Postman import/export, multipart/file upload, OAuth2, cookie UI, WebSocket/GraphQL.
