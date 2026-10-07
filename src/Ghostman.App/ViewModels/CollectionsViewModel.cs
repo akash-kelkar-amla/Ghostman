@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows.Data;
 using System.Globalization;
 using System.IO;
 using Ghostman.Mvvm;
@@ -11,7 +13,7 @@ public class CollectionsViewModel : ObservableObject
 {
     Collection? current;         // collection that Save writes into
     object? selected;
-    string newName = "", notice = "";
+    string newName = "", notice = "", filter = "";
 
     public CollectionsViewModel(ObservableCollection<Collection> items)
     {
@@ -24,7 +26,14 @@ public class CollectionsViewModel : ObservableObject
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(MoveTo);
         SortCommand = new(SortRequests);
-        Items.CollectionChanged += (_, _) => Raise(nameof(MoveTargets));
+        ClearFilterCommand = new(() => Filter = "");
+        Items.CollectionChanged += (_, e) =>
+        {
+            Raise(nameof(MoveTargets));
+            if (e.NewItems != null) foreach (Collection c in e.NewItems) Track(c);
+            RefreshFilter();
+        };
+        foreach (var c in Items) Track(c);
     }
 
     public ObservableCollection<Collection> Items { get; }
@@ -37,6 +46,19 @@ public class CollectionsViewModel : ObservableObject
     public RelayCommand DuplicateCommand { get; }
     public RelayCommand<Collection> MoveCommand { get; }
     public RelayCommand<RequestSort> SortCommand { get; }
+    public RelayCommand ClearFilterCommand { get; }
+
+    /// <summary>Case-insensitive text a request name must contain to be listed; empty shows everything.</summary>
+    public string Filter
+    {
+        get => filter;
+        set { if (Set(ref filter, value)) RefreshFilter(); }
+    }
+
+    public bool IsFiltering => filter.Trim() != "";
+
+    /// <summary>How many requests match the filter, across all collections.</summary>
+    public int MatchCount => Items.Sum(c => c.Requests.Count(Matches));
 
     /// <summary>True when a collection (not a request) is selected; only collections can be sorted.</summary>
     public bool IsCollectionSelected => selected is Collection;
@@ -172,6 +194,27 @@ public class CollectionsViewModel : ObservableObject
         NewName = "";
     }
 
+    // The tree binds to the default views of these collections, so filtering them filters the tree
+    // while the underlying lists (and every command that works on them) stay complete.
+    void Track(Collection collection)
+    {
+        var view = CollectionViewSource.GetDefaultView(collection.Requests);
+        view.Filter = o => Matches((RequestDef)o);
+        collection.Requests.CollectionChanged += (_, _) => RefreshFilter();
+        var items = CollectionViewSource.GetDefaultView(Items);
+        items.Filter ??= o => !IsFiltering || ((Collection)o).Requests.Any(Matches);
+    }
+
+    bool Matches(RequestDef request) => !IsFiltering || request.Name.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    void RefreshFilter()
+    {
+        Raise(nameof(IsFiltering));
+        Raise(nameof(MatchCount));
+        foreach (var c in Items) CollectionViewSource.GetDefaultView(c.Requests).Refresh();
+        CollectionViewSource.GetDefaultView(Items).Refresh();
+    }
+
     void Rename()
     {
         switch (Selected)
@@ -183,6 +226,7 @@ public class CollectionsViewModel : ObservableObject
                 var old = r.Name;
                 r.Name = name;
                 RequestRenamed?.Invoke(r, old);
+                RefreshFilter();
                 break;
         }
     }

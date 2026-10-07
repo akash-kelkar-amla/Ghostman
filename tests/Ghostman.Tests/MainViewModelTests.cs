@@ -193,11 +193,14 @@ public class MainViewModelTests
 
     // ---- saved responses ----
 
-    static async Task SendOne(MainViewModel vm, string url = "http://x.test/a")
+    // Waits for the send to finish without leaving the calling thread: the collections tree binds to WPF
+    // views that must be changed on the thread that created them (in the app that is the UI thread).
+    static void SendOne(MainViewModel vm, string url = "http://x.test/a")
     {
+        var before = vm.History.Items.Count;
         vm.Editor.Url = url;
         vm.Tabs.Selected.SendCommand.Execute(null);
-        await Task.Delay(150);
+        Assert.True(SpinWait.SpinUntil(() => vm.History.Items.Count > before, TimeSpan.FromSeconds(5)), "send did not finish");
     }
 
     static (MainViewModel vm, AppData data) Stored(out Func<int> shown)
@@ -211,13 +214,13 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Saving_responses_on_a_stored_request_appends_each_one()
+    public void Saving_responses_on_a_stored_request_appends_each_one()
     {
         var (vm, data) = Stored(out var shown);
-        await SendOne(vm, "http://x.test/edited-not-saved");
+        SendOne(vm, "http://x.test/edited-not-saved");
 
         vm.SaveResponseCommand.Execute(null);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
 
         Assert.Equal(1, shown());                                  // dialog only for the request itself
@@ -229,10 +232,10 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task A_saved_response_cannot_be_saved_twice()
+    public void A_saved_response_cannot_be_saved_twice()
     {
         var (vm, data) = Stored(out _);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
 
         vm.SaveResponseCommand.Execute(null);   // still showing the saved one
@@ -241,12 +244,12 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Save_response_on_an_unstored_request_runs_the_save_dialog_first()
+    public void Save_response_on_an_unstored_request_runs_the_save_dialog_first()
     {
         var data = WithCollections("one");
         var vm = Vm(data);
         var shown = Confirm(vm, d => d.Name = "r");
-        await SendOne(vm);
+        SendOne(vm);
 
         vm.SaveResponseCommand.Execute(null);
 
@@ -255,12 +258,12 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Cancelling_the_dialog_saves_neither_request_nor_response()
+    public void Cancelling_the_dialog_saves_neither_request_nor_response()
     {
         var data = WithCollections("one");
         var vm = Vm(data);
         vm.AskSaveTarget = _ => false;
-        await SendOne(vm);
+        SendOne(vm);
 
         vm.SaveResponseCommand.Execute(null);
 
@@ -282,10 +285,10 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Overwriting_the_request_keeps_its_saved_responses()
+    public void Overwriting_the_request_keeps_its_saved_responses()
     {
         var (vm, data) = Stored(out _);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
 
         vm.Editor.Url = "http://x.test/changed";
@@ -298,12 +301,12 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task History_and_save_as_copies_start_without_saved_responses()
+    public void History_and_save_as_copies_start_without_saved_responses()
     {
         var (vm, data) = Stored(out _);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
-        await SendOne(vm);
+        SendOne(vm);
 
         vm.SaveAsCommand.Execute(null);
 
@@ -329,10 +332,10 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Rename_changes_the_name_and_refreshes_the_status()
+    public void Rename_changes_the_name_and_refreshes_the_status()
     {
         var (vm, data) = Stored(out _);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
         vm.AskRename = current => "  happy path ";
 
@@ -343,10 +346,10 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Rename_cancel_blank_or_unchanged_keeps_the_name()
+    public void Rename_cancel_blank_or_unchanged_keeps_the_name()
     {
         var (vm, data) = Stored(out _);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
         var original = data.Collections[0].Requests[0].SavedResponses.Single().Name;
 
@@ -372,12 +375,12 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Delete_removes_it_and_falls_back_to_the_previous_then_to_empty()
+    public void Delete_removes_it_and_falls_back_to_the_previous_then_to_empty()
     {
         var (vm, data) = Stored(out _);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
-        await SendOne(vm);
+        SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
         var list = data.Collections[0].Requests[0].SavedResponses;
         var first = list[0];
@@ -393,10 +396,10 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Export_writes_the_body_to_the_chosen_path()
+    public void Export_writes_the_body_to_the_chosen_path()
     {
         var vm = Vm();
-        await SendOne(vm);
+        SendOne(vm);
         var path = Path.Combine(Path.GetTempPath(), $"gm-export-{Guid.NewGuid()}.txt");
         string? suggested = null;
         vm.AskExportPath = s => { suggested = s; return path; };
@@ -413,10 +416,10 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task Export_cancel_and_failure_are_handled()
+    public void Export_cancel_and_failure_are_handled()
     {
         var vm = Vm();
-        await SendOne(vm);
+        SendOne(vm);
 
         vm.AskExportPath = _ => null;
         vm.ExportResponseCommand.Execute(null);
