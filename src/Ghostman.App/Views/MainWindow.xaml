@@ -54,14 +54,30 @@
         <!-- Request / response -->
         <Grid Grid.Column="2" Margin="6">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <StackPanel>
+            <DockPanel Margin="0,0,0,4">
+                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Content="+" Width="26" ToolTip="New request tab" Command="{Binding Tabs.NewCommand}"/>
+                <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                                <Button Content="&#215;" Margin="8,0,0,0" Padding="4,0" BorderThickness="0" Background="Transparent" ToolTip="Close tab" Command="{Binding CloseCommand}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <TabControl.ContentTemplate><DataTemplate><Grid/></DataTemplate></TabControl.ContentTemplate>
+                </TabControl>
+            </DockPanel>
             <DockPanel Margin="0,0,0,6">
                 <Button DockPanel.Dock="Right" Content="Save" Width="60" Margin="4,0,0,0" Command="{Binding SaveCommand}"/>
                 <TextBox DockPanel.Dock="Right" Width="160" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
-                <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="70" Margin="4,0,0,0" IsDefault="True" Command="{Binding SendCommand}"/>
+                <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="70" Margin="4,0,0,0" IsDefault="True" Command="{Binding Tabs.Selected.SendCommand}"/>
                 <ComboBox DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
                           ItemsSource="{x:Static vm:RequestEditorViewModel.Methods}" SelectedItem="{Binding Editor.Method}"/>
                 <TextBox Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
             </DockPanel>
+            </StackPanel>
 
             <TabControl Grid.Row="1">
                 <TabItem Header="Params">

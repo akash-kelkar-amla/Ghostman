@@ -14,12 +14,13 @@ dotnet run --project src/Ghostman.App
 Build: `dotnet build`. Tests: `dotnet test`.
 
 ## Layout
-- `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
-- `src/Ghostman.App` – WPF views and view models.
-- `tests/Ghostman.Tests` – xUnit tests.
-- `docs/adr` – architecture decisions.
+- `src/Ghostman.Core` â€“ UI-free logic (models, variables, HTTP, storage).
+- `src/Ghostman.App` â€“ WPF views and view models.
+- `tests/Ghostman.Tests` â€“ xUnit tests.
+- `docs/adr` â€“ architecture decisions.
 
 ## Features
+- Request tabs: open several requests at once (**+** to add, **Ã—** to close); each tab keeps its own edits, response and in-flight send. Opening a saved request that is already open selects its tab.
 - Request builder: method, URL, query params, headers, body (JSON content type is auto-set when the body starts with `{` or `[`).
 - Response viewer: status, time, size, pretty-printed JSON, headers.
 - Auth: Bearer, Basic, API key (header or query string). Only the fields for the selected type are used.

@@ -6,7 +6,6 @@ namespace Ghostman.ViewModels;
 
 public class CollectionsViewModel : ObservableObject
 {
-    RequestDef? origin;          // saved request currently open in the editor, if any
     Collection? current;         // collection that Save writes into
     string newName = "";
 
@@ -33,30 +32,29 @@ public class CollectionsViewModel : ObservableObject
         {
             case Collection c: current = c; break;
             case RequestDef r:
-                origin = r;
                 current = Items.First(c => c.Requests.Contains(r));
                 RequestOpened?.Invoke(r);
                 break;
         }
     }
 
-    /// <summary>Request was opened from somewhere else (history); the next save creates a new entry.</summary>
-    public void Detach() => origin = null;
-
-    /// <summary>Overwrites the open saved request, or adds to the current collection. False when there is no collection.</summary>
-    public bool Save(RequestDef copy)
+    /// <summary>
+    /// Overwrites <paramref name="origin"/> if it is still saved, otherwise adds to the current (or first) collection.
+    /// Returns the stored request, or null when there is no collection to save into.
+    /// </summary>
+    public RequestDef? Save(RequestDef copy, RequestDef? origin)
     {
         if (copy.Name == "") copy.Name = copy.Url;
-        if (origin != null && current != null && current.Requests.Contains(origin))
-            current.Requests[current.Requests.IndexOf(origin)] = copy;
-        else
+        var home = origin == null ? null : Items.FirstOrDefault(c => c.Requests.Contains(origin));
+        if (home != null)
         {
-            current ??= Items.FirstOrDefault();
-            if (current == null) return false;
-            current.Requests.Add(copy);
+            home.Requests[home.Requests.IndexOf(origin!)] = copy;
+            return copy;
         }
-        origin = copy;
-        return true;
+        var target = current != null && Items.Contains(current) ? current : Items.FirstOrDefault();
+        if (target == null) return null;
+        target.Requests.Add(copy);
+        return copy;
     }
 
     void Add()
@@ -73,6 +71,6 @@ public class CollectionsViewModel : ObservableObject
             case Collection c: Items.Remove(c); break;
             case RequestDef r: Items.First(c => c.Requests.Contains(r)).Requests.Remove(r); break;
         }
-        origin = null; current = null;
+        current = null;
     }
 }
