@@ -3,8 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:Ghostman.Core.Models;assembly=Ghostman.Core"
         xmlns:vm="clr-namespace:Ghostman.ViewModels"
+        xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
         Title="Ghostman" Height="760" Width="1200">
     <Window.Resources>
+        <mvvm:NotNullConverter x:Key="NotNull"/>
         <Style x:Key="Mono" TargetType="TextBox">
             <Setter Property="FontFamily" Value="Consolas"/>
             <Setter Property="AcceptsReturn" Value="True"/>
@@ -121,9 +123,15 @@
                 <Button DockPanel.Dock="Right" x:Name="ExportResponseButton" Content="Export..." Padding="8,0" Margin="4,0,0,0"
                         IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Write the response body to a file"/>
                 <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Content="Save response" Padding="8,0" Margin="4,0,0,0"
-                        IsEnabled="{Binding Response.HasResponse}" Command="{Binding SaveResponseCommand}" ToolTip="Keep this response with the saved request"/>
+                        IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}" ToolTip="Keep this response with the saved request"/>
                 <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" Margin="8,0" Foreground="Gray" VerticalAlignment="Center" Text="{Binding Response.Notice}"/>
-                <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Response.Status}"/>
+                <ComboBox x:Name="SavedResponsePicker" DockPanel.Dock="Left" Width="190" Margin="0,0,4,0" ToolTip="Responses saved with this request"
+                          ItemsSource="{Binding Tabs.Selected.SavedResponses}" SelectedItem="{Binding Response.SelectedSaved}" DisplayMemberPath="Name"/>
+                <Button DockPanel.Dock="Left" x:Name="RenameResponseButton" Content="Rename..." Padding="8,0" Margin="0,0,4,0"
+                        IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding RenameResponseCommand}"/>
+                <Button DockPanel.Dock="Left" x:Name="DeleteResponseButton" Content="Delete" Padding="8,0" Margin="0,0,10,0"
+                        IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding DeleteResponseCommand}"/>
+                <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}"/>
             </DockPanel>
             <TabControl Grid.Row="3">
                 <TabItem Header="Body"><TextBox x:Name="ResponseBody" Style="{StaticResource Mono}" IsReadOnly="True" Text="{Binding Response.Body, Mode=OneWay}"/></TabItem>

@@ -191,7 +191,7 @@ public class MainViewModelTests
         Assert.Single(vm.History.Items);
     }
 
-    // ---- save / export response ----
+    // ---- saved responses ----
 
     static async Task SendOne(MainViewModel vm, string url = "http://x.test/a")
     {
@@ -200,23 +200,44 @@ public class MainViewModelTests
         await Task.Delay(150);
     }
 
-    [Fact]
-    public async Task Save_response_on_a_stored_request_updates_only_the_response()
+    static (MainViewModel vm, AppData data) Stored(out Func<int> shown)
     {
         var data = WithCollections("one");
         var vm = Vm(data);
-        var shown = Confirm(vm, d => d.Name = "r");
+        shown = Confirm(vm, d => d.Name = "r");
         vm.Editor.Url = "http://x.test/saved";
         vm.SaveCommand.Execute(null);
+        return (vm, data);
+    }
+
+    [Fact]
+    public async Task Saving_responses_on_a_stored_request_appends_each_one()
+    {
+        var (vm, data) = Stored(out var shown);
         await SendOne(vm, "http://x.test/edited-not-saved");
 
         vm.SaveResponseCommand.Execute(null);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
 
-        Assert.Equal(1, shown());                                   // no second dialog
+        Assert.Equal(1, shown());                                  // dialog only for the request itself
         var stored = data.Collections[0].Requests.Single();
-        Assert.Equal("ok", stored.SavedResponse!.Body);
-        Assert.Equal("http://x.test/saved", stored.Url);            // unsaved URL edit not persisted
-        Assert.Equal("Response saved with the request.", vm.Response.Notice);
+        Assert.Equal(2, stored.SavedResponses.Count);
+        Assert.Equal("http://x.test/saved", stored.Url);           // unsaved URL edit not persisted
+        Assert.Same(stored.SavedResponses[1], vm.Response.SelectedSaved);
+        Assert.StartsWith("Saved as", vm.Response.Notice);
+    }
+
+    [Fact]
+    public async Task A_saved_response_cannot_be_saved_twice()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+
+        vm.SaveResponseCommand.Execute(null);   // still showing the saved one
+
+        Assert.Single(data.Collections[0].Requests.Single().SavedResponses);
     }
 
     [Fact]
@@ -230,11 +251,11 @@ public class MainViewModelTests
         vm.SaveResponseCommand.Execute(null);
 
         Assert.Equal(1, shown());
-        Assert.Equal("ok", data.Collections[0].Requests.Single().SavedResponse!.Body);
+        Assert.Equal("ok", data.Collections[0].Requests.Single().SavedResponses.Single().Body);
     }
 
     [Fact]
-    public async Task Cancelling_the_dialog_discards_the_attached_response()
+    public async Task Cancelling_the_dialog_saves_neither_request_nor_response()
     {
         var data = WithCollections("one");
         var vm = Vm(data);
@@ -243,7 +264,6 @@ public class MainViewModelTests
 
         vm.SaveResponseCommand.Execute(null);
 
-        Assert.Null(vm.Editor.Request.SavedResponse);
         Assert.Empty(data.Collections[0].Requests);
         Assert.Equal("Response not saved.", vm.Response.Notice);
     }
@@ -262,29 +282,114 @@ public class MainViewModelTests
     }
 
     [Fact]
-    public async Task History_entries_never_carry_a_saved_response()
+    public async Task Overwriting_the_request_keeps_its_saved_responses()
     {
-        var data = WithCollections("one");
-        var vm = Vm(data);
-        Confirm(vm, d => d.Name = "r");
+        var (vm, data) = Stored(out _);
         await SendOne(vm);
-        vm.SaveResponseCommand.Execute(null);          // request now has a saved response
-        await SendOne(vm);                              // sent again
+        vm.SaveResponseCommand.Execute(null);
 
-        Assert.All(vm.History.Items, h => Assert.Null(h.SavedResponse));
+        vm.Editor.Url = "http://x.test/changed";
+        vm.SaveCommand.Execute(null);
+
+        var stored = data.Collections[0].Requests.Single();
+        Assert.Equal("http://x.test/changed", stored.Url);
+        Assert.Single(stored.SavedResponses);
+        Assert.Single(vm.Tabs.Selected.SavedResponses);
     }
 
     [Fact]
-    public void Reopening_a_stored_request_shows_its_saved_response()
+    public async Task History_and_save_as_copies_start_without_saved_responses()
     {
-        var saved = new RequestDef { Name = "a", SavedResponse = new SavedResponse { Status = 200, Reason = "OK", Body = "kept", SavedAt = DateTime.UtcNow } };
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        await SendOne(vm);
+
+        vm.SaveAsCommand.Execute(null);
+
+        Assert.All(vm.History.Items, h => Assert.Empty(h.SavedResponses));
+        Assert.Equal(2, data.Collections[0].Requests.Count);
+        Assert.Empty(data.Collections[0].Requests[1].SavedResponses);
+    }
+
+    [Fact]
+    public void Reopening_a_stored_request_shows_its_latest_saved_response_and_lists_all()
+    {
+        var saved = new RequestDef { Name = "a" };
+        saved.SavedResponses.Add(new SavedResponse { Name = "first", Status = 200, Body = "one", SavedAt = DateTime.UtcNow });
+        saved.SavedResponses.Add(new SavedResponse { Name = "second", Status = 200, Body = "two", SavedAt = DateTime.UtcNow });
         var data = new AppData { Collections = { new Collection { Name = "c", Requests = { saved } } } };
         var vm = Vm(data);
 
         vm.Collections.OnSelectionChanged(saved);
 
-        Assert.Equal("kept", vm.Response.Body);
-        Assert.StartsWith("Saved response", vm.Response.Status);
+        Assert.Equal("two", vm.Response.Body);
+        Assert.Equal(2, vm.Tabs.Selected.SavedResponses.Count);
+        Assert.Equal("second", vm.Response.SelectedSaved!.Name);
+    }
+
+    [Fact]
+    public async Task Rename_changes_the_name_and_refreshes_the_status()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        vm.AskRename = current => "  happy path ";
+
+        vm.RenameResponseCommand.Execute(null);
+
+        Assert.Equal("happy path", data.Collections[0].Requests[0].SavedResponses.Single().Name);
+        Assert.StartsWith("Saved \"happy path\"", vm.Response.Status);
+    }
+
+    [Fact]
+    public async Task Rename_cancel_blank_or_unchanged_keeps_the_name()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        var original = data.Collections[0].Requests[0].SavedResponses.Single().Name;
+
+        foreach (var answer in new string?[] { null, "   ", original })
+        {
+            vm.AskRename = _ => answer;
+            vm.RenameResponseCommand.Execute(null);
+            Assert.Equal(original, data.Collections[0].Requests[0].SavedResponses.Single().Name);
+        }
+    }
+
+    [Fact]
+    public void Rename_and_delete_without_a_selected_saved_response_do_nothing()
+    {
+        var vm = Vm();
+        var asked = false;
+        vm.AskRename = _ => { asked = true; return "x"; };
+
+        vm.RenameResponseCommand.Execute(null);
+        vm.DeleteResponseCommand.Execute(null);
+
+        Assert.False(asked);
+    }
+
+    [Fact]
+    public async Task Delete_removes_it_and_falls_back_to_the_previous_then_to_empty()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        var list = data.Collections[0].Requests[0].SavedResponses;
+        var first = list[0];
+
+        vm.DeleteResponseCommand.Execute(null);          // deletes the second (selected)
+        Assert.Single(list);
+        Assert.Same(first, vm.Response.SelectedSaved);
+
+        vm.DeleteResponseCommand.Execute(null);          // deletes the last one
+        Assert.Empty(list);
+        Assert.Null(vm.Response.Last);
+        Assert.Equal("Saved response deleted.", vm.Response.Notice);
     }
 
     [Fact]

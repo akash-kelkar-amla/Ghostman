@@ -31,6 +31,8 @@ public class MainViewModel : ObservableObject
         SaveCommand = new(Save);
         SaveAsCommand = new(() => SaveAs());
         SaveResponseCommand = new(SaveResponse);
+        RenameResponseCommand = new(RenameResponse);
+        DeleteResponseCommand = new(DeleteResponse);
         ExportResponseCommand = new(ExportResponse);
     }
 
@@ -41,6 +43,8 @@ public class MainViewModel : ObservableObject
     public RelayCommand SaveCommand { get; }
     public RelayCommand SaveAsCommand { get; }
     public RelayCommand SaveResponseCommand { get; }
+    public RelayCommand RenameResponseCommand { get; }
+    public RelayCommand DeleteResponseCommand { get; }
     public RelayCommand ExportResponseCommand { get; }
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
@@ -48,6 +52,9 @@ public class MainViewModel : ObservableObject
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
+
+    /// <summary>Set by the view to ask for a new name; takes the current name, returns the new one or null.</summary>
+    public Func<string, string?>? AskRename { get; set; }
 
     /// <summary>The selected tab's editor and response, so views bind to one shared panel.</summary>
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
@@ -65,9 +72,7 @@ public class MainViewModel : ObservableObject
         var request = tab.Editor.Request;
         tab.Response.Status = "Sending...";
         tab.Response.Show(await executor.ExecuteAsync(request, Environments.Selected));
-        var entry = request.Clone();
-        entry.SavedResponse = null; // history must not show an old saved response
-        History.Add(entry);
+        History.Add(request.Clone());
     }
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
@@ -93,25 +98,45 @@ public class MainViewModel : ObservableObject
         return true;
     }
 
-    // Attaches the shown response to the request. A stored request only gets the response (its other
-    // unsaved edits are not saved); a request that is not stored yet goes through the save dialog first.
+    // Adds the live response to the stored request's saved responses. A request that is not stored yet
+    // goes through the save dialog first; cancelling it saves nothing.
     void SaveResponse()
     {
         var tab = Tabs.Selected;
-        if (tab.Response.Last is not { IsHttpResponse: true } shown) return;
+        var response = tab.Response;
+        if (!response.CanSave) return;
+        var shown = response.Last!;
 
-        var request = tab.Editor.Request;
-        var previous = request.SavedResponse;
-        request.SavedResponse = shown.ToSaved(DateTime.UtcNow);
-
-        if (Collections.IsStored(tab.Origin)) tab.Origin!.SavedResponse = request.SavedResponse;
-        else if (!SaveAs())
+        if (!Collections.IsStored(tab.Origin) && !SaveAs())
         {
-            request.SavedResponse = previous;
-            tab.Response.Notice = "Response not saved.";
+            response.Notice = "Response not saved.";
             return;
         }
-        tab.Response.Notice = "Response saved with the request.";
+        var saved = shown.ToSaved(DateTime.UtcNow);
+        tab.Origin!.SavedResponses.Add(saved);
+        response.SelectedSaved = saved;
+        response.Notice = $"Saved as \"{saved.Name}\".";
+    }
+
+    void RenameResponse()
+    {
+        var response = Tabs.Selected.Response;
+        if (response.SelectedSaved is not { } saved) return;
+        var name = AskRename?.Invoke(saved.Name)?.Trim();
+        if (string.IsNullOrEmpty(name) || name == saved.Name) return;
+        saved.Name = name;
+        response.Refresh();
+        response.Notice = "Renamed.";
+    }
+
+    void DeleteResponse()
+    {
+        var tab = Tabs.Selected;
+        if (tab.Response.SelectedSaved is not { } saved || tab.Origin == null) return;
+        tab.Origin.SavedResponses.Remove(saved);
+        if (tab.Origin.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
+        else tab.Response.Clear();
+        tab.Response.Notice = "Saved response deleted.";
     }
 
     void ExportResponse()

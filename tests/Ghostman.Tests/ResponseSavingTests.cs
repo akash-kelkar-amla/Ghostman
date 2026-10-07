@@ -15,35 +15,60 @@ public class ResponseSavingTests : IDisposable
     [Fact]
     public void Saved_form_round_trips_the_response()
     {
-        var at = new DateTime(2026, 10, 7, 9, 0, 0, DateTimeKind.Utc);
-
-        var back = ResponseResult.FromSaved(Ok("x").ToSaved(at));
+        var back = ResponseResult.FromSaved(Ok("x").ToSaved(DateTime.UtcNow));
 
         Assert.Equal(Ok("x"), back);
     }
 
     [Fact]
-    public void Clone_and_json_store_keep_the_saved_response()
+    public void Saved_response_gets_a_default_name_from_status_and_time()
     {
-        var req = new RequestDef { Name = "r", SavedResponse = Ok("{\"a\":1}").ToSaved(DateTime.UtcNow) };
-        Assert.Equal("{\"a\":1}", req.Clone().SavedResponse!.Body);
+        var saved = Ok("x").ToSaved(DateTime.UtcNow);
 
-        var data = new AppData { Collections = { new Collection { Name = "c", Requests = { req } } } };
-        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"));
-        store.Save(data);
-
-        var loaded = store.Load().Collections[0].Requests[0].SavedResponse!;
-        Assert.Equal(201, loaded.Status);
-        Assert.Equal("{\"a\":1}", loaded.Body);
+        Assert.StartsWith("201 Created - ", saved.Name);
     }
 
     [Fact]
-    public void Requests_without_a_saved_response_load_as_null()
+    public void Renaming_notifies_listeners_once_per_real_change()
     {
-        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"));
-        store.Save(new AppData { History = { new RequestDef() } });
+        var saved = new SavedResponse { Name = "a" };
+        var count = 0;
+        saved.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SavedResponse.Name)) count++; };
 
-        Assert.Null(store.Load().History[0].SavedResponse);
+        saved.Name = "b";
+        saved.Name = "b";
+
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void Several_saved_responses_and_their_names_survive_the_json_store()
+    {
+        var req = new RequestDef { Name = "r" };
+        req.SavedResponses.Add(Ok("one").ToSaved(DateTime.UtcNow));
+        req.SavedResponses.Add(Ok("two").ToSaved(DateTime.UtcNow));
+        req.SavedResponses[1].Name = "renamed";
+        var data = new AppData { Collections = { new Collection { Name = "c", Requests = { req } } } };
+        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"));
+
+        store.Save(data);
+        var loaded = store.Load().Collections[0].Requests[0].SavedResponses;
+
+        Assert.Equal(["one", "two"], loaded.Select(s => s.Body));
+        Assert.Equal("renamed", loaded[1].Name);
+    }
+
+    [Fact]
+    public void Clone_copies_the_editable_parts_but_not_the_saved_responses()
+    {
+        var req = new RequestDef { Name = "r", Url = "u" };
+        req.SavedResponses.Add(Ok("x").ToSaved(DateTime.UtcNow));
+
+        var copy = req.Clone();
+
+        Assert.Equal("u", copy.Url);
+        Assert.Empty(copy.SavedResponses);
+        Assert.Single(req.SavedResponses);
     }
 
     [Theory]

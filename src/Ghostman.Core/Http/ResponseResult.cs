@@ -8,7 +8,7 @@ public record ResponseResult(int Status, string Reason, long ElapsedMs, long Siz
     public bool IsHttpResponse => Error == null;
 
     public SavedResponse ToSaved(DateTime savedAt) =>
-        new() { Status = Status, Reason = Reason, ElapsedMs = ElapsedMs, SizeBytes = SizeBytes, Headers = Headers, Body = Body, SavedAt = savedAt };
+        new() { Name = $"{Status} {Reason} - {savedAt.ToLocalTime():g}", Status = Status, Reason = Reason, ElapsedMs = ElapsedMs, SizeBytes = SizeBytes, Headers = Headers, Body = Body, SavedAt = savedAt };
 
     public static ResponseResult FromSaved(SavedResponse s) =>
         new(s.Status, s.Reason, s.ElapsedMs, s.SizeBytes, s.Headers, s.Body, null);

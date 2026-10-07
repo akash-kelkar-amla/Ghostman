@@ -48,7 +48,8 @@ public class CollectionsViewModel : ObservableObject
     {
         var home = origin == null ? null : Items.FirstOrDefault(c => c.Requests.Contains(origin));
         if (home == null) return null;
-        home.Requests[home.Requests.IndexOf(origin!)] = copy;
+        copy.SavedResponses = origin!.SavedResponses; // edits never touch the stored responses
+        home.Requests[home.Requests.IndexOf(origin)] = copy;
         return copy;
     }
 

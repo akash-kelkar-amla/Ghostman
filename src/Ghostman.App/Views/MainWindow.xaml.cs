@@ -19,6 +19,7 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "JSON (*.json)|*.json|Text (*.txt)|*.txt|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
+        vm.AskRename = current => TextPromptDialog.Ask(this, "Rename response", "Name", current);
         Closing += (_, _) => vm.Persist();
     }
 
