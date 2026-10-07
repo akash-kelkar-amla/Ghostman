@@ -6,6 +6,7 @@
         xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
         Title="Ghostman" Height="760" Width="1200">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <mvvm:NotNullConverter x:Key="NotNull"/>
         <Style x:Key="Mono" TargetType="TextBox">
             <Setter Property="FontFamily" Value="Consolas"/>
@@ -36,7 +37,36 @@
                        Text="{Binding Collections.Notice}"/>
             <TabControl>
                 <TabItem Header="Collections">
-                    <TreeView x:Name="Tree" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged">
+                    <TreeView x:Name="Tree" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged"
+                              PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown">
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <!-- A context menu is outside the visual tree, so it reaches the view model through the item's Tag. -->
+                                <Setter Property="Tag" Value="{Binding DataContext.Collections, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                <Setter Property="ContextMenu">
+                                    <Setter.Value>
+                                        <ContextMenu>
+                                            <MenuItem Header="Rename..." Command="{Binding PlacementTarget.Tag.RenameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Duplicate" Command="{Binding PlacementTarget.Tag.DuplicateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            <MenuItem Header="Move to"
+                                                      Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      ItemsSource="{Binding PlacementTarget.Tag.MoveTargets, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      Visibility="{Binding PlacementTarget.Tag.CanMove, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem.ItemContainerStyle>
+                                                    <Style TargetType="MenuItem">
+                                                        <Setter Property="Header" Value="{Binding Name}"/>
+                                                        <Setter Property="CommandParameter" Value="{Binding}"/>
+                                                        <Setter Property="Command" Value="{Binding Tag.MoveCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                                    </Style>
+                                                </MenuItem.ItemContainerStyle>
+                                            </MenuItem>
+                                            <Separator/>
+                                            <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        </ContextMenu>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </TreeView.ItemContainerStyle>
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Requests}">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>

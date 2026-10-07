@@ -438,4 +438,58 @@ public class MainViewModelTests
 
         Assert.False(asked);
     }
+
+    // ---- manage collections ----
+
+    [Fact]
+    public void Renaming_a_request_renames_the_open_tab_so_the_next_save_keeps_the_new_name()
+    {
+        var saved = new RequestDef { Name = "old", Url = "http://x/a" };
+        var data = new AppData { Collections = { new Collection { Name = "c", Requests = { saved } } } };
+        var vm = Vm(data);
+        vm.Collections.OnSelectionChanged(saved);
+        vm.Collections.AskRename = _ => "new";
+
+        vm.Collections.RenameCommand.Execute(null);
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal("new", vm.Editor.Name);
+        Assert.Equal("new", data.Collections[0].Requests.Single().Name);
+    }
+
+    [Fact]
+    public void A_tab_whose_name_was_edited_keeps_its_own_name_when_the_request_is_renamed()
+    {
+        var saved = new RequestDef { Name = "old", Url = "http://x/a" };
+        var data = new AppData { Collections = { new Collection { Name = "c", Requests = { saved } } } };
+        var vm = Vm(data);
+        vm.Collections.OnSelectionChanged(saved);
+        vm.Editor.Name = "my edit";
+        vm.Collections.AskRename = _ => "new";
+
+        vm.Collections.RenameCommand.Execute(null);
+
+        Assert.Equal("my edit", vm.Editor.Name);
+    }
+
+    [Fact]
+    public void After_a_move_save_overwrites_in_the_new_collection_without_asking()
+    {
+        var saved = new RequestDef { Name = "a", Url = "http://x/1" };
+        var data = new AppData
+        {
+            Collections = { new Collection { Name = "from", Requests = { saved } }, new Collection { Name = "to" } }
+        };
+        var vm = Vm(data);
+        var shown = Confirm(vm, d => d.Name = "unexpected");
+        vm.Collections.OnSelectionChanged(saved);
+        vm.Collections.MoveCommand.Execute(data.Collections[1]);
+
+        vm.Editor.Url = "http://x/2";
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(0, shown());
+        Assert.Empty(data.Collections[0].Requests);
+        Assert.Equal("http://x/2", data.Collections[1].Requests.Single().Url);
+    }
 }

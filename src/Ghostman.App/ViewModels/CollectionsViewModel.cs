@@ -9,6 +9,7 @@ namespace Ghostman.ViewModels;
 public class CollectionsViewModel : ObservableObject
 {
     Collection? current;         // collection that Save writes into
+    object? selected;
     string newName = "", notice = "";
 
     public CollectionsViewModel(ObservableCollection<Collection> items)
@@ -18,6 +19,10 @@ public class CollectionsViewModel : ObservableObject
         DeleteCommand = new(Delete);
         ImportCommand = new(Import);
         ExportCommand = new(Export);
+        RenameCommand = new(Rename);
+        DuplicateCommand = new(Duplicate);
+        MoveCommand = new(MoveTo);
+        Items.CollectionChanged += (_, _) => Raise(nameof(MoveTargets));
     }
 
     public ObservableCollection<Collection> Items { get; }
@@ -26,6 +31,15 @@ public class CollectionsViewModel : ObservableObject
     public RelayCommand DeleteCommand { get; }
     public RelayCommand ImportCommand { get; }
     public RelayCommand ExportCommand { get; }
+    public RelayCommand RenameCommand { get; }
+    public RelayCommand DuplicateCommand { get; }
+    public RelayCommand<Collection> MoveCommand { get; }
+
+    /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
+    public Func<string, string?>? AskRename { get; set; }
+
+    /// <summary>Raised after a request is renamed so open tabs can follow (request, old name).</summary>
+    public event Action<RequestDef, string>? RequestRenamed;
 
     /// <summary>Set by the view: lets the user pick a Postman file to import; null when cancelled.</summary>
     public Func<string?>? AskImportPath { get; set; }
@@ -38,7 +52,18 @@ public class CollectionsViewModel : ObservableObject
     public event Action<RequestDef>? RequestOpened;
 
     /// <summary>The tree's selected node: a collection or a request.</summary>
-    public object? Selected { get; set; }
+    public object? Selected
+    {
+        get => selected;
+        set { selected = value; Raise(); Raise(nameof(CanMove)); Raise(nameof(MoveTargets)); }
+    }
+
+    /// <summary>True when the selected request could go to another collection.</summary>
+    public bool CanMove => MoveTargets.Count > 0;
+
+    /// <summary>Collections the selected request can be moved to: every one except the one it is in.</summary>
+    public IReadOnlyList<Collection> MoveTargets =>
+        selected is RequestDef r ? Items.Where(c => !c.Requests.Contains(r)).ToList() : [];
 
     public void OnSelectionChanged(object? node)
     {
@@ -117,11 +142,14 @@ public class CollectionsViewModel : ObservableObject
         }
     }
 
-    // "Name", then "Name (2)", "Name (3)"... so an import never silently merges with or hides an existing collection.
-    string UniqueName(string name)
+    // "Name", then "Name (2)", "Name (3)"... so an import or copy never silently merges with or hides an existing one.
+    string UniqueName(string name) => UniqueName(name, Items.Select(c => c.Name));
+
+    static string UniqueName(string name, IEnumerable<string> taken)
     {
+        var existing = taken.ToHashSet();
         var candidate = name;
-        for (var n = 2; Items.Any(c => c.Name == candidate); n++) candidate = $"{name} ({n})";
+        for (var n = 2; existing.Contains(candidate); n++) candidate = $"{name} ({n})";
         return candidate;
     }
 
@@ -136,6 +164,59 @@ public class CollectionsViewModel : ObservableObject
         if (NewName.Trim() == "") return;
         Create(NewName);
         NewName = "";
+    }
+
+    void Rename()
+    {
+        switch (Selected)
+        {
+            case Collection c when Ask(c.Name) is { } name:
+                c.Name = name;
+                break;
+            case RequestDef r when Ask(r.Name) is { } name:
+                var old = r.Name;
+                r.Name = name;
+                RequestRenamed?.Invoke(r, old);
+                break;
+        }
+    }
+
+    // The trimmed new name, or null when cancelled, blank or unchanged.
+    string? Ask(string current)
+    {
+        var name = AskRename?.Invoke(current)?.Trim();
+        return string.IsNullOrEmpty(name) || name == current ? null : name;
+    }
+
+    void Duplicate()
+    {
+        switch (Selected)
+        {
+            case Collection c:
+                var copy = c.Duplicate();
+                copy.Name = UniqueName(c.Name + " (copy)");
+                Items.Insert(Items.IndexOf(c) + 1, copy);
+                break;
+            case RequestDef r:
+                var home = Items.First(x => x.Requests.Contains(r));
+                var dup = r.Duplicate();
+                dup.Name = UniqueName(r.Name + " (copy)", home.Requests.Select(x => x.Name));
+                home.Requests.Insert(home.Requests.IndexOf(r) + 1, dup);
+                break;
+        }
+    }
+
+    // Moves the selected request itself (not a copy), so tabs that have it open stay linked to it.
+    void MoveTo(Collection target)
+    {
+        if (Selected is not RequestDef r || !Items.Contains(target)) return;
+        var from = Items.FirstOrDefault(c => c.Requests.Contains(r));
+        if (from == null || from == target) return;
+        from.Requests.Remove(r);
+        target.Requests.Add(r);
+        current = target;
+        Raise(nameof(MoveTargets));
+        Raise(nameof(CanMove));
     }
 
     void Delete()

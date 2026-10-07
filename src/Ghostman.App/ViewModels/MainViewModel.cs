@@ -26,6 +26,7 @@ public class MainViewModel : ObservableObject
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
+        Collections.RequestRenamed += OnRequestRenamed;
         Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); };
 
         SaveCommand = new(Save);
@@ -96,6 +97,13 @@ public class MainViewModel : ObservableObject
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone());
         return true;
+    }
+
+    // A tab editing the renamed request follows the new name; otherwise its next Save would put the old one back.
+    void OnRequestRenamed(RequestDef request, string oldName)
+    {
+        foreach (var tab in Tabs.Items.Where(t => t.Origin == request && t.Editor.Name == oldName))
+            tab.Editor.Name = request.Name;
     }
 
     // Adds the live response to the stored request's saved responses. A request that is not stored yet
