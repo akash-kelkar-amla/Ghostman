@@ -70,6 +70,7 @@
                 </TabControl>
             </DockPanel>
             <DockPanel Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right" x:Name="SaveAsButton" Content="Save as..." Width="70" Margin="4,0,0,0" Command="{Binding SaveAsCommand}"/>
                 <Button DockPanel.Dock="Right" Content="Save" Width="60" Margin="4,0,0,0" Command="{Binding SaveCommand}"/>
                 <TextBox DockPanel.Dock="Right" Width="160" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
                 <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="70" Margin="4,0,0,0" IsDefault="True" Command="{Binding Tabs.Selected.SendCommand}"/>

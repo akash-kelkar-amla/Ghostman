@@ -28,6 +28,7 @@ public class MainViewModel : ObservableObject
         Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); };
 
         SaveCommand = new(Save);
+        SaveAsCommand = new(SaveAs);
     }
 
     public TabsViewModel Tabs { get; }
@@ -35,6 +36,10 @@ public class MainViewModel : ObservableObject
     public HistoryViewModel History { get; }
     public EnvironmentsViewModel Environments { get; }
     public RelayCommand SaveCommand { get; }
+    public RelayCommand SaveAsCommand { get; }
+
+    /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
+    public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
 
     /// <summary>The selected tab's editor and response, so views bind to one shared panel.</summary>
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
@@ -55,11 +60,24 @@ public class MainViewModel : ObservableObject
         History.Add(request.Clone());
     }
 
+    // Save overwrites a request that is already stored; otherwise it behaves like Save as.
     void Save()
     {
         var tab = Tabs.Selected;
-        var saved = Collections.Save(tab.Editor.Request.Clone(), tab.Origin);
-        if (saved == null) tab.Response.Status = "Add a collection first.";
-        else tab.Origin = saved;
+        var saved = Collections.Overwrite(tab.Editor.Request.Clone(), tab.Origin);
+        if (saved != null) tab.Origin = saved;
+        else SaveAs();
+    }
+
+    void SaveAs()
+    {
+        var tab = Tabs.Selected;
+        var editor = tab.Editor;
+        var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url);
+        if (AskSaveTarget?.Invoke(dialog) != true) return;
+
+        var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection!;
+        editor.Name = dialog.Name.Trim();
+        tab.Origin = Collections.AddTo(target, editor.Request.Clone());
     }
 }

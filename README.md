@@ -24,7 +24,7 @@ Build: `dotnet build`. Tests: `dotnet test`.
 - Request builder: method, URL, query params, headers, body (JSON content type is auto-set when the body starts with `{` or `[`).
 - Response viewer: status, time, size, pretty-printed JSON, headers.
 - Auth: Bearer, Basic, API key (header or query string). Only the fields for the selected type are used.
-- Collections: add a collection, select it and press **Save** to store the current request; click a saved request to load it; **Delete** removes the selected collection or request.
+- Collections: **Save** asks for a name and a collection (or a new one) the first time, then overwrites silently; **Save as...** always asks and stores a new copy. Click a saved request to open it in a tab; **Delete** removes the selected collection or request.
 - History: last 100 sent requests, click to reload.
 - Environments: **Edit** next to the environment selector to add environments and `{{variable}}` values. Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
 
