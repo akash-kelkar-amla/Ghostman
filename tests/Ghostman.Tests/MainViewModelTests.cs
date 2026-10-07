@@ -190,4 +190,252 @@ public class MainViewModelTests
         Assert.Equal("No response yet", other.Response.Status);
         Assert.Single(vm.History.Items);
     }
+
+    // ---- saved responses ----
+
+    static async Task SendOne(MainViewModel vm, string url = "http://x.test/a")
+    {
+        vm.Editor.Url = url;
+        vm.Tabs.Selected.SendCommand.Execute(null);
+        await Task.Delay(150);
+    }
+
+    static (MainViewModel vm, AppData data) Stored(out Func<int> shown)
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        shown = Confirm(vm, d => d.Name = "r");
+        vm.Editor.Url = "http://x.test/saved";
+        vm.SaveCommand.Execute(null);
+        return (vm, data);
+    }
+
+    [Fact]
+    public async Task Saving_responses_on_a_stored_request_appends_each_one()
+    {
+        var (vm, data) = Stored(out var shown);
+        await SendOne(vm, "http://x.test/edited-not-saved");
+
+        vm.SaveResponseCommand.Execute(null);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.Equal(1, shown());                                  // dialog only for the request itself
+        var stored = data.Collections[0].Requests.Single();
+        Assert.Equal(2, stored.SavedResponses.Count);
+        Assert.Equal("http://x.test/saved", stored.Url);           // unsaved URL edit not persisted
+        Assert.Same(stored.SavedResponses[1], vm.Response.SelectedSaved);
+        Assert.StartsWith("Saved as", vm.Response.Notice);
+    }
+
+    [Fact]
+    public async Task A_saved_response_cannot_be_saved_twice()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+
+        vm.SaveResponseCommand.Execute(null);   // still showing the saved one
+
+        Assert.Single(data.Collections[0].Requests.Single().SavedResponses);
+    }
+
+    [Fact]
+    public async Task Save_response_on_an_unstored_request_runs_the_save_dialog_first()
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        var shown = Confirm(vm, d => d.Name = "r");
+        await SendOne(vm);
+
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.Equal(1, shown());
+        Assert.Equal("ok", data.Collections[0].Requests.Single().SavedResponses.Single().Body);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_dialog_saves_neither_request_nor_response()
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        vm.AskSaveTarget = _ => false;
+        await SendOne(vm);
+
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.Empty(data.Collections[0].Requests);
+        Assert.Equal("Response not saved.", vm.Response.Notice);
+    }
+
+    [Fact]
+    public void Save_response_without_a_response_does_nothing()
+    {
+        var data = WithCollections("one");
+        var vm = Vm(data);
+        var shown = Confirm(vm);
+
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.Equal(0, shown());
+        Assert.Empty(data.Collections[0].Requests);
+    }
+
+    [Fact]
+    public async Task Overwriting_the_request_keeps_its_saved_responses()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+
+        vm.Editor.Url = "http://x.test/changed";
+        vm.SaveCommand.Execute(null);
+
+        var stored = data.Collections[0].Requests.Single();
+        Assert.Equal("http://x.test/changed", stored.Url);
+        Assert.Single(stored.SavedResponses);
+        Assert.Single(vm.Tabs.Selected.SavedResponses);
+    }
+
+    [Fact]
+    public async Task History_and_save_as_copies_start_without_saved_responses()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        await SendOne(vm);
+
+        vm.SaveAsCommand.Execute(null);
+
+        Assert.All(vm.History.Items, h => Assert.Empty(h.SavedResponses));
+        Assert.Equal(2, data.Collections[0].Requests.Count);
+        Assert.Empty(data.Collections[0].Requests[1].SavedResponses);
+    }
+
+    [Fact]
+    public void Reopening_a_stored_request_shows_its_latest_saved_response_and_lists_all()
+    {
+        var saved = new RequestDef { Name = "a" };
+        saved.SavedResponses.Add(new SavedResponse { Name = "first", Status = 200, Body = "one", SavedAt = DateTime.UtcNow });
+        saved.SavedResponses.Add(new SavedResponse { Name = "second", Status = 200, Body = "two", SavedAt = DateTime.UtcNow });
+        var data = new AppData { Collections = { new Collection { Name = "c", Requests = { saved } } } };
+        var vm = Vm(data);
+
+        vm.Collections.OnSelectionChanged(saved);
+
+        Assert.Equal("two", vm.Response.Body);
+        Assert.Equal(2, vm.Tabs.Selected.SavedResponses.Count);
+        Assert.Equal("second", vm.Response.SelectedSaved!.Name);
+    }
+
+    [Fact]
+    public async Task Rename_changes_the_name_and_refreshes_the_status()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        vm.AskRename = current => "  happy path ";
+
+        vm.RenameResponseCommand.Execute(null);
+
+        Assert.Equal("happy path", data.Collections[0].Requests[0].SavedResponses.Single().Name);
+        Assert.StartsWith("Saved \"happy path\"", vm.Response.Status);
+    }
+
+    [Fact]
+    public async Task Rename_cancel_blank_or_unchanged_keeps_the_name()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        var original = data.Collections[0].Requests[0].SavedResponses.Single().Name;
+
+        foreach (var answer in new string?[] { null, "   ", original })
+        {
+            vm.AskRename = _ => answer;
+            vm.RenameResponseCommand.Execute(null);
+            Assert.Equal(original, data.Collections[0].Requests[0].SavedResponses.Single().Name);
+        }
+    }
+
+    [Fact]
+    public void Rename_and_delete_without_a_selected_saved_response_do_nothing()
+    {
+        var vm = Vm();
+        var asked = false;
+        vm.AskRename = _ => { asked = true; return "x"; };
+
+        vm.RenameResponseCommand.Execute(null);
+        vm.DeleteResponseCommand.Execute(null);
+
+        Assert.False(asked);
+    }
+
+    [Fact]
+    public async Task Delete_removes_it_and_falls_back_to_the_previous_then_to_empty()
+    {
+        var (vm, data) = Stored(out _);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        await SendOne(vm);
+        vm.SaveResponseCommand.Execute(null);
+        var list = data.Collections[0].Requests[0].SavedResponses;
+        var first = list[0];
+
+        vm.DeleteResponseCommand.Execute(null);          // deletes the second (selected)
+        Assert.Single(list);
+        Assert.Same(first, vm.Response.SelectedSaved);
+
+        vm.DeleteResponseCommand.Execute(null);          // deletes the last one
+        Assert.Empty(list);
+        Assert.Null(vm.Response.Last);
+        Assert.Equal("Saved response deleted.", vm.Response.Notice);
+    }
+
+    [Fact]
+    public async Task Export_writes_the_body_to_the_chosen_path()
+    {
+        var vm = Vm();
+        await SendOne(vm);
+        var path = Path.Combine(Path.GetTempPath(), $"gm-export-{Guid.NewGuid()}.txt");
+        string? suggested = null;
+        vm.AskExportPath = s => { suggested = s; return path; };
+
+        vm.ExportResponseCommand.Execute(null);
+
+        try
+        {
+            Assert.Equal("response.txt", suggested);
+            Assert.Equal("ok", File.ReadAllText(path));
+            Assert.StartsWith("Exported to", vm.Response.Notice);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Export_cancel_and_failure_are_handled()
+    {
+        var vm = Vm();
+        await SendOne(vm);
+
+        vm.AskExportPath = _ => null;
+        vm.ExportResponseCommand.Execute(null);
+        Assert.Equal("", vm.Response.Notice);
+
+        vm.AskExportPath = _ => Path.Combine(Path.GetTempPath(), "no-such-dir-" + Guid.NewGuid(), "f.txt");
+        vm.ExportResponseCommand.Execute(null);
+        Assert.StartsWith("Export failed", vm.Response.Notice);
+    }
+
+    [Fact]
+    public void Export_without_a_response_does_nothing()
+    {
+        var vm = Vm();
+        var asked = false;
+        vm.AskExportPath = _ => { asked = true; return null; };
+
+        vm.ExportResponseCommand.Execute(null);
+
+        Assert.False(asked);
+    }
 }

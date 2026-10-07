@@ -23,6 +23,7 @@ Build: `dotnet build`. Tests: `dotnet test`.
 - Request tabs: open several requests at once (**+** to add, **×** to close); each tab keeps its own edits, response and in-flight send. Opening a saved request that is already open selects its tab.
 - Request builder: method, URL, query params, headers, body (JSON content type is auto-set when the body starts with `{` or `[`).
 - Response viewer: status, time, size, pretty-printed JSON, headers.
+- Saved responses: **Save response** adds the shown response to the stored request (asks to save the request first if needed). A request can keep many; pick one from the dropdown above the response, **Rename...** or **Delete** it. Opening a request shows its latest saved response. **Export...** writes the shown response body to a file.
 - Auth: Bearer, Basic, API key (header or query string). Only the fields for the selected type are used.
 - Collections: **Save** asks for a name and a collection (or a new one) the first time, then overwrites silently; **Save as...** always asks and stores a new copy. Click a saved request to open it in a tab; **Delete** removes the selected collection or request.
 - History: last 100 sent requests, click to reload.

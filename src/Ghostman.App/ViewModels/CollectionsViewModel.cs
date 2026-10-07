@@ -41,12 +41,15 @@ public class CollectionsViewModel : ObservableObject
     /// <summary>The collection last selected in the tree (or the parent of the selected request), if it still exists.</summary>
     public Collection? Current => current != null && Items.Contains(current) ? current : null;
 
+    public bool IsStored(RequestDef? request) => request != null && Items.Any(c => c.Requests.Contains(request));
+
     /// <summary>Replaces <paramref name="origin"/> in its collection. Returns the stored copy, or null if origin is not stored anywhere.</summary>
     public RequestDef? Overwrite(RequestDef copy, RequestDef? origin)
     {
         var home = origin == null ? null : Items.FirstOrDefault(c => c.Requests.Contains(origin));
         if (home == null) return null;
-        home.Requests[home.Requests.IndexOf(origin!)] = copy;
+        copy.SavedResponses = origin!.SavedResponses; // edits never touch the stored responses
+        home.Requests[home.Requests.IndexOf(origin)] = copy;
         return copy;
     }
 

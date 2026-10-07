@@ -1,3 +1,4 @@
+using System.IO;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
@@ -28,7 +29,11 @@ public class MainViewModel : ObservableObject
         Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); };
 
         SaveCommand = new(Save);
-        SaveAsCommand = new(SaveAs);
+        SaveAsCommand = new(() => SaveAs());
+        SaveResponseCommand = new(SaveResponse);
+        RenameResponseCommand = new(RenameResponse);
+        DeleteResponseCommand = new(DeleteResponse);
+        ExportResponseCommand = new(ExportResponse);
     }
 
     public TabsViewModel Tabs { get; }
@@ -37,9 +42,19 @@ public class MainViewModel : ObservableObject
     public EnvironmentsViewModel Environments { get; }
     public RelayCommand SaveCommand { get; }
     public RelayCommand SaveAsCommand { get; }
+    public RelayCommand SaveResponseCommand { get; }
+    public RelayCommand RenameResponseCommand { get; }
+    public RelayCommand DeleteResponseCommand { get; }
+    public RelayCommand ExportResponseCommand { get; }
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
     public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
+
+    /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
+    public Func<string, string?>? AskExportPath { get; set; }
+
+    /// <summary>Set by the view to ask for a new name; takes the current name, returns the new one or null.</summary>
+    public Func<string, string?>? AskRename { get; set; }
 
     /// <summary>The selected tab's editor and response, so views bind to one shared panel.</summary>
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
@@ -69,15 +84,75 @@ public class MainViewModel : ObservableObject
         else SaveAs();
     }
 
-    void SaveAs()
+    /// <returns>True when the request was stored; false when the user cancelled.</returns>
+    bool SaveAs()
     {
         var tab = Tabs.Selected;
         var editor = tab.Editor;
         var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url);
-        if (AskSaveTarget?.Invoke(dialog) != true) return;
+        if (AskSaveTarget?.Invoke(dialog) != true) return false;
 
         var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection!;
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone());
+        return true;
+    }
+
+    // Adds the live response to the stored request's saved responses. A request that is not stored yet
+    // goes through the save dialog first; cancelling it saves nothing.
+    void SaveResponse()
+    {
+        var tab = Tabs.Selected;
+        var response = tab.Response;
+        if (!response.CanSave) return;
+        var shown = response.Last!;
+
+        if (!Collections.IsStored(tab.Origin) && !SaveAs())
+        {
+            response.Notice = "Response not saved.";
+            return;
+        }
+        var saved = shown.ToSaved(DateTime.UtcNow);
+        tab.Origin!.SavedResponses.Add(saved);
+        response.SelectedSaved = saved;
+        response.Notice = $"Saved as \"{saved.Name}\".";
+    }
+
+    void RenameResponse()
+    {
+        var response = Tabs.Selected.Response;
+        if (response.SelectedSaved is not { } saved) return;
+        var name = AskRename?.Invoke(saved.Name)?.Trim();
+        if (string.IsNullOrEmpty(name) || name == saved.Name) return;
+        saved.Name = name;
+        response.Refresh();
+        response.Notice = "Renamed.";
+    }
+
+    void DeleteResponse()
+    {
+        var tab = Tabs.Selected;
+        if (tab.Response.SelectedSaved is not { } saved || tab.Origin == null) return;
+        tab.Origin.SavedResponses.Remove(saved);
+        if (tab.Origin.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
+        else tab.Response.Clear();
+        tab.Response.Notice = "Saved response deleted.";
+    }
+
+    void ExportResponse()
+    {
+        var response = Tabs.Selected.Response;
+        if (response.Last is not { IsHttpResponse: true } shown) return;
+        var path = AskExportPath?.Invoke(ResponseFile.SuggestedName(shown));
+        if (path == null) return;
+        try
+        {
+            ResponseFile.Write(path, shown);
+            response.Notice = $"Exported to {path}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            response.Notice = $"Export failed: {e.Message}";
+        }
     }
 }
