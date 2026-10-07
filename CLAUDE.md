@@ -1,0 +1,27 @@
+# Ghostman – working agreement
+
+WPF (.NET 8) Postman clone. See README.md for run instructions and docs/adr for architecture decisions.
+
+## Git rules
+- **Never commit or push to `main`** unless the user explicitly asks for it in that message.
+- All implementation happens on a feature branch (`feature/<topic>`) and reaches `main` only through a pull request.
+- Check `git branch --show-current` before the first commit of a session.
+
+## Workflow for every change
+1. **Architecture decisions** (new layer, dependency, storage, structure change): invoke `/senior-architect` first and record the decision as an ADR in `docs/adr/`.
+2. **Development**: invoke `/ponytail:ponytail` while writing code (smallest working change, reuse before adding) – inside the structure below, not instead of it.
+3. **Tests and verification**: invoke `/csharp-xunit` to write the test cases (`tests/Ghostman.Tests`) and verify the outcome before opening the PR. `dotnet test` must pass; UI paths are also verified by driving the real window.
+4. **UI/design changes** (layout, styling, XAML): invoke `/wpf-best-practices`.
+
+A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
+
+## Structure (see ADR 0001)
+- `src/Ghostman.Core` – UI-free logic, reusable by any front end: `Models`, `Variables`, `Http` (request building and execution), `Storage`. No WPF references.
+- `src/Ghostman.App` – WPF only: `Views` (XAML, no logic beyond view wiring), `ViewModels` (all UI logic, one per feature), `Mvvm` (tiny base classes), composition root in `App.xaml.cs`.
+- `tests/Ghostman.Tests` – xUnit. Core logic and view models are tested without opening a window.
+
+Adding a feature: logic goes in Core (or a ViewModel if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
+
+## Stack notes
+- Windows-only WPF; no NuGet packages in src (xUnit only in tests). Add one only with an ADR.
+- Data lives in `%APPDATA%\Ghostman\data.json`.

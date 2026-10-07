@@ -1,0 +1,11 @@
+using System.Collections.ObjectModel;
+
+namespace Ghostman.Core.Models;
+
+public class AppData
+{
+    public ObservableCollection<Collection> Collections { get; set; } = new();
+    public ObservableCollection<EnvironmentSet> Envs { get; set; } = new();
+    public ObservableCollection<RequestDef> History { get; set; } = new();
+    public string ActiveEnv { get; set; } = "";
+}

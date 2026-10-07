@@ -1,0 +1,55 @@
+using Ghostman.Core.Models;
+using Ghostman.Core.Storage;
+
+namespace Ghostman.Tests;
+
+public class JsonAppDataStoreTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "ghostman-tests-" + Guid.NewGuid());
+    string FilePath => Path.Combine(dir, "data.json");
+
+    public void Dispose() { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+
+    [Fact]
+    public void Missing_file_loads_empty_data() =>
+        Assert.Empty(new JsonAppDataStore(FilePath).Load().Collections);
+
+    [Fact]
+    public void Corrupt_file_loads_empty_data()
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(FilePath, "{ not json");
+
+        Assert.Empty(new JsonAppDataStore(FilePath).Load().Collections);
+    }
+
+    [Fact]
+    public void Save_then_load_round_trips_everything()
+    {
+        var data = new AppData { ActiveEnv = "dev" };
+        var req = new RequestDef { Name = "r", Url = "http://x", Auth = new() { Type = AuthType.Bearer, Token = "t" } };
+        req.Headers.Add(new() { Key = "h", Value = "v" });
+        data.Collections.Add(new Collection { Name = "c", Requests = { req } });
+        data.Envs.Add(new EnvironmentSet { Name = "dev", Vars = { new() { Key = "k", Value = "v" } } });
+
+        var store = new JsonAppDataStore(FilePath);
+        store.Save(data);
+        var back = store.Load();
+
+        Assert.Equal("dev", back.ActiveEnv);
+        var r = back.Collections.Single().Requests.Single();
+        Assert.Equal(AuthType.Bearer, r.Auth.Type);
+        Assert.Equal("h", r.Headers.Single().Key);
+        Assert.Equal("k", back.Envs.Single().Vars.Single().Key);
+    }
+
+    [Fact]
+    public void Auth_type_is_stored_as_a_readable_string()
+    {
+        var data = new AppData();
+        data.History.Add(new RequestDef { Auth = new() { Type = AuthType.Basic } });
+        new JsonAppDataStore(FilePath).Save(data);
+
+        Assert.Contains("\"Basic\"", File.ReadAllText(FilePath));
+    }
+}
