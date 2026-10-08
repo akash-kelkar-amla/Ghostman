@@ -10,6 +10,7 @@ using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
 using Ghostman.ViewModels;
 using Ghostman.Views;
+using static Ghostman.Tests.UiHarness;
 
 namespace Ghostman.Tests;
 
@@ -20,27 +21,6 @@ namespace Ghostman.Tests;
 /// </summary>
 public class ResponseScrollTests
 {
-    class MemoryStore : IAppDataStore
-    {
-        public AppData Load() => new();
-        public void Save(AppData d) { }
-    }
-
-    static void OnSta(Action action)
-    {
-        Exception? error = null;
-        var thread = new Thread(() => { try { action(); } catch (Exception e) { error = e; } });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
-    }
-
-    static void Pump(Window w) => w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
-
-    static string BigJson(int users) =>
-        "{\"users\":[" + string.Join(",", Enumerable.Range(1, users).Select(i => $"{{\"id\":{i},\"name\":\"user number {i}\",\"email\":\"user{i}@example.com\"}}")) + "]}";
-
     static T? Descendant<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -53,7 +33,7 @@ public class ResponseScrollTests
     }
 
     static ScrollViewer ScrollerOf(FrameworkElement element) =>
-        element is TextBox box ? (ScrollViewer)box.Template.FindName("PART_ContentHost", box) : Descendant<ScrollViewer>(element)!;
+        element is System.Windows.Controls.Primitives.TextBoxBase box ? (ScrollViewer)box.Template.FindName("PART_ContentHost", box) : Descendant<ScrollViewer>(element)!;
 
     static bool IsInside(DependencyObject? node, DependencyObject ancestor)
     {
@@ -83,7 +63,7 @@ public class ResponseScrollTests
         from fy in new[] { 0.05, 0.3, 0.55, 0.8, 0.95 } from fx in new[] { 0.05, 0.3, 0.55, 0.8, 0.95 } select (fx, fy);
 
     // Real input raises PreviewMouseWheel (tunnelling) and then MouseWheel (bubbling) on the element under the mouse.
-    static void Wheel(Window w, UIElement target, int notches)
+    static void Wheel(Window w, IInputElement target, int notches)
     {
         for (var i = 0; i < notches; i++)
         {
@@ -101,30 +81,12 @@ public class ResponseScrollTests
         }
     }
 
-    static void InWindow(Action<Window, MainViewModel> test) => OnSta(() =>
-    {
-        var vm = new MainViewModel(new MemoryStore(), new RequestExecutor(new HttpClient()));
-        var window = new MainWindow(vm)
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, Width = 1200, Height = 760, ShowInTaskbar = false,
-        };
-        window.Show();
-        try
-        {
-            var body = BigJson(300);
-            vm.Response.Show(new ResponseResult(200, "OK", 1, body.Length, "", body, null));
-            Pump(window);
-            test(window, vm);
-        }
-        finally { window.Close(); }
-    });
-
     // A message TextBlock overlaid on the tree used to catch every click and wheel notch, so nothing reached
     // the tree. Hit-test the whole area of each view to prove nothing sits on top of the body.
     [Theory]
     [InlineData(ResponseView.Tree, "ResponseTree")]
-    [InlineData(ResponseView.Pretty, "ResponseBody")]
-    [InlineData(ResponseView.Raw, "ResponseBody")]
+    [InlineData(ResponseView.Pretty, "ResponseBodyColoured")]
+    [InlineData(ResponseView.Raw, "ResponseBodyColoured")]
     public void Nothing_overlays_the_response_body_so_the_mouse_always_reaches_it(ResponseView mode, string name) => InWindow((window, vm) =>
     {
         vm.Response.ViewMode = mode;
@@ -145,7 +107,7 @@ public class ResponseScrollTests
     {
         vm.Response.ViewMode = mode;
         Pump(window);
-        var box = (TextBox)window.FindName("ResponseBody");
+        var box = (RichTextBox)window.FindName("ResponseBodyColoured");
         var scroller = ScrollerOf(box);
         Assert.True(scroller.ScrollableHeight > 0, $"{mode}: there must be something to scroll vertically");
 
@@ -153,8 +115,34 @@ public class ResponseScrollTests
         {
             scroller.ScrollToVerticalOffset(0);
             Pump(window);
-            Wheel(window, (UIElement)HitAt(window, box, fx, fy)!, 3);
+            Wheel(window, (IInputElement)HitAt(window, box, fx, fy)!, 3);
             Assert.True(scroller.VerticalOffset > 0, $"{mode}: wheel at ({fx:0.##},{fy:0.##}) did not scroll the body");
+        }
+    });
+
+    // Bodies over the rich-view limit use the plain text box; it must be reachable and scroll too.
+    [Fact]
+    public void A_body_too_large_for_the_rich_view_uses_the_plain_box_which_scrolls_and_is_not_overlaid() => InWindow((window, vm) =>
+    {
+        var huge = "{\"text\":\"" + new string('x', ResponseViewModel.MaxRichChars) + "\",\"n\":[" + string.Join(",", Enumerable.Range(0, 2000)) + "]}";
+        vm.Response.Show(new ResponseResult(200, "OK", 1, huge.Length, "", huge, null));
+        vm.Response.ViewMode = ResponseView.Raw;
+        Pump(window);
+        var plain = (TextBox)window.FindName("ResponseBody");
+        var rich = (RichTextBox)window.FindName("ResponseBodyColoured");
+        var scroller = ScrollerOf(plain);
+
+        Assert.True(plain.IsVisible);
+        Assert.False(rich.IsVisible);
+        Assert.True(scroller.ScrollableHeight > 0);
+        foreach (var (fx, fy) in Grid())
+        {
+            var hit = HitAt(window, plain, fx, fy);
+            Assert.True(IsInside(hit, plain), $"at ({fx:0.##},{fy:0.##}) the mouse hits {Describe(hit, window)}");
+            scroller.ScrollToVerticalOffset(0);
+            Pump(window);
+            Wheel(window, (IInputElement)hit!, 3);
+            Assert.True(scroller.VerticalOffset > 0, $"wheel at ({fx:0.##},{fy:0.##}) did not scroll the plain box");
         }
     });
 
@@ -173,7 +161,7 @@ public class ResponseScrollTests
         {
             scroller.ScrollToVerticalOffset(0);
             Pump(window);
-            Wheel(window, (UIElement)HitAt(window, tree, fx, fy)!, 3);
+            Wheel(window, (IInputElement)HitAt(window, tree, fx, fy)!, 3);
             Assert.True(scroller.VerticalOffset > 0, $"wheel at ({fx:0.##},{fy:0.##}) did not scroll the tree");
         }
     });

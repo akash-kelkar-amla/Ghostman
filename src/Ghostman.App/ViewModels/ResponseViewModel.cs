@@ -11,6 +11,9 @@ public class ResponseViewModel : ObservableObject
     const string Empty = "No response yet";
     const int MaxMatches = 10_000;
 
+    /// <summary>Longer bodies use a plain text box: a rich document of tens of thousands of runs would make the window sluggish.</summary>
+    public const int MaxRichChars = 200_000;
+
     public static ResponseView[] ViewModes { get; } = Enum.GetValues<ResponseView>();
 
     string status = Empty, body = "", headers = "", notice = "", searchText = "", treeMessage = "";
@@ -19,6 +22,7 @@ public class ResponseViewModel : ObservableObject
     ResponseView viewMode = ResponseView.Pretty;
     readonly List<int> matches = new();
     int currentMatch = -1;
+    ColouredText? coloured;
 
     public ResponseViewModel()
     {
@@ -79,6 +83,18 @@ public class ResponseViewModel : ObservableObject
 
     public bool IsTextView => viewMode != ResponseView.Tree;
     public bool IsTreeView => viewMode == ResponseView.Tree;
+
+    /// <summary>
+    /// The text shown in the rich view, with its coloured tokens: JSON gets colours in Pretty view; Raw view, non-JSON
+    /// text and the like carry no tokens and show plain. Null in Tree view, for an empty body, and for bodies over
+    /// <see cref="MaxRichChars"/>, which use the plain text box. The rich view also marks the current search match.
+    /// </summary>
+    public ColouredText? Coloured { get => coloured; private set { coloured = value; Raise(); } }
+
+    public bool UseRichView => coloured != null;
+
+    /// <summary>The plain text box is shown only for bodies too large for the rich view.</summary>
+    public bool UsePlainBox => IsTextView && coloured == null && body.Length > 0;
 
     /// <summary>The text that Copy and Export use: the raw body in Raw view, otherwise indented when it is JSON.</summary>
     public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body);
@@ -213,9 +229,18 @@ public class ResponseViewModel : ObservableObject
     void Redisplay()
     {
         Body = DisplayText;
+        Coloured = ComputeColoured();
+        Raise(nameof(UseRichView));
+        Raise(nameof(UsePlainBox));
         RebuildTree();
         RecomputeMatches();      // after Body so the highlight lands on the new text
         Raise(nameof(DisplayText));
+    }
+
+    ColouredText? ComputeColoured()
+    {
+        if (!IsTextView || body.Length == 0 || body.Length > MaxRichChars) return null;
+        return new ColouredText(body, viewMode == ResponseView.Pretty ? JsonHighlighter.Tokenize(body) : []);
     }
 
     void RebuildTree()

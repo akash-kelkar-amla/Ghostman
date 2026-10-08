@@ -1,0 +1,56 @@
+using System.Net.Http;
+using System.Runtime.ExceptionServices;
+using System.Windows;
+using System.Windows.Threading;
+using Ghostman.Core.Http;
+using Ghostman.Core.Models;
+using Ghostman.Core.Storage;
+using Ghostman.ViewModels;
+using Ghostman.Views;
+
+namespace Ghostman.Tests;
+
+/// <summary>Runs a test against the real main window, shown off-screen, on an STA thread.</summary>
+static class UiHarness
+{
+    class MemoryStore : IAppDataStore
+    {
+        public AppData Load() => new();
+        public void Save(AppData d) { }
+    }
+
+    public static void OnSta(Action action)
+    {
+        Exception? error = null;
+        var thread = new Thread(() => { try { action(); } catch (Exception e) { error = e; } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
+    /// <summary>Lets pending layout and bindings (and Loaded-priority work) run.</summary>
+    public static void Pump(Window w) => w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
+
+    public static string BigJson(int users) =>
+        "{\"users\":[" + string.Join(",", Enumerable.Range(1, users).Select(i => $"{{\"id\":{i},\"name\":\"user number {i}\",\"email\":\"user{i}@example.com\"}}")) + "]}";
+
+    /// <summary>Shows the main window with <paramref name="body"/> (default: 300 users) as the response and runs the test.</summary>
+    public static void InWindow(Action<Window, MainViewModel> test, string? body = null) => OnSta(() =>
+    {
+        var vm = new MainViewModel(new MemoryStore(), new RequestExecutor(new HttpClient()));
+        var window = new MainWindow(vm)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, Width = 1200, Height = 760, ShowInTaskbar = false,
+        };
+        window.Show();
+        try
+        {
+            body ??= BigJson(300);
+            vm.Response.Show(new ResponseResult(200, "OK", 1, body.Length, "", body, null));
+            Pump(window);
+            test(window, vm);
+        }
+        finally { window.Close(); }
+    });
+}
