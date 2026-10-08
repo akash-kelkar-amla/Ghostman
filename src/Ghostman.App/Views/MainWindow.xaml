@@ -202,9 +202,15 @@
                 </TabItem>
                 <TabItem Header="Body">
                     <DockPanel>
-                        <ComboBox x:Name="BodyTypePicker" DockPanel.Dock="Top" Width="200" HorizontalAlignment="Left" Margin="0,4,0,4"
-                                  ItemsSource="{x:Static vm:RequestEditorViewModel.BodyTypes}" SelectedItem="{Binding Editor.BodyType}"
-                                  ToolTip="Raw text/JSON, x-www-form-urlencoded fields, or multipart form-data with files"/>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,4">
+                            <ComboBox x:Name="BodyTypePicker" Width="200"
+                                      ItemsSource="{x:Static vm:RequestEditorViewModel.BodyTypes}" SelectedItem="{Binding Editor.BodyType}"
+                                      ToolTip="Raw text/JSON, x-www-form-urlencoded fields, or multipart form-data with files"/>
+                            <ComboBox x:Name="RawLanguagePicker" Width="120" Margin="6,0,0,0"
+                                      ItemsSource="{x:Static vm:RequestEditorViewModel.RawLanguages}" SelectedItem="{Binding Editor.RawLanguage}"
+                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
+                                      ToolTip="Language of the raw body; sets its Content-Type. Auto picks JSON or text from the content."/>
+                        </StackPanel>
                         <Grid>
                             <TextBox x:Name="RawBodyBox" Style="{StaticResource Mono}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
