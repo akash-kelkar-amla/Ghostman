@@ -495,4 +495,46 @@ public class MainViewModelTests
         Assert.Empty(data.Collections[0].Requests);
         Assert.Equal("http://x/2", data.Collections[1].Requests.Single().Url);
     }
+
+    // ---- response viewer wiring ----
+
+    const string JsonBody = "{\"a\":1,\"b\":[2]}";
+
+    static void ShowJson(MainViewModel vm) =>
+        vm.Response.Show(new Ghostman.Core.Http.ResponseResult(200, "OK", 1, JsonBody.Length, "", JsonBody, null));
+
+    [Fact]
+    public void Export_writes_exactly_what_the_viewer_shows_indented_or_raw()
+    {
+        var vm = Vm();
+        ShowJson(vm);
+        var path = Path.Combine(Path.GetTempPath(), $"gm-view-{Guid.NewGuid()}.json");
+        vm.AskExportPath = _ => path;
+        try
+        {
+            vm.ExportResponseCommand.Execute(null);
+            Assert.Contains("  \"a\": 1", File.ReadAllText(path));   // indented
+
+            vm.Response.ViewMode = ResponseView.Raw;
+            vm.ExportResponseCommand.Execute(null);
+            Assert.Equal(JsonBody, File.ReadAllText(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void The_clipboard_is_wired_to_every_tab_including_ones_opened_later()
+    {
+        var vm = Vm();
+        var copied = new List<string>();
+        vm.SetClipboardText = copied.Add;
+
+        ShowJson(vm);
+        vm.Response.CopyCommand.Execute(null);           // first tab
+        vm.Tabs.NewCommand.Execute(null);
+        ShowJson(vm);
+        vm.Response.CopyCommand.Execute(null);           // a tab created after the delegate was set
+
+        Assert.Equal(2, copied.Count);
+    }
 }

@@ -28,12 +28,11 @@ public class MainViewModel : ObservableObject
         History.RequestOpened += r => Tabs.Open(r);
         Collections.RequestRenamed += OnRequestRenamed;
 
-        // Every tab has its own editor; each asks the one file picker the view provides.
-        foreach (var tab in Tabs.Items) tab.Editor.AskFilePath = () => AskFilePath?.Invoke();
+        // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.
+        foreach (var tab in Tabs.Items) Wire(tab);
         Tabs.Items.CollectionChanged += (_, e) =>
         {
-            if (e.NewItems != null)
-                foreach (RequestTabViewModel tab in e.NewItems) tab.Editor.AskFilePath = () => AskFilePath?.Invoke();
+            if (e.NewItems != null) foreach (RequestTabViewModel tab in e.NewItems) Wire(tab);
         };
         Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); };
 
@@ -61,6 +60,9 @@ public class MainViewModel : ObservableObject
 
     /// <summary>Set by the view: lets the user pick a file to upload in a form-data field; null when cancelled.</summary>
     public Func<string?>? AskFilePath { get; set; }
+
+    /// <summary>Set by the view: puts text on the clipboard.</summary>
+    public Action<string>? SetClipboardText { get; set; }
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
@@ -108,6 +110,12 @@ public class MainViewModel : ObservableObject
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone());
         return true;
+    }
+
+    void Wire(RequestTabViewModel tab)
+    {
+        tab.Editor.AskFilePath = () => AskFilePath?.Invoke();
+        tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
     }
 
     // A tab editing the renamed request follows the new name; otherwise its next Save would put the old one back.
@@ -166,7 +174,7 @@ public class MainViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            ResponseFile.Write(path, shown);
+            ResponseFile.WriteText(path, response.DisplayText);   // what the viewer shows: indented or raw
             response.Notice = $"Exported to {path}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
