@@ -84,13 +84,12 @@ public static class PostmanExporter
                 w.WriteEndObject();
                 break;
             case BodyType.Raw when r.Body != "":
-                var trimmed = r.Body.TrimStart();
                 w.WriteStartObject("body");
                 w.WriteString("mode", "raw");
                 w.WriteString("raw", r.Body);
                 w.WriteStartObject("options");
                 w.WriteStartObject("raw");
-                w.WriteString("language", trimmed.StartsWith('{') || trimmed.StartsWith('[') ? "json" : "text");
+                w.WriteString("language", r.RawLanguage.PostmanName(r.Body));
                 w.WriteEndObject();
                 w.WriteEndObject();
                 w.WriteEndObject();

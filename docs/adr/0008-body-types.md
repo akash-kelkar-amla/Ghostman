@@ -21,5 +21,5 @@ Only a raw text body could be sent. Forms and file uploads need `application/x-w
 
 ## Trade-offs
 - File paths are stored as typed or picked (absolute); a collection exported to another machine keeps paths that may not exist there. Variables in paths (`{{dir}}/a.png`) are the workaround.
-- Multiple files per field (Postman's `src` list) are reduced to the first.
-- Raw body language (JSON/XML/...) is still guessed from the content.
+- Multiple files per field: see ADR 0015 (one row per file, same key).
+- Raw body language: see ADR 0015 (explicit picker; Auto keeps the old guess).

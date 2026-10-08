@@ -28,6 +28,8 @@ public class RequestDef : INotifyPropertyChanged
     public ObservableCollection<KeyValue> Headers { get; set; } = new();
     public string Body { get; set; } = "";
     public BodyType BodyType { get; set; } = BodyType.Raw;
+    /// <summary>Language of the raw body; picks its Content-Type.</summary>
+    public RawLanguage RawLanguage { get; set; } = RawLanguage.Auto;
     /// <summary>Fields sent when <see cref="BodyType"/> is UrlEncoded. Kept apart from <see cref="FormDataFields"/> so switching type loses nothing.</summary>
     public ObservableCollection<KeyValue> UrlEncodedFields { get; set; } = new();
     public ObservableCollection<FormField> FormDataFields { get; set; } = new();

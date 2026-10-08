@@ -48,10 +48,10 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman collection (*.json)|*.json|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
-        vm.AskFilePath = () =>
+        vm.AskFilePaths = () =>
         {
-            var picker = new OpenFileDialog { Title = "Choose a file to upload" };
-            return picker.ShowDialog(this) == true ? picker.FileName : null;
+            var picker = new OpenFileDialog { Title = "Choose files to upload", Multiselect = true };
+            return picker.ShowDialog(this) == true ? picker.FileNames : null;
         };
         vm.SetClipboardText = text => Clipboard.SetText(text);
         vm.Tabs.ConfirmClose = tab => MessageBox.Show(this, $"\"{tab.Title}\" has unsaved changes. Close it anyway?", "Ghostman",

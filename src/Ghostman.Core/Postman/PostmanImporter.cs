@@ -144,6 +144,7 @@ public static class PostmanImporter
                 break;
             case "raw":
                 def.Body = Str(b, "raw");
+                def.RawLanguage = RawLanguages.FromPostman(Str(Prop(Prop(b, "options"), "raw"), "language"));
                 break;
             case "urlencoded":
                 def.BodyType = BodyType.UrlEncoded;
@@ -157,11 +158,9 @@ public static class PostmanImporter
                     if (Str(f, "key") is { Length: > 0 } key)
                     {
                         var isFile = Str(f, "type") == "file";
-                        def.FormDataFields.Add(new FormField
-                        {
-                            Key = key, IsFile = isFile, Enabled = !Bool(f, "disabled"),
-                            Value = isFile ? FilePath(f) : Str(f, "value"),
-                        });
+                        // Several files on one Postman field become one row each with the same key, which is how they are sent.
+                        foreach (var value in isFile ? FilePaths(f) : [Str(f, "value")])
+                            def.FormDataFields.Add(new FormField { Key = key, IsFile = isFile, Enabled = !Bool(f, "disabled"), Value = value });
                     }
                 break;
             default:   // binary file, graphql
@@ -173,13 +172,17 @@ public static class PostmanImporter
     static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
         Prop(parent, name) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];
 
-    // "src" is a path string, or a list of paths when several files were chosen; Ghostman keeps the first.
-    static string FilePath(JsonElement field) => Prop(field, "src") switch
+    // "src" is a path string, or a list of paths when several files were chosen; an empty one still gives one (blank) row.
+    static List<string> FilePaths(JsonElement field)
     {
-        { ValueKind: JsonValueKind.String } s => s.GetString() ?? "",
-        { ValueKind: JsonValueKind.Array } a when a.GetArrayLength() > 0 && a[0].ValueKind == JsonValueKind.String => a[0].GetString() ?? "",
-        _ => "",
-    };
+        var paths = Prop(field, "src") switch
+        {
+            { ValueKind: JsonValueKind.String } s => [s.GetString() ?? ""],
+            { ValueKind: JsonValueKind.Array } a => a.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString() ?? "").ToList(),
+            _ => new List<string>(),
+        };
+        return paths.Count > 0 ? paths : [""];
+    }
 
     static void ReadAuth(JsonElement? auth, RequestDef def, Skipped skipped)
     {

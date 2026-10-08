@@ -10,6 +10,7 @@ public class RequestEditorViewModel : ObservableObject
     public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
     public static AuthType[] AuthTypes { get; } = Enum.GetValues<AuthType>();
     public static BodyType[] BodyTypes { get; } = Enum.GetValues<BodyType>();
+    public static RawLanguage[] RawLanguages { get; } = Enum.GetValues<RawLanguage>();
 
     public RequestEditorViewModel() => BrowseFileCommand = new(BrowseFile);
 
@@ -19,6 +20,7 @@ public class RequestEditorViewModel : ObservableObject
     public string Method { get => Request.Method; set { Request.Method = value; Raise(); } }
     public string Url { get => Request.Url; set { Request.Url = value; Raise(); } }
     public string Body { get => Request.Body; set { Request.Body = value; Raise(); } }
+    public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); } }
     public ObservableCollection<KeyValue> Params => Request.Params;
     public ObservableCollection<KeyValue> Headers => Request.Headers;
     public AuthDef Auth => Request.Auth;
@@ -45,17 +47,23 @@ public class RequestEditorViewModel : ObservableObject
     public ObservableCollection<KeyValue> UrlEncodedFields => Request.UrlEncodedFields;
     public ObservableCollection<FormField> FormDataFields => Request.FormDataFields;
 
-    /// <summary>Set by the view: lets the user pick a file to upload; null when cancelled.</summary>
-    public Func<string?>? AskFilePath { get; set; }
+    /// <summary>Set by the view: lets the user pick one or more files to upload; null or empty when cancelled.</summary>
+    public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
-    /// <summary>Picks a file for a form-data row and marks the row as a file field.</summary>
+    /// <summary>
+    /// Picks files for a form-data row and marks it as a file field. The first file goes in the row; each further
+    /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
+    /// </summary>
     public RelayCommand<FormField> BrowseFileCommand { get; }
 
     void BrowseFile(FormField field)
     {
-        if (AskFilePath?.Invoke() is not { } path) return;
-        field.Value = path;
+        if (AskFilePaths?.Invoke() is not { Count: > 0 } paths) return;
+        field.Value = paths[0];
         field.IsFile = true;
+        var next = FormDataFields.IndexOf(field) is var i and >= 0 ? i + 1 : FormDataFields.Count;
+        foreach (var path in paths.Skip(1))
+            FormDataFields.Insert(next++, new FormField { Key = field.Key, Value = path, IsFile = true, Enabled = field.Enabled });
     }
 
     public void Load(RequestDef request)

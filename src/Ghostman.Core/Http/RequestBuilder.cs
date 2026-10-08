@@ -57,10 +57,8 @@ public static class RequestBuilder
     {
         if (r.Body == "") return null;
         var explicitType = r.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value;
-        var trimmed = r.Body.TrimStart();
-        var looksJson = trimmed.StartsWith('{') || trimmed.StartsWith('[');
         var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
-        content.Headers.ContentType = MediaTypeHeaderValue.Parse(explicitType ?? (looksJson ? "application/json" : "text/plain"));
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse(explicitType ?? r.RawLanguage.ContentType(r.Body));
         return content;
     }
 

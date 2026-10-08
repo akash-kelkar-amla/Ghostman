@@ -257,11 +257,11 @@ public class BodyTypesTests : IDisposable
         var row = new FormField { Key = "avatar", Value = "old" };
         vm.FormDataFields.Add(row);
 
-        vm.AskFilePath = () => null;
+        vm.AskFilePaths = () => null;
         vm.BrowseFileCommand.Execute(row);
         Assert.Equal(("old", false), (row.Value, row.IsFile));
 
-        vm.AskFilePath = () => @"C:\pics\me.png";
+        vm.AskFilePaths = () => [@"C:\pics\me.png"];
         vm.BrowseFileCommand.Execute(row);
         Assert.Equal((@"C:\pics\me.png", true), (row.Value, row.IsFile));
     }
@@ -304,7 +304,7 @@ public class BodyTypesTests : IDisposable
         Assert.Equal([("a", "1", true), ("b", "2", false)], enc.UrlEncodedFields.Select(f => (f.Key, f.Value, f.Enabled)));
         Assert.Equal(BodyType.FormData, form.BodyType);
         Assert.Equal(
-            [("t", "text", false, true), ("f", @"C:\files\a.png", true, true), ("g", @"C:\files\b.png", true, false)],
+            [("t", "text", false, true), ("f", @"C:\files\a.png", true, true), ("g", @"C:\files\b.png", true, false), ("g", @"C:\files\c.png", true, false)],
             form.FormDataFields.Select(f => (f.Key, f.Value, f.IsFile, f.Enabled)));
     }
 

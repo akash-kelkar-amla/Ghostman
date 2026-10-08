@@ -60,8 +60,8 @@ public class MainViewModel : ObservableObject
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
     public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
 
-    /// <summary>Set by the view: lets the user pick a file to upload in a form-data field; null when cancelled.</summary>
-    public Func<string?>? AskFilePath { get; set; }
+    /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
+    public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
     public Action<string>? SetClipboardText { get; set; }
@@ -156,7 +156,7 @@ public class MainViewModel : ObservableObject
 
     void Wire(RequestTabViewModel tab)
     {
-        tab.Editor.AskFilePath = () => AskFilePath?.Invoke();
+        tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
         tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
     }
 
