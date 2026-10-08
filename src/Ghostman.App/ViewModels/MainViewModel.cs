@@ -74,6 +74,14 @@ public class MainViewModel : ObservableObject
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
     public ResponseViewModel Response => Tabs.Selected.Response;
 
+    public static ThemeChoice[] Themes { get; } = Enum.GetValues<ThemeChoice>();
+
+    public ThemeChoice Theme
+    {
+        get => data.Theme;
+        set { if (data.Theme == value) return; data.Theme = value; Raise(); }
+    }
+
     public void Persist()
     {
         data.ActiveEnv = Environments.Selected?.Name ?? "";

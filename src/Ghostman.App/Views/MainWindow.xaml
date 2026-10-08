@@ -33,7 +33,7 @@
                 <Button x:Name="ImportButton" Content="Import..." Padding="8,0" Command="{Binding Collections.ImportCommand}" ToolTip="Import a Postman collection (v2.0/v2.1 JSON)"/>
                 <Button x:Name="ExportButton" Content="Export..." Padding="8,0" Margin="4,0,0,0" Command="{Binding Collections.ExportCommand}" ToolTip="Export the selected collection as a Postman collection"/>
             </StackPanel>
-            <TextBlock x:Name="CollectionsNotice" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Gray" TextWrapping="Wrap"
+            <TextBlock x:Name="CollectionsNotice" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                        Text="{Binding Collections.Notice}"/>
             <TabControl>
                 <TabItem Header="Collections">
@@ -44,7 +44,7 @@
                                 <KeyBinding Key="Escape" Command="{Binding Collections.ClearFilterCommand}"/>
                             </TextBox.InputBindings>
                         </TextBox>
-                        <TextBlock Text="Filter requests by name" Foreground="Gray" IsHitTestVisible="False" Margin="5,3,0,0">
+                        <TextBlock Text="Filter requests by name" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" Margin="5,3,0,0">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -60,7 +60,7 @@
                                 ToolTip="Clear filter" Command="{Binding Collections.ClearFilterCommand}"
                                 Visibility="{Binding Collections.IsFiltering, Converter={StaticResource BoolToVisibility}}"/>
                     </Grid>
-                    <TextBlock x:Name="FilterSummary" DockPanel.Dock="Top" Margin="2,0,0,4" Foreground="Gray"
+                    <TextBlock x:Name="FilterSummary" DockPanel.Dock="Top" Margin="2,0,0,4" Foreground="{DynamicResource MutedBrush}"
                                Visibility="{Binding Collections.IsFiltering, Converter={StaticResource BoolToVisibility}}">
                         <Run Text="{Binding Collections.MatchCount, Mode=OneWay}"/> matching request(s)
                     </TextBlock>
@@ -139,6 +139,8 @@
             <StackPanel>
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" x:Name="NewTabButton" Content="+" Width="26" ToolTip="New request tab" Command="{Binding Tabs.NewCommand}"/>
+                <ComboBox x:Name="ThemePicker" DockPanel.Dock="Right" Width="70" Margin="4,0" ToolTip="Theme: System follows Windows"
+                          ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}"/>
                 <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0">
                     <TabControl.ItemTemplate>
                         <DataTemplate>
@@ -191,7 +193,7 @@
                         <TextBlock Text="API key name" Margin="0,6,0,0"/><TextBox Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Text="API key value"/><TextBox Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
                         <CheckBox Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>
-                        <TextBlock Text="Only the fields for the selected type are used." Foreground="Gray" Margin="0,6,0,0"/>
+                        <TextBlock Text="Only the fields for the selected type are used." Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
                 </TabItem>
                 <TabItem Header="Body">
@@ -238,7 +240,7 @@
                         IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Write the response body to a file"/>
                 <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Content="Save response" Padding="8,0" Margin="4,0,0,0"
                         IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}" ToolTip="Keep this response with the saved request"/>
-                <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" Margin="8,0" Foreground="Gray" VerticalAlignment="Center" Text="{Binding Response.Notice}"/>
+                <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" Margin="8,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Text="{Binding Response.Notice}"/>
                 <ComboBox x:Name="SavedResponsePicker" DockPanel.Dock="Left" Width="190" Margin="0,0,4,0" ToolTip="Responses saved with this request"
                           ItemsSource="{Binding Tabs.Selected.SavedResponses}" SelectedItem="{Binding Response.SelectedSaved}" DisplayMemberPath="Name"/>
                 <Button DockPanel.Dock="Left" x:Name="RenameResponseButton" Content="Rename..." Padding="8,0" Margin="0,0,4,0"
@@ -263,7 +265,7 @@
                             </StackPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                                         Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock x:Name="SearchSummary" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,6,0" Text="{Binding Response.SearchSummary}"/>
+                                <TextBlock x:Name="SearchSummary" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" Text="{Binding Response.SearchSummary}"/>
                                 <Button x:Name="PreviousMatchButton" Content="&#9650;" Width="24" Command="{Binding Response.PreviousMatchCommand}" ToolTip="Previous match (Shift+Enter)"/>
                                 <Button x:Name="NextMatchButton" Content="&#9660;" Width="24" Margin="2,0,0,0" Command="{Binding Response.NextMatchCommand}" ToolTip="Next match (Enter)"/>
                             </StackPanel>
@@ -275,7 +277,7 @@
                                         <KeyBinding Key="Return" Modifiers="Shift" Command="{Binding Response.PreviousMatchCommand}"/>
                                     </TextBox.InputBindings>
                                 </TextBox>
-                                <TextBlock Text="Find in body" Foreground="Gray" IsHitTestVisible="False" Margin="5,2,0,0">
+                                <TextBlock Text="Find in body" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" Margin="5,2,0,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -314,7 +316,7 @@
                                     </TreeView.ItemTemplate>
                                 </TreeView>
                                 <!-- Sits on top of the tree: it must not take the mouse, or clicks and the wheel never reach the tree. -->
-                                <TextBlock x:Name="TreeMessageText" Text="{Binding Response.TreeMessage}" Foreground="Gray" Margin="8" IsHitTestVisible="False"/>
+                                <TextBlock x:Name="TreeMessageText" Text="{Binding Response.TreeMessage}" Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"/>
                             </Grid>
                         </Grid>
                     </DockPanel>

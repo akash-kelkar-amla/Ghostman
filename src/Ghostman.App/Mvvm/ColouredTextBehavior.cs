@@ -30,31 +30,27 @@ public static class ColouredTextBehavior
     public static TextSpan? GetSpan(DependencyObject d) => (TextSpan?)d.GetValue(SpanProperty);
     public static void SetSpan(DependencyObject d, TextSpan? value) => d.SetValue(SpanProperty, value);
 
-    // Keys are the blue of property names, strings green, numbers orange, true/false/null purple, punctuation grey.
-    static readonly Dictionary<JsonTokenKind, Brush> Brushes = new()
+    // Colours come from the theme palette by resource key, so runs restyle when the theme changes.
+    static readonly Dictionary<JsonTokenKind, string> Brushes = new()
     {
-        [JsonTokenKind.Key] = Frozen(0x1F, 0x5F, 0xBF),
-        [JsonTokenKind.String] = Frozen(0x2A, 0x7F, 0x2A),
-        [JsonTokenKind.Number] = Frozen(0xC2, 0x5E, 0x00),
-        [JsonTokenKind.Literal] = Frozen(0x8A, 0x3F, 0xA8),
-        [JsonTokenKind.Punctuation] = Frozen(0x6B, 0x6B, 0x6B),
+        [JsonTokenKind.Key] = "JsonKeyBrush",
+        [JsonTokenKind.String] = "JsonStringBrush",
+        [JsonTokenKind.Number] = "JsonNumberBrush",
+        [JsonTokenKind.Literal] = "JsonLiteralBrush",
+        [JsonTokenKind.Punctuation] = "JsonPunctuationBrush",
     };
 
-    static readonly Brush MatchBrush = Frozen(0xFF, 0xE0, 0x8A);
-
-    static Brush Frozen(byte r, byte g, byte b)
+    static void Colour(Run run, string? brushKey)
     {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
+        if (brushKey != null) run.SetResourceReference(TextElement.ForegroundProperty, brushKey);
     }
 
     // A stretch of the text with one colour, and the single Run that shows it (until a mark splits it).
-    sealed class Segment(int start, string text, Brush? brush, Run run)
+    sealed class Segment(int start, string text, string? brush, Run run)
     {
         public int Start { get; } = start;
         public string Text { get; } = text;
-        public Brush? Brush { get; } = brush;
+        public string? Brush { get; } = brush;
         public Run Run { get; } = run;
         public int End => Start + Text.Length;
     }
@@ -74,12 +70,12 @@ public static class ColouredTextBehavior
 
         if (e.NewValue is ColouredText source)
         {
-            void Add(int start, int end, Brush? brush)
+            void Add(int start, int end, string? brush)
             {
                 if (end <= start) return;
                 var text = source.Text[start..end];
                 var run = new Run(text);
-                if (brush != null) run.Foreground = brush;
+                Colour(run, brush);
                 paragraph.Inlines.Add(run);
                 segments.Add(new Segment(start, text, brush, run));
             }
@@ -139,8 +135,8 @@ public static class ColouredTextBehavior
         {
             if (text.Length == 0) continue;
             var run = new Run(text);
-            if (segment.Brush != null) run.Foreground = segment.Brush;
-            if (isMatch) { run.Background = MatchBrush; marked = run; }
+            Colour(run, segment.Brush);
+            if (isMatch) { run.SetResourceReference(TextElement.BackgroundProperty, "MatchBrush"); marked = run; }
             state.Paragraph.Inlines.InsertBefore(segment.Run, run);
             parts.Add(run);
         }

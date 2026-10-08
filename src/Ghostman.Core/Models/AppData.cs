@@ -8,4 +8,5 @@ public class AppData
     public ObservableCollection<EnvironmentSet> Envs { get; set; } = new();
     public ObservableCollection<RequestDef> History { get; set; } = new();
     public string ActiveEnv { get; set; } = "";
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
 }

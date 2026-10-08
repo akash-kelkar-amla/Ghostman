@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Ghostman.Mvvm;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Views;
@@ -15,6 +16,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = this.vm = vm;
+        ThemeManager.Use(vm.Theme);
+        ThemeManager.Attach(this);
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };
         vm.Environments.EditRequested += () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
         vm.AskSaveTarget = dialog => new SaveRequestDialog(dialog) { Owner = this }.ShowDialog() == true;
         vm.AskExportPath = suggested =>

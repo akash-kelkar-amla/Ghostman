@@ -9,6 +9,7 @@ public partial class EnvironmentDialog : Window
     public EnvironmentDialog(EnvironmentsViewModel vm)
     {
         InitializeComponent();
+        Ghostman.Mvvm.ThemeManager.Attach(this);
         DataContext = vm;
     }
 
