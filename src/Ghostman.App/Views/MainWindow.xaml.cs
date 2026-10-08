@@ -50,7 +50,27 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
         vm.SetClipboardText = text => Clipboard.SetText(text);
-        Closing += (_, _) => vm.Persist();
+        vm.Tabs.ConfirmClose = tab => MessageBox.Show(this, $"\"{tab.Title}\" has unsaved changes. Close it anyway?", "Ghostman",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        RestorePlacement();
+        Closing += (_, _) =>
+        {
+            var b = RestoreBounds; // the normal bounds, even while maximised
+            vm.Window = new() { Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height, Maximized = WindowState == WindowState.Maximized };
+            vm.Persist();
+        };
+    }
+
+    // Ignored when the saved rectangle no longer overlaps any screen (e.g. a monitor was unplugged).
+    void RestorePlacement()
+    {
+        if (vm.Window is not { } w || w.Width < MinWidth + 100 || w.Height < MinHeight + 100) return;
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        var bounds = new Rect(w.Left, w.Top, w.Width, w.Height);
+        if (!screen.IntersectsWith(bounds)) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        (Left, Top, Width, Height) = (w.Left, w.Top, w.Width, w.Height);
+        if (w.Maximized) WindowState = WindowState.Maximized;
     }
 
     // TreeView.SelectedItem cannot be bound, so the view forwards the selection.

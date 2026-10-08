@@ -23,6 +23,7 @@ public class MainViewModel : ObservableObject
         Collections = new(data.Collections);
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnv);
+        RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
@@ -75,9 +76,41 @@ public class MainViewModel : ObservableObject
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
     public ResponseViewModel Response => Tabs.Selected.Response;
 
+    /// <summary>Window position from the last session; the view applies it on start and updates it on close.</summary>
+    public WindowPlacement? Window { get => data.Ui.Window; set => data.Ui.Window = value; }
+
+    void RestoreUi()
+    {
+        var ui = data.Ui;
+        Collections.Filter = ui.Filter;
+        var tabs = ui.Tabs.Select(t => (t.Request, Origin: data.Collections.ElementAtOrDefault(t.Collection)?.Requests.ElementAtOrDefault(t.RequestIndex))).ToList();
+        Tabs.Restore(tabs, ui.SelectedTab);
+        for (var i = 0; i < Tabs.Items.Count && i < ui.Tabs.Count; i++)
+            if (Enum.TryParse<ResponseView>(ui.Tabs[i].ViewMode, out var mode)) Tabs.Items[i].Response.ViewMode = mode;
+    }
+
+    void CaptureUi() => data.Ui = new()
+    {
+        Filter = Collections.Filter,
+        SelectedTab = Tabs.Items.IndexOf(Tabs.Selected),
+        Window = data.Ui.Window,
+        Tabs = Tabs.Items.Select(t =>
+        {
+            var collection = data.Collections.FirstOrDefault(c => t.Origin != null && c.Requests.Contains(t.Origin));
+            return new TabState
+            {
+                Request = t.Editor.Request,
+                Collection = collection == null ? -1 : data.Collections.IndexOf(collection),
+                RequestIndex = collection == null ? -1 : collection.Requests.IndexOf(t.Origin!),
+                ViewMode = t.Response.ViewMode.ToString(),
+            };
+        }).ToList(),
+    };
+
     public void Persist()
     {
         data.ActiveEnv = Environments.Selected?.Name ?? "";
+        CaptureUi();
         store.Save(data);
     }
 
