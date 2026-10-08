@@ -31,8 +31,10 @@ public class CollectionsViewModel : ObservableObject
         {
             Raise(nameof(MoveTargets));
             if (e.NewItems != null) foreach (Collection c in e.NewItems) Track(c);
-            RefreshFilter();
+            RefreshFilter(refreshItems: false); // the bound view applies the filter to the Add/Remove itself; a Refresh here lists the item twice
         };
+        // Set once, up front: assigning a view's Filter refreshes it, which mid-Add makes a bound tree list the new collection twice.
+        CollectionViewSource.GetDefaultView(Items).Filter = o => !IsFiltering || ((Collection)o).Requests.Any(Matches);
         foreach (var c in Items) Track(c);
     }
 
@@ -206,18 +208,16 @@ public class CollectionsViewModel : ObservableObject
         var view = CollectionViewSource.GetDefaultView(collection.Requests);
         view.Filter = o => Matches((RequestDef)o);
         collection.Requests.CollectionChanged += (_, _) => RefreshFilter();
-        var items = CollectionViewSource.GetDefaultView(Items);
-        items.Filter ??= o => !IsFiltering || ((Collection)o).Requests.Any(Matches);
     }
 
     bool Matches(RequestDef request) => !IsFiltering || request.Name.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
-    void RefreshFilter()
+    void RefreshFilter(bool refreshItems = true)
     {
         Raise(nameof(IsFiltering));
         Raise(nameof(MatchCount));
         foreach (var c in Items) CollectionViewSource.GetDefaultView(c.Requests).Refresh();
-        CollectionViewSource.GetDefaultView(Items).Refresh();
+        if (refreshItems) CollectionViewSource.GetDefaultView(Items).Refresh();
     }
 
     void Rename()
