@@ -21,6 +21,8 @@ Build: `dotnet build`. Tests: `dotnet test`.
 
 ## Features
 - Request tabs: open several requests at once (**+** to add, **×** to close); each tab keeps its own edits, response and in-flight send. Opening a saved request that is already open selects its tab.
+- Remembered between sessions: open tabs (including unsaved edits), selected tab, collection filter, response view mode and window size/position. Closing a tab with unsaved changes asks first.
+- Environments: **Import...** / **Export...** in the Environments dialog read and write Postman environment files. Importing a collection that has variables also adds them as an environment named `<collection> variables`.
 - Theme: **System** (follows Windows), **Light** or **Dark**, picked next to the **+** tab button and remembered; the coloured JSON has a palette for each.
 - Request builder: method, URL, query params, headers, and a body of type **Raw** (JSON content type is auto-set when it starts with `{` or `[`), **UrlEncoded** (key/value rows) or **FormData** (text rows and file rows with a **Browse...** picker; files stream from disk). Fields accept `{{variables}}`, including in file paths.
 - Response viewer: status, time, size, headers, and the body in three views - **Pretty** (indented JSON, colour-coded: keys, strings, numbers, true/false/null), **Raw** (exactly as received) and **Tree** (collapsible JSON with Expand all / Collapse all). **Copy** copies the body as shown; the find box marks the current match (yellow) with a count and next/previous (Enter / Shift+Enter).
