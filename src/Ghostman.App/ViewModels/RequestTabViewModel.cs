@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Ghostman.Core.Models;
 using Ghostman.Mvvm;
 
@@ -10,6 +11,7 @@ public class RequestTabViewModel : ObservableObject
     const int MaxTitleLength = 28;
 
     RequestDef? origin;
+    string baseline;
 
     public RequestTabViewModel(Func<RequestTabViewModel, Task> send, Action<RequestTabViewModel> close,
         RequestDef? request = null, RequestDef? origin = null)
@@ -20,6 +22,7 @@ public class RequestTabViewModel : ObservableObject
         Response = new();
         SendCommand = new(() => send(this));
         CloseCommand = new(() => close(this));
+        baseline = Snapshot();
         Editor.PropertyChanged += (_, _) => Raise(nameof(Title));
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
     }
@@ -33,8 +36,13 @@ public class RequestTabViewModel : ObservableObject
     public RequestDef? Origin
     {
         get => origin;
-        set { origin = value; Raise(); Raise(nameof(SavedResponses)); }
+        set { origin = value; baseline = Snapshot(); Raise(); Raise(nameof(SavedResponses)); }
     }
+
+    /// <summary>True when the editor differs from what was loaded or last saved.</summary>
+    public bool IsDirty => Snapshot() != baseline;
+
+    string Snapshot() => JsonSerializer.Serialize(Editor.Request);
 
     /// <summary>Responses saved with the stored request; empty while the request is not stored.</summary>
     public ObservableCollection<SavedResponse> SavedResponses => origin?.SavedResponses ?? NoResponses;
