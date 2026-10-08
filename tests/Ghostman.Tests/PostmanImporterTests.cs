@@ -118,9 +118,13 @@ public class PostmanImporterTests
     }
 
     [Fact]
-    public void Collection_variables_are_reported_not_silently_dropped()
+    public void Collection_variables_come_back_as_an_environment()
     {
-        Assert.Contains("collection variables not imported", Import().Warnings);
+        var result = Import();
+
+        Assert.Equal("Shop API variables", result.Variables!.Name);
+        Assert.Equal([("baseUrl", "http://x.test", true)], result.Variables.Vars.Select(v => (v.Key, v.Value, v.Enabled)));
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("variables"));
     }
 
     [Fact]
