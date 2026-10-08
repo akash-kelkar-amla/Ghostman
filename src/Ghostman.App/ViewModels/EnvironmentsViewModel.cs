@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using Ghostman.Core.Postman;
 using Ghostman.Mvvm;
 using Ghostman.Core.Models;
 
@@ -6,7 +8,7 @@ namespace Ghostman.ViewModels;
 
 public class EnvironmentsViewModel : ObservableObject
 {
-    string newName = "";
+    string newName = "", notice = "";
     EnvironmentSet? selected, editing;
 
     public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string activeName)
@@ -16,6 +18,8 @@ public class EnvironmentsViewModel : ObservableObject
         AddCommand = new(Add);
         RemoveCommand = new(() => { if (Editing != null) Items.Remove(Editing); });
         EditCommand = new(() => EditRequested?.Invoke());
+        ImportCommand = new(Import);
+        ExportCommand = new(Export);
         Items.CollectionChanged += (_, _) =>
         {
             if (Selected != null && !Items.Contains(Selected)) Selected = null;
@@ -32,6 +36,15 @@ public class EnvironmentsViewModel : ObservableObject
     public RelayCommand AddCommand { get; }
     public RelayCommand RemoveCommand { get; }
     public RelayCommand EditCommand { get; }
+    public RelayCommand ImportCommand { get; }
+    public RelayCommand ExportCommand { get; }
+    public string Notice { get => notice; private set => Set(ref notice, value); }
+
+    /// <summary>Set by the view to pick a Postman environment file; null when cancelled.</summary>
+    public Func<string?>? AskImportPath { get; set; }
+
+    /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the path or null.</summary>
+    public Func<string, string?>? AskExportPath { get; set; }
 
     /// <summary>The view subscribes and shows the editor dialog.</summary>
     public event Action? EditRequested;
@@ -43,5 +56,46 @@ public class EnvironmentsViewModel : ObservableObject
         Items.Add(env);
         Editing = env;
         NewName = "";
+    }
+
+    /// <summary>Adds an environment under a name not already taken, and opens it in the editor.</summary>
+    public void AddImported(EnvironmentSet env)
+    {
+        env.Name = CollectionsViewModel.UniqueName(env.Name, Items.Select(e => e.Name));
+        Items.Add(env);
+        Editing = env;
+    }
+
+    void Import()
+    {
+        var path = AskImportPath?.Invoke();
+        if (path == null) return;
+        try
+        {
+            var env = PostmanEnvironment.Import(File.ReadAllText(path));
+            AddImported(env);
+            Notice = $"Imported \"{env.Name}\" ({env.Vars.Count} variables).";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PostmanFormatException)
+        {
+            Notice = $"Import failed: {e.Message}";
+        }
+    }
+
+    void Export()
+    {
+        if (Editing is not { } env) { Notice = "Select an environment to export."; return; }
+        var safeName = string.Concat(env.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var path = AskExportPath?.Invoke(safeName + ".postman_environment.json");
+        if (path == null) return;
+        try
+        {
+            File.WriteAllText(path, PostmanEnvironment.Export(env));
+            Notice = $"Exported \"{env.Name}\" to {path}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Notice = $"Export failed: {e.Message}";
+        }
     }
 }

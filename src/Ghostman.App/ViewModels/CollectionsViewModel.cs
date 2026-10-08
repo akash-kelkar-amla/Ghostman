@@ -72,6 +72,9 @@ public class CollectionsViewModel : ObservableObject
     /// <summary>Set by the view: lets the user pick a Postman file to import; null when cancelled.</summary>
     public Func<string?>? AskImportPath { get; set; }
 
+    /// <summary>Raised when an imported collection brought variables; the owner turns them into an environment.</summary>
+    public event Action<EnvironmentSet>? VariablesImported;
+
     /// <summary>Set by the view: takes a suggested file name, returns where to export; null when cancelled.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
 
@@ -145,8 +148,10 @@ public class CollectionsViewModel : ObservableObject
             result.Collection.Name = UniqueName(result.Collection.Name);
             Items.Add(result.Collection);
             current = result.Collection;
+            if (result.Variables != null) VariablesImported?.Invoke(result.Variables);
             var warnings = result.Warnings.Count == 0 ? "" : " Skipped: " + string.Join("; ", result.Warnings) + ".";
-            Notice = $"Imported \"{result.Collection.Name}\" ({result.RequestCount} requests).{warnings}";
+            var vars = result.Variables == null ? "" : $" Variables added as an environment ({result.Variables.Vars.Count}).";
+            Notice = $"Imported \"{result.Collection.Name}\" ({result.RequestCount} requests).{vars}{warnings}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or PostmanFormatException)
         {
@@ -173,7 +178,7 @@ public class CollectionsViewModel : ObservableObject
     // "Name", then "Name (2)", "Name (3)"... so an import or copy never silently merges with or hides an existing one.
     string UniqueName(string name) => UniqueName(name, Items.Select(c => c.Name));
 
-    static string UniqueName(string name, IEnumerable<string> taken)
+    internal static string UniqueName(string name, IEnumerable<string> taken)
     {
         var existing = taken.ToHashSet();
         var candidate = name;

@@ -27,6 +27,7 @@ public class MainViewModel : ObservableObject
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
+        Collections.VariablesImported += Environments.AddImported;
         Collections.RequestRenamed += OnRequestRenamed;
 
         // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.

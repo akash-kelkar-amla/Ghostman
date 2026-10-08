@@ -16,6 +16,16 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = this.vm = vm;
         vm.Environments.EditRequested += () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
+        vm.Environments.AskImportPath = () =>
+        {
+            var picker = new OpenFileDialog { Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };
+            return picker.ShowDialog(this) == true ? picker.FileName : null;
+        };
+        vm.Environments.AskExportPath = suggested =>
+        {
+            var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };
+            return picker.ShowDialog(this) == true ? picker.FileName : null;
+        };
         vm.AskSaveTarget = dialog => new SaveRequestDialog(dialog) { Owner = this }.ShowDialog() == true;
         vm.AskExportPath = suggested =>
         {
