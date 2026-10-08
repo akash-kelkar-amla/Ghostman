@@ -307,7 +307,8 @@
                                         </HierarchicalDataTemplate>
                                     </TreeView.ItemTemplate>
                                 </TreeView>
-                                <TextBlock x:Name="TreeMessageText" Text="{Binding Response.TreeMessage}" Foreground="Gray" Margin="8"/>
+                                <!-- Sits on top of the tree: it must not take the mouse, or clicks and the wheel never reach the tree. -->
+                                <TextBlock x:Name="TreeMessageText" Text="{Binding Response.TreeMessage}" Foreground="Gray" Margin="8" IsHitTestVisible="False"/>
                             </Grid>
                         </Grid>
                     </DockPanel>
