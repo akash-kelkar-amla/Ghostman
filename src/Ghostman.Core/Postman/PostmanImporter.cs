@@ -25,11 +25,22 @@ public static class PostmanImporter
             var name = Str(Prop(root, "info"), "name");
             var collection = new Collection { Name = name == "" ? "Imported collection" : name };
             var skipped = new Skipped();
-            if (Prop(root, "variable") is { ValueKind: JsonValueKind.Array } vars && vars.GetArrayLength() > 0) skipped.Variables = true;
+            var variables = ReadVariables(Prop(root, "variable"), collection.Name);
 
             Walk(items, "", Prop(root, "auth"), collection, skipped);
-            return new(collection, skipped.ToWarnings());
+            return new(collection, skipped.ToWarnings(), variables);
         }
+    }
+
+    // Collection variables become an environment ("<collection> variables"); null when there are none.
+    static EnvironmentSet? ReadVariables(JsonElement? variables, string collectionName)
+    {
+        if (variables is not { ValueKind: JsonValueKind.Array } list) return null;
+        var env = new EnvironmentSet { Name = collectionName + " variables" };
+        foreach (var v in list.EnumerateArray())
+            if (Str(v, "key") is { Length: > 0 } key)
+                env.Vars.Add(new KeyValue { Key = key, Value = Str(v, "value"), Enabled = !Bool(v, "disabled") });
+        return env.Vars.Count == 0 ? null : env;
     }
 
     static void Walk(JsonElement items, string prefix, JsonElement? inheritedAuth, Collection into, Skipped skipped)
@@ -235,17 +246,16 @@ public static class PostmanImporter
         }
     }
 
-    static JsonElement? Prop(JsonElement? e, string name) =>
+    internal static JsonElement? Prop(JsonElement? e, string name) =>
         e is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null ? v : null;
 
-    static string Str(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() ?? "" : "";
+    internal static string Str(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() ?? "" : "";
 
     static bool Bool(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.True };
 
     class Skipped
     {
         public int Bodies, Scripts;
-        public bool Variables;
         public SortedSet<string> AuthTypes = new();
 
         public List<string> ToWarnings()
@@ -254,7 +264,6 @@ public static class PostmanImporter
             if (Bodies > 0) w.Add($"{Bodies} request(s) with binary-file or graphql bodies imported without a body");
             if (AuthTypes.Count > 0) w.Add($"unsupported auth skipped ({string.Join(", ", AuthTypes)})");
             if (Scripts > 0) w.Add($"scripts in {Scripts} item(s) not imported");
-            if (Variables) w.Add("collection variables not imported");
             return w;
         }
     }

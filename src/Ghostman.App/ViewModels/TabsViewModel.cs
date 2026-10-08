@@ -19,6 +19,9 @@ public class TabsViewModel : ObservableObject
     public ObservableCollection<RequestTabViewModel> Items { get; } = new();
     public RelayCommand NewCommand { get; }
 
+    /// <summary>Set by the view: asked before closing a tab with unsaved edits; false keeps the tab open.</summary>
+    public Func<RequestTabViewModel, bool>? ConfirmClose { get; set; }
+
     /// <summary>Never null: the TabControl clears its selection while a tab is being removed, which is ignored.</summary>
     public RequestTabViewModel Selected
     {
@@ -33,6 +36,15 @@ public class TabsViewModel : ObservableObject
         return Selected = existing ?? Add(request, origin);
     }
 
+    /// <summary>Replaces the tabs with restored ones; each keeps its stored request as the baseline, so unsaved edits stay unsaved.</summary>
+    public void Restore(IList<(RequestDef Working, RequestDef? Origin)> tabs, int selected)
+    {
+        if (tabs.Count == 0) return;
+        Items.Clear();
+        foreach (var (working, origin) in tabs) Add(origin, origin).Editor.Load(working);
+        Selected = Items[Math.Clamp(selected, 0, Items.Count - 1)];
+    }
+
     RequestTabViewModel Add(RequestDef? request, RequestDef? origin)
     {
         var tab = new RequestTabViewModel(send, Close, request, origin);
@@ -42,6 +54,7 @@ public class TabsViewModel : ObservableObject
 
     void Close(RequestTabViewModel tab)
     {
+        if (tab.IsDirty && ConfirmClose?.Invoke(tab) == false) return;
         var index = Items.IndexOf(tab);
         if (Items.Count == 1) Open(); // always keep one tab
         // Move the selection first: a TabControl throws if its selected tab is removed from under it.

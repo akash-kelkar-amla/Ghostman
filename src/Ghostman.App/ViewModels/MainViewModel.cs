@@ -23,9 +23,11 @@ public class MainViewModel : ObservableObject
         Collections = new(data.Collections);
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnv);
+        RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
+        Collections.VariablesImported += Environments.AddImported;
         Collections.RequestRenamed += OnRequestRenamed;
 
         // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.
@@ -85,6 +87,7 @@ public class MainViewModel : ObservableObject
     public void Persist()
     {
         data.ActiveEnv = Environments.Selected?.Name ?? "";
+        CaptureUi();
         store.Save(data);
     }
 

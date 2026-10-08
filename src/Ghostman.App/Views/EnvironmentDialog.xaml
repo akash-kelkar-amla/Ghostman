@@ -12,7 +12,15 @@
             </DockPanel>
             <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding Editing}"/>
         </DockPanel>
-        <DataGrid x:Name="VarGrid" Grid.Column="1" AutoGenerateColumns="False" CanUserAddRows="True"
+        <DockPanel Grid.Column="1">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="ImportEnvButton" Content="Import..." Padding="8,0" Command="{Binding ImportCommand}"/>
+                <Button x:Name="ExportEnvButton" Content="Export..." Padding="8,0" Margin="4,0,0,0" Command="{Binding ExportCommand}"/>
+            </StackPanel>
+            <TextBlock x:Name="EnvNoticeText" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+        <DataGrid x:Name="VarGrid" AutoGenerateColumns="False" CanUserAddRows="True"
                   ItemsSource="{Binding Editing.Vars}">
             <DataGrid.Columns>
                 <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
@@ -20,5 +28,6 @@
                 <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
             </DataGrid.Columns>
         </DataGrid>
+        </DockPanel>
     </Grid>
 </Window>
