@@ -1,20 +1,22 @@
 <!-- Palette: app brushes plus the SystemColors brushes stock controls read. Dark.xaml must define the same keys. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <SolidColorBrush x:Key="WindowBackground" Color="#F0F0F0"/>
+    <SolidColorBrush x:Key="WindowBackground" Color="#F6F7F9"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#EEF0F3"/>
+    <SolidColorBrush x:Key="AccentFill" Color="#2F6FEB"/>
     <SolidColorBrush x:Key="InputBackground" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#E1E1E1"/>
-    <SolidColorBrush x:Key="HoverBrush" Color="#E5F1FB"/>
-    <SolidColorBrush x:Key="PressedBrush" Color="#CCE4F7"/>
-    <SolidColorBrush x:Key="TextBrush" Color="#000000"/>
-    <SolidColorBrush x:Key="MutedBrush" Color="#6E6E6E"/>
-    <SolidColorBrush x:Key="DisabledTextBrush" Color="#A0A0A0"/>
-    <SolidColorBrush x:Key="BorderBrushX" Color="#ADADAD"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#0078D7"/>
-    <SolidColorBrush x:Key="SelectionBrush" Color="#0078D7"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#ECEEF2"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#E4E7EC"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#D6DAE1"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#1B1D21"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#6B7280"/>
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#A3A8B1"/>
+    <SolidColorBrush x:Key="BorderBrushX" Color="#D5D8DE"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#2F6FEB"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#2F6FEB"/>
     <SolidColorBrush x:Key="SelectionTextBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#C8C8C8"/>
-    <SolidColorBrush x:Key="ThumbBrush" Color="#CDCDCD"/>
+    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#DCE3F2"/>
+    <SolidColorBrush x:Key="ThumbBrush" Color="#C3C7CF"/>
 
     <!-- JSON colours (Pretty view) and the search-match background -->
     <SolidColorBrush x:Key="JsonKeyBrush" Color="#1F5FBF"/>
@@ -24,20 +26,20 @@
     <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#6B6B6B"/>
     <SolidColorBrush x:Key="MatchBrush" Color="#FFE08A"/>
 
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#F0F0F0"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#000000"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#F6F7F9"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#1B1D21"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightBrushKey}" Color="#E3E3E3"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlLightLightBrushKey}" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkBrushKey}" Color="#A0A0A0"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlDarkDarkBrushKey}" Color="#696969"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#000000"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#1B1D21"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#6D6D6D"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#0078D7"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#2F6FEB"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#C8C8C8"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#DCE3F2"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#000000"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#F2F2F2"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#000000"/>
-    <SolidColorBrush x:Key="{x:Static SystemColors.MenuHighlightBrushKey}" Color="#E5F1FB"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuHighlightBrushKey}" Color="#E4E7EC"/>
 </ResourceDictionary>

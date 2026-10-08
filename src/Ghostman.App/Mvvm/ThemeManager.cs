@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Ghostman.Core.Models;
 using Microsoft.Win32;
 
@@ -52,9 +53,14 @@ public static class ThemeManager
             merged.Insert(1, new ResourceDictionary { Source = Uri("Styles") });
             window.SetResourceReference(Window.BackgroundProperty, "WindowBackground");
             window.SetResourceReference(Window.ForegroundProperty, "TextBrush");
+            window.FontFamily = UiFont;
+            window.FontSize = 13;
         }
         SetDarkTitleBar(window, isDark);
     }
+
+    // Segoe UI Variable ships with Windows 11; older Windows falls back to Segoe UI.
+    static readonly FontFamily UiFont = new("Segoe UI Variable Text, Segoe UI");
 
     static Uri Uri(string name) => new($"/Ghostman;component/Themes/{name}.xaml", UriKind.Relative);
 
