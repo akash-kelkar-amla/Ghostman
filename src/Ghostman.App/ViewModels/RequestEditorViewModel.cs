@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Ghostman.Core.Http;
 using Ghostman.Mvvm;
 using Ghostman.Core.Models;
 
@@ -12,14 +13,18 @@ public class RequestEditorViewModel : ObservableObject
     public static BodyType[] BodyTypes { get; } = Enum.GetValues<BodyType>();
     public static RawLanguage[] RawLanguages { get; } = Enum.GetValues<RawLanguage>();
 
-    public RequestEditorViewModel() => BrowseFileCommand = new(BrowseFile);
+    public RequestEditorViewModel()
+    {
+        BrowseFileCommand = new(BrowseFile);
+        BeautifyCommand = new(Beautify);
+    }
 
     public RequestDef Request { get; private set; } = new();
 
     public string Name { get => Request.Name; set { Request.Name = value; Raise(); } }
     public string Method { get => Request.Method; set { Request.Method = value; Raise(); } }
     public string Url { get => Request.Url; set { Request.Url = value; Raise(); } }
-    public string Body { get => Request.Body; set { Request.Body = value; Raise(); } }
+    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); } }
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); } }
     public ObservableCollection<KeyValue> Params => Request.Params;
     public ObservableCollection<KeyValue> Headers => Request.Headers;
@@ -66,8 +71,22 @@ public class RequestEditorViewModel : ObservableObject
             FormDataFields.Insert(next++, new FormField { Key = field.Key, Value = path, IsFile = true, Enabled = field.Enabled });
     }
 
+    /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>
+    public RelayCommand BeautifyCommand { get; }
+
+    string beautifyMessage = "";
+    public string BeautifyMessage { get => beautifyMessage; private set => Set(ref beautifyMessage, value); }
+
+    void Beautify()
+    {
+        var result = BodyBeautifier.Beautify(Body, RawLanguage);
+        if (result.Text != Body) Body = result.Text;
+        BeautifyMessage = result.Message;
+    }
+
     public void Load(RequestDef request)
     {
+        BeautifyMessage = "";
         Request = request.Clone();
         Raise(string.Empty); // refresh every binding
     }
