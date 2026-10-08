@@ -8,6 +8,7 @@ public partial class SaveRequestDialog : Window
     public SaveRequestDialog(SaveRequestViewModel vm)
     {
         InitializeComponent();
+        Ghostman.Mvvm.ThemeManager.Attach(this);
         DataContext = vm;
     }
 

@@ -8,6 +8,7 @@ public partial class TextPromptDialog : Window
     public TextPromptDialog(string title, string prompt, string initial)
     {
         InitializeComponent();
+        Ghostman.Mvvm.ThemeManager.Attach(this);
         Title = title;
         PromptText.Text = prompt;
         Input.Text = initial;
