@@ -13,6 +13,9 @@ dotnet run --project src/Ghostman.App
 
 Build: `dotnet build`. Tests: `dotnet test`.
 
+## QA
+A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman's behaviour and writes a report with steps, expected/actual results and artifacts to `qa/reports/<run>/` (git-ignored), and files each finding as a GitHub issue (`qa/tools/issues.ps1`; say "draft only" to skip that). It uses `qa/CHARTER.md`, `qa/tools/echo-server.ps1` (local test server that logs what the app sent) and `qa/tools/ui.ps1` (drives the real window), against a throw-away data file (`GHOSTMAN_DATA`), never your real data. In Claude Code ask for the `qa-engineer` agent; close any running Ghostman first (it locks the build).
+
 ## Layout
 - `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
 - `src/Ghostman.App` – WPF views and view models.

@@ -18,8 +18,8 @@
         <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,1,0">
         <DockPanel Margin="10">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Content="Edit" Padding="8,0" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"/>
-                <ComboBox ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"/>
+                <Button x:Name="EditEnvironmentButton" DockPanel.Dock="Right" Content="Edit" Padding="8,0" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"/>
+                <ComboBox x:Name="EnvironmentPicker" ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"/>
             </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                 <Button DockPanel.Dock="Right" Content="Delete" Padding="8,0" Margin="4,0,0,0" Command="{Binding Collections.DeleteCommand}"/>
@@ -119,7 +119,7 @@
                     </DockPanel>
                 </TabItem>
                 <TabItem Header="History">
-                    <ListBox ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
+                    <ListBox x:Name="HistoryList" ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
                         <ListBox.ItemTemplate>
                             <DataTemplate><TextBlock><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11" Foreground="{Binding Method, Converter={StaticResource MethodBrush}}"/> <Run Text="{Binding Url, Mode=OneWay}"/></TextBlock></DataTemplate>
                         </ListBox.ItemTemplate>
@@ -153,18 +153,18 @@
             </DockPanel>
             <DockPanel Margin="0,0,0,6">
                 <Button DockPanel.Dock="Right" x:Name="SaveAsButton" Content="Save as..." Width="88" Margin="4,0,0,0" Command="{Binding SaveAsCommand}"/>
-                <Button DockPanel.Dock="Right" Content="Save" Width="64" Margin="4,0,0,0" Command="{Binding SaveCommand}"/>
-                <TextBox DockPanel.Dock="Right" Width="160" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
+                <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="Save" Width="64" Margin="4,0,0,0" Command="{Binding SaveCommand}"/>
+                <TextBox x:Name="RequestNameBox" DockPanel.Dock="Right" Width="160" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
                 <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="80" Margin="8,0,0,0" IsDefault="True" Style="{DynamicResource AccentButton}" Command="{Binding Tabs.Selected.SendCommand}"/>
-                <ComboBox DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
+                <ComboBox x:Name="MethodPicker" DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
                           ItemsSource="{x:Static vm:RequestEditorViewModel.Methods}" SelectedItem="{Binding Editor.Method}"/>
-                <TextBox Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
+                <TextBox x:Name="UrlBox" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
             </DockPanel>
             </StackPanel>
 
             <TabControl Grid.Row="1">
                 <TabItem Header="Params">
-                    <DataGrid ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
+                    <DataGrid x:Name="ParamsGrid" ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
                             <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
@@ -173,7 +173,7 @@
                     </DataGrid>
                 </TabItem>
                 <TabItem Header="Headers">
-                    <DataGrid ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True">
+                    <DataGrid x:Name="HeadersGrid" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
                             <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
@@ -183,14 +183,14 @@
                 </TabItem>
                 <TabItem Header="Auth">
                     <StackPanel Margin="8" DataContext="{Binding Editor.Auth}">
-                        <ComboBox Width="160" HorizontalAlignment="Left"
+                        <ComboBox x:Name="AuthTypePicker" Width="160" HorizontalAlignment="Left"
                                   ItemsSource="{x:Static vm:RequestEditorViewModel.AuthTypes}" SelectedItem="{Binding Type}"/>
-                        <TextBlock Text="Bearer token" Margin="0,8,0,0"/><TextBox Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic username" Margin="0,6,0,0"/><TextBox Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic password"/><TextBox Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="API key name" Margin="0,6,0,0"/><TextBox Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="API key value"/><TextBox Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
-                        <CheckBox Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>
+                        <TextBlock Text="Bearer token" Margin="0,8,0,0"/><TextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="Basic username" Margin="0,6,0,0"/><TextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="Basic password"/><TextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="API key name" Margin="0,6,0,0"/><TextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="API key value"/><TextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
+                        <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>
                         <TextBlock Text="Only the fields for the selected type are used." Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
                 </TabItem>
@@ -354,7 +354,7 @@
                         </Grid>
                     </DockPanel>
                 </TabItem>
-                <TabItem Header="Headers"><TextBox Style="{DynamicResource MonoTextBox}" IsReadOnly="True" Text="{Binding Response.Headers, Mode=OneWay}"/></TabItem>
+                <TabItem Header="Headers"><TextBox x:Name="ResponseHeadersBox" Style="{DynamicResource MonoTextBox}" IsReadOnly="True" Text="{Binding Response.Headers, Mode=OneWay}"/></TabItem>
             </TabControl>
         </Grid>
     </Grid>

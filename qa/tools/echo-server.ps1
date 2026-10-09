@@ -1,0 +1,93 @@
+<#
+.SYNOPSIS
+  Local HTTP server for testing Ghostman: no internet needed, and it logs exactly what it received (the ground truth for "what did the app send?").
+
+.EXAMPLE
+  pwsh qa/tools/echo-server.ps1 -Port 8765 -LogFile qa/reports/run1/artifacts/server.jsonl
+
+.NOTES
+  Endpoints (any method):
+    /echo (and any unknown path)  200 JSON: method, path, query, headers, contentType, bodyText, bodyLength
+    /status/{code}                responds with that status code and a small JSON body
+    /delay/{ms}                   waits, then echoes (each request runs on its own thread, so slow ones do not block others)
+    /redirect/{n}                 302 chain of n hops ending at /echo
+    /json  /xml  /html  /text     sample bodies with the matching Content-Type
+    /json-minified                one-line JSON, /json-invalid  broken JSON served as application/json
+    /unicode                      JSON with accents, CJK and emoji
+    /large/{kb}                   JSON array of about {kb} KB
+    /bytes/{n}                    n random bytes, application/octet-stream
+    /cookies/set?name=value       Set-Cookie header
+    /auth/basic                   200 only for Authorization: Basic base64(user:pass), else 401
+    /auth/bearer                  200 only for Authorization: Bearer secret, else 401
+    /auth/apikey                  200 only with header X-API-Key: k3y or query ?api_key=k3y, else 401
+  Stop with Ctrl+C (or stop the process).
+#>
+param(
+    [int] $Port = 8765,
+    [string] $LogFile = ''
+)
+
+$listener = [System.Net.HttpListener]::new()
+$listener.Prefixes.Add("http://127.0.0.1:$Port/")
+$listener.Start()
+Write-Host "echo server on http://127.0.0.1:$Port/  (log: $(if ($LogFile) { $LogFile } else { 'none' }))"
+
+$handler = {
+    param($ctx, $logFile)
+    $req = $ctx.Request; $res = $ctx.Response
+    $ms = [System.IO.MemoryStream]::new(); $req.InputStream.CopyTo($ms); $bytes = $ms.ToArray()
+    $bodyText = [System.Text.Encoding]::UTF8.GetString($bytes)
+    $headers = [ordered]@{}; foreach ($k in $req.Headers.AllKeys) { $headers[$k] = $req.Headers[$k] }
+    $query = [ordered]@{}; foreach ($k in $req.QueryString.AllKeys) { if ($k) { $query[$k] = $req.QueryString[$k] } }
+    $path = $req.Url.AbsolutePath
+    $echo = [ordered]@{ method = $req.HttpMethod; path = $path; rawUrl = $req.RawUrl; query = $query; headers = $headers
+                        contentType = $req.ContentType; bodyLength = $bytes.Length; bodyText = $bodyText }
+
+    function Send($status, $contentType, $text, $extraHeaders = @{}) {
+        $res.StatusCode = $status; $res.ContentType = $contentType
+        foreach ($h in $extraHeaders.Keys) { $res.AddHeader($h, $extraHeaders[$h]) }
+        $out = [System.Text.Encoding]::UTF8.GetBytes($text); $res.ContentLength64 = $out.Length
+        $res.OutputStream.Write($out, 0, $out.Length)
+    }
+    $json = 'application/json; charset=utf-8'
+    $seg = $path.Trim('/').Split('/')
+    try {
+        switch ($seg[0]) {
+            'status'      { Send ([int]$seg[1]) $json ('{"status":' + $seg[1] + '}') }
+            'delay'       { Start-Sleep -Milliseconds ([int]$seg[1]); Send 200 $json ($echo | ConvertTo-Json -Depth 5) }
+            'redirect'    { $n = [int]$seg[1]; $to = if ($n -le 1) { '/echo' } else { "/redirect/$($n - 1)" }; Send 302 $json '{}' @{ Location = $to } }
+            'json'        { Send 200 $json '{"users":[{"id":1,"name":"ann","tags":["a","b"],"ok":true,"score":1.50,"none":null},{"id":2,"name":"bob","tags":[],"ok":false,"score":2,"none":null}],"total":2}' }
+            'json-minified' { Send 200 $json '{"a":1,"b":[1,2,3],"c":{"d":"e"}}' }
+            'json-invalid'  { Send 200 $json '{"a": 1, "b": }' }
+            'xml'         { Send 200 'application/xml' '<?xml version="1.0"?><root><item id="1">one</item><item id="2">two</item></root>' }
+            'html'        { Send 200 'text/html' '<html><body><h1>Hello</h1></body></html>' }
+            'text'        { Send 200 'text/plain' "plain text`nsecond line" }
+            'unicode'     { Send 200 $json '{"name":"José Müller","city":"東京","emoji":"😀","quote":"say \"hi\""}' }
+            'large'       { $kb = [int]$seg[1]; $row = '{"id":0,"name":"item","payload":"' + ('x' * 90) + '"}'; $n = [int]($kb * 1024 / $row.Length); Send 200 $json ('[' + ((1..$n | ForEach-Object { $row }) -join ',') + ']') }
+            'bytes'       { $n = [int]$seg[1]; $b = [byte[]]::new($n); [System.Random]::new(1).NextBytes($b); $res.ContentType = 'application/octet-stream'; $res.ContentLength64 = $n; $res.OutputStream.Write($b, 0, $n) }
+            'cookies'     { Send 200 $json '{"set":true}' @{ 'Set-Cookie' = ($req.Url.Query.TrimStart('?') -replace '&', '; ') } }
+            'auth' {
+                $a = $req.Headers['Authorization']
+                $ok = switch ($seg[1]) {
+                    'basic'  { $a -eq 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('user:pass')) }
+                    'bearer' { $a -eq 'Bearer secret' }
+                    'apikey' { $req.Headers['X-API-Key'] -eq 'k3y' -or $req.QueryString['api_key'] -eq 'k3y' }
+                    default  { $false }
+                }
+                if ($ok) { Send 200 $json ($echo | ConvertTo-Json -Depth 5) } else { Send 401 $json '{"error":"unauthorized"}' @{ 'WWW-Authenticate' = 'Basic realm="qa"' } }
+            }
+            default       { Send 200 $json ($echo | ConvertTo-Json -Depth 5) }
+        }
+    } catch { try { Send 500 $json ('{"error":"' + $_.Exception.Message.Replace('"', "'") + '"}') } catch { } }
+    finally { $res.OutputStream.Close() }
+    if ($logFile) { $line = ($echo | ConvertTo-Json -Depth 5 -Compress); [System.IO.File]::AppendAllText($logFile, ((Get-Date -Format o) + ' ' + $line + "`n")) }
+}
+
+try {
+    while ($listener.IsListening) {
+        $ctx = $listener.GetContext()
+        Start-ThreadJob -ScriptBlock $handler -ArgumentList $ctx, $LogFile | Out-Null
+        Get-Job -State Completed | Remove-Job   # keep the job list small on long runs
+    }
+}
+finally { $listener.Stop() }

@@ -7,7 +7,11 @@ public class JsonAppDataStore(string path) : IAppDataStore
 {
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
-    public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ghostman", "data.json");
+    /// <summary>Where the app keeps its data: %APPDATA%\Ghostman\data.json, or the file named by the GHOSTMAN_DATA environment variable (lets a test run use a throw-away file).</summary>
+    public static string DefaultPath =>
+        Environment.GetEnvironmentVariable("GHOSTMAN_DATA") is { Length: > 0 } custom
+            ? custom
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ghostman", "data.json");
 
     public AppData Load()
     {

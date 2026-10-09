@@ -13,6 +13,8 @@ WPF (.NET 8) Postman clone. See README.md for run instructions and docs/adr for 
 3. **Tests and verification**: invoke `/csharp-xunit` to write the test cases (`tests/Ghostman.Tests`) and verify the outcome before opening the PR. `dotnet test` must pass; UI paths are also verified by driving the real window.
 4. **UI/design changes** (layout, styling, XAML): invoke `/wpf-best-practices`.
 
+5. **Release / big-batch check**: run the `qa-engineer` agent (`qa/CHARTER.md`); fix or consciously defer what it reports, and keep the charter current when a feature ships.
+
 A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 
 ## Structure (see ADR 0001)
