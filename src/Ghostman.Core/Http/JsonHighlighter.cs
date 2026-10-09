@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Ghostman.Core.Http;
 
 /// <summary>What a coloured run is. Named for JSON, reused for XML (Key = element name, Literal = attribute name, String = attribute value).</summary>
-public enum JsonTokenKind { Punctuation, Key, String, Number, Literal, Variable }
+public enum JsonTokenKind { Punctuation, Key, String, Number, Literal, Variable, MissingVariable }
 
 /// <summary>A coloured run in a text: where it starts, how long it is, and what it is. Whitespace has no token.</summary>
 public readonly record struct JsonToken(int Start, int Length, JsonTokenKind Kind);

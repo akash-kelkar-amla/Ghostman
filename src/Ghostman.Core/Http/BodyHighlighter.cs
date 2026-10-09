@@ -1,9 +1,10 @@
 using System.Text.RegularExpressions;
 using Ghostman.Core.Models;
+using Ghostman.Core.Variables;
 
 namespace Ghostman.Core.Http;
 
-/// <summary>Coloured tokens for a raw request body being edited; empty when the language has no colours.</summary>
+/// <summary>Coloured tokens for a raw request body being edited; only the {{variables}} when the language has no colours.</summary>
 public static partial class BodyHighlighter
 {
     // Above this the editor skips colouring: the coloured copy is rebuilt on every keystroke.
@@ -16,7 +17,7 @@ public static partial class BodyHighlighter
         {
             RawLanguage.Json => JsonHighlighter.TokenizeLoose(body),
             RawLanguage.Xml => Xml(body),
-            _ => [],
+            _ => VariableScanner.Find(body),   // no language colours, but {{variables}} still stand out
         };
     }
 

@@ -4,6 +4,8 @@
         xmlns:core="clr-namespace:Ghostman.Core.Models;assembly=Ghostman.Core"
         xmlns:vm="clr-namespace:Ghostman.ViewModels"
         xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
+        xmlns:views="clr-namespace:Ghostman.Views"
+        views:VariableTextBox.Source="{Binding Environments}"
         Title="Ghostman" Height="760" Width="1200" MinWidth="820" MinHeight="520">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -158,7 +160,7 @@
                 <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="80" Margin="8,0,0,0" IsDefault="True" Style="{DynamicResource AccentButton}" Command="{Binding Tabs.Selected.SendCommand}"/>
                 <ComboBox x:Name="MethodPicker" DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
                           ItemsSource="{x:Static vm:RequestEditorViewModel.Methods}" SelectedItem="{Binding Editor.Method}"/>
-                <TextBox x:Name="UrlBox" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
+                <views:VariableTextBox x:Name="UrlBox" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
             </DockPanel>
             </StackPanel>
 
@@ -167,8 +169,8 @@
                     <DataGrid x:Name="ParamsGrid" ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
-                            <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
-                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                            <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                            <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
@@ -176,8 +178,8 @@
                     <DataGrid x:Name="HeadersGrid" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
-                            <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
-                            <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                            <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                            <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
@@ -185,11 +187,11 @@
                     <StackPanel Margin="8" DataContext="{Binding Editor.Auth}">
                         <ComboBox x:Name="AuthTypePicker" Width="160" HorizontalAlignment="Left"
                                   ItemsSource="{x:Static vm:RequestEditorViewModel.AuthTypes}" SelectedItem="{Binding Type}"/>
-                        <TextBlock Text="Bearer token" Margin="0,8,0,0"/><TextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic username" Margin="0,6,0,0"/><TextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic password"/><TextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="API key name" Margin="0,6,0,0"/><TextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="API key value"/><TextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="Bearer token" Margin="0,8,0,0"/><views:VariableTextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="Basic username" Margin="0,6,0,0"/><views:VariableTextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="Basic password"/><views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="API key name" Margin="0,6,0,0"/><views:VariableTextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock Text="API key value"/><views:VariableTextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
                         <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>
                         <TextBlock Text="Only the fields for the selected type are used." Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
@@ -233,24 +235,24 @@
                                     </Style>
                                 </RichTextBox.Style>
                             </RichTextBox>
-                            <TextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
+                            <views:VariableTextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
                                      Tag="{Binding Editor.UseColouredBody}"
                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                             <DataGrid x:Name="UrlEncodedGrid" ItemsSource="{Binding Editor.UrlEncodedFields}" AutoGenerateColumns="False" CanUserAddRows="True"
                                       Visibility="{Binding Editor.IsUrlEncodedBody, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
                                     <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
-                                    <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
-                                    <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                                    <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                                    <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <DataGrid x:Name="FormDataGrid" ItemsSource="{Binding Editor.FormDataFields}" AutoGenerateColumns="False" CanUserAddRows="True"
                                       Visibility="{Binding Editor.IsFormDataBody, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
                                     <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
-                                    <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                                    <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
                                     <DataGridCheckBoxColumn Header="File" Binding="{Binding IsFile}"/>
-                                    <DataGridTextColumn Header="Value / file path" Binding="{Binding Value}" Width="2*"/>
+                                    <views:VariableTextColumn Header="Value / file path" Binding="{Binding Value}" Width="2*"/>
                                     <DataGridTemplateColumn>
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>

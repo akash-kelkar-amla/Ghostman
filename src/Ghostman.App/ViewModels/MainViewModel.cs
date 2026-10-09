@@ -29,6 +29,7 @@ public class MainViewModel : ObservableObject
         History.RequestOpened += r => Tabs.Open(r);
         Collections.VariablesImported += Environments.AddImported;
         Collections.RequestRenamed += OnRequestRenamed;
+        Environments.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
         // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.
         foreach (var tab in Tabs.Items) Wire(tab);
@@ -157,6 +158,7 @@ public class MainViewModel : ObservableObject
     void Wire(RequestTabViewModel tab)
     {
         tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
+        tab.Editor.IsKnownVariable = Environments.IsKnown;
         tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
     }
 
