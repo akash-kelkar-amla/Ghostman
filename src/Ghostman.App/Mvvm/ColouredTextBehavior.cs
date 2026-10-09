@@ -22,6 +22,13 @@ public static class ColouredTextBehavior
     public static readonly DependencyProperty SpanProperty =
         DependencyProperty.RegisterAttached("Span", typeof(TextSpan?), typeof(ColouredTextBehavior), new PropertyMetadata(null, OnSpanChanged));
 
+    /// <summary>True for the coloured copy under an editable box: its lines must not wrap, so they stay level with the box's.</summary>
+    public static readonly DependencyProperty NoWrapProperty =
+        DependencyProperty.RegisterAttached("NoWrap", typeof(bool), typeof(ColouredTextBehavior), new PropertyMetadata(false));
+
+    public static bool GetNoWrap(DependencyObject d) => (bool)d.GetValue(NoWrapProperty);
+    public static void SetNoWrap(DependencyObject d, bool value) => d.SetValue(NoWrapProperty, value);
+
     static readonly DependencyProperty StateProperty =
         DependencyProperty.RegisterAttached("State", typeof(State), typeof(ColouredTextBehavior));
 
@@ -38,6 +45,7 @@ public static class ColouredTextBehavior
         [JsonTokenKind.Number] = "JsonNumberBrush",
         [JsonTokenKind.Literal] = "JsonLiteralBrush",
         [JsonTokenKind.Punctuation] = "JsonPunctuationBrush",
+        [JsonTokenKind.Variable] = "JsonVariableBrush",
     };
 
     static void Colour(Run run, string? brushKey)
@@ -90,6 +98,7 @@ public static class ColouredTextBehavior
         }
 
         box.Document = new FlowDocument(paragraph) { PagePadding = new Thickness(2) };
+        if (GetNoWrap(box)) box.Document.PageWidth = 100_000;
         box.SetValue(StateProperty, new State(paragraph, segments));
         Reapply(box);                                                              // the text changed under any current span
     }

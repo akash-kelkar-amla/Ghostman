@@ -28,7 +28,15 @@ public static class RawLanguages
     public static RawLanguage FromPostman(string name) =>
         Enum.TryParse<RawLanguage>(name, ignoreCase: true, out var language) && language != RawLanguage.Auto ? language : RawLanguage.Auto;
 
-    // Auto becomes JSON or Text from the content; an explicit language is kept.
+    /// <summary>What a body looks like from its first character: JSON for { or [, XML for &lt;, otherwise Text.</summary>
+    public static RawLanguage Detect(string body) => body.TrimStart().FirstOrDefault() switch
+    {
+        '{' or '[' => RawLanguage.Json,
+        '<' => RawLanguage.Xml,
+        _ => RawLanguage.Text,
+    };
+
+    // Auto becomes JSON or Text from the content (as before the picker existed: XML-looking bodies stay text/plain); an explicit language is kept.
     static RawLanguage Resolve(this RawLanguage language, string body)
     {
         if (language != RawLanguage.Auto) return language;

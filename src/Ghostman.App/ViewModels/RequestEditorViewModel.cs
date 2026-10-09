@@ -24,8 +24,18 @@ public class RequestEditorViewModel : ObservableObject
     public string Name { get => Request.Name; set { Request.Name = value; Raise(); } }
     public string Method { get => Request.Method; set { Request.Method = value; Raise(); } }
     public string Url { get => Request.Url; set { Request.Url = value; Raise(); } }
-    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); } }
-    public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); } }
+    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); RaiseBodyColoured(); } }
+    public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); RaiseBodyColoured(); } }
+
+    /// <summary>The raw body with its colour tokens, for the coloured copy shown under the editor; null when the language has no colours.</summary>
+    public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, tokens) : null;
+    public bool UseColouredBody => BodyColoured != null;
+
+    void RaiseBodyColoured()
+    {
+        Raise(nameof(BodyColoured));
+        Raise(nameof(UseColouredBody));
+    }
     public ObservableCollection<KeyValue> Params => Request.Params;
     public ObservableCollection<KeyValue> Headers => Request.Headers;
     public AuthDef Auth => Request.Auth;

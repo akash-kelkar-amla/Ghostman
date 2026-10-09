@@ -23,6 +23,7 @@
     <SolidColorBrush x:Key="JsonNumberBrush" Color="#B5CEA8"/>
     <SolidColorBrush x:Key="JsonLiteralBrush" Color="#C586C0"/>
     <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#A0A0A0"/>
+    <SolidColorBrush x:Key="JsonVariableBrush" Color="#FFB86C"/>
     <SolidColorBrush x:Key="MatchBrush" Color="#8A6D1A"/>
 
     <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#1B1B1F"/>
