@@ -1,6 +1,6 @@
 # ADR 0020: Collection sharing through a sync server
 
-Status: proposed
+Status: accepted
 
 ## Context
 Ghostman is single-user: everything lives in `%APPDATA%\Ghostman\data.json`. The owner needs to invite people to one collection and see their saved changes (and they see the owner's) without exchanging files.
