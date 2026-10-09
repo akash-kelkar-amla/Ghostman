@@ -52,4 +52,19 @@ public class JsonAppDataStoreTests : IDisposable
 
         Assert.Contains("\"Basic\"", File.ReadAllText(FilePath));
     }
+
+    [Fact]
+    public void DefaultPath_is_appdata_unless_GHOSTMAN_DATA_names_another_file()
+    {
+        var before = Environment.GetEnvironmentVariable("GHOSTMAN_DATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("GHOSTMAN_DATA", null);
+            Assert.EndsWith(Path.Combine("Ghostman", "data.json"), JsonAppDataStore.DefaultPath);
+
+            Environment.SetEnvironmentVariable("GHOSTMAN_DATA", @"C:\qa	hrowaway.json");
+            Assert.Equal(@"C:\qa	hrowaway.json", JsonAppDataStore.DefaultPath);
+        }
+        finally { Environment.SetEnvironmentVariable("GHOSTMAN_DATA", before); }
+    }
 }
