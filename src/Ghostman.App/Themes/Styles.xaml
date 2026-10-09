@@ -85,6 +85,21 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- Fixed-width text (bodies, headers): the TextBox look with a code font and scroll bars on demand. -->
+    <Style x:Key="MonoTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="FontFamily" Value="Consolas"/>
+        <Setter Property="AcceptsReturn" Value="True"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
+        <Style.Triggers>
+            <!-- Tag = True: a coloured copy of the text is painted underneath, so this box shows only its caret and selection. -->
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                <Setter Property="Foreground" Value="Transparent"/>
+                <Setter Property="Background" Value="Transparent"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
     <Style TargetType="RichTextBox">
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
         <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>

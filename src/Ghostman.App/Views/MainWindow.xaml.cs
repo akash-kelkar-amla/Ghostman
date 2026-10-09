@@ -16,6 +16,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = this.vm = vm;
+        // The coloured copy under the body box follows its scrolling.
+        RawBodyBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            RawBodyColoured.ScrollToHorizontalOffset(e.HorizontalOffset);
+            RawBodyColoured.ScrollToVerticalOffset(e.VerticalOffset);
+        }));
         ThemeManager.Use(vm.Theme);
         ThemeManager.Attach(this);
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };

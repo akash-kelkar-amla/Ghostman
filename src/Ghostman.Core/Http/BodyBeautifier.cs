@@ -12,20 +12,12 @@ public static class BodyBeautifier
 {
     public static BeautifyResult Beautify(string body, RawLanguage language)
     {
-        var first = body.TrimStart().FirstOrDefault();
-        if (first == default) return new(body, "Nothing to beautify.");
+        if (string.IsNullOrWhiteSpace(body)) return new(body, "Nothing to beautify.");
 
-        var kind = language switch
+        return (language == RawLanguage.Auto ? RawLanguages.Detect(body) : language) switch
         {
-            RawLanguage.Json => "JSON",
-            RawLanguage.Xml => "XML",
-            RawLanguage.Auto => first is '{' or '[' ? "JSON" : first == '<' ? "XML" : null,
-            _ => null,
-        };
-        return kind switch
-        {
-            "JSON" => Json(body),
-            "XML" => Xml(body),
+            RawLanguage.Json => Json(body),
+            RawLanguage.Xml => Xml(body),
             _ => new(body, language == RawLanguage.Auto ? "Can't tell the language: pick JSON or XML." : "Beautify supports JSON and XML."),
         };
     }
