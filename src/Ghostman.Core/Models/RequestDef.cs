@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Ghostman.Core.Models;
@@ -21,6 +22,13 @@ public class RequestDef : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new(nameof(Name)));
         }
     }
+
+    /// <summary>Stable identity across machines, used to match a request in a shared collection.</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    /// <summary>Server revision this request was last synced at (0 = never synced). Local sync bookkeeping.</summary>
+    public long Revision { get; set; }
+    /// <summary>Content hash at the last sync; a different <see cref="ContentHash"/> means unsynced local edits.</summary>
+    public string SyncedHash { get; set; } = "";
 
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";
@@ -49,7 +57,24 @@ public class RequestDef : INotifyPropertyChanged
     }
 
     /// <summary>Independent deep copy including saved responses (unlike <see cref="Clone"/>, which is the editable working copy).</summary>
-    public RequestDef Duplicate() => JsonSerializer.Deserialize<RequestDef>(JsonSerializer.Serialize(this))!;
+    public RequestDef Duplicate()
+    {
+        var copy = JsonSerializer.Deserialize<RequestDef>(JsonSerializer.Serialize(this))!;
+        copy.Id = Guid.NewGuid().ToString("N");
+        copy.Revision = 0;
+        copy.SyncedHash = "";
+        return copy;
+    }
+
+    /// <summary>Hash of everything that is shared (sync bookkeeping excluded).</summary>
+    public string ContentHash()
+    {
+        var copy = Clone();
+        copy.Revision = 0;
+        copy.SyncedHash = "";
+        copy.SavedResponses = SavedResponses;
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(copy)));
+    }
 
     public override string ToString() => string.IsNullOrEmpty(Name) ? $"{Method} {Url}" : Name;
 }
