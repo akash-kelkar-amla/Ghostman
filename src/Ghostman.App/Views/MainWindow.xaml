@@ -113,7 +113,7 @@
                             <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Requests}">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                 <HierarchicalDataTemplate.ItemTemplate>
-                                    <DataTemplate><TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11" Foreground="{Binding Method, Converter={StaticResource MethodBrush}}"/> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate>
+                                    <DataTemplate><TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate>
                                 </HierarchicalDataTemplate.ItemTemplate>
                             </HierarchicalDataTemplate>
                         </TreeView.ItemTemplate>
@@ -123,7 +123,7 @@
                 <TabItem Header="History">
                     <ListBox x:Name="HistoryList" ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
                         <ListBox.ItemTemplate>
-                            <DataTemplate><TextBlock><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11" Foreground="{Binding Method, Converter={StaticResource MethodBrush}}"/> <Run Text="{Binding Url, Mode=OneWay}"/></TextBlock></DataTemplate>
+                            <DataTemplate><TextBlock><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Url, Mode=OneWay}"/></TextBlock></DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </TabItem>
@@ -281,8 +281,14 @@
                         IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding RenameResponseCommand}"/>
                 <Button DockPanel.Dock="Left" x:Name="DeleteResponseButton" Content="Delete" Padding="8,0" Margin="0,0,10,0"
                         IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding DeleteResponseCommand}"/>
-                <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}"
-                           Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"/>
+                <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
+                    <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource StatusBrush}">
+                            <Binding Path="Response.Status"/>
+                            <Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                        </MultiBinding>
+                    </TextBlock.Foreground>
+                </TextBlock>
             </DockPanel>
             <TabControl Grid.Row="3">
                 <TabItem Header="Body">
