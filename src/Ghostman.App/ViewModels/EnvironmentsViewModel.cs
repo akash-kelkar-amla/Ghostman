@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
 using Ghostman.Core.Postman;
 using Ghostman.Mvvm;
@@ -15,6 +17,7 @@ public class EnvironmentsViewModel : ObservableObject
     {
         Items = items;
         selected = items.FirstOrDefault(e => e.Name == activeName);
+        Watch(selected);
         AddCommand = new(Add);
         RemoveCommand = new(() => { if (Editing != null) Items.Remove(Editing); });
         EditCommand = new(() => EditRequested?.Invoke());
@@ -29,7 +32,51 @@ public class EnvironmentsViewModel : ObservableObject
 
     public ObservableCollection<EnvironmentSet> Items { get; }
     /// <summary>The active environment used when sending.</summary>
-    public EnvironmentSet? Selected { get => selected; set => Set(ref selected, value); }
+    public EnvironmentSet? Selected
+    {
+        get => selected;
+        set
+        {
+            var old = selected;
+            if (!Set(ref selected, value)) return;
+            Unwatch(old);
+            Watch(value);
+            VariablesChanged?.Invoke();
+        }
+    }
+
+    /// <summary>True when the active environment has an enabled variable called <paramref name="name"/>.</summary>
+    public bool IsKnown(string name) => Selected?.Vars.Any(v => v.Enabled && v.Key == name) == true;
+
+    /// <summary>Names of the active environment's enabled variables that start with <paramref name="prefix"/> (any case), sorted.</summary>
+    public IReadOnlyList<string> Names(string prefix) =>
+        [.. (Selected?.Vars ?? []).Where(v => v.Enabled && v.Key != "" && v.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Select(v => v.Key).Distinct().Order()];
+
+    /// <summary>Raised when the active environment, or one of its variables, changes - what counts as a known variable has moved.</summary>
+    public event Action? VariablesChanged;
+
+    void Watch(EnvironmentSet? env)
+    {
+        if (env == null) return;
+        env.Vars.CollectionChanged += OnVars;
+        foreach (var v in env.Vars) v.PropertyChanged += OnVar;
+    }
+
+    void Unwatch(EnvironmentSet? env)
+    {
+        if (env == null) return;
+        env.Vars.CollectionChanged -= OnVars;
+        foreach (var v in env.Vars) v.PropertyChanged -= OnVar;
+    }
+
+    void OnVars(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (KeyValue v in e.OldItems ?? Array.Empty<KeyValue>()) v.PropertyChanged -= OnVar;
+        foreach (KeyValue v in e.NewItems ?? Array.Empty<KeyValue>()) v.PropertyChanged += OnVar;
+        VariablesChanged?.Invoke();
+    }
+
+    void OnVar(object? sender, PropertyChangedEventArgs e) => VariablesChanged?.Invoke();
     /// <summary>The environment being edited in the dialog; independent of the active one.</summary>
     public EnvironmentSet? Editing { get => editing; set => Set(ref editing, value); }
     public string NewName { get => newName; set => Set(ref newName, value); }

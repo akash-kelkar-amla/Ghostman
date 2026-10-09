@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Ghostman.Core.Http;
 using Ghostman.Mvvm;
 using Ghostman.Core.Models;
+using Ghostman.Core.Variables;
 
 namespace Ghostman.ViewModels;
 
@@ -28,8 +29,14 @@ public class RequestEditorViewModel : ObservableObject
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); RaiseBodyColoured(); } }
 
     /// <summary>The raw body with its colour tokens, for the coloured copy shown under the editor; null when the language has no colours.</summary>
-    public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, tokens) : null;
+    public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, VariableScanner.Flag(tokens, Body, IsKnownVariable ?? (_ => true))) : null;
     public bool UseColouredBody => BodyColoured != null;
+
+    /// <summary>Tells whether a {{variable}} exists in the active environment; set by the app. Until set, every variable counts as known.</summary>
+    public Func<string, bool>? IsKnownVariable { get; set; }
+
+    /// <summary>Call when what counts as a known variable has changed, so the body's colours follow.</summary>
+    public void RefreshVariables() => RaiseBodyColoured();
 
     void RaiseBodyColoured()
     {

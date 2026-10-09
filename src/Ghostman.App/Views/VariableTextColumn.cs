@@ -1,0 +1,29 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+
+namespace Ghostman.Views;
+
+/// <summary>A text column whose cells are <see cref="VariableTextBox"/>es: coloured {{variables}} when shown, plus autocomplete while editing.</summary>
+public class VariableTextColumn : DataGridTextColumn
+{
+    protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
+    {
+        // A read-only, borderless box that looks like plain cell text; clicks fall through to the cell, which starts the edit.
+        var box = new VariableTextBox
+        {
+            IsReadOnly = true, IsHitTestVisible = false, Focusable = false, IsTabStop = false,
+            BorderThickness = new Thickness(0), Padding = new Thickness(0), MinHeight = 0, Background = Brushes.Transparent,
+        };
+        BindingOperations.SetBinding(box, System.Windows.Controls.TextBox.TextProperty, Binding);
+        return box;
+    }
+
+    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
+    {
+        var box = new VariableTextBox { BorderThickness = new Thickness(0), MinHeight = 0, Background = Brushes.Transparent, Padding = new Thickness(0) };
+        BindingOperations.SetBinding(box, System.Windows.Controls.TextBox.TextProperty, Binding);
+        return box;
+    }
+}

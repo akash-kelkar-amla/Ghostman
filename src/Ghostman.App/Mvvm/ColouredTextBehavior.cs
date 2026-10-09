@@ -45,7 +45,8 @@ public static class ColouredTextBehavior
         [JsonTokenKind.Number] = "JsonNumberBrush",
         [JsonTokenKind.Literal] = "JsonLiteralBrush",
         [JsonTokenKind.Punctuation] = "JsonPunctuationBrush",
-        [JsonTokenKind.Variable] = "JsonVariableBrush",
+        [JsonTokenKind.Variable] = "VariableBrush",
+        [JsonTokenKind.MissingVariable] = "MissingVariableBrush",
     };
 
     static void Colour(Run run, string? brushKey)

@@ -62,6 +62,7 @@ public class BodyColourTests
     [InlineData("{\"a\":1}", RawLanguage.Text, false)]
     [InlineData("<p>x</p>", RawLanguage.Html, false)]
     [InlineData("let a = 1;", RawLanguage.JavaScript, false)]
+    [InlineData("hi {{name}}", RawLanguage.Text, true)]
     [InlineData("", RawLanguage.Json, false)]
     public void The_language_decides_whether_a_body_is_coloured(string body, RawLanguage language, bool coloured) =>
         Assert.Equal(coloured, BodyHighlighter.Tokenize(body, language).Count > 0);
@@ -183,7 +184,7 @@ public class BodyColourTests
     public void A_language_without_colours_shows_the_box_text_normally_and_hides_the_copy() => UiHarness.InWindow((w, vm) =>
     {
         vm.Editor.RawLanguage = RawLanguage.Text;
-        vm.Editor.Body = "plain {{x}}";
+        vm.Editor.Body = "plain";
         ShowBodyTab(w);
         var box = (TextBox)w.FindName("RawBodyBox");
         var under = (RichTextBox)w.FindName("RawBodyColoured");

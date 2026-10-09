@@ -1,0 +1,145 @@
+using System.Collections;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using Ghostman.Core.Http;
+using Ghostman.Core.Variables;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Views;
+
+/// <summary>
+/// A TextBox that knows {{variables}}: it offers the active environment's variable names while one is being typed
+/// (a popup under the caret; Up/Down, Enter or Tab, Esc, or a click), and - when its template has a PART_Overlay
+/// TextBlock - paints the text there in colour, known variables in the theme's variable colour and unknown ones in red,
+/// while the box's own text is transparent. Same overlay idea as the request body (ADR 0017), for single-line boxes.
+/// The environment comes from the inherited <see cref="SourceProperty"/>, set once on the window.
+/// </summary>
+public class VariableTextBox : TextBox
+{
+    public static readonly DependencyProperty SourceProperty = DependencyProperty.RegisterAttached(
+        "Source", typeof(EnvironmentsViewModel), typeof(VariableTextBox),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as VariableTextBox)?.Watch()));
+
+    public static EnvironmentsViewModel? GetSource(DependencyObject d) => (EnvironmentsViewModel?)d.GetValue(SourceProperty);
+    public static void SetSource(DependencyObject d, EnvironmentsViewModel? value) => d.SetValue(SourceProperty, value);
+
+    readonly Popup popup = new() { Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = true, Focusable = false };
+    readonly ListBox list = new() { Focusable = false, MaxHeight = 160, MinWidth = 140 };
+    TextBlock? overlay;
+    EnvironmentsViewModel? watched;
+
+    public VariableTextBox()
+    {
+        var frame = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(2), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), Child = list };
+        frame.SetResourceReference(Border.BackgroundProperty, "InputBackground");
+        frame.SetResourceReference(Border.BorderBrushProperty, "BorderBrushX");
+        popup.Child = frame;
+        AddLogicalChild(popup);                    // so the popup finds the window's theme resources
+        popup.PlacementTarget = this;
+        list.PreviewMouseLeftButtonDown += (_, e) =>   // handled here so the click never takes the focus from the box
+        {
+            if (ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is ListBoxItem { Content: string name })
+            {
+                Commit(name);
+                e.Handled = true;
+            }
+        };
+
+        Loaded += (_, _) => Watch();
+        Unloaded += (_, _) => Watch();
+        TextChanged += (_, _) => { Paint(); Suggest(); };
+        SelectionChanged += (_, _) => Suggest();
+        LostKeyboardFocus += (_, _) => popup.IsOpen = false;
+        // The painted copy follows the box's horizontal scrolling.
+        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (overlay != null) overlay.RenderTransform = new TranslateTransform(-e.HorizontalOffset, 0);
+        }));
+    }
+
+    protected override IEnumerator LogicalChildren
+    {
+        get
+        {
+            var all = new List<object> { popup };
+            for (var b = base.LogicalChildren; b.MoveNext();) all.Add(b.Current);
+            return all.GetEnumerator();
+        }
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        overlay = GetTemplateChild("PART_Overlay") as TextBlock;
+        Paint();
+    }
+
+    // Listens for variable changes while the box is on screen (cells come and go; an unloaded one must not stay subscribed).
+    void Watch()
+    {
+        if (watched != null) watched.VariablesChanged -= Paint;
+        watched = IsLoaded ? GetSource(this) : null;
+        if (watched != null) watched.VariablesChanged += Paint;
+        Paint();
+    }
+
+    void Paint()
+    {
+        if (overlay == null) return;
+        overlay.Inlines.Clear();
+        var source = GetSource(this);
+        var at = 0;
+        void Add(int to, string? brush)
+        {
+            if (to <= at) return;
+            var run = new Run(Text[at..to]);
+            if (brush != null) run.SetResourceReference(TextElement.ForegroundProperty, brush);
+            overlay.Inlines.Add(run);
+            at = to;
+        }
+        foreach (var token in VariableScanner.Flag(VariableScanner.Find(Text), Text, name => source?.IsKnown(name) ?? true))
+        {
+            Add(token.Start, null);
+            Add(token.Start + token.Length, token.Kind == JsonTokenKind.MissingVariable ? "MissingVariableBrush" : "VariableBrush");
+        }
+        Add(Text.Length, null);
+    }
+
+    void Suggest()
+    {
+        var names = GetSource(this) is { } source && IsKeyboardFocused && VariableScanner.Completing(Text, CaretIndex) is var (_, prefix)
+            ? source.Names(prefix) : [];
+        if (names.Count == 0) { popup.IsOpen = false; return; }
+        list.ItemsSource = names;
+        list.SelectedIndex = 0;
+        popup.PlacementRectangle = GetRectFromCharacterIndex(CaretIndex);
+        popup.IsOpen = true;
+    }
+
+    void Commit(string name)
+    {
+        popup.IsOpen = false;
+        var (text, caret) = VariableScanner.Complete(Text, CaretIndex, name);
+        Text = text;
+        CaretIndex = caret;
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (popup.IsOpen)
+        {
+            switch (e.Key)
+            {
+                case Key.Down: list.SelectedIndex = Math.Min(list.SelectedIndex + 1, list.Items.Count - 1); e.Handled = true; break;
+                case Key.Up: list.SelectedIndex = Math.Max(list.SelectedIndex - 1, 0); e.Handled = true; break;
+                case Key.Enter or Key.Tab: Commit((string)list.SelectedItem); e.Handled = true; break;
+                case Key.Escape: popup.IsOpen = false; e.Handled = true; break;
+            }
+        }
+        if (!e.Handled) base.OnPreviewKeyDown(e);
+    }
+}
