@@ -39,7 +39,7 @@ public static class PostmanImporter
         var env = new EnvironmentSet { Name = collectionName + " variables" };
         foreach (var v in list.EnumerateArray())
             if (Str(v, "key") is { Length: > 0 } key)
-                env.Vars.Add(new KeyValue { Key = key, Value = Str(v, "value"), Enabled = !Bool(v, "disabled") });
+                env.Vars.Add(new KeyValue { Key = key, Value = VariableValue(v), Enabled = !Bool(v, "disabled") });
         return env.Vars.Count == 0 ? null : env;
     }
 
@@ -253,6 +253,18 @@ public static class PostmanImporter
         e is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null ? v : null;
 
     internal static string Str(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() ?? "" : "";
+
+    /// <summary>A variable's value: Postman writes it as "value", sometimes only as "currentValue"/"initialValue", and may store a number or true/false instead of text.</summary>
+    internal static string VariableValue(JsonElement v)
+    {
+        foreach (var name in new[] { "value", "currentValue", "initialValue" })
+            if (Prop(v, name) is { } e && e.ValueKind is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+            {
+                var text = e.ValueKind == JsonValueKind.String ? e.GetString() ?? "" : e.ToString().ToLowerInvariant();
+                if (text != "") return text;
+            }
+        return "";
+    }
 
     static bool Bool(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.True };
 

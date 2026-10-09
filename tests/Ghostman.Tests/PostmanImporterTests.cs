@@ -118,6 +118,14 @@ public class PostmanImporterTests
     }
 
     [Fact]
+    public void Collection_variable_values_given_as_numbers_or_current_values_are_kept()
+    {
+        var result = Import("""{ "info": { "name": "C" }, "item": [], "variable": [ { "key": "n", "value": 5 }, { "key": "c", "currentValue": "x" } ] }""");
+
+        Assert.Equal(["5", "x"], result.Variables!.Vars.Select(v => v.Value));
+    }
+
+    [Fact]
     public void Collection_variables_come_back_as_an_environment()
     {
         var result = Import();
