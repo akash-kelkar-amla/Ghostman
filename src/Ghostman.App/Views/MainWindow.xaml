@@ -210,6 +210,11 @@
                                       ItemsSource="{x:Static vm:RequestEditorViewModel.RawLanguages}" SelectedItem="{Binding Editor.RawLanguage}"
                                       Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
                                       ToolTip="Language of the raw body; sets its Content-Type. Auto picks JSON or text from the content."/>
+                            <Button x:Name="BeautifyButton" Content="Beautify" Margin="6,0,0,0" Command="{Binding Editor.BeautifyCommand}"
+                                    Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Indent the body (JSON or XML). {{variables}} are kept."/>
+                            <TextBlock x:Name="BeautifyMessage" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                       Text="{Binding Editor.BeautifyMessage}" Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                         <Grid>
                             <TextBox x:Name="RawBodyBox" Style="{StaticResource Mono}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
