@@ -17,6 +17,6 @@ Status: accepted
 - Colouring in the view by asking the environment while painting: rejected, the body's flagged tokens are pure and testable in the view model.
 
 ## Trade-offs
-- Picking a suggestion replaces the text (the box's undo history is cleared).
-- Unknown is red only; there is no tooltip or underline.
-- The environment dialog's own cells are not coloured (they define variables, they do not use them).
+- Unknown is red; hovering it in an editable box (URL, auth, body) says it is not defined in the active environment (or that none is selected). Grid cells that are not being edited have no tooltip, and there is no underline.
+- Picking a suggestion is a small edit of the box, so undo (Ctrl+Z) still works.
+- The environment dialog's own cells are not coloured (they define variables, they do not use them). A value containing `{{other}}` is sent literally - resolution is one pass - so it is deliberately not coloured as a reference; do that together with chained variables.

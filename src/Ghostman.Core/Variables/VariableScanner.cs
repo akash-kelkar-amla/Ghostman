@@ -25,12 +25,14 @@ public static partial class VariableScanner
         return m.Success ? (m.Index + 2, m.Groups[1].Value) : null;
     }
 
-    /// <summary>Puts <paramref name="name"/> in place of what was typed and closes the braces (unless already closed); returns the new text and caret.</summary>
-    public static (string Text, int Caret) Complete(string text, int caret, string name)
+    /// <summary>
+    /// What picking <paramref name="name"/> does to the text: replace [Start, caret) with Replacement (the name, plus closing
+    /// braces unless they follow already), leaving the caret at Caret. A small edit, so the box's undo history survives it.
+    /// </summary>
+    public static (int Start, string Replacement, int Caret) Complete(string text, int caret, string name)
     {
         var (start, _) = Completing(text, caret) ?? (caret, "");
-        var tail = text[caret..];
-        return (text[..start] + name + (tail.StartsWith("}}") ? "" : "}}") + tail, start + name.Length + 2);
+        return (start, name + (text[caret..].StartsWith("}}") ? "" : "}}"), start + name.Length + 2);
     }
 
     [GeneratedRegex(@"\{\{[^{}\r\n]*\}\}")]

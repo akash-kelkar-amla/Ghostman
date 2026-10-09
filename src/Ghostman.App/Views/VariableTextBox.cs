@@ -31,6 +31,7 @@ public class VariableTextBox : TextBox
     readonly ListBox list = new() { Focusable = false, MaxHeight = 160, MinWidth = 140 };
     TextBlock? overlay;
     EnvironmentsViewModel? watched;
+    object? normalTip;
 
     public VariableTextBox()
     {
@@ -53,6 +54,9 @@ public class VariableTextBox : TextBox
         Unloaded += (_, _) => Watch();
         TextChanged += (_, _) => { Paint(); Suggest(); };
         SelectionChanged += (_, _) => Suggest();
+        // Hovering an undefined variable explains why it is red; elsewhere the box keeps the tooltip it was given.
+        Loaded += (_, _) => normalTip ??= ToolTip;
+        MouseMove += (_, e) => ToolTip = MissingAt(GetCharacterIndexFromPoint(e.GetPosition(this), false)) ?? normalTip;
         LostKeyboardFocus += (_, _) => popup.IsOpen = false;
         // The painted copy follows the box's horizontal scrolling.
         AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
@@ -109,6 +113,20 @@ public class VariableTextBox : TextBox
         Add(Text.Length, null);
     }
 
+    /// <summary>What to say about the variable under character <paramref name="index"/> when it is not defined; null when there is none or it is.</summary>
+    public string? MissingAt(int index)
+    {
+        if (GetSource(this) is not { } source) return null;
+        foreach (var t in VariableScanner.Find(Text))
+        {
+            if (index < t.Start || index >= t.Start + t.Length) continue;
+            var name = VariableScanner.NameOf(Text.Substring(t.Start, t.Length));
+            if (source.IsKnown(name)) return null;
+            return source.Selected is { } env ? $"\"{name}\" is not defined in \"{env.Name}\"" : $"\"{name}\": no environment selected";
+        }
+        return null;
+    }
+
     void Suggest()
     {
         var names = GetSource(this) is { } source && IsKeyboardFocused && VariableScanner.Completing(Text, CaretIndex) is var (_, prefix)
@@ -123,8 +141,9 @@ public class VariableTextBox : TextBox
     void Commit(string name)
     {
         popup.IsOpen = false;
-        var (text, caret) = VariableScanner.Complete(Text, CaretIndex, name);
-        Text = text;
+        var (start, replacement, caret) = VariableScanner.Complete(Text, CaretIndex, name);
+        Select(start, CaretIndex - start);
+        SelectedText = replacement;       // an edit, not a new Text, so Ctrl+Z still works
         CaretIndex = caret;
     }
 

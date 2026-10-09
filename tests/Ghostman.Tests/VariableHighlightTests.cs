@@ -54,8 +54,8 @@ public class VariableHighlightTests
     [Fact]
     public void Complete_replaces_the_prefix_closes_the_braces_and_puts_the_caret_after_them()
     {
-        Assert.Equal(("url/{{host}}", 12), VariableScanner.Complete("url/{{ho", 8, "host"));
-        Assert.Equal(("{{host}}/x", 8), VariableScanner.Complete("{{h}}/x", 3, "host"));   // already closed: no second }}
+        Assert.Equal((6, "host}}", 12), VariableScanner.Complete("url/{{ho", 8, "host"));
+        Assert.Equal((2, "host", 8), VariableScanner.Complete("{{h}}/x", 3, "host"));   // already closed: no second }}
     }
 
     // ---- view models ----
@@ -257,6 +257,37 @@ public class VariableHighlightTests
         Assert.Equal(box.Text.Length, box.CaretIndex);
         Assert.False(popup.IsOpen);
         Assert.Equal("http://{{hostname}}", vm.Editor.Url);
+    });
+
+    [Fact]
+    public void Inserting_a_suggestion_can_be_undone() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = Typing(w, vm, Url(w), "http://{{ho");
+        box.Text = "http://{{ho";        // a fresh baseline so one undo step is the insertion
+        box.CaretIndex = box.Text.Length;
+        UiHarness.Pump(w);
+
+        Press(box, Key.Enter);
+        Assert.Equal("http://{{host}}", box.Text);
+        box.Undo();
+
+        Assert.Equal("http://{{ho", box.Text);
+    });
+
+    [Fact]
+    public void Hovering_names_why_a_variable_is_undefined() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = Url(w);
+        vm.Editor.Url = "{{host}} {{nope}}";
+        UiHarness.Pump(w);
+        Assert.Equal("\"nope\": no environment selected", box.MissingAt(10));   // no environment chosen yet
+
+        vm.Environments.Items.Add(Env("host"));
+        vm.Environments.Selected = vm.Environments.Items[0];
+
+        Assert.Null(box.MissingAt(2));                                            // defined
+        Assert.Null(box.MissingAt(8));                                            // between the two
+        Assert.Equal("\"nope\" is not defined in \"e\"", box.MissingAt(10));
     });
 
     [Fact]
