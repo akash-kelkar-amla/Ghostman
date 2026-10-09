@@ -481,3 +481,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# QA run output (screenshots, server logs, reports)
+qa/reports/
