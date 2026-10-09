@@ -8,7 +8,6 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <mvvm:NotNullConverter x:Key="NotNull"/>
-        <mvvm:TransparentWhenConverter x:Key="TransparentWhen"/>
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
         <mvvm:StatusBrushConverter x:Key="StatusBrush"/>
     </Window.Resources>
@@ -235,8 +234,7 @@
                                 </RichTextBox.Style>
                             </RichTextBox>
                             <TextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
-                                     Foreground="{Binding Editor.UseColouredBody, Converter={StaticResource TransparentWhen}}"
-                                     Background="{Binding Editor.UseColouredBody, Converter={StaticResource TransparentWhen}}"
+                                     Tag="{Binding Editor.UseColouredBody}"
                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                             <DataGrid x:Name="UrlEncodedGrid" ItemsSource="{Binding Editor.UrlEncodedFields}" AutoGenerateColumns="False" CanUserAddRows="True"
                                       Visibility="{Binding Editor.IsUrlEncodedBody, Converter={StaticResource BoolToVisibility}}">
