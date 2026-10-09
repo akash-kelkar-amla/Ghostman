@@ -27,7 +27,7 @@ public static class PostmanEnvironment
                     env.Vars.Add(new KeyValue
                     {
                         Key = key,
-                        Value = PostmanImporter.Str(v, "value"),
+                        Value = PostmanImporter.VariableValue(v),
                         Enabled = PostmanImporter.Prop(v, "enabled") is not { ValueKind: JsonValueKind.False },
                     });
             return env;

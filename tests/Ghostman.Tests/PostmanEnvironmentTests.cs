@@ -40,6 +40,18 @@ public class PostmanEnvironmentTests : IDisposable
     public void Import_rejects_other_files(string json) => Assert.Throws<PostmanFormatException>(() => PostmanEnvironment.Import(json));
 
     [Fact]
+    public void Variable_values_given_as_numbers_booleans_or_current_initial_values_are_kept()
+    {
+        const string json = """
+        { "name": "E", "values": [
+            { "key": "port", "value": 8080 }, { "key": "on", "value": true },
+            { "key": "cur", "value": "", "currentValue": "c" }, { "key": "ini", "initialValue": "i" } ] }
+        """;
+
+        Assert.Equal(["8080", "true", "c", "i"], PostmanEnvironment.Import(json).Vars.Select(v => v.Value));
+    }
+
+    [Fact]
     public void Export_then_import_round_trips()
     {
         var env = new EnvironmentSet { Name = "Dev", Vars = { new KeyValue { Key = "a", Value = "é \"q\"" }, new KeyValue { Key = "b", Value = "2", Enabled = false } } };
