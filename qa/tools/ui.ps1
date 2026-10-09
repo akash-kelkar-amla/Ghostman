@@ -18,6 +18,7 @@ public class QaWin {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hgt, bool repaint);
 }
 "@
@@ -113,14 +114,18 @@ function Send-Keys {
 }
 
 function Save-Screenshot {
-    # Captures the app window (bring it to the front first; anything overlapping it will be in the picture).
+    # Captures ONLY the app window's own pixels (PrintWindow), never other windows that overlap it - screenshots are published
+    # with issues, so nothing from the user's desktop may end up in them. The window must not be minimized.
     param([string] $Path, [int] $Width = 0, [int] $Height = 0)
     $h = $script:GhostmanProc.MainWindowHandle
+    [QaWin]::ShowWindow($h, 9) | Out-Null
     if ($Width -gt 0) { [QaWin]::MoveWindow($h, 20, 20, $Width, $Height, $true) | Out-Null }
-    [QaWin]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 400
     $r = New-Object QaWin+R; [QaWin]::GetWindowRect($h, [ref]$r) | Out-Null
     $bmp = New-Object System.Drawing.Bitmap ($r.Rt - $r.L), ($r.B - $r.T)
-    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size)
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $hdc = $g.GetHdc()
+    [QaWin]::PrintWindow($h, $hdc, 2) | Out-Null     # 2 = PW_RENDERFULLCONTENT (needed for WPF)
+    $g.ReleaseHdc($hdc); $g.Dispose()
     New-Item -ItemType Directory -Force (Split-Path $Path) | Out-Null
     $bmp.Save($Path); $Path
 }

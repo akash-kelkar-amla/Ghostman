@@ -26,6 +26,7 @@ Number them `QA-001`, `QA-002`, … (never reuse a number). One block per issue:
 | | |
 |---|---|
 | Type / Severity / Priority | Defect · S2 · P1 |
+| GitHub issue | (link, filled in after filing) |
 | Area | e.g. 4 Body / coloured editor |
 | Found in | commit `…`, theme Dark, scale 100% |
 | Frequency | always (3/3) / intermittent (2/5) |
