@@ -32,3 +32,10 @@ Ghostman is single-user: everything lives in `%APPDATA%\Ghostman\data.json`. The
 1. Core models, `ISharingClient`, sync/merge logic and conflict rules, with tests (fake server).
 2. `Ghostman.Server` with store, invites, auth (token validation behind an interface so tests use a fake).
 3. App: Entra sign-in, Share dialog, sync loop, status and conflict UI.
+
+## Amendments (part 2, server)
+- No `ISharedStore` interface: `SharedStore` is one class (JSON file, or memory when no path is given). Add the interface when a second store exists.
+- Members are keyed by invite email; on first sign-in the caller's Entra object id is pinned to that seat, and only that id matches afterwards, so another account claiming the same email cannot take it.
+- A collection the caller cannot see answers 404, a non-owner action 403, bad input 400.
+- `ISharingClient` also carries create/list/invite/members/remove/delete; `HttpSharingClient` implements it with a token supplier (MSAL arrives with the app part).
+

@@ -43,6 +43,13 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 - Postman import/export: **Import...** reads a Postman collection (v2.0/v2.1 JSON) as a new collection; **Export...** writes the selected collection as v2.1 (saved responses become examples). Folders are flattened to "Folder / Request"; unsupported parts (binary-file and GraphQL bodies, OAuth and other auth types, scripts, collection variables) are skipped and listed in a notice under the collections.
 - Environments: **Edit** next to the environment selector to add environments and `{{variable}}` values. Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
 
+## Sharing server (in progress, ADR 0020)
+`src/Ghostman.Server` stores shared collections and checks Microsoft Entra sign-in; the app side (sign-in, Share dialog) is still to come. To run it:
+1. In your Entra tenant register an application for the API (single tenant) and note the tenant id and the application id URI / client id.
+2. Set `Auth__Authority=https://login.microsoftonline.com/<tenant-id>/v2.0`, `Auth__Audience=<application id URI or client id>` and optionally `Data__Path` (default `data/shared.json`), then `dotnet run --project src/Ghostman.Server`.
+3. Invites match the token's `email` claim (or `preferred_username`); the first sign-in pins that person's object id to the invite.
+Run it behind HTTPS in real use. If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
+
 ## Data
 Saved to `%APPDATA%\Ghostman\data.json` when the window closes. Delete the file to reset.
 

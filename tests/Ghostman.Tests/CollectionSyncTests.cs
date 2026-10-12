@@ -9,6 +9,13 @@ class FakeServer : ISharingClient
     readonly Dictionary<string, (long Rev, RequestDef? Req)> items = new();
     long rev;
 
+    public Task<string> CreateAsync(string name) => throw new NotSupportedException();
+    public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => throw new NotSupportedException();
+    public Task InviteAsync(string collectionId, string email) => throw new NotSupportedException();
+    public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => throw new NotSupportedException();
+    public Task RemoveMemberAsync(string collectionId, string email) => throw new NotSupportedException();
+    public Task DeleteAsync(string collectionId) => throw new NotSupportedException();
+
     public Task<ChangeSet> PullAsync(string collectionId, long since) =>
         Task.FromResult(new ChangeSet(rev, items.Where(i => i.Value.Rev > since)
             .Select(i => new RemoteRequest(i.Key, i.Value.Rev, i.Value.Req?.Duplicate().WithId(i.Key))).ToList()));

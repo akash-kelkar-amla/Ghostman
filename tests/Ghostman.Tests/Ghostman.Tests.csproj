@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ghostman.Core\Ghostman.Core.csproj" />
     <ProjectReference Include="..\..\src\Ghostman.App\Ghostman.App.csproj" />
+    <ProjectReference Include="..\..\src\Ghostman.Server\Ghostman.Server.csproj" />
   </ItemGroup>
 
   <ItemGroup>
