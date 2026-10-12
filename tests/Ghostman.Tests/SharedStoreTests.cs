@@ -1,0 +1,181 @@
+using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
+using Ghostman.Server;
+
+namespace Ghostman.Tests;
+
+public class SharedStoreTests
+{
+    static readonly User Alice = new("oid-alice", "alice@x.com");
+    static readonly User Bob = new("oid-bob", "Bob@X.com");
+    static readonly User Eve = new("oid-eve", "eve@x.com");
+
+    static RequestDef Req(string id, string url = "http://x") => new() { Id = id, Name = id, Url = url };
+    static RequestChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
+
+    static (SharedStore, string) Shared()
+    {
+        var s = new SharedStore();
+        return (s, s.Create(Alice, "API"));
+    }
+
+    [Fact]
+    public void Creator_is_owner_and_sees_the_collection()
+    {
+        var (s, _) = Shared();
+        var c = Assert.Single(s.List(Alice));
+        Assert.Equal(("API", "owner"), (c.Name, c.Role));
+    }
+
+    [Fact]
+    public void Collection_is_invisible_until_invited()
+    {
+        var (s, id) = Shared();
+        Assert.Empty(s.List(Bob));
+        Assert.Throws<AccessDeniedException>(() => s.Pull(Bob, id, 0));
+    }
+
+    [Fact]
+    public void Invited_user_gets_access_matching_the_email_case_insensitively()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, " BOB@x.com ");
+
+        Assert.Equal("editor", Assert.Single(s.List(Bob)).Role);
+        Assert.Contains(s.Members(Bob, id), m => m.Email == "bob@x.com");
+    }
+
+    [Fact]
+    public void Only_the_owner_can_invite_remove_or_delete()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+
+        Assert.Throws<AccessDeniedException>(() => s.Invite(Bob, id, Eve.Email));
+        Assert.Throws<AccessDeniedException>(() => s.RemoveMember(Bob, id, Alice.Email));
+        Assert.Throws<AccessDeniedException>(() => s.Delete(Bob, id));
+    }
+
+    [Fact]
+    public void Same_email_with_another_object_id_cannot_take_an_invite()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        s.List(Bob); // Bob signs in: his object id is pinned to the invite
+
+        var impostor = new User("oid-other", Bob.Email);
+
+        Assert.Empty(s.List(impostor));
+        Assert.Throws<AccessDeniedException>(() => s.Pull(impostor, id, 0));
+    }
+
+    [Fact]
+    public void Removed_member_loses_access_and_the_owner_cannot_be_removed()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+
+        s.RemoveMember(Alice, id, Bob.Email);
+
+        Assert.Throws<AccessDeniedException>(() => s.Pull(Bob, id, 0));
+        Assert.Throws<InvalidInputException>(() => s.RemoveMember(Alice, id, Alice.Email));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nobody")]
+    public void Invite_rejects_a_bad_address(string email)
+    {
+        var (s, id) = Shared();
+        Assert.Throws<InvalidInputException>(() => s.Invite(Alice, id, email));
+    }
+
+    [Fact]
+    public void Create_rejects_an_empty_name()
+    {
+        Assert.Throws<InvalidInputException>(() => new SharedStore().Create(Alice, "  "));
+    }
+
+    [Fact]
+    public void Push_then_pull_returns_only_what_changed_since()
+    {
+        var (s, id) = Shared();
+        var r1 = s.Push(Alice, id, new[] { Put("a", 0), Put("b", 0) });
+        Assert.Equal(2, r1.Accepted.Count);
+
+        s.Push(Alice, id, new[] { Put("a", r1.Accepted[0].Revision, "http://new") });
+        var pull = s.Pull(Alice, id, r1.Revision);
+
+        Assert.Equal("http://new", Assert.Single(pull.Items).Request!.Url);
+        Assert.Equal(3, pull.Revision);
+    }
+
+    [Fact]
+    public void Push_on_a_stale_base_is_a_conflict_carrying_the_server_version()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        var first = s.Push(Alice, id, new[] { Put("a", 0) });
+        s.Push(Bob, id, new[] { Put("a", first.Accepted[0].Revision, "http://bob") });
+
+        var late = s.Push(Alice, id, new[] { Put("a", first.Accepted[0].Revision, "http://alice") });
+
+        Assert.Empty(late.Accepted);
+        Assert.Equal("http://bob", Assert.Single(late.Conflicts).Request!.Url);
+    }
+
+    [Fact]
+    public void Delete_leaves_a_tombstone_other_clients_can_pull()
+    {
+        var (s, id) = Shared();
+        var r = s.Push(Alice, id, new[] { Put("a", 0) });
+        s.Push(Alice, id, new[] { new RequestChange("a", r.Accepted[0].Revision, null) });
+
+        var pull = s.Pull(Alice, id, r.Revision);
+
+        Assert.Null(Assert.Single(pull.Items).Request);
+    }
+
+    [Fact]
+    public void Push_rejects_a_change_whose_request_id_differs()
+    {
+        var (s, id) = Shared();
+        Assert.Throws<InvalidInputException>(() => s.Push(Alice, id, new[] { new RequestChange("a", 0, Req("other")) }));
+    }
+
+    [Fact]
+    public void Stale_base_on_an_unknown_request_conflicts_instead_of_crashing()
+    {
+        var (s, id) = Shared();
+        var r = s.Push(Alice, id, new[] { Put("ghost", 5) });
+        Assert.Null(Assert.Single(r.Conflicts).Request);
+    }
+
+    [Fact]
+    public void Data_survives_a_restart()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-store-{Guid.NewGuid():N}.json");
+        try
+        {
+            var a = new SharedStore(file);
+            var id = a.Create(Alice, "API");
+            a.Invite(Alice, id, Bob.Email);
+            a.Push(Alice, id, new[] { Put("a", 0) });
+
+            var b = new SharedStore(file);
+
+            Assert.Equal("a", Assert.Single(b.Pull(Bob, id, 0).Items).Id);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void Deleted_collection_is_gone_for_everyone()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        s.Delete(Alice, id);
+        Assert.Empty(s.List(Alice));
+        Assert.Empty(s.List(Bob));
+    }
+}

@@ -1,0 +1,118 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
+using Ghostman.Server;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Ghostman.Tests;
+
+/// <summary>Stub Bearer scheme: the token is "oid|email" instead of an Entra JWT.</summary>
+class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var h = Request.Headers.Authorization.ToString();
+        if (!h.StartsWith("Bearer ")) return Task.FromResult(AuthenticateResult.NoResult());
+        var parts = h["Bearer ".Length..].Split('|');
+        var id = new ClaimsIdentity(new[] { new Claim("oid", parts[0]), new Claim("email", parts[1]) }, "Bearer");
+        return Task.FromResult(AuthenticateResult.Success(new(new ClaimsPrincipal(id), "Bearer")));
+    }
+}
+
+/// <summary>Real Kestrel on a random local port, real HttpSharingClient, in-memory store, stub sign-in.</summary>
+public class SharingHttpTests : IAsyncLifetime
+{
+    WebApplication app = null!;
+    string url = "";
+
+    public async Task InitializeAsync()
+    {
+        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(),
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await app.StartAsync();
+        url = app.Urls.First();
+    }
+
+    public async Task DisposeAsync() => await app.DisposeAsync();
+
+    HttpSharingClient As(string oid, string email, string? token = null) =>
+        new(new HttpClient { BaseAddress = new Uri(url) }, () => Task.FromResult(token ?? $"{oid}|{email}"));
+
+    [Fact]
+    public async Task Two_users_collaborate_over_http()
+    {
+        var alice = As("a", "alice@x.com");
+        var bob = As("b", "bob@x.com");
+
+        var mine = new Collection { Name = "API", SharedId = await alice.CreateAsync("API") };
+        mine.Requests.Add(new RequestDef { Name = "login", Url = "http://x/login" });
+        await CollectionSync.SyncAsync(mine, alice);
+        await alice.InviteAsync(mine.SharedId, "BOB@x.com");
+
+        var info = Assert.Single(await bob.ListAsync());
+        var theirs = new Collection { Name = info.Name, SharedId = info.Id };
+        await CollectionSync.SyncAsync(theirs, bob);
+        Assert.Equal("http://x/login", Assert.Single(theirs.Requests).Url);
+
+        theirs.Requests[0].Url = "http://x/signin";
+        await CollectionSync.SyncAsync(theirs, bob);
+        await CollectionSync.SyncAsync(mine, alice);
+
+        Assert.Equal("http://x/signin", Assert.Single(mine.Requests).Url);
+        Assert.Equal(new[] { "alice@x.com", "bob@x.com" }, (await bob.MembersAsync(mine.SharedId)).Select(m => m.Email).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task Conflict_comes_back_over_http()
+    {
+        var alice = As("a", "alice@x.com");
+        var bob = As("b", "bob@x.com");
+        var mine = new Collection { SharedId = await alice.CreateAsync("API") };
+        mine.Requests.Add(new RequestDef { Url = "http://x/1" });
+        await CollectionSync.SyncAsync(mine, alice);
+        await alice.InviteAsync(mine.SharedId, "bob@x.com");
+        var theirs = new Collection { SharedId = mine.SharedId };
+        await CollectionSync.SyncAsync(theirs, bob);
+
+        theirs.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(theirs, bob);
+        mine.Requests[0].Url = "http://x/alice";
+        var conflicts = await CollectionSync.SyncAsync(mine, alice);
+
+        Assert.Equal("http://x/bob", Assert.Single(conflicts).Remote.Request!.Url);
+    }
+
+    [Fact]
+    public async Task Outsider_gets_404_and_a_missing_token_gets_401()
+    {
+        var alice = As("a", "alice@x.com");
+        var id = await alice.CreateAsync("API");
+
+        var e404 = await Assert.ThrowsAsync<SharingException>(() => As("e", "eve@x.com").PullAsync(id, 0));
+        var e401 = await Assert.ThrowsAsync<SharingException>(() => As("x", "x", token: "").ListAsync());
+
+        Assert.Equal(HttpStatusCode.NotFound, e404.Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, e401.Status);
+    }
+
+    [Fact]
+    public async Task Non_owner_invite_is_403_and_bad_input_is_400()
+    {
+        var alice = As("a", "alice@x.com");
+        var bob = As("b", "bob@x.com");
+        var id = await alice.CreateAsync("API");
+        await alice.InviteAsync(id, "bob@x.com");
+
+        var forbidden = await Assert.ThrowsAsync<SharingException>(() => bob.InviteAsync(id, "eve@x.com"));
+        var bad = await Assert.ThrowsAsync<SharingException>(() => alice.InviteAsync(id, "nope"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
+    }
+}
