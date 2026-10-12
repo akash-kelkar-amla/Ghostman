@@ -10,6 +10,7 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <mvvm:NotNullConverter x:Key="NotNull"/>
+        <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
         <mvvm:StatusBrushConverter x:Key="StatusBrush"/>
     </Window.Resources>
@@ -34,6 +35,30 @@
             </StackPanel>
             <TextBlock x:Name="CollectionsNotice" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                        Text="{Binding Collections.Notice}"/>
+            <StackPanel x:Name="SharingPanel" DockPanel.Dock="Bottom" Margin="0,6,0,0"
+                        Visibility="{Binding Sharing.IsConfigured, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button x:Name="SignInButton" DockPanel.Dock="Right" Content="Sign in" Padding="8,0" Margin="4,0,0,0" Command="{Binding Sharing.SignInCommand}"
+                            Visibility="{Binding Sharing.IsSignedIn, Converter={StaticResource InvertedBool}}"/>
+                    <TextBlock x:Name="SharingStatus" Text="{Binding Sharing.Status}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+                </DockPanel>
+                <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="ConflictList" ItemsSource="{Binding Sharing.Conflicts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,6,0,0">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                        <Button Content="Keep mine" Padding="6,0" Command="{Binding DataContext.Sharing.KeepMineCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                        <Button Content="Take theirs" Padding="6,0" Margin="4,0,0,0" Command="{Binding DataContext.Sharing.TakeTheirsCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
             <TabControl>
                 <TabItem Header="Collections">
                     <DockPanel>
@@ -96,6 +121,9 @@
                                                 <MenuItem Header="By method" CommandParameter="{x:Static vm:RequestSort.Method}"
                                                           Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
                                             </MenuItem>
+                                            <MenuItem Header="Share..."
+                                                      Command="{Binding PlacementTarget.Tag.ShareCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"/>
                                             <Separator/>
                                             <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                         </ContextMenu>
@@ -111,7 +139,11 @@
                         </TreeView.ItemContainerStyle>
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Requests}">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="shared" FontSize="11" Margin="6,2,0,0" Foreground="{DynamicResource AccentBrush}" ToolTip="Shared with other people"
+                                               Visibility="{Binding IsShared, Converter={StaticResource BoolToVisibility}}"/>
+                                </StackPanel>
                                 <HierarchicalDataTemplate.ItemTemplate>
                                     <DataTemplate><TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate>
                                 </HierarchicalDataTemplate.ItemTemplate>

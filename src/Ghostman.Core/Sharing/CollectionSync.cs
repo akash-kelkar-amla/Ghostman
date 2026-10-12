@@ -70,10 +70,11 @@ public static class CollectionSync
             return;
         }
         var r = item.Request;
+        if (index >= 0) { c.Requests[index].CopyFrom(r); r = c.Requests[index]; } // in place: open tabs keep their link
+        else c.Requests.Add(r);
         r.Id = item.Id;
         r.Revision = item.Revision;
         r.SyncedHash = r.ContentHash();
-        if (index >= 0) c.Requests[index] = r; else c.Requests.Add(r);
     }
 
     static int IndexOf(Collection c, string id)

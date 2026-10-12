@@ -74,7 +74,7 @@ public class SharedStore(string? path = null)
         email = Norm(email);
         lock (gate)
         {
-            var s = Get(user, id, owner: true);
+            var s = Get(user, id, owner: Norm(user.Email) != email); // anyone may remove themselves (leave)
             var p = s.People.FirstOrDefault(x => x.Email == email);
             if (p == null) return;
             if (p.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");

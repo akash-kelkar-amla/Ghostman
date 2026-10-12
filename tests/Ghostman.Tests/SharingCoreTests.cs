@@ -1,0 +1,109 @@
+using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
+using Ghostman.Server;
+
+namespace Ghostman.Tests;
+
+public class SharingCoreTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), $"ghostman-sharing-{Guid.NewGuid():N}");
+
+    public SharingCoreTests() => Directory.CreateDirectory(dir);
+    public void Dispose() => Directory.Delete(dir, true);
+
+    string Write(string json)
+    {
+        var path = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, json);
+        return path;
+    }
+
+    [Fact]
+    public void Config_loads_a_complete_file_case_insensitively()
+    {
+        var c = SharingConfig.Load(Write("""{"server":"https://s.example/api","tenantId":"t","clientId":"c","scope":"api://x/access"}"""));
+        Assert.Equal(new SharingConfig("https://s.example/api", "t", "c", "api://x/access"), c);
+    }
+
+    [Theory]
+    [InlineData("""{"server":"https://s","tenantId":"t","clientId":"c"}""")]            // scope missing
+    [InlineData("""{"server":"not a url","tenantId":"t","clientId":"c","scope":"s"}""")] // bad server
+    [InlineData("{ nope")]
+    public void Config_is_null_when_incomplete_or_unreadable(string json) =>
+        Assert.Null(SharingConfig.Load(Write(json)));
+
+    [Fact]
+    public void Config_is_null_when_the_file_is_missing() =>
+        Assert.Null(SharingConfig.Load(Path.Combine(dir, "missing.json")));
+
+    [Fact]
+    public void Unshare_keeps_the_requests_but_forgets_every_server_link()
+    {
+        var c = new Collection { SharedId = "s", SyncRevision = 9 };
+        c.Requests.Add(new RequestDef { Revision = 5, SyncedHash = "h" });
+        c.PendingDeletes.Add(new("x", 1));
+
+        c.Unshare();
+
+        Assert.False(c.IsShared);
+        Assert.Equal(0, c.SyncRevision);
+        Assert.Empty(c.PendingDeletes);
+        Assert.Equal((0L, ""), (c.Requests[0].Revision, c.Requests[0].SyncedHash));
+    }
+
+    [Fact]
+    public void CopyFrom_takes_content_in_place_and_leaves_identity_alone()
+    {
+        var target = new RequestDef { Name = "old", Revision = 3 };
+        var raised = new List<string?>();
+        target.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        target.CopyFrom(new RequestDef { Name = "new", Method = "POST", Url = "http://x", Id = "other" });
+
+        Assert.Equal(("new", "POST", "http://x", 3L), (target.Name, target.Method, target.Url, target.Revision));
+        Assert.NotEqual("other", target.Id);
+        Assert.Contains(string.Empty, raised);
+    }
+
+    [Fact]
+    public void ResetIdentity_makes_a_request_that_was_never_synced()
+    {
+        var r = new RequestDef { Revision = 4, SyncedHash = "h" };
+        var id = r.Id;
+
+        r.ResetIdentity();
+
+        Assert.NotEqual(id, r.Id);
+        Assert.Equal((0L, ""), (r.Revision, r.SyncedHash));
+    }
+
+    [Fact]
+    public void Collection_notifies_when_it_becomes_shared()
+    {
+        var c = new Collection();
+        var raised = new List<string?>();
+        c.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        c.SharedId = "s";
+
+        Assert.Contains(nameof(Collection.IsShared), raised);
+    }
+
+    [Fact]
+    public void A_member_can_remove_themselves_but_not_someone_else()
+    {
+        var alice = new User("oa", "alice@x.com");
+        var bob = new User("ob", "bob@x.com");
+        var eve = new User("oe", "eve@x.com");
+        var s = new SharedStore();
+        var id = s.Create(alice, "API");
+        s.Invite(alice, id, bob.Email);
+        s.Invite(alice, id, eve.Email);
+
+        Assert.Throws<AccessDeniedException>(() => s.RemoveMember(bob, id, eve.Email));
+        s.RemoveMember(bob, id, bob.Email);
+
+        Assert.Empty(s.List(bob));
+        Assert.Single(s.List(eve));
+    }
+}
