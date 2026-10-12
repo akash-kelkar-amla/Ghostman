@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Ghostman.Core.Models;
 
@@ -24,12 +25,35 @@ public class Collection : INotifyPropertyChanged
 
     public ObservableCollection<RequestDef> Requests { get; set; } = new();
 
-    /// <summary>Server id when the collection is shared (null = local only).</summary>
-    public string? SharedId { get; set; }
+    string? sharedId;
+
+    /// <summary>Server id when the collection is shared (null = local only). Notifies so the tree can show a shared badge.</summary>
+    public string? SharedId
+    {
+        get => sharedId;
+        set
+        {
+            if (sharedId == value) return;
+            sharedId = value;
+            PropertyChanged?.Invoke(this, new(nameof(SharedId)));
+            PropertyChanged?.Invoke(this, new(nameof(IsShared)));
+        }
+    }
+
+    [JsonIgnore] public bool IsShared => sharedId != null;
     /// <summary>Server revision this collection was last pulled at.</summary>
     public long SyncRevision { get; set; }
     /// <summary>Synced requests removed locally, still to be deleted on the server.</summary>
     public List<DeletedRequest> PendingDeletes { get; set; } = new();
+
+    /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests.</summary>
+    public void Unshare()
+    {
+        SharedId = null;
+        SyncRevision = 0;
+        PendingDeletes.Clear();
+        foreach (var r in Requests) { r.Revision = 0; r.SyncedHash = ""; } // a later share starts from scratch
+    }
 
     /// <summary>Removes a request and, if it was synced, remembers to delete it on the server too.</summary>
     public bool RemoveRequest(RequestDef r)

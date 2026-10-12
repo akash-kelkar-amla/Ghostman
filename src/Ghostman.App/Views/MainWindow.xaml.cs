@@ -36,6 +36,15 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
+        vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
+        if (vm.Sharing.IsConfigured)
+        {
+            // Pull teammates' changes and push ours; the VM never throws, so the timer just keeps ticking.
+            var sync = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            sync.Tick += async (_, _) => await vm.Sharing.SyncAsync();
+            sync.Start();
+            Loaded += async (_, _) => await vm.Sharing.SyncAsync();
+        }
         vm.AskSaveTarget = dialog => new SaveRequestDialog(dialog) { Owner = this }.ShowDialog() == true;
         vm.AskExportPath = suggested =>
         {

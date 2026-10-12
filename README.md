@@ -43,12 +43,20 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 - Postman import/export: **Import...** reads a Postman collection (v2.0/v2.1 JSON) as a new collection; **Export...** writes the selected collection as v2.1 (saved responses become examples). Folders are flattened to "Folder / Request"; unsupported parts (binary-file and GraphQL bodies, OAuth and other auth types, scripts, collection variables) are skipped and listed in a notice under the collections.
 - Environments: **Edit** next to the environment selector to add environments and `{{variable}}` values. Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
 
-## Sharing server (in progress, ADR 0020)
-`src/Ghostman.Server` stores shared collections and checks Microsoft Entra sign-in; the app side (sign-in, Share dialog) is still to come. To run it:
-1. In your Entra tenant register an application for the API (single tenant) and note the tenant id and the application id URI / client id.
-2. Set `Auth__Authority=https://login.microsoftonline.com/<tenant-id>/v2.0`, `Auth__Audience=<application id URI or client id>` and optionally `Data__Path` (default `data/shared.json`), then `dotnet run --project src/Ghostman.Server`.
-3. Invites match the token's `email` claim (or `preferred_username`); the first sign-in pins that person's object id to the invite.
-Run it behind HTTPS in real use. If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
+## Sharing collections (ADR 0020)
+Right-click a collection > **Share...**, invite people by work email, and everyone you invite sees the collection and can edit it. Saved changes reach the others within a few seconds (a sync runs every 5 s and right after **Save**). Only saved requests sync; environments are never shared, and requests are shared exactly as saved, so keep secrets in your own `{{variables}}`. A request changed by two people at once shows under the collection list with **Keep mine** / **Take theirs**. The owner can **Stop sharing**; an invited person can **Leave**; both keep a local copy. A shared collection cannot be deleted locally (stop sharing or leave first).
+
+Setup needs a Microsoft Entra tenant and a server:
+1. **API app registration** (single tenant): expose an API with a scope such as `access_as_user`, set `accessTokenAcceptedVersion` to `2` in its manifest, and make sure tokens carry `preferred_username` (default) or an `email` claim.
+2. **Desktop app registration**: add the "Mobile and desktop" platform with redirect URI `http://localhost`, and permission to the API's scope.
+3. **Run the server** (`src/Ghostman.Server`, behind HTTPS): `Auth__Authority=https://login.microsoftonline.com/<tenant-id>/v2.0`, `Auth__Audience=<API application id URI or client id>`, optionally `Data__Path` (default `data/shared.json`), then `dotnet run --project src/Ghostman.Server`. Invites match the token's email; the first sign-in pins that person's object id to the invite.
+4. **Each user** creates `%APPDATA%\Ghostman\sharing.json` (or points `GHOSTMAN_SHARING` at a file):
+   ```json
+   { "server": "https://ghostman.example.com", "tenantId": "<tenant-id>", "clientId": "<desktop app client id>", "scope": "api://<api-client-id>/access_as_user" }
+   ```
+   Without this file Ghostman works exactly as before. Click **Sign in** in the sidebar once per launch.
+
+If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
 
 ## Data
 Saved to `%APPDATA%\Ghostman\data.json` when the window closes. Delete the file to reset.

@@ -1,6 +1,7 @@
 using System.IO;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Mvvm;
 
@@ -13,7 +14,7 @@ public class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
 
-    public MainViewModel(IAppDataStore store, RequestExecutor executor)
+    public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null)
     {
         this.store = store;
         this.executor = executor;
@@ -23,12 +24,15 @@ public class MainViewModel : ObservableObject
         Collections = new(data.Collections);
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnv);
+        Sharing = new(data.Collections, sharingClient, signIn);
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
         Collections.VariablesImported += Environments.AddImported;
         Collections.RequestRenamed += OnRequestRenamed;
+        Collections.ShareRequested += Sharing.Open;
+        Sharing.RequestsUpdated += RefreshTabs;
         Environments.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
         // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.
@@ -51,6 +55,7 @@ public class MainViewModel : ObservableObject
     public CollectionsViewModel Collections { get; }
     public HistoryViewModel History { get; }
     public EnvironmentsViewModel Environments { get; }
+    public SharingViewModel Sharing { get; }
     public RelayCommand SaveCommand { get; }
     public RelayCommand SaveAsCommand { get; }
     public RelayCommand SaveResponseCommand { get; }
@@ -139,6 +144,18 @@ public class MainViewModel : ObservableObject
         var saved = Collections.Overwrite(tab.Editor.Request.Clone(), tab.Origin);
         if (saved != null) tab.Origin = saved;
         else SaveAs();
+        Sharing.SyncSoon(); // a saved change reaches teammates right away
+    }
+
+    // A teammate's saved change shows in tabs that have no unsaved edits; a tab with edits keeps them (its Save then wins).
+    void RefreshTabs(IReadOnlyList<RequestDef> updated)
+    {
+        foreach (var tab in Tabs.Items.Where(t => t.Origin != null && updated.Contains(t.Origin) && !t.IsDirty))
+        {
+            var origin = tab.Origin!;
+            tab.Editor.Load(origin);
+            tab.Origin = origin; // takes the loaded request as the new "unchanged" baseline
+        }
     }
 
     /// <returns>True when the request was stored; false when the user cancelled.</returns>
@@ -187,6 +204,7 @@ public class MainViewModel : ObservableObject
         tab.Origin!.SavedResponses.Add(saved);
         response.SelectedSaved = saved;
         response.Notice = $"Saved as \"{saved.Name}\".";
+        Sharing.SyncSoon();
     }
 
     void RenameResponse()

@@ -30,7 +30,13 @@ public static class ServerApp
         api.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Delete(Who(p), id); return Results.NoContent(); });
         api.MapGet("/{id}/members", (ClaimsPrincipal p, string id) => Results.Ok(store.Members(Who(p), id)));
         api.MapPost("/{id}/members", (ClaimsPrincipal p, string id, EmailBody b) => { store.Invite(Who(p), id, b.Email); return Results.NoContent(); });
-        api.MapDelete("/{id}/members/{email}", (ClaimsPrincipal p, string id, string email) => { store.RemoveMember(Who(p), id, email); return Results.NoContent(); });
+        // "me" stands for the caller, so a member can leave without knowing which address the token carries.
+        api.MapDelete("/{id}/members/{email}", (ClaimsPrincipal p, string id, string email) =>
+        {
+            var user = Who(p);
+            store.RemoveMember(user, id, email == "me" ? user.Email : email);
+            return Results.NoContent();
+        });
         api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p), id, since ?? 0)));
         api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<RequestChange> changes) => Results.Ok(store.Push(Who(p), id, changes)));
         return app;

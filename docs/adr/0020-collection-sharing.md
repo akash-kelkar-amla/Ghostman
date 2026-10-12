@@ -39,3 +39,11 @@ Ghostman is single-user: everything lives in `%APPDATA%\Ghostman\data.json`. The
 - A collection the caller cannot see answers 404, a non-owner action 403, bad input 400.
 - `ISharingClient` also carries create/list/invite/members/remove/delete; `HttpSharingClient` implements it with a token supplier (MSAL arrives with the app part).
 
+
+## Amendments (part 3, app)
+- **Sign-in** is `ISignIn` (Core) with an MSAL implementation in the app; the token cache is in memory, so users sign in once per launch (a persistent cache needs another package; deferred). Sharing is optional: without `sharing.json` the app is purely local.
+- **Sync loop:** a 5 s timer plus an immediate sync after Save / Save response. A sync also discovers collections shared with the user and turns a collection into a local one when access is gone (owner stopped sharing, member removed).
+- **Server updates are applied in place** (`RequestDef.CopyFrom`), and Save overwrites the stored request in place, so open tabs, the tree selection and a running sync keep the same object. A tab without unsaved edits reloads when a teammate changes its request; a tab with edits keeps them and its Save then wins (last explicit save wins; no warning yet).
+- **Identity of requests:** Save as, Move and Duplicate give a request a new id; deletes and moves go through `Collection.RemoveRequest` so the server hears about them.
+- **Leaving / stopping:** owner **Stop sharing** deletes the server copy; a member **Leave**s via `DELETE members/me`; both keep a local copy (`Collection.Unshare`). A shared collection cannot be deleted locally.
+- **Conflicts** are listed under the collection list with Keep mine / Take theirs (ADR's "per request" rule, unchanged).

@@ -1,7 +1,9 @@
 using System.Net.Http;
 using System.Windows;
 using Ghostman.Core.Http;
+using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
+using Ghostman.Sharing;
 using Ghostman.ViewModels;
 using Ghostman.Views;
 
@@ -14,7 +16,18 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var executor = new RequestExecutor(new HttpClient { Timeout = TimeSpan.FromSeconds(60) });
-        var vm = new MainViewModel(new JsonAppDataStore(JsonAppDataStore.DefaultPath), executor);
+
+        // Sharing is optional: without a valid sharing.json the app stays purely local.
+        ISharingClient? sharing = null;
+        ISignIn? signIn = null;
+        if (SharingConfig.Load(SharingConfig.DefaultPath) is { } config)
+        {
+            signIn = new EntraSignIn(config);
+            var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
+            sharing = new HttpSharingClient(http, signIn.TokenAsync);
+        }
+
+        var vm = new MainViewModel(new JsonAppDataStore(JsonAppDataStore.DefaultPath), executor, sharing, signIn);
         new MainWindow(vm).Show();
     }
 }
