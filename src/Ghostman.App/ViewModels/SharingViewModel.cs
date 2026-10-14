@@ -26,6 +26,7 @@ public class SharingViewModel : ObservableObject
     readonly ISharingClient? client;
     readonly ISignIn? signIn;
     readonly Dictionary<string, string> roles = new();
+    readonly HashSet<string> lostAccess = new(); // shared collections the signed-in account cannot see right now
     bool syncing;
     string status = "", dialogMessage = "", newInvite = "";
     Collection? target;
@@ -42,6 +43,7 @@ public class SharingViewModel : ObservableObject
         RemoveMemberCommand = new(m => _ = Run(() => RemoveMember(m)));
         StopSharingCommand = new(() => Run(StopSharing), () => Target is { IsShared: true } && IsOwner);
         LeaveCommand = new(() => Run(Leave), () => CanLeave);
+        DisconnectCommand = new(Disconnect, () => HasLostAccess);
         KeepMineCommand = new(c => Resolve(c, keepMine: true));
         TakeTheirsCommand = new(c => Resolve(c, keepMine: false));
     }
@@ -59,6 +61,7 @@ public class SharingViewModel : ObservableObject
     public RelayCommand<Member> RemoveMemberCommand { get; }
     public AsyncRelayCommand StopSharingCommand { get; }
     public AsyncRelayCommand LeaveCommand { get; }
+    public RelayCommand DisconnectCommand { get; }
     public RelayCommand<ConflictItem> KeepMineCommand { get; }
     public RelayCommand<ConflictItem> TakeTheirsCommand { get; }
 
@@ -73,6 +76,8 @@ public class SharingViewModel : ObservableObject
     public bool IsOwner => Target?.SharedId is { } id && roles.GetValueOrDefault(id) == "owner";
     /// <summary>A member who is not the owner (the role is only known once signed in), so Leave applies.</summary>
     public bool CanLeave => Target?.SharedId is { } id && roles.TryGetValue(id, out var role) && role != "owner";
+    /// <summary>The collection is still linked to the server but this account cannot see it (removed, owner stopped sharing, or the wrong account is signed in).</summary>
+    public bool HasLostAccess => Target?.SharedId is { } id && lostAccess.Contains(id);
     public string DialogMessage { get => dialogMessage; private set => Set(ref dialogMessage, value); }
     public string NewInvite { get => newInvite; set { if (Set(ref newInvite, value)) InviteCommand.RaiseCanExecuteChanged(); } }
 
@@ -84,7 +89,8 @@ public class SharingViewModel : ObservableObject
         NewInvite = "";
         Members.Clear();
         // Started before the dialog opens: it is modal, so nothing after the event runs until it closes.
-        _ = collection.IsShared ? Run(RefreshMembers) : Task.CompletedTask;
+        if (HasLostAccess) DialogMessage = "This account can no longer see this collection (it was removed, sharing was stopped, or you are signed in as someone else). Disconnect keeps your local copy.";
+        _ = collection.IsShared && !HasLostAccess ? Run(RefreshMembers) : Task.CompletedTask;
         DialogRequested?.Invoke();
     }
 
@@ -101,19 +107,33 @@ public class SharingViewModel : ObservableObject
             foreach (var i in visible) roles[i.Id] = i.Role;
             foreach (var i in visible.Where(i => items.All(c => c.SharedId != i.Id)))
                 items.Add(new Collection { Name = CollectionsViewModel.UniqueName(i.Name, items.Select(c => c.Name)), SharedId = i.Id });
-            foreach (var gone in items.Where(c => c.IsShared && visible.All(i => i.Id != c.SharedId)).ToList())
-                gone.Unshare(); // removed from it, or the owner stopped sharing: keep a local copy
+            // Not visible to this account: keep the link and the data, skip syncing it, and let the user decide (Disconnect).
+            // Unlinking silently here would turn "signed in with the wrong account" into a permanent loss of the share.
+            lostAccess.Clear();
+            foreach (var c in items.Where(c => c.IsShared && visible.All(i => i.Id != c.SharedId))) lostAccess.Add(c.SharedId!);
 
-            foreach (var c in items.Where(c => c.IsShared).ToList())
+            foreach (var c in items.Where(c => c.IsShared && !lostAccess.Contains(c.SharedId!)).ToList())
                 SetConflicts(c, await CollectionSync.SyncAsync(c, client));
 
             var changed = items.Where(c => c.IsShared).SelectMany(c => c.Requests).Where(r => before.GetValueOrDefault(r) != r.Revision).ToList();
             if (changed.Count > 0) RequestsUpdated?.Invoke(changed);
-            Status = Conflicts.Count > 0 ? $"{Conflicts.Count} conflict(s) to resolve." : $"Synced {DateTime.Now:t}.";
+            Status = SyncStatus();
         }
         catch (Exception e) { Status = Describe(e); }
         finally { syncing = false; Raise(nameof(Account)); Raise(nameof(IsSignedIn)); SignInCommand.RaiseCanExecuteChanged(); RaiseTarget(); }
     }
+
+    string SyncStatus()
+    {
+        var notes = new List<string>();
+        if (Conflicts.Count > 0) notes.Add($"{Conflicts.Count} conflict(s) to resolve.");
+        if (lostAccess.Count > 0)
+            notes.Add($"No access to {lostAccess.Count} shared collection(s) as {Account}. Sign in with the invited account, or open Share... and Disconnect.");
+        return notes.Count > 0 ? string.Join(" ", notes) : $"Synced {DateTime.Now:t}.";
+    }
+
+    // Local only: keeps the requests as a plain collection (used when the server no longer lets this account in).
+    void Disconnect() => Detach();
 
     /// <summary>Starts a sync without waiting for it (after a save).</summary>
     public void SyncSoon() { _ = SyncAsync(); } // SyncAsync handles its own errors
@@ -200,6 +220,8 @@ public class SharingViewModel : ObservableObject
     {
         Raise(nameof(IsOwner));
         Raise(nameof(CanLeave));
+        Raise(nameof(HasLostAccess));
+        DisconnectCommand.RaiseCanExecuteChanged();
         foreach (var c in new[] { ShareCommand, InviteCommand, StopSharingCommand, LeaveCommand }) c.RaiseCanExecuteChanged();
     }
 
@@ -217,7 +239,7 @@ public class SharingViewModel : ObservableObject
         Conflicts.Remove(item);
         if (keepMine) SyncSoon(); // re-push on top of the server's version
         else RequestsUpdated?.Invoke(item.Conflict.Local == null ? [] : [item.Conflict.Local]);
-        Status = Conflicts.Count > 0 ? $"{Conflicts.Count} conflict(s) to resolve." : Status;
+        Status = Conflicts.Count > 0 || lostAccess.Count > 0 ? SyncStatus() : Status;
     }
 
     static string Describe(Exception e) => e switch

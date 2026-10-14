@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Ghostman.Core.Models;
 
@@ -29,6 +30,8 @@ public class RequestDef : INotifyPropertyChanged
     public long Revision { get; set; }
     /// <summary>Content hash at the last sync; a different <see cref="ContentHash"/> means unsynced local edits.</summary>
     public string SyncedHash { get; set; } = "";
+    /// <summary>How many times a pull changed this stored request (not saved). A tab compares it with the value it saw to tell that its copy is out of date.</summary>
+    [JsonIgnore] public int PullCount { get; set; }
 
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";

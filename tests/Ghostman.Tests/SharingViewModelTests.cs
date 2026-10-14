@@ -159,7 +159,7 @@ public class SharingViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Owner_stopping_sharing_keeps_a_local_copy_and_the_invitee_loses_the_link()
+    public async Task Owner_stopping_sharing_keeps_a_local_copy_and_the_invitee_can_disconnect_theirs()
     {
         var (alice, bob) = await Collaborating();
 
@@ -169,6 +169,11 @@ public class SharingViewModelTests : IAsyncLifetime
 
         Assert.Single(alice.Items[0].Requests);
         Assert.Equal(0, alice.Items[0].Requests[0].Revision);
+        Assert.True(bob.Items[0].IsShared); // not unlinked behind the user's back
+        Assert.Contains("No access", bob.Vm.Status);
+        bob.Vm.Open(bob.Items[0]);
+        Assert.True(bob.Vm.HasLostAccess);
+        bob.Vm.DisconnectCommand.Execute(null);
         Assert.False(bob.Items[0].IsShared);
         Assert.Single(bob.Items[0].Requests);
     }
@@ -213,16 +218,27 @@ public class SharingViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Losing_access_turns_the_collection_into_a_local_one()
+    public async Task Losing_access_keeps_the_link_and_the_data_and_syncing_resumes_when_access_returns()
     {
         var (alice, bob) = await Collaborating();
         alice.Vm.RemoveMemberCommand.Execute(new Member("bob@x.com", "editor"));
         await Eventually(() => alice.Vm.Members.Count == 1);
+        bob.Shared.Requests[0].Url = "http://x/bob-offline";
 
         await bob.Vm.SyncAsync();
 
-        Assert.False(bob.Items[0].IsShared);
-        Assert.Single(bob.Items[0].Requests);
+        Assert.True(bob.Items[0].IsShared);
+        Assert.Contains("No access", bob.Vm.Status);
+        Assert.Equal("http://x/bob-offline", bob.Shared.Requests[0].Url);   // untouched, not synced
+
+        alice.Vm.NewInvite = "bob@x.com";
+        alice.Vm.InviteCommand.Execute(null);
+        await Eventually(() => alice.Vm.Members.Count == 2);
+        await bob.Vm.SyncAsync();
+        await alice.Vm.SyncAsync();
+
+        Assert.StartsWith("Synced", bob.Vm.Status);
+        Assert.Equal("http://x/bob-offline", alice.Shared.Requests[0].Url);
     }
 
     // ---- no server involved ----
@@ -394,6 +410,89 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.Equal("http://x/bob2", stored.Url);
     }
 
+
+    // ---- stale tabs (a teammate saved the request after this tab took it) ----
+
+    async Task<(MainViewModel vm, RequestTabViewModel tab, RequestDef stored, Person bob)> StaleTab()
+    {
+        var (alice, bob) = await Collaborating();
+        var data = new AppData();
+        data.Collections.Add(alice.Items[0]);
+        var vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient()), Client("alice"), new FakeSignIn("alice@x.com"));
+        var stored = data.Collections[0].Requests[0];
+        vm.Collections.OnSelectionChanged(stored);
+        var tab = vm.Tabs.Selected;
+        tab.Editor.Url = "http://x/alice-draft";                    // alice edits for a while...
+        bob.Shared.Requests[0].Url = "http://x/bob";                // ...bob saves meanwhile...
+        await bob.Vm.SyncAsync();
+        await vm.Sharing.SyncAsync();                               // ...and alice's poll pulls it into the stored request
+        return (vm, tab, stored, bob);
+    }
+
+    [Fact]
+    public async Task Saving_a_stale_tab_asks_first_and_declining_keeps_the_teammates_version()
+    {
+        var (vm, tab, stored, bob) = await StaleTab();
+        var asked = 0;
+        vm.ConfirmOverwriteNewer = _ => { asked++; return false; };
+        Assert.True(tab.IsStale);
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(1, asked);
+        Assert.Equal("http://x/bob", stored.Url);
+        Assert.Contains("Not saved", tab.Response.Notice);
+        Assert.Equal("http://x/alice-draft", tab.Editor.Url);       // her draft is still there
+        Assert.True(tab.IsDirty);
+    }
+
+    [Fact]
+    public async Task Without_a_confirmation_handler_a_stale_tab_is_not_saved()
+    {
+        var (vm, _, stored, _) = await StaleTab();
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal("http://x/bob", stored.Url);
+    }
+
+    [Fact]
+    public async Task Confirming_replaces_the_teammates_version_and_the_tab_is_no_longer_stale()
+    {
+        var (vm, tab, stored, bob) = await StaleTab();
+        vm.ConfirmOverwriteNewer = _ => true;
+
+        vm.SaveCommand.Execute(null);
+        await Eventually(() => stored.SyncedHash == stored.ContentHash());
+        await bob.Vm.SyncAsync();
+
+        Assert.Equal("http://x/alice-draft", stored.Url);
+        Assert.Equal("http://x/alice-draft", bob.Shared.Requests[0].Url);
+        Assert.False(tab.IsStale);
+    }
+
+    [Fact]
+    public async Task Saving_your_own_edits_repeatedly_never_asks()
+    {
+        var (alice, _) = await Collaborating();
+        var data = new AppData();
+        data.Collections.Add(alice.Items[0]);
+        var vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient()), Client("alice"), new FakeSignIn("alice@x.com"));
+        var stored = data.Collections[0].Requests[0];
+        vm.Collections.OnSelectionChanged(stored);
+        var asked = 0;
+        vm.ConfirmOverwriteNewer = _ => { asked++; return true; };
+
+        foreach (var url in new[] { "http://x/1", "http://x/2", "http://x/3" })
+        {
+            vm.Editor.Url = url;
+            vm.SaveCommand.Execute(null);
+            await Eventually(() => stored.SyncedHash == stored.ContentHash() && stored.Url == url);
+        }
+
+        Assert.Equal(0, asked);
+        Assert.Equal("http://x/3", stored.Url);
+    }
     [Fact]
     public async Task Saving_a_request_in_a_shared_collection_pushes_it_without_waiting_for_the_timer()
     {

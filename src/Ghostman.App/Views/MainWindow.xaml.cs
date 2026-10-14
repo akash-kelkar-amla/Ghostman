@@ -69,6 +69,8 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileNames : null;
         };
         vm.SetClipboardText = text => Clipboard.SetText(text);
+        vm.ConfirmOverwriteNewer = tab => MessageBox.Show(this, $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", "Ghostman",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         vm.Tabs.ConfirmClose = tab => MessageBox.Show(this, $"\"{tab.Title}\" has unsaved changes. Close it anyway?", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         RestorePlacement();

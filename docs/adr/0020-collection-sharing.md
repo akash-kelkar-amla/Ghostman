@@ -47,3 +47,11 @@ Ghostman is single-user: everything lives in `%APPDATA%\Ghostman\data.json`. The
 - **Identity of requests:** Save as, Move and Duplicate give a request a new id; deletes and moves go through `Collection.RemoveRequest` so the server hears about them.
 - **Leaving / stopping:** owner **Stop sharing** deletes the server copy; a member **Leave**s via `DELETE members/me`; both keep a local copy (`Collection.Unshare`). A shared collection cannot be deleted locally.
 - **Conflicts** are listed under the collection list with Keep mine / Take theirs (ADR's "per request" rule, unchanged).
+
+## Amendments (adversarial review fixes)
+- **Sync cursor:** a push only moves the collection cursor to the server's new revision when nothing but our own changes were applied in between (`result.Revision == pulled + accepted`); otherwise the next pull re-fetches what a teammate pushed meanwhile. A server whose revision is below our cursor (restored from a backup) is pulled from scratch.
+- **Stale saves:** a pull that changes a stored request bumps its in-memory `PullCount`; a tab remembers the value it saw. Saving a tab whose request moved on asks first ("changed by someone else ... Save anyway?"); no handler or "No" keeps the teammate's version and the user's draft. Not persisted: a tab restored from a previous session cannot tell that it went stale before the app closed.
+- **Deletes:** a pull never resurrects a request with a pending local delete; if the server refuses the delete (a teammate edited it) the conflict persists, with Keep mine (delete it for everyone) or Take theirs (restore it), until resolved. Both sides deleting it is not a conflict.
+- **Server writes are transactional per change:** every change is made on a copy, written, then swapped in, so a failed write leaves memory unchanged. The object-id pin of an invited address stays in memory until the next successful write.
+- **Identity:** a token without an object id or an email/username claim is refused (403); `Auth:Scope`, if set, must appear in the token's `scp`.
+- **Lost access:** a shared collection the signed-in account cannot see keeps its link and data, is skipped by sync, and is flagged in the status line; the Share dialog offers **Disconnect** (keep a local copy). Nothing is unlinked automatically any more.

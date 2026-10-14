@@ -75,6 +75,9 @@ public class MainViewModel : ObservableObject
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
 
+    /// <summary>Set by the view: asked when Save would replace a teammate's newer version of the stored request; true saves anyway. Unset counts as no.</summary>
+    public Func<RequestTabViewModel, bool>? ConfirmOverwriteNewer { get; set; }
+
     /// <summary>Set by the view to ask for a new name; takes the current name, returns the new one or null.</summary>
     public Func<string, string?>? AskRename { get; set; }
 
@@ -141,6 +144,12 @@ public class MainViewModel : ObservableObject
     void Save()
     {
         var tab = Tabs.Selected;
+        // A teammate saved this request after the tab took it: replacing it would erase their change without a word.
+        if (tab.IsStale && ConfirmOverwriteNewer?.Invoke(tab) != true)
+        {
+            tab.Response.Notice = "Not saved: a teammate changed this request. Use Save as to keep yours as a copy, or close the tab and reopen it to see theirs.";
+            return;
+        }
         var saved = Collections.Overwrite(tab.Editor.Request.Clone(), tab.Origin);
         if (saved != null) tab.Origin = saved;
         else SaveAs();

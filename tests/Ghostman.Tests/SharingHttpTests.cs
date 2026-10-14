@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace Ghostman.Tests;
 
-/// <summary>Stub Bearer scheme: the token is "oid|email" instead of an Entra JWT.</summary>
+/// <summary>Stub Bearer scheme: the token is "oid|email" or "oid|email|scope" instead of an Entra JWT.</summary>
 class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l, UrlEncoder e)
     : AuthenticationHandler<AuthenticationSchemeOptions>(o, l, e)
 {
@@ -20,7 +20,9 @@ class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> o, ILoggerFactory l,
         var h = Request.Headers.Authorization.ToString();
         if (!h.StartsWith("Bearer ")) return Task.FromResult(AuthenticateResult.NoResult());
         var parts = h["Bearer ".Length..].Split('|');
-        var id = new ClaimsIdentity(new[] { new Claim("oid", parts[0]), new Claim("email", parts[1]) }, "Bearer");
+        var claims = new List<Claim> { new("oid", parts[0]), new("email", parts[1]) };
+        if (parts.Length > 2) claims.Add(new("scp", parts[2]));
+        var id = new ClaimsIdentity(claims, "Bearer");
         return Task.FromResult(AuthenticateResult.Success(new(new ClaimsPrincipal(id), "Bearer")));
     }
 }
@@ -101,6 +103,34 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, e401.Status);
     }
 
+
+    [Theory]
+    [InlineData("oid-x", "")]   // no email / username claim
+    [InlineData("", "x@x.com")] // no object id
+    public async Task A_token_without_object_id_or_email_is_refused(string oid, string email)
+    {
+        var anon = As("unused", "unused", token: $"{oid}|{email}");
+
+        var e = await Assert.ThrowsAsync<SharingException>(() => anon.CreateAsync("secrets"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, e.Status);
+    }
+
+    [Fact]
+    public async Task When_a_scope_is_required_tokens_without_it_are_refused()
+    {
+        await using var scoped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(),
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null), requiredScope: "access_as_user");
+        await scoped.StartAsync();
+        HttpSharingClient With(string token) => new(new HttpClient { BaseAddress = new Uri(scoped.Urls.First()) }, () => Task.FromResult(token));
+
+        var e = await Assert.ThrowsAsync<SharingException>(() => With("o|a@x.com").ListAsync());
+        var other = await Assert.ThrowsAsync<SharingException>(() => With("o|a@x.com|read_only").ListAsync());
+
+        Assert.Equal(HttpStatusCode.Forbidden, e.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, other.Status);
+        Assert.Empty(await With("o|a@x.com|read_only access_as_user").ListAsync());
+    }
     [Fact]
     public async Task Non_owner_invite_is_403_and_bad_input_is_400()
     {

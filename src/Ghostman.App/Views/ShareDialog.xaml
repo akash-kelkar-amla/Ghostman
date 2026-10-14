@@ -51,6 +51,10 @@
                     Command="{Binding LeaveCommand}" Visibility="{Binding CanLeave, Converter={StaticResource BoolToVisibility}}"/>
         </StackPanel>
 
+        <Button x:Name="DisconnectButton" Content="Disconnect" Margin="0,12,0,0" Padding="10,4" HorizontalAlignment="Left"
+                ToolTip="Stops syncing this collection and keeps your local copy"
+                Command="{Binding DisconnectCommand}" Visibility="{Binding HasLostAccess, Converter={StaticResource BoolToVisibility}}"/>
+
         <Button Content="Close" Width="75" Margin="0,12,0,0" HorizontalAlignment="Right" IsCancel="True"/>
     </StackPanel>
 </Window>

@@ -223,6 +223,153 @@ public class CollectionSyncTests
         Assert.Equal(new DeletedRequest("gone", 2), Assert.Single(back.PendingDeletes));
     }
 
+    // ---- review fixes ----
+
+    // Runs `afterPull` between the pull and the push of one sync, like a teammate pushing at that very moment.
+    class Racy(FakeServer inner, Func<Task> afterPull) : ISharingClient
+    {
+        public Task<string> CreateAsync(string name) => inner.CreateAsync(name);
+        public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => inner.ListAsync();
+        public Task InviteAsync(string c, string e) => inner.InviteAsync(c, e);
+        public Task<IReadOnlyList<Member>> MembersAsync(string c) => inner.MembersAsync(c);
+        public Task RemoveMemberAsync(string c, string e) => inner.RemoveMemberAsync(c, e);
+        public Task DeleteAsync(string c) => inner.DeleteAsync(c);
+        public async Task<ChangeSet> PullAsync(string c, long since) { var r = await inner.PullAsync(c, since); await afterPull(); return r; }
+        public Task<PushResult> PushAsync(string c, IReadOnlyList<RequestChange> ch) => inner.PushAsync(c, ch);
+    }
+
+    [Fact]
+    public async Task A_teammates_change_pushed_between_my_pull_and_my_push_is_still_delivered()
+    {
+        var server = new FakeServer();
+        var alice = Shared(Req("b", "http://x/b0"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+
+        bob.Requests[0].Url = "http://x/b1";
+        alice.Requests.Add(Req("a2")); // alice has something to push
+        await CollectionSync.SyncAsync(alice, new Racy(server, () => CollectionSync.SyncAsync(bob, server)));
+        await CollectionSync.SyncAsync(alice, server);
+
+        Assert.Equal("http://x/b1", alice.Requests.First(r => r.Name == "b").Url);
+        await CollectionSync.SyncAsync(bob, server);
+        Assert.Contains(bob.Requests, r => r.Name == "a2"); // and what alice pushed reaches bob
+    }
+
+    [Fact]
+    public async Task A_server_restored_to_an_older_revision_is_pulled_from_scratch()
+    {
+        var old = new FakeServer();
+        var bob = Shared(Req("a", "http://x/a"));
+        await CollectionSync.SyncAsync(bob, old);                  // the server at revision 1
+        var alice = Shared();
+        alice.SyncRevision = 50;                                   // alice last saw a server far ahead of this one
+
+        await CollectionSync.SyncAsync(alice, old);
+
+        Assert.Equal("http://x/a", Assert.Single(alice.Requests).Url);
+    }
+
+    [Fact]
+    public async Task My_delete_is_not_undone_by_a_teammates_edit_and_the_conflict_says_I_deleted_it()
+    {
+        var server = new FakeServer();
+        var alice = Shared(Req("r", "http://x/0"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+
+        alice.RemoveRequest(alice.Requests[0]);
+        bob.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(bob, server);
+        var conflicts = await CollectionSync.SyncAsync(alice, server);
+
+        var x = Assert.Single(conflicts);
+        Assert.Null(x.Local);                       // "you deleted it; a teammate changed it"
+        Assert.Empty(alice.Requests);               // not resurrected
+        Assert.Single(alice.PendingDeletes);        // my delete is still waiting for a decision
+        Assert.Single(await CollectionSync.SyncAsync(alice, server)); // and the conflict stays until resolved
+    }
+
+    [Fact]
+    public async Task Keeping_my_delete_removes_the_request_for_everyone()
+    {
+        var server = new FakeServer();
+        var alice = Shared(Req("r"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+        alice.RemoveRequest(alice.Requests[0]);
+        bob.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(bob, server);
+        var conflict = Assert.Single(await CollectionSync.SyncAsync(alice, server));
+
+        CollectionSync.KeepMine(alice, conflict);
+        Assert.Empty(await CollectionSync.SyncAsync(alice, server));
+        await CollectionSync.SyncAsync(bob, server);
+
+        Assert.Empty(bob.Requests);
+        Assert.Empty(alice.PendingDeletes);
+    }
+
+    [Fact]
+    public async Task Taking_theirs_over_my_delete_brings_the_request_back()
+    {
+        var server = new FakeServer();
+        var alice = Shared(Req("r"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+        alice.RemoveRequest(alice.Requests[0]);
+        bob.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(bob, server);
+        var conflict = Assert.Single(await CollectionSync.SyncAsync(alice, server));
+
+        CollectionSync.TakeTheirs(alice, conflict);
+
+        Assert.Equal("http://x/bob", Assert.Single(alice.Requests).Url);
+        Assert.Empty(alice.PendingDeletes);
+        Assert.Empty(await CollectionSync.SyncAsync(alice, server));
+    }
+
+    [Fact]
+    public async Task Both_deleting_the_same_request_is_not_a_conflict()
+    {
+        var server = new FakeServer();
+        var alice = Shared(Req("r"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+
+        bob.RemoveRequest(bob.Requests[0]);
+        await CollectionSync.SyncAsync(bob, server);
+        alice.RemoveRequest(alice.Requests[0]);
+        var conflicts = await CollectionSync.SyncAsync(alice, server);
+
+        Assert.Empty(conflicts);
+        Assert.Empty(alice.PendingDeletes);
+    }
+
+    [Fact]
+    public async Task A_pull_that_changes_a_stored_request_marks_it_so_open_tabs_can_tell()
+    {
+        var server = new FakeServer();
+        var alice = Shared(Req("r"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+        var stored = alice.Requests[0];
+
+        bob.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(bob, server);
+        await CollectionSync.SyncAsync(alice, server);
+        Assert.Equal(1, stored.PullCount);
+
+        await CollectionSync.SyncAsync(alice, server);   // nothing new: no bump
+        Assert.Equal(1, stored.PullCount);
+    }
+
     static async Task<(FakeServer, Collection, SyncConflict)> Conflicting()
     {
         var server = new FakeServer();
