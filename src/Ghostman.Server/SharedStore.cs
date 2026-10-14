@@ -13,8 +13,10 @@ public class AccessDeniedException(string message) : Exception(message);
 public class InvalidInputException(string message) : Exception(message);
 
 /// <summary>
-/// All server rules in one place: membership, revisions, optimistic pushes (ADR 0020). One lock, written through to
-/// a JSON file after every change (<paramref name="path"/> null = memory only).
+/// All server rules in one place: membership, revisions, optimistic pushes (ADR 0020). One lock. Every change is
+/// made on a copy, written to the JSON file, and only then swapped in, so a failed write (disk full, locked file)
+/// leaves the in-memory state exactly as it was and the caller's retry sees the same server it did the first time.
+/// <paramref name="path"/> null = memory only.
 /// </summary>
 public class SharedStore(string? path = null)
 {
@@ -26,10 +28,17 @@ public class SharedStore(string? path = null)
         public long Revision { get; set; }
         public List<Person> People { get; set; } = new();
         public Dictionary<string, RemoteRequest> Items { get; set; } = new();
+
+        public Shared Copy() => new()
+        {
+            Id = Id, Name = Name, Revision = Revision,
+            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Oid = p.Oid }).ToList(),
+            Items = new(Items), // RemoteRequest is immutable
+        };
     }
 
     readonly object gate = new();
-    readonly Dictionary<string, Shared> all = Load(path);
+    Dictionary<string, Shared> all = Load(path);
 
     public string Create(User user, string name)
     {
@@ -38,8 +47,7 @@ public class SharedStore(string? path = null)
         {
             var s = new Shared { Id = Guid.NewGuid().ToString("N"), Name = name.Trim() };
             s.People.Add(new() { Email = Norm(user.Email), Role = "owner", Oid = user.Oid });
-            all[s.Id] = s;
-            Save();
+            Commit(next => next[s.Id] = s);
             return s.Id;
         }
     }
@@ -59,8 +67,7 @@ public class SharedStore(string? path = null)
         {
             var s = Get(user, id, owner: true);
             if (s.People.Any(p => p.Email == email)) return; // already invited or a member
-            s.People.Add(new() { Email = email });
-            Save();
+            Edit(id, e => { e.People.Add(new() { Email = email }); return true; });
         }
     }
 
@@ -74,18 +81,17 @@ public class SharedStore(string? path = null)
         email = Norm(email);
         lock (gate)
         {
-            var s = Get(user, id, owner: true);
+            var s = Get(user, id, owner: Norm(user.Email) != email); // anyone may remove themselves (leave)
             var p = s.People.FirstOrDefault(x => x.Email == email);
             if (p == null) return;
             if (p.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
-            s.People.Remove(p);
-            Save();
+            Edit(id, e => { e.People.RemoveAll(x => x.Email == email); return true; });
         }
     }
 
     public void Delete(User user, string id)
     {
-        lock (gate) { Get(user, id, owner: true); all.Remove(id); Save(); }
+        lock (gate) { Get(user, id, owner: true); Commit(next => next.Remove(id)); }
     }
 
     public ChangeSet Pull(User user, string id, long since)
@@ -105,21 +111,26 @@ public class SharedStore(string? path = null)
     {
         lock (gate)
         {
-            var s = Get(user, id);
-            var ok = new List<RemoteRequest>();
-            var bad = new List<RemoteRequest>();
+            Get(user, id);
             foreach (var ch in changes)
-            {
                 if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Request.Id != ch.Id)
                     throw new InvalidInputException("A change needs a request id matching its request.");
-                var cur = s.Items.GetValueOrDefault(ch.Id);
-                if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteRequest(ch.Id, 0, null)); continue; }
-                var item = new RemoteRequest(ch.Id, ++s.Revision, ch.Request);
-                s.Items[ch.Id] = item;
-                ok.Add(item with { Request = null });
-            }
-            if (ok.Count > 0) Save();
-            return new(s.Revision, ok, bad);
+
+            var ok = new List<RemoteRequest>();
+            var bad = new List<RemoteRequest>();
+            var copy = Edit(id, s =>
+            {
+                foreach (var ch in changes)
+                {
+                    var cur = s.Items.GetValueOrDefault(ch.Id);
+                    if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteRequest(ch.Id, 0, null)); continue; }
+                    var item = new RemoteRequest(ch.Id, ++s.Revision, ch.Request);
+                    s.Items[ch.Id] = item;
+                    ok.Add(item with { Request = null });
+                }
+                return ok.Count > 0; // all-conflict pushes change nothing and write nothing
+            });
+            return new(copy.Revision, ok, bad);
         }
     }
 
@@ -134,13 +145,30 @@ public class SharedStore(string? path = null)
     }
 
     // The first time an invited address signs in, its Entra object id is pinned; after that only that id matches,
-    // so a different account claiming the same email cannot take the seat.
+    // so a different account claiming the same email cannot take the seat. The pin lives in memory until the next
+    // successful write persists it (a read must not fail because the disk does).
     Person? Find(Shared s, User user)
     {
         var p = s.People.FirstOrDefault(x => x.Email == Norm(user.Email));
         if (p == null) return null;
-        if (p.Oid == null) { p.Oid = user.Oid; Save(); }
+        p.Oid ??= user.Oid;
         return p.Oid == user.Oid ? p : null;
+    }
+
+    // Changes a copy of one collection, writes everything, then swaps the copy in. Throws (state untouched) if the write fails.
+    Shared Edit(string id, Func<Shared, bool> change)
+    {
+        var copy = all[id].Copy();
+        if (change(copy)) Commit(next => next[id] = copy);
+        return copy;
+    }
+
+    void Commit(Action<Dictionary<string, Shared>> change)
+    {
+        var next = new Dictionary<string, Shared>(all);
+        change(next);
+        Write(next);
+        all = next;
     }
 
     static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
@@ -150,12 +178,12 @@ public class SharedStore(string? path = null)
             ? JsonSerializer.Deserialize<Dictionary<string, Shared>>(File.ReadAllText(path)) ?? new()
             : new();
 
-    void Save()
+    void Write(Dictionary<string, Shared> state)
     {
         if (path == null) return;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(all));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(state));
         File.Move(tmp, path, overwrite: true);
     }
 }

@@ -26,6 +26,7 @@ public class CollectionsViewModel : ObservableObject
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(MoveTo);
         SortCommand = new(SortRequests);
+        ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, e) =>
         {
@@ -49,6 +50,10 @@ public class CollectionsViewModel : ObservableObject
     public RelayCommand<Collection> MoveCommand { get; }
     public RelayCommand<RequestSort> SortCommand { get; }
     public RelayCommand ClearFilterCommand { get; }
+    public RelayCommand ShareCommand { get; }
+
+    /// <summary>Raised when the user asks to share a collection (its context menu); the owner opens the Share dialog.</summary>
+    public event Action<Collection>? ShareRequested;
 
     /// <summary>Case-insensitive text a request name must contain to be listed; empty shows everything.</summary>
     public string Filter
@@ -116,18 +121,18 @@ public class CollectionsViewModel : ObservableObject
 
     public bool IsStored(RequestDef? request) => request != null && Items.Any(c => c.Requests.Contains(request));
 
-    /// <summary>Replaces <paramref name="origin"/> in its collection. Returns the stored copy, or null if origin is not stored anywhere.</summary>
+    /// <summary>Updates <paramref name="origin"/> in place with the edited copy (so tabs, the tree and a running sync keep the same object). Returns it, or null if origin is not stored anywhere.</summary>
     public RequestDef? Overwrite(RequestDef copy, RequestDef? origin)
     {
-        var home = origin == null ? null : Items.FirstOrDefault(c => c.Requests.Contains(origin));
-        if (home == null) return null;
-        copy.SavedResponses = origin!.SavedResponses; // edits never touch the stored responses
-        home.Requests[home.Requests.IndexOf(origin)] = copy;
-        return copy;
+        if (origin == null || !IsStored(origin)) return null;
+        copy.SavedResponses = origin.SavedResponses; // edits never touch the stored responses
+        origin.CopyFrom(copy);
+        return origin;
     }
 
     public RequestDef AddTo(Collection target, RequestDef copy)
     {
+        copy.ResetIdentity(); // a new stored request, even when saved as a copy of one that already has an id
         target.Requests.Add(copy);
         current = target;
         return copy;
@@ -267,7 +272,8 @@ public class CollectionsViewModel : ObservableObject
         if (Selected is not RequestDef r || !Items.Contains(target)) return;
         var from = Items.FirstOrDefault(c => c.Requests.Contains(r));
         if (from == null || from == target) return;
-        from.Requests.Remove(r);
+        from.RemoveRequest(r);
+        r.ResetIdentity(); // to the server it is a new request in the other collection
         target.Requests.Add(r);
         current = target;
         Raise(nameof(MoveTargets));
@@ -307,8 +313,12 @@ public class CollectionsViewModel : ObservableObject
     {
         switch (Selected)
         {
+            case Collection { IsShared: true }:
+                // Removing it here would only bring it back at the next sync; stopping or leaving is the Share dialog's job.
+                Notice = "This collection is shared. Right-click it, choose Share..., then stop sharing or leave first.";
+                return;
             case Collection c: Items.Remove(c); break;
-            case RequestDef r: Items.First(c => c.Requests.Contains(r)).Requests.Remove(r); break;
+            case RequestDef r: Items.First(c => c.Requests.Contains(r)).RemoveRequest(r); break;
         }
         current = null;
     }

@@ -12,6 +12,7 @@ public class RequestTabViewModel : ObservableObject
 
     RequestDef? origin;
     string baseline;
+    int seenPulls; // origin.PullCount when this tab last took the stored request as its starting point
 
     public RequestTabViewModel(Func<RequestTabViewModel, Task> send, Action<RequestTabViewModel> close,
         RequestDef? request = null, RequestDef? origin = null)
@@ -19,6 +20,7 @@ public class RequestTabViewModel : ObservableObject
         Editor = new();
         if (request != null) Editor.Load(request);
         this.origin = origin;
+        seenPulls = origin?.PullCount ?? 0;
         Response = new();
         SendCommand = new(() => send(this));
         CloseCommand = new(() => close(this));
@@ -36,8 +38,11 @@ public class RequestTabViewModel : ObservableObject
     public RequestDef? Origin
     {
         get => origin;
-        set { origin = value; baseline = Snapshot(); Raise(); Raise(nameof(SavedResponses)); }
+        set { origin = value; seenPulls = value?.PullCount ?? 0; baseline = Snapshot(); Raise(); Raise(nameof(SavedResponses)); }
     }
+
+    /// <summary>True when a teammate's change was pulled into the stored request after this tab took it, so saving would replace that change.</summary>
+    public bool IsStale => origin != null && origin.PullCount != seenPulls;
 
     /// <summary>True when the editor differs from what was loaded or last saved.</summary>
     public bool IsDirty => Snapshot() != baseline;

@@ -169,6 +169,49 @@ public class SharedStoreTests
         finally { File.Delete(file); }
     }
 
+
+    [Fact]
+    public void A_failed_write_leaves_the_store_unchanged_and_a_retry_behaves_like_the_first_try()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"ghostman-fail-{Guid.NewGuid():N}");
+        var file = Path.Combine(dir, "shared.json");
+        try
+        {
+            var s = new SharedStore(file);
+            var id = s.Create(Alice, "API");
+            Directory.CreateDirectory(file + ".tmp"); // the write can no longer create its temp file
+
+            Assert.ThrowsAny<Exception>(() => s.Push(Alice, id, new[] { Put("a", 0) }));
+            Assert.ThrowsAny<Exception>(() => s.Invite(Alice, id, Bob.Email));
+            Assert.ThrowsAny<Exception>(() => s.Create(Alice, "second"));
+            Assert.ThrowsAny<Exception>(() => s.Delete(Alice, id));
+
+            Assert.Single(s.List(Alice));                                   // reads still work, nothing half-applied
+            Assert.Empty(s.List(Bob));
+            var pull = s.Pull(Alice, id, 0);
+            Assert.Equal(0, pull.Revision);
+            Assert.Empty(pull.Items);
+
+            Directory.Delete(file + ".tmp");
+            var retry = s.Push(Alice, id, new[] { Put("a", 0) });           // same push as before: accepted, not a bogus conflict
+            Assert.Single(retry.Accepted);
+            Assert.Empty(retry.Conflicts);
+            Assert.Single(new SharedStore(file).Pull(Alice, id, 0).Items);  // and it really reached the disk
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void An_all_conflict_push_changes_nothing()
+    {
+        var (s, id) = Shared();
+        var first = s.Push(Alice, id, new[] { Put("a", 0) });
+
+        var late = s.Push(Alice, id, new[] { Put("a", 0, "http://x/late") });
+
+        Assert.Empty(late.Accepted);
+        Assert.Equal(first.Revision, late.Revision);
+    }
     [Fact]
     public void Deleted_collection_is_gone_for_everyone()
     {

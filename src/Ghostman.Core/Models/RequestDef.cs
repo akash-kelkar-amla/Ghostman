@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Ghostman.Core.Models;
 
@@ -29,6 +30,8 @@ public class RequestDef : INotifyPropertyChanged
     public long Revision { get; set; }
     /// <summary>Content hash at the last sync; a different <see cref="ContentHash"/> means unsynced local edits.</summary>
     public string SyncedHash { get; set; } = "";
+    /// <summary>How many times a pull changed this stored request (not saved). A tab compares it with the value it saw to tell that its copy is out of date.</summary>
+    [JsonIgnore] public int PullCount { get; set; }
 
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";
@@ -60,10 +63,34 @@ public class RequestDef : INotifyPropertyChanged
     public RequestDef Duplicate()
     {
         var copy = JsonSerializer.Deserialize<RequestDef>(JsonSerializer.Serialize(this))!;
-        copy.Id = Guid.NewGuid().ToString("N");
-        copy.Revision = 0;
-        copy.SyncedHash = "";
+        copy.ResetIdentity();
         return copy;
+    }
+
+    /// <summary>Gives this request a new identity (new id, never synced), e.g. after a move or a Save as, so it is not mistaken for the original.</summary>
+    public void ResetIdentity()
+    {
+        Id = Guid.NewGuid().ToString("N");
+        Revision = 0;
+        SyncedHash = "";
+    }
+
+    /// <summary>Takes over the content of <paramref name="o"/> in place, so anything holding this instance (tabs, the tree) stays linked. Identity and sync fields are left alone.</summary>
+    public void CopyFrom(RequestDef o)
+    {
+        Name = o.Name;
+        Method = o.Method;
+        Url = o.Url;
+        Params = o.Params;
+        Headers = o.Headers;
+        Body = o.Body;
+        BodyType = o.BodyType;
+        RawLanguage = o.RawLanguage;
+        UrlEncodedFields = o.UrlEncodedFields;
+        FormDataFields = o.FormDataFields;
+        Auth = o.Auth;
+        SavedResponses = o.SavedResponses;
+        PropertyChanged?.Invoke(this, new(string.Empty)); // the tree shows Method too
     }
 
     /// <summary>Hash of everything that is shared (sync bookkeeping excluded).</summary>

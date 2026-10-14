@@ -36,6 +36,15 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
+        vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
+        if (vm.Sharing.IsConfigured)
+        {
+            // Pull teammates' changes and push ours; the VM never throws, so the timer just keeps ticking.
+            var sync = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            sync.Tick += async (_, _) => await vm.Sharing.SyncAsync();
+            sync.Start();
+            Loaded += async (_, _) => await vm.Sharing.SyncAsync();
+        }
         vm.AskSaveTarget = dialog => new SaveRequestDialog(dialog) { Owner = this }.ShowDialog() == true;
         vm.AskExportPath = suggested =>
         {
@@ -60,6 +69,8 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileNames : null;
         };
         vm.SetClipboardText = text => Clipboard.SetText(text);
+        vm.ConfirmOverwriteNewer = tab => MessageBox.Show(this, $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", "Ghostman",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         vm.Tabs.ConfirmClose = tab => MessageBox.Show(this, $"\"{tab.Title}\" has unsaved changes. Close it anyway?", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         RestorePlacement();
