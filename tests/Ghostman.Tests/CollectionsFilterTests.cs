@@ -16,12 +16,14 @@ public class CollectionsFilterTests
 
     static CollectionsViewModel Vm(params Collection[] items) => new(new ObservableCollection<Collection>(items));
 
-    // What the tree would show: the default views the tree binds to.
+    // What the tree shows: the collections view it binds to, and each collection's derived children.
     static string[] VisibleCollections(CollectionsViewModel vm) =>
         CollectionViewSource.GetDefaultView(vm.Items).Cast<Collection>().Select(c => c.Name).ToArray();
 
-    static string[] VisibleRequests(Collection c) =>
-        CollectionViewSource.GetDefaultView(c.Requests).Cast<RequestDef>().Select(r => r.Name).ToArray();
+    static string[] VisibleRequests(Collection c) => Flatten(c.Children).Select(r => r.Name).ToArray();
+
+    static IEnumerable<RequestDef> Flatten(IEnumerable<object> nodes) =>
+        nodes.SelectMany(n => n is Folder f ? Flatten(f.Children) : n is RequestDef r ? [r] : []);
 
     static (CollectionsViewModel vm, Collection users, Collection orders) Sample()
     {

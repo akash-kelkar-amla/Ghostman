@@ -486,7 +486,7 @@ public class MainViewModelTests
         var vm = Vm(data);
         var shown = Confirm(vm, d => d.Name = "unexpected");
         vm.Collections.OnSelectionChanged(saved);
-        vm.Collections.MoveCommand.Execute(data.Collections[1]);
+        vm.Collections.MoveCommand.Execute(new MoveTarget(data.Collections[1], null, "target"));
 
         vm.Editor.Url = "http://x/2";
         vm.SaveCommand.Execute(null);

@@ -12,6 +12,7 @@ namespace Ghostman.ViewModels;
 public class CollectionsViewModel : ObservableObject
 {
     Collection? current;         // collection that Save writes into
+    Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
     object? selected;
     string newName = "", notice = "", filter = "";
 
@@ -25,6 +26,7 @@ public class CollectionsViewModel : ObservableObject
         RenameCommand = new(Rename);
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(MoveTo);
+        NewFolderCommand = new(NewFolder);
         SortCommand = new(SortRequests);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         ClearFilterCommand = new(() => Filter = "");
@@ -47,7 +49,8 @@ public class CollectionsViewModel : ObservableObject
     public RelayCommand ExportCommand { get; }
     public RelayCommand RenameCommand { get; }
     public RelayCommand DuplicateCommand { get; }
-    public RelayCommand<Collection> MoveCommand { get; }
+    public RelayCommand<MoveTarget> MoveCommand { get; }
+    public RelayCommand NewFolderCommand { get; }
     public RelayCommand<RequestSort> SortCommand { get; }
     public RelayCommand ClearFilterCommand { get; }
     public RelayCommand ShareCommand { get; }
@@ -67,8 +70,19 @@ public class CollectionsViewModel : ObservableObject
     /// <summary>How many requests match the filter, across all collections.</summary>
     public int MatchCount => Items.Sum(c => c.Requests.Count(Matches));
 
-    /// <summary>True when a collection (not a request) is selected; only collections can be sorted.</summary>
+    /// <summary>True when a collection (not a request or folder) is selected; only collections can be sorted or shared.</summary>
     public bool IsCollectionSelected => selected is Collection;
+    public bool IsFolderSelected => selected is Folder;
+    public bool IsRequestSelected => selected is RequestDef;
+
+    /// <summary>A new folder can go in a selected collection or folder.</summary>
+    public bool CanCreateFolder => selected is Collection or Folder;
+
+    /// <summary>Set by the view: asks for the name of a new folder; null when cancelled.</summary>
+    public Func<string?>? AskFolderName { get; set; }
+
+    /// <summary>Set by the view: asked before deleting a folder that has requests or folders in it (the folder, how many items it holds); false keeps it.</summary>
+    public Func<Folder, int, bool>? ConfirmDeleteFolder { get; set; }
 
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, string?>? AskRename { get; set; }
@@ -89,32 +103,64 @@ public class CollectionsViewModel : ObservableObject
     public string Notice { get => notice; private set => Set(ref notice, value); }
     public event Action<RequestDef>? RequestOpened;
 
-    /// <summary>The tree's selected node: a collection or a request.</summary>
+    /// <summary>The tree's selected node: a collection, a folder or a request.</summary>
     public object? Selected
     {
         get => selected;
-        set { selected = value; Raise(); Raise(nameof(CanMove)); Raise(nameof(MoveTargets)); Raise(nameof(IsCollectionSelected)); }
+        set
+        {
+            selected = value;
+            Raise();
+            foreach (var p in new[] { nameof(CanMove), nameof(MoveTargets), nameof(IsCollectionSelected), nameof(IsFolderSelected), nameof(IsRequestSelected), nameof(CanCreateFolder) }) Raise(p);
+        }
     }
 
-    /// <summary>True when the selected request could go to another collection.</summary>
+    /// <summary>True when the selected request or folder could go somewhere else.</summary>
     public bool CanMove => MoveTargets.Count > 0;
 
-    /// <summary>Collections the selected request can be moved to: every one except the one it is in.</summary>
-    public IReadOnlyList<Collection> MoveTargets =>
-        selected is RequestDef r ? Items.Where(c => !c.Requests.Contains(r)).ToList() : [];
+    /// <summary>
+    /// Where the selected item can go. A request: the root and every folder of every collection except where it is now.
+    /// A folder: the root and every folder of its own collection except itself, what is inside it, and where it is now.
+    /// </summary>
+    public IReadOnlyList<MoveTarget> MoveTargets => selected switch
+    {
+        RequestDef r when OwnerOf(r) is { } home =>
+            Items.SelectMany(c => Targets(c)).Where(t => !(t.Collection == home && t.Folder?.Id == r.FolderId)).ToList(),
+        Folder f when OwnerOf(f) is { } home =>
+            Targets(home).Where(t => home.CanMoveFolder(f, t.Folder) && t.Folder?.Id != f.ParentId).ToList(),
+        _ => [],
+    };
+
+    // The collection's root, then each of its folders by path.
+    static IEnumerable<MoveTarget> Targets(Collection c) =>
+        new[] { new MoveTarget(c, null, c.Name) }
+            .Concat(c.Folders.Select(f => new MoveTarget(c, f, $"{c.Name} / {FolderTree.PathOf(c, f)}")));
 
     public void OnSelectionChanged(object? node)
     {
         Selected = node;
         switch (node)
         {
-            case Collection c: current = c; break;
+            case Collection c: current = c; currentFolder = null; break;
+            case Folder f: current = OwnerOf(f); currentFolder = f; break;
             case RequestDef r:
-                current = Items.First(c => c.Requests.Contains(r));
+                current = OwnerOf(r);
+                currentFolder = r.FolderId is { } id ? current?.Folders.FirstOrDefault(x => x.Id == id) : null;
                 RequestOpened?.Invoke(r);
                 break;
         }
     }
+
+    /// <summary>The collection that holds a request or folder.</summary>
+    Collection? OwnerOf(object item) => item switch
+    {
+        RequestDef r => Items.FirstOrDefault(c => c.Requests.Contains(r)),
+        Folder f => Items.FirstOrDefault(c => c.Folders.Contains(f)),
+        _ => null,
+    };
+
+    /// <summary>The folder last selected in the tree (or the one holding the selected request); null = the collection itself. Save defaults to it.</summary>
+    public Folder? CurrentFolder => currentFolder != null && Current?.Folders.Contains(currentFolder) == true ? currentFolder : null;
 
     /// <summary>The collection last selected in the tree (or the parent of the selected request), if it still exists.</summary>
     public Collection? Current => current != null && Items.Contains(current) ? current : null;
@@ -126,15 +172,18 @@ public class CollectionsViewModel : ObservableObject
     {
         if (origin == null || !IsStored(origin)) return null;
         copy.SavedResponses = origin.SavedResponses; // edits never touch the stored responses
+        copy.FolderId = origin.FolderId;             // nor where it was moved to meanwhile
         origin.CopyFrom(copy);
         return origin;
     }
 
-    public RequestDef AddTo(Collection target, RequestDef copy)
+    public RequestDef AddTo(Collection target, RequestDef copy, Folder? folder = null)
     {
         copy.ResetIdentity(); // a new stored request, even when saved as a copy of one that already has an id
+        copy.FolderId = folder != null && target.Folders.Contains(folder) ? folder.Id : null;
         target.Requests.Add(copy);
         current = target;
+        currentFolder = folder;
         return copy;
     }
 
@@ -206,14 +255,33 @@ public class CollectionsViewModel : ObservableObject
         NewName = "";
     }
 
-    // The tree binds to the default views of these collections, so filtering them filters the tree
-    // while the underlying lists (and every command that works on them) stay complete.
+    // The tree shows Collection.Children, which FolderTree derives from the flat request and folder lists (ADR 0021).
+    // It is rebuilt whenever those lists change, whenever something that decides where an item sits changes
+    // (a request's FolderId, a folder's ParentId), and when the filter changes; the lists themselves, and every
+    // command that works on them, stay complete while filtering.
     void Track(Collection collection)
     {
-        var view = CollectionViewSource.GetDefaultView(collection.Requests);
-        view.Filter = o => Matches((RequestDef)o);
-        collection.Requests.CollectionChanged += (_, _) => RefreshFilter();
+        PropertyChangedEventHandler onItem = (_, e) =>
+        {
+            if (e.PropertyName is "FolderId" or "ParentId" or "" or null) Rebuild(collection);
+        };
+        void Hook(System.Collections.IEnumerable items) { foreach (INotifyPropertyChanged i in items) i.PropertyChanged += onItem; }
+        void Unhook(System.Collections.IEnumerable items) { foreach (INotifyPropertyChanged i in items) i.PropertyChanged -= onItem; }
+
+        Hook(collection.Requests);
+        Hook(collection.Folders);
+        System.Collections.Specialized.NotifyCollectionChangedEventHandler changed = (_, e) =>
+        {
+            if (e.OldItems != null) Unhook(e.OldItems);
+            if (e.NewItems != null) Hook(e.NewItems);
+            RefreshFilter();
+        };
+        collection.Requests.CollectionChanged += changed;
+        collection.Folders.CollectionChanged += changed;
+        Rebuild(collection);
     }
+
+    void Rebuild(Collection collection) => FolderTree.Rebuild(collection, IsFiltering ? Matches : null);
 
     bool Matches(RequestDef request) => !IsFiltering || request.Name.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
@@ -221,7 +289,7 @@ public class CollectionsViewModel : ObservableObject
     {
         Raise(nameof(IsFiltering));
         Raise(nameof(MatchCount));
-        foreach (var c in Items) CollectionViewSource.GetDefaultView(c.Requests).Refresh();
+        foreach (var c in Items) Rebuild(c);
         if (refreshItems) CollectionViewSource.GetDefaultView(Items).Refresh();
     }
 
@@ -231,6 +299,9 @@ public class CollectionsViewModel : ObservableObject
         {
             case Collection c when Ask(c.Name) is { } name:
                 c.Name = name;
+                break;
+            case Folder f when Ask(f.Name) is { } name:
+                f.Name = name;
                 break;
             case RequestDef r when Ask(r.Name) is { } name:
                 var old = r.Name;
@@ -260,22 +331,61 @@ public class CollectionsViewModel : ObservableObject
             case RequestDef r:
                 var home = Items.First(x => x.Requests.Contains(r));
                 var dup = r.Duplicate();
-                dup.Name = UniqueName(r.Name + " (copy)", home.Requests.Select(x => x.Name));
+                dup.Name = UniqueName(r.Name + " (copy)", home.Requests.Where(x => x.FolderId == r.FolderId).Select(x => x.Name));
                 home.Requests.Insert(home.Requests.IndexOf(r) + 1, dup);
+                break;
+            case Folder f when OwnerOf(f) is { } owner:
+                owner.DuplicateFolder(f, UniqueName(f.Name + " (copy)", owner.Folders.Where(x => x.ParentId == f.ParentId).Select(x => x.Name)));
                 break;
         }
     }
 
-    // Moves the selected request itself (not a copy), so tabs that have it open stay linked to it.
-    void MoveTo(Collection target)
+    void NewFolder()
     {
-        if (Selected is not RequestDef r || !Items.Contains(target)) return;
-        var from = Items.FirstOrDefault(c => c.Requests.Contains(r));
-        if (from == null || from == target) return;
-        from.RemoveRequest(r);
-        r.ResetIdentity(); // to the server it is a new request in the other collection
-        target.Requests.Add(r);
-        current = target;
+        var (collection, parent) = Selected switch
+        {
+            Collection c => (c, (Folder?)null),
+            Folder f => (OwnerOf(f), f),
+            _ => (null, null),
+        };
+        if (collection == null) return;
+        var name = AskFolderName?.Invoke()?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        collection.AddFolder(UniqueName(name, collection.Folders.Where(f => f.ParentId == parent?.Id).Select(f => f.Name)), parent);
+        if (parent != null) parent.IsExpanded = true;   // so the new folder is visible
+        collection.IsExpanded = true;
+    }
+
+    // Moves the selected request or folder itself (not a copy), so tabs that have it open stay linked to it.
+    // This and the Collection operations it calls are what a drag-and-drop handler will use later.
+    // A folder only moves within its own collection (ADR 0021).
+    void MoveTo(MoveTarget target)
+    {
+        if (!Items.Contains(target.Collection) || target.Folder != null && !target.Collection.Folders.Contains(target.Folder)) return;
+        switch (Selected)
+        {
+            case RequestDef r when OwnerOf(r) is { } from:
+                if (from == target.Collection)
+                {
+                    if (!from.MoveRequest(r, target.Folder)) return;
+                }
+                else
+                {
+                    from.RemoveRequest(r);
+                    r.ResetIdentity(); // to the server it is a new request in the other collection
+                    r.FolderId = target.Folder?.Id;
+                    target.Collection.Requests.Add(r);
+                }
+                break;
+            case Folder f when OwnerOf(f) == target.Collection:
+                if (!target.Collection.MoveFolder(f, target.Folder)) return;
+                break;
+            default:
+                return;
+        }
+        if (target.Folder != null) target.Folder.IsExpanded = true;   // so the moved item is visible
+        current = target.Collection;
+        currentFolder = target.Folder;
         Raise(nameof(MoveTargets));
         Raise(nameof(CanMove));
     }
@@ -294,11 +404,18 @@ public class CollectionsViewModel : ObservableObject
             _ => collection.Requests.OrderBy(r => MethodRank(r.Method)).ThenBy(r => r.Name, names),
         };
 
-        var target = sorted.ToList();
+        Reorder(collection.Requests, sorted.ToList());
+        if (mode != RequestSort.Method)   // folders sort by name only
+            Reorder(collection.Folders, (mode == RequestSort.NameAscending
+                ? collection.Folders.OrderBy(f => f.Name, names) : collection.Folders.OrderByDescending(f => f.Name, names)).ToList());
+    }
+
+    static void Reorder<T>(ObservableCollection<T> list, List<T> target)
+    {
         for (var i = 0; i < target.Count; i++)
         {
-            var at = collection.Requests.IndexOf(target[i]);
-            if (at != i) collection.Requests.Move(at, i);
+            var at = list.IndexOf(target[i]);
+            if (at != i) list.Move(at, i);
         }
     }
 
@@ -319,7 +436,20 @@ public class CollectionsViewModel : ObservableObject
                 return;
             case Collection c: Items.Remove(c); break;
             case RequestDef r: Items.First(c => c.Requests.Contains(r)).RemoveRequest(r); break;
+            case Folder f when OwnerOf(f) is { } owner:
+                var inside = FolderTree.SelfAndDescendants(owner, f).Select(x => x.Id).ToHashSet();
+                var count = inside.Count - 1 + owner.Requests.Count(r => r.FolderId is { } id && inside.Contains(id));
+                if (count > 0 && ConfirmDeleteFolder?.Invoke(f, count) == false) return;
+                owner.RemoveFolderTree(f);
+                break;
         }
         current = null;
+        currentFolder = null;
     }
+}
+
+/// <summary>A place a request or folder can be moved to: a folder of a collection, or the collection itself when <see cref="Folder"/> is null.</summary>
+public record MoveTarget(Collection Collection, Folder? Folder, string Label)
+{
+    public override string ToString() => Label;
 }

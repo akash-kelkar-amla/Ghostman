@@ -12,6 +12,59 @@
         <mvvm:NotNullConverter x:Key="NotNull"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
+        <!-- Tree nodes: a context menu (reaches the view model through the item's Tag, as it is outside the visual tree). -->
+        <Style x:Key="PlainNode" TargetType="TreeViewItem">
+            <Setter Property="Tag" Value="{Binding DataContext.Collections, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Setter Property="ContextMenu">
+                <Setter.Value>
+                    <ContextMenu>
+                        <MenuItem Header="New folder..."
+                                  Command="{Binding PlacementTarget.Tag.NewFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  Visibility="{Binding PlacementTarget.Tag.CanCreateFolder, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"/>
+                        <MenuItem Header="Rename..." Command="{Binding PlacementTarget.Tag.RenameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                        <MenuItem Header="Duplicate" Command="{Binding PlacementTarget.Tag.DuplicateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                        <MenuItem Header="Move to"
+                                  Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  ItemsSource="{Binding PlacementTarget.Tag.MoveTargets, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  Visibility="{Binding PlacementTarget.Tag.CanMove, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}">
+                            <MenuItem.ItemContainerStyle>
+                                <Style TargetType="MenuItem">
+                                    <Setter Property="Header" Value="{Binding Label}"/>
+                                    <Setter Property="CommandParameter" Value="{Binding}"/>
+                                    <Setter Property="Command" Value="{Binding Tag.MoveCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                </Style>
+                            </MenuItem.ItemContainerStyle>
+                        </MenuItem>
+                        <MenuItem Header="Sort requests"
+                                  Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}">
+                            <MenuItem Header="By name (A to Z)" CommandParameter="{x:Static vm:RequestSort.NameAscending}"
+                                      Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                            <MenuItem Header="By name (Z to A)" CommandParameter="{x:Static vm:RequestSort.NameDescending}"
+                                      Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                            <MenuItem Header="By method" CommandParameter="{x:Static vm:RequestSort.Method}"
+                                      Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                        </MenuItem>
+                        <MenuItem Header="Share..."
+                                  Command="{Binding PlacementTarget.Tag.ShareCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"/>
+                        <Separator/>
+                        <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    </ContextMenu>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- While filtering, open every collection and folder so the matches are visible. -->
+                <DataTrigger Binding="{Binding Tag.IsFiltering, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="IsExpanded" Value="True"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Collections and folders remember whether they are open. -->
+        <Style x:Key="ExpandableNode" TargetType="TreeViewItem" BasedOn="{StaticResource PlainNode}">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+        </Style>
+        <views:NodeStyleSelector x:Key="NodeStyles" Expandable="{StaticResource ExpandableNode}" Plain="{StaticResource PlainNode}"/>
         <mvvm:StatusBrushConverter x:Key="StatusBrush"/>
     </Window.Resources>
     <Grid>
@@ -89,66 +142,30 @@
                         <Run Text="{Binding Collections.MatchCount, Mode=OneWay}"/> matching request(s)
                     </TextBlock>
                     <TreeView x:Name="Tree" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged"
-                              PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown">
-                        <TreeView.ItemContainerStyle>
-                            <Style TargetType="TreeViewItem">
-                                <!-- A context menu is outside the visual tree, so it reaches the view model through the item's Tag. -->
-                                <Setter Property="Tag" Value="{Binding DataContext.Collections, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                <Setter Property="ContextMenu">
-                                    <Setter.Value>
-                                        <ContextMenu>
-                                            <MenuItem Header="Rename..." Command="{Binding PlacementTarget.Tag.RenameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                            <MenuItem Header="Duplicate" Command="{Binding PlacementTarget.Tag.DuplicateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                            <MenuItem Header="Move to"
-                                                      Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                      ItemsSource="{Binding PlacementTarget.Tag.MoveTargets, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                      Visibility="{Binding PlacementTarget.Tag.CanMove, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}">
-                                                <MenuItem.ItemContainerStyle>
-                                                    <Style TargetType="MenuItem">
-                                                        <Setter Property="Header" Value="{Binding Name}"/>
-                                                        <Setter Property="CommandParameter" Value="{Binding}"/>
-                                                        <Setter Property="Command" Value="{Binding Tag.MoveCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
-                                                    </Style>
-                                                </MenuItem.ItemContainerStyle>
-                                            </MenuItem>
-                                            <MenuItem Header="Sort requests"
-                                                      Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                      Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}">
-                                                <MenuItem Header="By name (A to Z)" CommandParameter="{x:Static vm:RequestSort.NameAscending}"
-                                                          Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
-                                                <MenuItem Header="By name (Z to A)" CommandParameter="{x:Static vm:RequestSort.NameDescending}"
-                                                          Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
-                                                <MenuItem Header="By method" CommandParameter="{x:Static vm:RequestSort.Method}"
-                                                          Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
-                                            </MenuItem>
-                                            <MenuItem Header="Share..."
-                                                      Command="{Binding PlacementTarget.Tag.ShareCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                      Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"/>
-                                            <Separator/>
-                                            <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                        </ContextMenu>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <!-- While filtering, open every collection so the matches are visible. -->
-                                    <DataTrigger Binding="{Binding Tag.IsFiltering, RelativeSource={RelativeSource Self}}" Value="True">
-                                        <Setter Property="IsExpanded" Value="True"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TreeView.ItemContainerStyle>
-                        <TreeView.ItemTemplate>
-                            <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Requests}">
+                              PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
+                              ItemContainerStyle="{StaticResource ExpandableNode}">
+                        <TreeView.Resources>
+                            <!-- A collection or folder holds folders first, then requests (Children is derived from the flat lists). -->
+                            <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Children}"
+                                                      ItemContainerStyleSelector="{StaticResource NodeStyles}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
                                     <TextBlock Text="shared" FontSize="11" Margin="6,2,0,0" Foreground="{DynamicResource AccentBrush}" ToolTip="Shared with other people"
                                                Visibility="{Binding IsShared, Converter={StaticResource BoolToVisibility}}"/>
                                 </StackPanel>
-                                <HierarchicalDataTemplate.ItemTemplate>
-                                    <DataTemplate><TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock></DataTemplate>
-                                </HierarchicalDataTemplate.ItemTemplate>
                             </HierarchicalDataTemplate>
-                        </TreeView.ItemTemplate>
+                            <HierarchicalDataTemplate DataType="{x:Type core:Folder}" ItemsSource="{Binding Children}"
+                                                      ItemContainerStyleSelector="{StaticResource NodeStyles}">
+                                <StackPanel Orientation="Horizontal" Margin="0,1">
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Margin="0,1,6,0"
+                                               Foreground="{DynamicResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+                            <DataTemplate DataType="{x:Type core:RequestDef}">
+                                <TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock>
+                            </DataTemplate>
+                        </TreeView.Resources>
                     </TreeView>
                     </DockPanel>
                 </TabItem>

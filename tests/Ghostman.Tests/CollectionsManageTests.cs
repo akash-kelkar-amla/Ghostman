@@ -143,7 +143,7 @@ public class CollectionsManageTests
         var vm = Vm(from, to);
         vm.OnSelectionChanged(r);
 
-        vm.MoveCommand.Execute(to);
+        vm.MoveCommand.Execute(new MoveTarget(to, null, "to"));
 
         Assert.Empty(from.Requests);
         Assert.Same(r, to.Requests.Single());
@@ -152,7 +152,7 @@ public class CollectionsManageTests
     }
 
     [Fact]
-    public void Move_targets_exclude_the_requests_own_collection_and_are_empty_for_collections()
+    public void Move_targets_exclude_where_the_request_is_now_and_are_empty_for_collections()
     {
         var r = Req("a");
         var from = Col("from", r);
@@ -161,7 +161,7 @@ public class CollectionsManageTests
         var vm = Vm(from, a, b);
 
         vm.OnSelectionChanged(r);
-        Assert.Equal([a, b], vm.MoveTargets);
+        Assert.Equal([a, b], vm.MoveTargets.Select(t => t.Collection));                 // the root of every other collection
         Assert.True(vm.CanMove);
 
         vm.OnSelectionChanged(from);
@@ -188,11 +188,11 @@ public class CollectionsManageTests
         var vm = Vm(c, other);
 
         vm.OnSelectionChanged(c);
-        vm.MoveCommand.Execute(other);                  // a collection is selected
+        vm.MoveCommand.Execute(new MoveTarget(other, null, "other"));   // a collection is selected
         Assert.Single(c.Requests);
 
         vm.OnSelectionChanged(r);
-        vm.MoveCommand.Execute(c);                      // already there
+        vm.MoveCommand.Execute(new MoveTarget(c, null, "c"));           // already there
         Assert.Single(c.Requests);
         Assert.Empty(other.Requests);
     }

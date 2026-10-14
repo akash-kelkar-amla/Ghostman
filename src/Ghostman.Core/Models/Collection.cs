@@ -48,6 +48,17 @@ public class Collection : INotifyPropertyChanged
     }
 
     [JsonIgnore] public bool IsShared => sharedId != null;
+
+    bool isExpanded;
+
+    /// <summary>Whether the tree shows the collection open (not saved).</summary>
+    [JsonIgnore]
+    public bool IsExpanded
+    {
+        get => isExpanded;
+        set { if (isExpanded != value) { isExpanded = value; PropertyChanged?.Invoke(this, new(nameof(IsExpanded))); } }
+    }
+
     /// <summary>Server revision this collection was last pulled at.</summary>
     public long SyncRevision { get; set; }
     /// <summary>Synced requests and folders removed locally, still to be deleted on the server.</summary>

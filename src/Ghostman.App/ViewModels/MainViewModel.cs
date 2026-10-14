@@ -172,12 +172,12 @@ public class MainViewModel : ObservableObject
     {
         var tab = Tabs.Selected;
         var editor = tab.Editor;
-        var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url);
+        var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
         if (AskSaveTarget?.Invoke(dialog) != true) return false;
 
         var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection!;
         editor.Name = dialog.Name.Trim();
-        tab.Origin = Collections.AddTo(target, editor.Request.Clone());
+        tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
         return true;
     }
 
