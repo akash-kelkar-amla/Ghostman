@@ -4,7 +4,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Postman;
 
-/// <summary>Writes a collection as Postman Collection v2.1 JSON, saved responses included as examples.</summary>
+/// <summary>Writes a collection as Postman Collection v2.1 JSON: folders as nested items, saved responses as examples.</summary>
 public static class PostmanExporter
 {
     public const string SchemaUrl = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
@@ -21,11 +21,27 @@ public static class PostmanExporter
             w.WriteEndObject();
 
             w.WriteStartArray("item");
-            foreach (var request in collection.Requests) WriteItem(w, request);
+            var layout = FolderTree.LayoutOf(collection);
+            WriteLevel(w, layout, FolderTree.Root);
             w.WriteEndArray();
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    // Folders first (in list order), then the requests directly in this level.
+    static void WriteLevel(Utf8JsonWriter w, FolderTree.Layout layout, string parent)
+    {
+        foreach (var folder in layout.FoldersIn(parent))
+        {
+            w.WriteStartObject();
+            w.WriteString("name", folder.Name);
+            w.WriteStartArray("item");
+            WriteLevel(w, layout, folder.Id);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        foreach (var request in layout.RequestsIn(parent)) WriteItem(w, request);
     }
 
     static void WriteItem(Utf8JsonWriter w, RequestDef r)

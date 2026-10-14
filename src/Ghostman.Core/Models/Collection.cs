@@ -23,7 +23,14 @@ public class Collection : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Every request of the collection, folders ignored: the one flat list that tabs, sort, filter and sync work on.</summary>
     public ObservableCollection<RequestDef> Requests { get; set; } = new();
+
+    /// <summary>Every folder of the collection, nested ones included (ADR 0021). A request or folder says which folder it is in.</summary>
+    public ObservableCollection<Folder> Folders { get; set; } = new();
+
+    /// <summary>What the tree shows at the top of the collection (folders, then requests). Derived by <see cref="FolderTree"/>, not saved.</summary>
+    [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 
     string? sharedId;
 
@@ -43,16 +50,17 @@ public class Collection : INotifyPropertyChanged
     [JsonIgnore] public bool IsShared => sharedId != null;
     /// <summary>Server revision this collection was last pulled at.</summary>
     public long SyncRevision { get; set; }
-    /// <summary>Synced requests removed locally, still to be deleted on the server.</summary>
+    /// <summary>Synced requests and folders removed locally, still to be deleted on the server.</summary>
     public List<DeletedRequest> PendingDeletes { get; set; } = new();
 
-    /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests.</summary>
+    /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests and folders.</summary>
     public void Unshare()
     {
         SharedId = null;
         SyncRevision = 0;
         PendingDeletes.Clear();
         foreach (var r in Requests) { r.Revision = 0; r.SyncedHash = ""; } // a later share starts from scratch
+        foreach (var f in Folders) { f.Revision = 0; f.SyncedHash = ""; }
     }
 
     /// <summary>Removes a request and, if it was synced, remembers to delete it on the server too.</summary>
@@ -63,19 +71,93 @@ public class Collection : INotifyPropertyChanged
         return true;
     }
 
-    /// <summary>Independent deep copy, requests and their saved responses included. The copy is not shared.</summary>
+    /// <summary>Removes one folder only (its contents are not touched); see <see cref="RemoveFolderTree"/> for deleting a folder with what is in it.</summary>
+    bool RemoveFolder(Folder f)
+    {
+        if (!Folders.Remove(f)) return false;
+        if (SharedId != null && f.Revision > 0) PendingDeletes.Add(new(f.Id, f.Revision));
+        return true;
+    }
+
+    /// <summary>Adds a folder inside <paramref name="parent"/> (null = the collection itself).</summary>
+    public Folder AddFolder(string name, Folder? parent = null)
+    {
+        var folder = new Folder { Name = name, ParentId = parent?.Id };
+        Folders.Add(folder);
+        return folder;
+    }
+
+    /// <summary>Deletes a folder together with every folder and request inside it; each deletion is remembered for sync.</summary>
+    public void RemoveFolderTree(Folder folder)
+    {
+        var doomed = FolderTree.SelfAndDescendants(this, folder);
+        var ids = doomed.Select(f => f.Id).ToHashSet();
+        foreach (var r in Requests.Where(r => r.FolderId is { } id && ids.Contains(id)).ToList()) RemoveRequest(r);
+        foreach (var f in doomed) RemoveFolder(f);
+    }
+
+    /// <summary>Whether <paramref name="folder"/> may go into <paramref name="newParent"/> (null = the collection): not into itself or something inside it.</summary>
+    public bool CanMoveFolder(Folder folder, Folder? newParent) =>
+        Folders.Contains(folder) && (newParent == null || Folders.Contains(newParent) && !FolderTree.SelfAndDescendants(this, folder).Contains(newParent));
+
+    /// <summary>Moves a folder (with everything in it) to another folder of this collection. False when that is not allowed.</summary>
+    public bool MoveFolder(Folder folder, Folder? newParent)
+    {
+        if (!CanMoveFolder(folder, newParent)) return false;
+        folder.ParentId = newParent?.Id;
+        return true;
+    }
+
+    /// <summary>Moves a request to a folder of this collection (null = the collection itself).</summary>
+    public bool MoveRequest(RequestDef request, Folder? folder)
+    {
+        if (!Requests.Contains(request) || folder != null && !Folders.Contains(folder)) return false;
+        request.FolderId = folder?.Id;
+        return true;
+    }
+
+    /// <summary>
+    /// Copies a folder with everything in it (new ids, same structure, saved responses included) next to the original.
+    /// The copy is named <paramref name="name"/>; returns it.
+    /// </summary>
+    public Folder DuplicateFolder(Folder folder, string name)
+    {
+        var originals = FolderTree.SelfAndDescendants(this, folder);
+        var map = originals.ToDictionary(f => f.Id, f => new Folder { Name = f.Name });
+        foreach (var f in originals)
+            map[f.Id].ParentId = f == folder ? folder.ParentId : map[f.ParentId!].Id;
+        map[folder.Id].Name = name;
+        foreach (var f in originals) Folders.Add(map[f.Id]);
+        foreach (var r in Requests.Where(r => r.FolderId is { } id && map.ContainsKey(id)).ToList())
+        {
+            var copy = r.Duplicate();
+            copy.FolderId = map[r.FolderId!].Id;
+            Requests.Add(copy);
+        }
+        return map[folder.Id];
+    }
+
+    /// <summary>Independent deep copy, requests, folders and saved responses included. The copy is not shared.</summary>
     public Collection Duplicate()
     {
         var copy = JsonSerializer.Deserialize<Collection>(JsonSerializer.Serialize(this))!;
         copy.SharedId = null;
         copy.SyncRevision = 0;
         copy.PendingDeletes = new();
-        for (int i = 0; i < copy.Requests.Count; i++) copy.Requests[i] = copy.Requests[i].Duplicate();
+        var folderIds = new Dictionary<string, string>();
+        foreach (var f in copy.Folders) { var old = f.Id; f.ResetIdentity(); folderIds[old] = f.Id; }
+        foreach (var f in copy.Folders) f.ParentId = f.ParentId is { } p && folderIds.TryGetValue(p, out var np) ? np : null;
+        for (int i = 0; i < copy.Requests.Count; i++)
+        {
+            var r = copy.Requests[i].Duplicate();
+            r.FolderId = r.FolderId is { } id && folderIds.TryGetValue(id, out var nf) ? nf : null;
+            copy.Requests[i] = r;
+        }
         return copy;
     }
 
     public override string ToString() => Name;
 }
 
-/// <summary>A synced request deleted locally; Revision is the base the delete is pushed against.</summary>
+/// <summary>A synced request or folder deleted locally; Revision is the base the delete is pushed against.</summary>
 public record DeletedRequest(string Id, long Revision);

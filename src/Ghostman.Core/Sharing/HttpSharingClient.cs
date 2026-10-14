@@ -27,7 +27,7 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token) : ISha
     public async Task<ChangeSet> PullAsync(string collectionId, long since) =>
         await Read<ChangeSet>(await Send(HttpMethod.Get, $"collections/{Uri.EscapeDataString(collectionId)}/changes?since={since}"));
 
-    public async Task<PushResult> PushAsync(string collectionId, IReadOnlyList<RequestChange> changes) =>
+    public async Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes) =>
         await Read<PushResult>(await Send(HttpMethod.Post, $"collections/{Uri.EscapeDataString(collectionId)}/changes", changes));
 
     record Created(string Id);

@@ -3,10 +3,11 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Ghostman.Core.Sharing;
 
 namespace Ghostman.Core.Models;
 
-public class RequestDef : INotifyPropertyChanged
+public class RequestDef : INotifyPropertyChanged, ISyncItem
 {
     string name = "";
 
@@ -32,6 +33,15 @@ public class RequestDef : INotifyPropertyChanged
     public string SyncedHash { get; set; } = "";
     /// <summary>How many times a pull changed this stored request (not saved). A tab compares it with the value it saw to tell that its copy is out of date.</summary>
     [JsonIgnore] public int PullCount { get; set; }
+
+    string? folderId;
+
+    /// <summary>The folder this request sits in (null = directly in the collection). Part of the shared content, so moving a request syncs.</summary>
+    public string? FolderId
+    {
+        get => folderId;
+        set { if (folderId != value) { folderId = value; PropertyChanged?.Invoke(this, new(nameof(FolderId))); } }
+    }
 
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";
@@ -79,6 +89,7 @@ public class RequestDef : INotifyPropertyChanged
     public void CopyFrom(RequestDef o)
     {
         Name = o.Name;
+        FolderId = o.FolderId;
         Method = o.Method;
         Url = o.Url;
         Params = o.Params;

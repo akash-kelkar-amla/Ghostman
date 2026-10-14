@@ -27,13 +27,13 @@ public class SharedStore(string? path = null)
         public string Name { get; set; } = "";
         public long Revision { get; set; }
         public List<Person> People { get; set; } = new();
-        public Dictionary<string, RemoteRequest> Items { get; set; } = new();
+        public Dictionary<string, RemoteItem> Items { get; set; } = new();
 
         public Shared Copy() => new()
         {
             Id = Id, Name = Name, Revision = Revision,
             People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Oid = p.Oid }).ToList(),
-            Items = new(Items), // RemoteRequest is immutable
+            Items = new(Items), // RemoteItem is immutable
         };
     }
 
@@ -107,26 +107,26 @@ public class SharedStore(string? path = null)
     /// Applies each change whose base revision is still the server's for that request; the rest come back as conflicts
     /// carrying the server's current version. A delete leaves a tombstone so other clients learn about it.
     /// </summary>
-    public PushResult Push(User user, string id, IReadOnlyList<RequestChange> changes)
+    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes)
     {
         lock (gate)
         {
             Get(user, id);
             foreach (var ch in changes)
-                if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Request.Id != ch.Id)
-                    throw new InvalidInputException("A change needs a request id matching its request.");
+                if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
+                    throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
 
-            var ok = new List<RemoteRequest>();
-            var bad = new List<RemoteRequest>();
+            var ok = new List<RemoteItem>();
+            var bad = new List<RemoteItem>();
             var copy = Edit(id, s =>
             {
                 foreach (var ch in changes)
                 {
                     var cur = s.Items.GetValueOrDefault(ch.Id);
-                    if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteRequest(ch.Id, 0, null)); continue; }
-                    var item = new RemoteRequest(ch.Id, ++s.Revision, ch.Request);
+                    if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
+                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder);
                     s.Items[ch.Id] = item;
-                    ok.Add(item with { Request = null });
+                    ok.Add(item with { Request = null, Folder = null });
                 }
                 return ok.Count > 0; // all-conflict pushes change nothing and write nothing
             });
