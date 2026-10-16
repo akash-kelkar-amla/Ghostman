@@ -57,12 +57,17 @@ public class PostmanImporterTests
     static PostmanImportResult Import(string json = Sample) => PostmanImporter.Import(json);
 
     [Fact]
-    public void Reads_name_and_flattens_folders_into_prefixed_request_names()
+    public void Reads_name_and_turns_nested_items_into_folders()
     {
         var c = Import().Collection;
+        var admin = Assert.Single(c.Folders, f => f.Name == "Admin");
+        var nested = Assert.Single(c.Folders, f => f.Name == "Nested");
 
         Assert.Equal("Shop API", c.Name);
-        Assert.Equal(["List products", "Admin / Create user", "Admin / Nested / Ping"], c.Requests.Select(r => r.Name));
+        Assert.Equal(["List products", "Create user", "Ping"], c.Requests.Select(r => r.Name));
+        Assert.Null(admin.ParentId);
+        Assert.Equal(admin.Id, nested.ParentId);
+        Assert.Equal([null, admin.Id, nested.Id], c.Requests.Select(r => r.FolderId));
     }
 
     [Fact]

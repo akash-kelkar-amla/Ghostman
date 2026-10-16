@@ -11,7 +11,7 @@ public class SharedStoreTests
     static readonly User Eve = new("oid-eve", "eve@x.com");
 
     static RequestDef Req(string id, string url = "http://x") => new() { Id = id, Name = id, Url = url };
-    static RequestChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
+    static ItemChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
 
     static (SharedStore, string) Shared()
     {
@@ -129,7 +129,7 @@ public class SharedStoreTests
     {
         var (s, id) = Shared();
         var r = s.Push(Alice, id, new[] { Put("a", 0) });
-        s.Push(Alice, id, new[] { new RequestChange("a", r.Accepted[0].Revision, null) });
+        s.Push(Alice, id, new[] { new ItemChange("a", r.Accepted[0].Revision, null) });
 
         var pull = s.Pull(Alice, id, r.Revision);
 
@@ -140,7 +140,7 @@ public class SharedStoreTests
     public void Push_rejects_a_change_whose_request_id_differs()
     {
         var (s, id) = Shared();
-        Assert.Throws<InvalidInputException>(() => s.Push(Alice, id, new[] { new RequestChange("a", 0, Req("other")) }));
+        Assert.Throws<InvalidInputException>(() => s.Push(Alice, id, new[] { new ItemChange("a", 0, Req("other")) }));
     }
 
     [Fact]

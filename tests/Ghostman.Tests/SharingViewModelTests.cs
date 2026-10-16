@@ -327,7 +327,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var vm = new CollectionsViewModel(new() { from, to });
 
         vm.OnSelectionChanged(r);
-        vm.MoveCommand.Execute(to);
+        vm.MoveCommand.Execute(new MoveTarget(to, null, "to"));
 
         Assert.Same(r, Assert.Single(to.Requests));
         Assert.NotEqual(oldId, r.Id);

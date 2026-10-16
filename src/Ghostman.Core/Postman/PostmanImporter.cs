@@ -5,8 +5,8 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Postman;
 
 /// <summary>
-/// Reads a Postman Collection (v2.0 / v2.1 JSON). Ghostman collections are flat, so folders are flattened
-/// into "Folder / Request" names. Features Ghostman has no equivalent for are skipped and reported as warnings.
+/// Reads a Postman Collection (v2.0 / v2.1 JSON). Nested items become folders (empty ones included).
+/// Features Ghostman has no equivalent for are skipped and reported as warnings.
 /// </summary>
 public static class PostmanImporter
 {
@@ -27,7 +27,7 @@ public static class PostmanImporter
             var skipped = new Skipped();
             var variables = ReadVariables(Prop(root, "variable"), collection.Name);
 
-            Walk(items, "", Prop(root, "auth"), collection, skipped);
+            Walk(items, null, Prop(root, "auth"), collection, skipped);
             return new(collection, skipped.ToWarnings(), variables);
         }
     }
@@ -43,7 +43,7 @@ public static class PostmanImporter
         return env.Vars.Count == 0 ? null : env;
     }
 
-    static void Walk(JsonElement items, string prefix, JsonElement? inheritedAuth, Collection into, Skipped skipped)
+    static void Walk(JsonElement items, Folder? parent, JsonElement? inheritedAuth, Collection into, Skipped skipped)
     {
         foreach (var item in items.EnumerateArray())
         {
@@ -53,9 +53,13 @@ public static class PostmanImporter
             if (Prop(item, "event") is { ValueKind: JsonValueKind.Array } events && events.GetArrayLength() > 0) skipped.Scripts++;
 
             if (Prop(item, "item") is { ValueKind: JsonValueKind.Array } children)
-                Walk(children, prefix + itemName + " / ", auth, into, skipped);
+                Walk(children, into.AddFolder(itemName == "" ? "Folder" : itemName, parent), auth, into, skipped);
             else if (Prop(item, "request") is { } request)
-                into.Requests.Add(ReadRequest(prefix + itemName, request, auth, item, skipped));
+            {
+                var def = ReadRequest(itemName, request, auth, item, skipped);
+                def.FolderId = parent?.Id;
+                into.Requests.Add(def);
+            }
         }
     }
 

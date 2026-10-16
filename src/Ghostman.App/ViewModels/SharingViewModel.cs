@@ -10,9 +10,9 @@ namespace Ghostman.ViewModels;
 /// <summary>A request that was changed here and by a teammate; the user picks which version stays.</summary>
 public record ConflictItem(Collection Collection, SyncConflict Conflict)
 {
-    public string Title => Conflict.Remote.Request?.Name is { Length: > 0 } n ? n : Conflict.Local?.Name ?? "request";
+    public string Title => (Conflict.Remote.Request?.Name ?? Conflict.Remote.Folder?.Name) is { Length: > 0 } n ? n : Conflict.Local?.Name ?? "item";
     public string Detail => Conflict.Local == null ? "You deleted it; a teammate changed it."
-        : Conflict.Remote.Request == null ? "A teammate deleted it; you changed it."
+        : Conflict.Remote.Request == null && Conflict.Remote.Folder == null ? "A teammate deleted it; you changed it."
         : "Changed by a teammate and by you.";
 }
 
@@ -238,7 +238,7 @@ public class SharingViewModel : ObservableObject
         else CollectionSync.TakeTheirs(item.Collection, item.Conflict);
         Conflicts.Remove(item);
         if (keepMine) SyncSoon(); // re-push on top of the server's version
-        else RequestsUpdated?.Invoke(item.Conflict.Local == null ? [] : [item.Conflict.Local]);
+        else RequestsUpdated?.Invoke(item.Conflict.Local is RequestDef r ? [r] : []);
         Status = Conflicts.Count > 0 || lostAccess.Count > 0 ? SyncStatus() : Status;
     }
 

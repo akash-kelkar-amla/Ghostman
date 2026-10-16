@@ -11,6 +11,10 @@
         <ListBox x:Name="CollectionList" ItemsSource="{Binding Collections}" SelectedItem="{Binding SelectedCollection}"
                  DisplayMemberPath="Name" Height="110" Margin="0,2,0,10"/>
 
+        <TextBlock Text="Folder"/>
+        <ComboBox x:Name="FolderPicker" ItemsSource="{Binding FolderChoices}" SelectedItem="{Binding SelectedFolder}"
+                  DisplayMemberPath="Label" IsEnabled="{Binding CanPickFolder}" Margin="0,2,0,10"/>
+
         <TextBlock Text="Or create a new collection (used instead of the selection)"/>
         <TextBox x:Name="NewCollectionBox" Text="{Binding NewCollectionName, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,12"/>
 

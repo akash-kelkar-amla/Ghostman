@@ -6,7 +6,7 @@ namespace Ghostman.Tests;
 /// <summary>In-memory stand-in for the sync server: one revision counter, per-request revision, optimistic push.</summary>
 class FakeServer : ISharingClient
 {
-    readonly Dictionary<string, (long Rev, RequestDef? Req)> items = new();
+    readonly Dictionary<string, (long Rev, RequestDef? Req, Folder? Folder)> items = new();
     long rev;
 
     public Task<string> CreateAsync(string name) => throw new NotSupportedException();
@@ -18,17 +18,17 @@ class FakeServer : ISharingClient
 
     public Task<ChangeSet> PullAsync(string collectionId, long since) =>
         Task.FromResult(new ChangeSet(rev, items.Where(i => i.Value.Rev > since)
-            .Select(i => new RemoteRequest(i.Key, i.Value.Rev, i.Value.Req?.Duplicate().WithId(i.Key))).ToList()));
+            .Select(i => new RemoteItem(i.Key, i.Value.Rev, i.Value.Req?.Duplicate().WithId(i.Key), i.Value.Folder?.Snapshot())).ToList()));
 
-    public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<RequestChange> changes)
+    public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes)
     {
-        var ok = new List<RemoteRequest>();
-        var bad = new List<RemoteRequest>();
+        var ok = new List<RemoteItem>();
+        var bad = new List<RemoteItem>();
         foreach (var ch in changes)
         {
             var cur = items.TryGetValue(ch.Id, out var e) ? e.Rev : 0;
-            if (cur != ch.BaseRevision) { bad.Add(new(ch.Id, cur, items[ch.Id].Req)); continue; }
-            items[ch.Id] = (++rev, ch.Request);
+            if (cur != ch.BaseRevision) { bad.Add(new(ch.Id, cur, items[ch.Id].Req, items[ch.Id].Folder?.Snapshot())); continue; }
+            items[ch.Id] = (++rev, ch.Request, ch.Folder);
             ok.Add(new(ch.Id, rev, null));
         }
         return Task.FromResult(new PushResult(rev, ok, bad));
@@ -110,7 +110,7 @@ public class CollectionSyncTests
         var conflicts = await CollectionSync.SyncAsync(mine, server);
 
         var x = Assert.Single(conflicts);
-        Assert.Equal("http://mine", x.Local!.Url);
+        Assert.Equal("http://mine", ((RequestDef)x.Local!).Url);
         Assert.Equal("http://theirs", x.Remote.Request!.Url);
     }
 
@@ -235,7 +235,7 @@ public class CollectionSyncTests
         public Task RemoveMemberAsync(string c, string e) => inner.RemoveMemberAsync(c, e);
         public Task DeleteAsync(string c) => inner.DeleteAsync(c);
         public async Task<ChangeSet> PullAsync(string c, long since) { var r = await inner.PullAsync(c, since); await afterPull(); return r; }
-        public Task<PushResult> PushAsync(string c, IReadOnlyList<RequestChange> ch) => inner.PushAsync(c, ch);
+        public Task<PushResult> PushAsync(string c, IReadOnlyList<ItemChange> ch) => inner.PushAsync(c, ch);
     }
 
     [Fact]

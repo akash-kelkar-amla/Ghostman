@@ -38,7 +38,7 @@ public static class ServerApp
             return Results.NoContent();
         });
         api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p, requiredScope), id, since ?? 0)));
-        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<RequestChange> changes) => Results.Ok(store.Push(Who(p, requiredScope), id, changes)));
+        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes) => Results.Ok(store.Push(Who(p, requiredScope), id, changes)));
         return app;
     }
 

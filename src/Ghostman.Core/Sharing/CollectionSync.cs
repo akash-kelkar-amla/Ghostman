@@ -2,12 +2,13 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Sharing;
 
-/// <summary>A request changed here and on the server since the last sync; <see cref="Local"/> is null if only the server side exists (deleted here).</summary>
-public record SyncConflict(RequestDef? Local, RemoteRequest Remote);
+/// <summary>A request or folder changed here and on the server since the last sync; <see cref="Local"/> is null if only the server side exists (deleted here).</summary>
+public record SyncConflict(ISyncItem? Local, RemoteItem Remote);
 
 /// <summary>
-/// Pull-then-push sync of one shared collection (ADR 0020). Granularity is the request: a pull never
-/// overwrites a local edit or resurrects a local delete, and a push the server refuses comes back as a <see cref="SyncConflict"/>.
+/// Pull-then-push sync of one shared collection (ADR 0020, 0021). Granularity is the item (a request or a folder): a
+/// pull never overwrites a local edit or resurrects a local delete, and a push the server refuses comes back as a
+/// <see cref="SyncConflict"/>.
 /// </summary>
 public static class CollectionSync
 {
@@ -19,32 +20,32 @@ public static class CollectionSync
         if (pulled.Revision < c.SyncRevision) pulled = await client.PullAsync(id, 0);
         Pull(c, pulled);
 
-        var sent = new Dictionary<string, (RequestDef Req, string Hash)>();
-        var changes = new List<RequestChange>();
-        foreach (var r in c.Requests.Where(IsDirty))
+        var sent = new Dictionary<string, (ISyncItem Item, string Hash)>();
+        var changes = new List<ItemChange>();
+        foreach (var item in Items(c).Where(IsDirty).ToList())
         {
-            sent[r.Id] = (r, r.ContentHash()); // hash of what is sent, so an edit made mid-push stays dirty
-            changes.Add(new(r.Id, r.Revision, r.Duplicate().WithId(r.Id))); // not Clone(): that drops the saved responses
+            sent[item.Id] = (item, item.ContentHash()); // hash of what is sent, so an edit made mid-push stays dirty
+            changes.Add(Change(item));
         }
         foreach (var d in c.PendingDeletes) changes.Add(new(d.Id, d.Revision, null));
         if (changes.Count == 0) return Array.Empty<SyncConflict>();
 
         var result = await client.PushAsync(id, changes);
         foreach (var a in result.Accepted)
-            if (sent.TryGetValue(a.Id, out var s)) { s.Req.Revision = a.Revision; s.Req.SyncedHash = s.Hash; }
+            if (sent.TryGetValue(a.Id, out var s)) { s.Item.Revision = a.Revision; s.Item.SyncedHash = s.Hash; }
         c.PendingDeletes.RemoveAll(d => result.Accepted.Any(a => a.Id == d.Id));
         // Revisions go up by one per accepted change. Anything more means a teammate pushed between our pull and our
         // push: leave the cursor at what we pulled so their change is fetched next time instead of skipped for good.
         if (result.Revision == pulled.Revision + result.Accepted.Count) c.SyncRevision = result.Revision;
 
-        return result.Conflicts.Select(x => new SyncConflict(c.Requests.FirstOrDefault(r => r.Id == x.Id), x)).ToList();
+        return result.Conflicts.Select(x => new SyncConflict(Find(c, x.Id), x)).ToList();
     }
 
     /// <summary>Discards the local version in favour of the server's (a server-side delete removes it).</summary>
     public static void TakeTheirs(Collection c, SyncConflict conflict)
     {
         c.PendingDeletes.RemoveAll(d => d.Id == conflict.Remote.Id); // my delete is dropped
-        Apply(c, conflict.Remote, conflict.Local == null ? -1 : c.Requests.IndexOf(conflict.Local));
+        Apply(c, conflict.Remote, conflict.Local);
     }
 
     /// <summary>Keeps the local version (or my delete): it is rebased onto the server's revision and pushed at the next sync.</summary>
@@ -58,7 +59,19 @@ public static class CollectionSync
         }
     }
 
-    static bool IsDirty(RequestDef r) => r.Revision == 0 || r.ContentHash() != r.SyncedHash;
+    static IEnumerable<ISyncItem> Items(Collection c) => c.Requests.Cast<ISyncItem>().Concat(c.Folders);
+
+    static ISyncItem? Find(Collection c, string id) => Items(c).FirstOrDefault(i => i.Id == id);
+
+    static bool IsDirty(ISyncItem i) => i.Revision == 0 || i.ContentHash() != i.SyncedHash;
+
+    // What goes on the wire: a frozen copy of the item (not Clone(): that drops a request's saved responses).
+    static ItemChange Change(ISyncItem item) => item switch
+    {
+        RequestDef r => new(r.Id, r.Revision, r.Duplicate().WithId(r.Id)),
+        Folder f => new(f.Id, f.Revision, null, f.Snapshot()),
+        _ => throw new NotSupportedException(item.GetType().Name),
+    };
 
     static RequestDef WithId(this RequestDef r, string id) { r.Id = id; return r; }
 
@@ -66,36 +79,47 @@ public static class CollectionSync
     {
         foreach (var item in changes.Items)
         {
-            if (item.Request == null) c.PendingDeletes.RemoveAll(d => d.Id == item.Id); // we both deleted it: nothing to resolve
-            var i = IndexOf(c, item.Id);
-            if (i >= 0 && IsDirty(c.Requests[i])) continue;              // local edit wins the pull; the push then reports the conflict
-            if (i < 0 && c.PendingDeletes.Any(d => d.Id == item.Id)) continue; // so does a local delete: no resurrecting it
-            Apply(c, item, i);
+            var tombstone = item.Request == null && item.Folder == null;
+            if (tombstone) c.PendingDeletes.RemoveAll(d => d.Id == item.Id); // we both deleted it: nothing to resolve
+            var local = Find(c, item.Id);
+            if (local != null && IsDirty(local)) continue;                          // local edit wins the pull; the push then reports the conflict
+            if (local == null && c.PendingDeletes.Any(d => d.Id == item.Id)) continue; // so does a local delete: no resurrecting it
+            Apply(c, item, local);
         }
         c.SyncRevision = changes.Revision;
     }
 
-    /// <summary>Puts a server version in place of the request at <paramref name="index"/> (-1 = none yet); a null request means deleted.</summary>
-    static void Apply(Collection c, RemoteRequest item, int index)
+    /// <summary>Puts a server version in place of <paramref name="local"/> (null = none yet); an item with neither request nor folder means deleted.</summary>
+    static void Apply(Collection c, RemoteItem item, ISyncItem? local)
     {
-        if (item.Request == null)
+        if (item.Request == null && item.Folder == null)
         {
-            if (index >= 0) c.Requests.RemoveAt(index);
+            Remove(c, local);
             return;
         }
-        var r = item.Request;
-        var was = "";
-        if (index >= 0) { was = c.Requests[index].SyncedHash; c.Requests[index].CopyFrom(r); r = c.Requests[index]; } // in place: open tabs keep their link
-        else c.Requests.Add(r);
-        r.Id = item.Id;
-        r.Revision = item.Revision;
-        r.SyncedHash = r.ContentHash();
-        if (index >= 0 && r.SyncedHash != was) r.PullCount++; // content really changed: tabs editing an older copy are now stale
+
+        var was = local?.SyncedHash ?? "";
+        ISyncItem stored;
+        if (item.Request is { } request)
+        {
+            if (local is RequestDef r) { r.CopyFrom(request); stored = r; } // in place: open tabs keep their link
+            else { Remove(c, local); c.Requests.Add(request); stored = request; }
+        }
+        else
+        {
+            var folder = item.Folder!;
+            if (local is Folder f) { f.CopyFrom(folder); stored = f; }
+            else { Remove(c, local); c.Folders.Add(folder); stored = folder; }
+        }
+        stored.Id = item.Id;
+        stored.Revision = item.Revision;
+        stored.SyncedHash = stored.ContentHash();
+        if (stored is RequestDef changed && local is RequestDef && stored.SyncedHash != was) changed.PullCount++; // tabs editing an older copy are now stale
     }
 
-    static int IndexOf(Collection c, string id)
+    static void Remove(Collection c, ISyncItem? item)
     {
-        for (int i = 0; i < c.Requests.Count; i++) if (c.Requests[i].Id == id) return i;
-        return -1;
+        if (item is RequestDef r) c.Requests.Remove(r);
+        else if (item is Folder f) c.Folders.Remove(f);
     }
 }

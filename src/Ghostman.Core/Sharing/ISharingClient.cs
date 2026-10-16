@@ -2,17 +2,17 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Sharing;
 
-/// <summary>A request as the server holds it; <see cref="Request"/> is null for a deleted one.</summary>
-public record RemoteRequest(string Id, long Revision, RequestDef? Request);
+/// <summary>An item as the server holds it: a request, a folder, or (both null) a tombstone for a deleted one. Ids are GUIDs, so a tombstone needs no kind.</summary>
+public record RemoteItem(string Id, long Revision, RequestDef? Request, Folder? Folder = null);
 
 /// <summary>Everything that changed after a revision, and the collection's revision now.</summary>
-public record ChangeSet(long Revision, IReadOnlyList<RemoteRequest> Items);
+public record ChangeSet(long Revision, IReadOnlyList<RemoteItem> Items);
 
-/// <summary>A local change to push; <see cref="Request"/> null deletes. <see cref="BaseRevision"/> is what the change was made on.</summary>
-public record RequestChange(string Id, long BaseRevision, RequestDef? Request);
+/// <summary>A local change to push: a request, a folder, or neither to delete. <see cref="BaseRevision"/> is what the change was made on.</summary>
+public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Folder? Folder = null);
 
 /// <summary>Server answer to a push: changes it took (with their new revision) and ones it refused because the server copy moved on.</summary>
-public record PushResult(long Revision, IReadOnlyList<RemoteRequest> Accepted, IReadOnlyList<RemoteRequest> Conflicts);
+public record PushResult(long Revision, IReadOnlyList<RemoteItem> Accepted, IReadOnlyList<RemoteItem> Conflicts);
 
 /// <summary>A shared collection the signed-in user can see; <see cref="Role"/> is "owner" or "editor".</summary>
 public record SharedCollectionInfo(string Id, string Name, string Role);
@@ -31,5 +31,5 @@ public interface ISharingClient
     Task RemoveMemberAsync(string collectionId, string email);
     Task DeleteAsync(string collectionId);
     Task<ChangeSet> PullAsync(string collectionId, long since);
-    Task<PushResult> PushAsync(string collectionId, IReadOnlyList<RequestChange> changes);
+    Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes);
 }
