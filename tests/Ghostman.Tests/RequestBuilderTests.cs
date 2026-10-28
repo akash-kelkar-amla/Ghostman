@@ -89,6 +89,27 @@ public class RequestBuilderTests
     }
 
     [Fact]
+    public void Invalid_content_type_header_is_sent_as_typed()   // #31: used to throw FormatException
+    {
+        var r = Req(method: "POST"); r.Body = "plain text";
+        r.Headers.Add(new() { Key = "Content-Type", Value = "not a media type" });
+
+        var content = RequestBuilder.Build(r, null).Content!;
+
+        Assert.Equal("not a media type", Assert.Single(content.Headers.NonValidated["Content-Type"]));
+    }
+
+    [Fact]
+    public void Content_type_header_resolves_variables()
+    {
+        var r = Req(method: "POST"); r.Body = "<a/>";
+        r.Headers.Add(new() { Key = "Content-Type", Value = "{{ct}}" });
+        var env = new EnvironmentSet { Vars = [new() { Key = "ct", Value = "application/xml" }] };
+
+        Assert.Equal("application/xml", RequestBuilder.Build(r, env).Content!.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
     public void Get_never_sends_a_body()
     {
         var r = Req(); r.Body = "ignored";
