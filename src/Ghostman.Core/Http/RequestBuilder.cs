@@ -58,7 +58,9 @@ public static class RequestBuilder
         if (r.Body == "") return null;
         var explicitType = r.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value;
         var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
-        content.Headers.ContentType = MediaTypeHeaderValue.Parse(explicitType ?? r.RawLanguage.ContentType(r.Body));
+        // Sent exactly as typed, like Postman: an invalid media type must not stop the request.
+        content.Headers.ContentType = null;
+        content.Headers.TryAddWithoutValidation("Content-Type", explicitType is null ? r.RawLanguage.ContentType(r.Body) : Resolve(explicitType, env));
         return content;
     }
 

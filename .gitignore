@@ -484,3 +484,6 @@ $RECYCLE.BIN/
 
 # QA run output (screenshots, server logs, reports)
 qa/reports/
+
+# graphify code graph
+graphify-out/

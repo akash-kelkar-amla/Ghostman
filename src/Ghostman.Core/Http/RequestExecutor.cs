@@ -20,7 +20,7 @@ public class RequestExecutor(HttpClient http)
                 Encoding.UTF8.GetString(bytes), null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
-                                 or IOException or UnauthorizedAccessException)
+                                 or FormatException or IOException or UnauthorizedAccessException)
         {
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
         }
