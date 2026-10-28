@@ -15,6 +15,9 @@
     /json-minified                one-line JSON, /json-invalid  broken JSON served as application/json
     /unicode                      JSON with accents, CJK and emoji
     /large/{kb}                   JSON array of about {kb} KB
+    /gzip  /deflate               small JSON sent compressed with that Content-Encoding (always, whatever Accept-Encoding says)
+    /latin1                       {"name":"José"} as ISO-8859-1 bytes with charset=iso-8859-1
+    /bom                          UTF-8 byte order mark followed by {"a":"bom"}
     /bytes/{n}                    n random bytes, application/octet-stream
     /cookies/set?name=value       Set-Cookie header
     /auth/basic                   200 only for Authorization: Basic base64(user:pass), else 401
@@ -64,6 +67,14 @@ $handler = {
             'text'        { Send 200 'text/plain' "plain text`nsecond line" }
             'unicode'     { Send 200 $json '{"name":"José Müller","city":"東京","emoji":"😀","quote":"say \"hi\""}' }
             'large'       { $kb = [int]$seg[1]; $row = '{"id":0,"name":"item","payload":"' + ('x' * 90) + '"}'; $n = [int]($kb * 1024 / $row.Length); Send 200 $json ('[' + ((1..$n | ForEach-Object { $row }) -join ',') + ']') }
+            { $_ -in 'gzip', 'deflate' } {
+                $ms2 = [System.IO.MemoryStream]::new()
+                $z = if ($seg[0] -eq 'gzip') { [System.IO.Compression.GZipStream]::new($ms2, [System.IO.Compression.CompressionLevel]::Optimal) } else { [System.IO.Compression.ZLibStream]::new($ms2, [System.IO.Compression.CompressionLevel]::Optimal) }
+                $plain = [Text.Encoding]::UTF8.GetBytes('{"msg":"hello ' + $seg[0] + '","n":[1,2,3]}'); $z.Write($plain, 0, $plain.Length); $z.Dispose()
+                $b = $ms2.ToArray(); $res.ContentType = $json; $res.AddHeader('Content-Encoding', $seg[0]); $res.ContentLength64 = $b.Length; $res.OutputStream.Write($b, 0, $b.Length)
+            }
+            'latin1'      { $b = [Text.Encoding]::Latin1.GetBytes('{"name":"José"}'); $res.ContentType = 'application/json; charset=iso-8859-1'; $res.ContentLength64 = $b.Length; $res.OutputStream.Write($b, 0, $b.Length) }
+            'bom'         { $b = [byte[]](0xEF, 0xBB, 0xBF) + [Text.Encoding]::UTF8.GetBytes('{"a":"bom"}'); $res.ContentType = 'application/json'; $res.ContentLength64 = $b.Length; $res.OutputStream.Write($b, 0, $b.Length) }
             'bytes'       { $n = [int]$seg[1]; $b = [byte[]]::new($n); [System.Random]::new(1).NextBytes($b); $res.ContentType = 'application/octet-stream'; $res.ContentLength64 = $n; $res.OutputStream.Write($b, 0, $n) }
             'cookies'     { Send 200 $json '{"set":true}' @{ 'Set-Cookie' = ($req.Url.Query.TrimStart('?') -replace '&', '; ') } }
             'auth' {
