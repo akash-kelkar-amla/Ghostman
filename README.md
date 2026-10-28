@@ -60,7 +60,7 @@ Setup needs a Microsoft Entra tenant and a server:
 If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
 
 ## Data
-Saved to `%APPDATA%Ghostmandata.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. Delete the file to reset.
+Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. Delete the file to reset.
 
 ## Not included
 Scripts/tests, Postman import/export, multipart/file upload, OAuth2, cookie UI, WebSocket/GraphQL.
