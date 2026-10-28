@@ -17,12 +17,24 @@ public class RequestExecutor(HttpClient http)
             var bytes = await res.Content.ReadAsByteArrayAsync(ct);
             var headers = string.Join("\n", res.Headers.Concat(res.Content.Headers).Select(h => $"{h.Key}: {string.Join(", ", h.Value)}"));
             return new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, headers,
-                Encoding.UTF8.GetString(bytes), null);
+                Decode(bytes, res.Content.Headers.ContentType?.CharSet), null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
                                  or FormatException or IOException or UnauthorizedAccessException)
         {
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
         }
+    }
+
+    static RequestExecutor() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);   // windows-1252 and friends
+
+    /// <summary>Decodes with the Content-Type charset (UTF-8 when missing or unknown); a byte order mark wins and is dropped.</summary>
+    public static string Decode(byte[] bytes, string? charset)
+    {
+        var encoding = Encoding.UTF8;
+        try { if (!string.IsNullOrWhiteSpace(charset)) encoding = Encoding.GetEncoding(charset.Trim('"', ' ')); }
+        catch (ArgumentException) { }
+        using var reader = new StreamReader(new MemoryStream(bytes), encoding, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
     }
 }
