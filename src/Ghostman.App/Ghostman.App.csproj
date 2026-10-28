@@ -8,6 +8,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>Ghostman</AssemblyName>
     <RootNamespace>Ghostman</RootNamespace>
+    <!-- Exe icon (Explorer, desktop shortcut); windows inherit it for title bar and taskbar. Regenerate with tools\make-icon.ps1. -->
+    <ApplicationIcon>Assets\Ghostman.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
