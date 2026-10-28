@@ -34,6 +34,8 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token) : ISha
 
     async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null)
     {
+        if (http.BaseAddress is not { } server || !SharingConfig.IsSafe(server))
+            throw new InvalidOperationException("The sharing server must use https (plain http only for localhost).");
         using var req = new HttpRequestMessage(method, url);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await token());
         if (body != null) req.Content = JsonContent.Create(body);

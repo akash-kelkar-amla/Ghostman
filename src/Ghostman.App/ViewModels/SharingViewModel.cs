@@ -85,7 +85,7 @@ public class SharingViewModel : ObservableObject
     public void Open(Collection collection)
     {
         Target = collection;
-        DialogMessage = IsConfigured ? "" : "Sharing is not set up. Add sharing.json to %APPDATA%\\Ghostman (see the README).";
+        DialogMessage = IsConfigured ? "" : "Sharing is not set up. Add sharing.json with an https server to %APPDATA%\\Ghostman (see the README).";
         NewInvite = "";
         Members.Clear();
         // Started before the dialog opens: it is modal, so nothing after the event runs until it closes.
