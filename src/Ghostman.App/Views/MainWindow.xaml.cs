@@ -78,11 +78,22 @@ public partial class MainWindow : Window
         vm.Tabs.ConfirmClose = tab => MessageBox.Show(this, $"\"{tab.Title}\" has unsaved changes. Close it anyway?", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         RestorePlacement();
-        Closing += (_, _) =>
+        vm.ShowSaveError = message => MessageBox.Show(this, message, "Ghostman", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (vm.StartupWarning is { } warning)
+            Loaded += (_, _) => MessageBox.Show(this, warning, "Ghostman", MessageBoxButton.OK, MessageBoxImage.Warning);
+        // Autosave (ADR 0022): the store skips the write when nothing changed.
+        var autoSave = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        autoSave.Tick += (_, _) => vm.AutoSave();
+        autoSave.Start();
+        Closing += (_, e) =>
         {
+            autoSave.Stop();
             var b = RestoreBounds; // the normal bounds, even while maximised
             vm.Window = new() { Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height, Maximized = WindowState == WindowState.Maximized };
-            vm.Persist();
+            if (vm.Persist() is not { } error) return;
+            e.Cancel = MessageBox.Show(this, error + "\n\nClose anyway? Changes since the last successful save will be lost.", "Ghostman",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes;
+            if (e.Cancel) autoSave.Start();
         };
     }
 

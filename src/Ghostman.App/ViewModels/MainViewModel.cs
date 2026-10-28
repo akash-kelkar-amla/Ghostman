@@ -124,11 +124,33 @@ public class MainViewModel : ObservableObject
         set { if (data.Theme == value) return; data.Theme = value; Raise(); }
     }
 
-    public void Persist()
+    /// <summary>Told once by <see cref="IAppDataStore.Load"/> (e.g. an unreadable file was set aside); the view shows it on start.</summary>
+    public string? StartupWarning => store.Warning;
+
+    /// <summary>Set by the view: shows a save problem to the user.</summary>
+    public Action<string>? ShowSaveError { get; set; }
+
+    bool autoSaveFailing;
+
+    /// <summary>Saves everything. Never throws for I/O problems: returns a message for the user instead, and the data stays in memory.</summary>
+    public string? Persist()
     {
         data.ActiveEnv = Environments.Selected?.Name ?? "";
         CaptureUi();
-        store.Save(data);
+        try { store.Save(data); return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not save your data: {e.Message}";
+        }
+    }
+
+    /// <summary>Called on a timer by the view. Reports a failure once, not on every retry, until a save works again.</summary>
+    public void AutoSave()
+    {
+        var error = Persist();
+        var report = error != null && !autoSaveFailing;
+        autoSaveFailing = error != null;
+        if (report) ShowSaveError?.Invoke(error + "\nGhostman keeps your changes and will keep trying.");
     }
 
     // Writes to the tab that sent the request, even if the user has switched tabs meanwhile.
