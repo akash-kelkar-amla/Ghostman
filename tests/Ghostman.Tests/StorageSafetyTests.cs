@@ -1,0 +1,143 @@
+using Ghostman.Core.Http;
+using Ghostman.Core.Models;
+using Ghostman.Core.Storage;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Tests;
+
+// ADR 0022: atomic save, unreadable file kept, save failures reported instead of thrown.
+public class StorageSafetyTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "ghostman-tests-" + Guid.NewGuid());
+    string FilePath => Path.Combine(dir, "data.json");
+
+    public StorageSafetyTests() => Directory.CreateDirectory(dir);
+
+    public void Dispose()
+    {
+        foreach (var f in Directory.GetFiles(dir)) File.SetAttributes(f, FileAttributes.Normal);
+        Directory.Delete(dir, true);
+    }
+
+    static AppData WithCollection(string name) => new() { Collections = { new Collection { Name = name } } };
+
+    [Fact]
+    public void Corrupt_file_is_kept_as_a_backup_and_the_user_is_warned()
+    {
+        File.WriteAllText(FilePath, "{ \"Collections\": [ { \"Name\": \"Precious");
+        var store = new JsonAppDataStore(FilePath);
+
+        var data = store.Load();
+
+        Assert.Empty(data.Collections);
+        var backup = Assert.Single(Directory.GetFiles(dir, "data.json.*.corrupt"));
+        Assert.Contains("Precious", File.ReadAllText(backup));
+        Assert.Contains(backup, store.Warning);
+    }
+
+    [Fact]
+    public void Saving_after_a_corrupt_load_does_not_touch_the_backup()
+    {
+        File.WriteAllText(FilePath, "{ broken");
+        var store = new JsonAppDataStore(FilePath);
+        store.Load();
+
+        store.Save(WithCollection("new"));
+
+        Assert.Equal("{ broken", File.ReadAllText(Assert.Single(Directory.GetFiles(dir, "*.corrupt"))));
+        Assert.Equal("new", store.Load().Collections.Single().Name);
+    }
+
+    [Fact]
+    public void Unreadable_file_that_cannot_be_set_aside_is_never_overwritten()
+    {
+        File.WriteAllText(FilePath, "{ broken");
+        using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None); // can be neither read nor moved
+        var store = new JsonAppDataStore(FilePath);
+
+        store.Load();
+        locked.Dispose();
+
+        Assert.NotNull(store.Warning);
+        Assert.Throws<IOException>(() => store.Save(WithCollection("new")));
+        Assert.Equal("{ broken", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void Missing_file_starts_fresh_without_a_warning()
+    {
+        var store = new JsonAppDataStore(FilePath);
+        store.Load();
+        Assert.Null(store.Warning);
+    }
+
+    [Fact]
+    public void Failed_save_leaves_the_old_file_intact_and_no_temp_file()
+    {
+        var store = new JsonAppDataStore(FilePath);
+        store.Save(WithCollection("old"));
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+
+        Assert.Throws<UnauthorizedAccessException>(() => store.Save(WithCollection("new")));
+
+        Assert.Equal("old", new JsonAppDataStore(FilePath).Load().Collections.Single().Name);
+        Assert.False(File.Exists(FilePath + ".tmp"));
+    }
+
+    [Fact]
+    public void Unchanged_data_is_not_written_again()
+    {
+        var store = new JsonAppDataStore(FilePath);
+        var data = WithCollection("c");
+        store.Save(data);
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly); // a real write would now throw
+
+        store.Save(data);
+    }
+
+    MainViewModel Vm(IAppDataStore store) => new(store, new RequestExecutor(new HttpClient()));
+
+    [Fact]
+    public void Persist_reports_a_read_only_file_instead_of_throwing()
+    {
+        File.WriteAllText(FilePath, "{}");
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        var vm = Vm(new JsonAppDataStore(FilePath));
+
+        var error = vm.Persist();
+
+        Assert.StartsWith("Could not save your data", error);
+    }
+
+    [Fact]
+    public void AutoSave_reports_a_failure_once_and_again_after_a_recovery()
+    {
+        File.WriteAllText(FilePath, "{}");
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        var vm = Vm(new JsonAppDataStore(FilePath));
+        var shown = 0;
+        vm.ShowSaveError = _ => shown++;
+
+        vm.AutoSave();
+        vm.AutoSave();
+        Assert.Equal(1, shown);
+
+        File.SetAttributes(FilePath, FileAttributes.Normal);
+        vm.AutoSave();
+        vm.Collections.Create("changed"); // next save writes again
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        vm.AutoSave();
+        Assert.Equal(2, shown);
+    }
+
+    [Fact]
+    public void Autosave_writes_current_tab_edits_to_disk()
+    {
+        var vm = Vm(new JsonAppDataStore(FilePath));
+        vm.Editor.Url = "http://example.test/autosaved";
+
+        vm.AutoSave();
+
+        Assert.Equal("http://example.test/autosaved", new JsonAppDataStore(FilePath).Load().Ui.Tabs.Single().Request.Url);
+    }
+}
