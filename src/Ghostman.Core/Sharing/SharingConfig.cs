@@ -17,10 +17,14 @@ public record SharingConfig(string Server, string TenantId, string ClientId, str
         try
         {
             var c = JsonSerializer.Deserialize<SharingConfig>(File.ReadAllText(path), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            return c is { Server.Length: > 0, TenantId.Length: > 0, ClientId.Length: > 0, Scope.Length: > 0 } && Uri.TryCreate(c.Server, UriKind.Absolute, out _) ? c : null;
+            return c is { Server.Length: > 0, TenantId.Length: > 0, ClientId.Length: > 0, Scope.Length: > 0 } && Uri.TryCreate(c.Server, UriKind.Absolute, out var server) && IsSafe(server) ? c : null;
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
+
+    /// <summary>The bearer token may only travel over https; plain http only to a loopback host (a local dev server).</summary>
+    public static bool IsSafe(Uri server) =>
+        server.Scheme == Uri.UriSchemeHttps || (server.Scheme == Uri.UriSchemeHttp && server.IsLoopback);
 }
 
 /// <summary>The signed-in Entra account behind the sharing client.</summary>

@@ -247,7 +247,7 @@ public class SharingViewModelTests : IAsyncLifetime
     public async Task Not_signed_in_nothing_is_called_and_the_status_says_so()
     {
         var items = new ObservableCollection<Collection> { Local("API") };
-        var vm = new SharingViewModel(items, new HttpSharingClient(new HttpClient(), () => throw new InvalidOperationException("must not be called")), new FakeSignIn());
+        var vm = new SharingViewModel(items, new HttpSharingClient(new HttpClient { BaseAddress = new Uri("https://s.example/") }, () => throw new InvalidOperationException("must not be called")), new FakeSignIn());
 
         await vm.SyncAsync();
 
@@ -359,7 +359,7 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var c = Local("API");
         c.SharedId = "s1";
-        var vm = new SharingViewModel(new() { c }, new HttpSharingClient(new HttpClient(), () => throw new NotSignedInException()), new FakeSignIn());
+        var vm = new SharingViewModel(new() { c }, new HttpSharingClient(new HttpClient { BaseAddress = new Uri("https://s.example/") }, () => throw new NotSignedInException()), new FakeSignIn());
         string? atOpen = null;
         vm.DialogRequested += () => atOpen = vm.DialogMessage; // a real ShowDialog would block here
 
@@ -373,7 +373,7 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var c = Local("API");
         c.SharedId = "s1";
-        var vm = new SharingViewModel(new() { c }, new HttpSharingClient(new HttpClient(), () => throw new NotSignedInException()), new FakeSignIn());
+        var vm = new SharingViewModel(new() { c }, new HttpSharingClient(new HttpClient { BaseAddress = new Uri("https://s.example/") }, () => throw new NotSignedInException()), new FakeSignIn());
 
         vm.Open(c);
 

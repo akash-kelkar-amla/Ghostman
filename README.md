@@ -51,7 +51,7 @@ Setup needs a Microsoft Entra tenant and a server:
 1. **API app registration** (single tenant): expose an API with a scope such as `access_as_user`, set `accessTokenAcceptedVersion` to `2` in its manifest, and make sure tokens carry `preferred_username` (default) or an `email` claim.
 2. **Desktop app registration**: add the "Mobile and desktop" platform with redirect URI `http://localhost`, and permission to the API's scope.
 3. **Run the server** (`src/Ghostman.Server`, behind HTTPS): `Auth__Authority=https://login.microsoftonline.com/<tenant-id>/v2.0`, `Auth__Audience=<API application id URI or client id>`, optionally `Auth__Scope` (e.g. `access_as_user`: tokens without it are refused) and `Data__Path` (default `data/shared.json`), then `dotnet run --project src/Ghostman.Server`. Invites match the token's email; the first sign-in pins that person's object id to the invite.
-4. **Each user** creates `%APPDATA%\Ghostman\sharing.json` (or points `GHOSTMAN_SHARING` at a file):
+4. **Each user** creates `%APPDATA%\Ghostman\sharing.json` (or points `GHOSTMAN_SHARING` at a file); `server` must be `https://` (plain `http://` only for `localhost`), otherwise sharing stays off:
    ```json
    { "server": "https://ghostman.example.com", "tenantId": "<tenant-id>", "clientId": "<desktop app client id>", "scope": "api://<api-client-id>/access_as_user" }
    ```
