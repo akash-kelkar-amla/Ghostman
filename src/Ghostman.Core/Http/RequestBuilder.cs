@@ -21,12 +21,36 @@ public static class RequestBuilder
             url += (url.Contains('?') ? "&" : "?") + string.Join("&", query.Select(q => $"{Uri.EscapeDataString(q.Item1)}={Uri.EscapeDataString(q.Item2)}"));
 
         var req = new HttpRequestMessage(new HttpMethod(r.Method), url);
-        foreach (var h in r.Headers.Where(h => h.Enabled && h.Key != ""))
-            req.Headers.TryAddWithoutValidation(Resolve(h.Key, env), Resolve(h.Value, env));
+        ApplyBody(req, r, env);   // first, so content headers (Content-Language, ...) have somewhere to go
+        // Content-Type is applied by the body itself.
+        foreach (var h in r.Headers.Where(h => h.Enabled && h.Key != "" && !h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)))
+            AddHeader(req, Resolve(h.Key, env), Resolve(h.Value, env));
 
         ApplyAuth(req, auth, env);
-        ApplyBody(req, r, env);
         return req;
+    }
+
+    /// <summary>
+    /// Adds a header exactly as typed, or throws a FormatException naming it (the executor shows it as the
+    /// error), so the request never silently differs from the Headers tab and a value cannot inject headers.
+    /// </summary>
+    static void AddHeader(HttpRequestMessage req, string name, string value)
+    {
+        Check(name, value);
+        if (req.Headers.TryAddWithoutValidation(name, value) || req.Content?.Headers.TryAddWithoutValidation(name, value) == true) return;
+        throw new FormatException(name.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c))
+            ? $"Header \"{name}\" can only be sent with a body."
+            : $"\"{name}\" is not a valid header name. Remove spaces and characters like ( ) , / : ; = from it.");
+    }
+
+    static string Check(string name, string value)
+    {
+        if (value.Any(c => c is '\r' or '\n'))
+            throw new FormatException($"Header \"{name}\" has a line break in its value. Remove it and send again.");
+        // ponytail: ASCII only, as the default handler sends; UTF-8 would need a RequestHeaderEncodingSelector on the handler.
+        if (value.Any(c => c > '\x7f'))
+            throw new FormatException($"Header \"{name}\" has non-ASCII characters in its value. Percent-encode them (é is %C3%A9) and send again.");
+        return value;
     }
 
     static void ApplyAuth(HttpRequestMessage req, AuthDef a, EnvironmentSet? env)
@@ -34,11 +58,16 @@ public static class RequestBuilder
         switch (a.Type)
         {
             case AuthType.Bearer:
-                req.Headers.Authorization = new("Bearer", Resolve(a.Token, env)); break;
+                var token = Resolve(a.Token, env).Trim();
+                if (token.StartsWith("Bearer", StringComparison.OrdinalIgnoreCase) && (token.Length == 6 || char.IsWhiteSpace(token[6])))
+                    token = token[6..].TrimStart();   // typed prefix is not doubled
+                if (token == "") break;   // no token, no header (like Postman)
+                req.Headers.Remove("Authorization");
+                AddHeader(req, "Authorization", "Bearer " + token); break;
             case AuthType.Basic:
                 req.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Resolve(a.User, env)}:{Resolve(a.Pass, env)}"))); break;
-            case AuthType.ApiKey when !a.InQuery:
-                req.Headers.TryAddWithoutValidation(Resolve(a.KeyName, env), Resolve(a.KeyValue, env)); break;
+            case AuthType.ApiKey when !a.InQuery && a.KeyName != "":
+                AddHeader(req, Resolve(a.KeyName, env), Resolve(a.KeyValue, env)); break;
         }
     }
 
@@ -60,7 +89,7 @@ public static class RequestBuilder
         var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
         // Sent exactly as typed, like Postman: an invalid media type must not stop the request.
         content.Headers.ContentType = null;
-        content.Headers.TryAddWithoutValidation("Content-Type", explicitType is null ? r.RawLanguage.ContentType(r.Body) : Resolve(explicitType, env));
+        content.Headers.TryAddWithoutValidation("Content-Type", explicitType is null ? r.RawLanguage.ContentType(r.Body) : Check("Content-Type", Resolve(explicitType, env)));
         return content;
     }
 
