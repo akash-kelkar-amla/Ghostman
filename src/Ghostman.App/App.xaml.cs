@@ -15,7 +15,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var executor = new RequestExecutor(new HttpClient { Timeout = TimeSpan.FromSeconds(60) });
+        var executor = new RequestExecutor(new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(60) });
 
         // Sharing is optional: without a valid sharing.json the app stays purely local.
         ISharingClient? sharing = null;
