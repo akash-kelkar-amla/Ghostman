@@ -413,10 +413,10 @@ public class SharingViewModelTests : IAsyncLifetime
 
     // ---- stale tabs (a teammate saved the request after this tab took it) ----
 
-    async Task<(MainViewModel vm, RequestTabViewModel tab, RequestDef stored, Person bob)> StaleTab()
+    async Task<(MainViewModel vm, RequestTabViewModel tab, RequestDef stored, Person bob)> StaleTab(AppData? data = null)
     {
         var (alice, bob) = await Collaborating();
-        var data = new AppData();
+        data ??= new AppData();
         data.Collections.Add(alice.Items[0]);
         var vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient()), Client("alice"), new FakeSignIn("alice@x.com"));
         var stored = data.Collections[0].Requests[0];
@@ -469,6 +469,35 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.Equal("http://x/alice-draft", stored.Url);
         Assert.Equal("http://x/alice-draft", bob.Shared.Requests[0].Url);
         Assert.False(tab.IsStale);
+    }
+
+    // Closes the app and starts it again from data.json at `path` (`data`: what an in-memory app holds, written there first).
+    MainViewModel Restart(MainViewModel vm, string path, AppData? data = null)
+    {
+        vm.Persist();
+        var file = new JsonAppDataStore(path);
+        if (data != null) file.Save(data);
+        return new MainViewModel(file, new RequestExecutor(new HttpClient()), Client("alice"), new FakeSignIn("alice@x.com"));
+    }
+
+    [Fact]
+    public async Task A_stale_tab_restored_after_restarts_still_asks_before_saving()
+    {
+        var data = new AppData();
+        var (vm, _, _, _) = await StaleTab(data);
+        var path = Path.Combine(Path.GetTempPath(), $"ghostman-{Guid.NewGuid():N}.json");
+        try
+        {
+            var twice = Restart(Restart(vm, path, data), path);
+            var asked = 0;
+            twice.ConfirmOverwriteNewer = _ => { asked++; return false; };
+
+            twice.SaveCommand.Execute(null);
+
+            Assert.Equal(1, asked);
+            Assert.Equal("http://x/alice-draft", twice.Editor.Url);
+        }
+        finally { foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(path) + "*")) File.Delete(f); }
     }
 
     [Fact]
