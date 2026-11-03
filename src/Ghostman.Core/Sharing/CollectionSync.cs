@@ -17,7 +17,9 @@ public static class CollectionSync
         var id = c.SharedId ?? throw new InvalidOperationException("Collection is not shared.");
         var pulled = await client.PullAsync(id, c.SyncRevision);
         // A server that is behind our cursor (restored from a backup) would never send us anything: start over.
-        if (pulled.Revision < c.SyncRevision) pulled = await client.PullAsync(id, 0);
+        if (pulled.Revision < c.SyncRevision && c.SharedId == id) pulled = await client.PullAsync(id, 0);
+        // Sharing stopped (or the collection was shared anew) while we waited: the answer belongs to a link that is gone.
+        if (c.SharedId != id) return Array.Empty<SyncConflict>();
         Pull(c, pulled);
 
         var sent = new Dictionary<string, (ISyncItem Item, string Hash)>();
@@ -31,9 +33,16 @@ public static class CollectionSync
         if (changes.Count == 0) return Array.Empty<SyncConflict>();
 
         var result = await client.PushAsync(id, changes);
-        foreach (var a in result.Accepted)
-            if (sent.TryGetValue(a.Id, out var s)) { s.Item.Revision = a.Revision; s.Item.SyncedHash = s.Hash; }
+        if (c.SharedId != id) return Array.Empty<SyncConflict>();
         c.PendingDeletes.RemoveAll(d => result.Accepted.Any(a => a.Id == d.Id));
+        foreach (var a in result.Accepted)
+        {
+            if (!sent.TryGetValue(a.Id, out var s)) continue;
+            s.Item.Revision = a.Revision;
+            s.Item.SyncedHash = s.Hash;
+            // Deleted here while its push was on the way: delete it on the server too, on top of what was just accepted.
+            if (Find(c, a.Id) == null) c.PendingDeletes.Add(new(a.Id, a.Revision));
+        }
         // Revisions go up by one per accepted change. Anything more means a teammate pushed between our pull and our
         // push: leave the cursor at what we pulled so their change is fetched next time instead of skipped for good.
         if (result.Revision == pulled.Revision + result.Accepted.Count) c.SyncRevision = result.Revision;

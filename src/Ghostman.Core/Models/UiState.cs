@@ -17,6 +17,8 @@ public class TabState
     public int Collection { get; set; } = -1;
     public int RequestIndex { get; set; } = -1;
     public string ViewMode { get; set; } = "";
+    /// <summary>A teammate's change was pulled into the stored request after the tab took it, so Save must still ask after a restart.</summary>
+    public bool Stale { get; set; }
 }
 
 public class WindowPlacement

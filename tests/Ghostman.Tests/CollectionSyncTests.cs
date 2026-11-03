@@ -225,8 +225,9 @@ public class CollectionSyncTests
 
     // ---- review fixes ----
 
-    // Runs `afterPull` between the pull and the push of one sync, like a teammate pushing at that very moment.
-    class Racy(FakeServer inner, Func<Task> afterPull) : ISharingClient
+    // Runs `afterPull` between the pull and the push of one sync, like a teammate pushing at that very moment, and
+    // `afterPush` after the server took the push but before its answer arrives, like the user acting meanwhile.
+    class Racy(FakeServer inner, Func<Task> afterPull, Action? afterPush = null) : ISharingClient
     {
         public Task<string> CreateAsync(string name) => inner.CreateAsync(name);
         public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => inner.ListAsync();
@@ -235,7 +236,91 @@ public class CollectionSyncTests
         public Task RemoveMemberAsync(string c, string e) => inner.RemoveMemberAsync(c, e);
         public Task DeleteAsync(string c) => inner.DeleteAsync(c);
         public async Task<ChangeSet> PullAsync(string c, long since) { var r = await inner.PullAsync(c, since); await afterPull(); return r; }
-        public Task<PushResult> PushAsync(string c, IReadOnlyList<ItemChange> ch) => inner.PushAsync(c, ch);
+        public async Task<PushResult> PushAsync(string c, IReadOnlyList<ItemChange> ch) { var r = await inner.PushAsync(c, ch); afterPush?.Invoke(); return r; }
+    }
+
+    static Racy During(FakeServer server, Action pull = null!, Action push = null!) =>
+        new(server, () => { pull?.Invoke(); return Task.CompletedTask; }, push);
+
+    [Fact]
+    public async Task Stopping_sharing_while_a_push_is_in_flight_leaves_no_server_links_behind()
+    {
+        var server = new FakeServer();
+        var c = Shared(Req("a"));
+
+        await CollectionSync.SyncAsync(c, During(server, push: c.Unshare));
+
+        Assert.Equal(0, c.SyncRevision);
+        Assert.Equal(0, c.Requests[0].Revision);
+        Assert.Equal("", c.Requests[0].SyncedHash);
+    }
+
+    [Fact]
+    public async Task Stopping_sharing_while_a_pull_is_in_flight_pushes_nothing_and_leaves_no_server_links_behind()
+    {
+        var server = new FakeServer();
+        var c = Shared(Req("a"));
+
+        var conflicts = await CollectionSync.SyncAsync(c, During(server, pull: c.Unshare));
+
+        Assert.Empty(conflicts);
+        Assert.Equal(0, c.SyncRevision);
+        Assert.Equal(0, c.Requests[0].Revision);
+        var teammate = Shared();
+        await CollectionSync.SyncAsync(teammate, server);
+        Assert.Empty(teammate.Requests);
+    }
+
+    [Fact]
+    public async Task Sharing_again_after_stopping_mid_push_uploads_every_request()
+    {
+        var c = Shared(Req("a"), Req("b"));
+        await CollectionSync.SyncAsync(c, During(new FakeServer(), push: c.Unshare));
+
+        c.SharedId = "col2";
+        var again = new FakeServer();
+        var conflicts = await CollectionSync.SyncAsync(c, again);
+
+        Assert.Empty(conflicts);
+        var teammate = Shared();
+        await CollectionSync.SyncAsync(teammate, again);
+        Assert.Equal(2, teammate.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_request_deleted_while_its_first_push_is_in_flight_is_deleted_on_the_server_too()
+    {
+        var server = new FakeServer();
+        var c = Shared();
+        var r = Req("a");
+        c.Requests.Add(r);
+
+        await CollectionSync.SyncAsync(c, During(server, push: () => c.RemoveRequest(r)));
+        var conflicts = await CollectionSync.SyncAsync(c, server);
+
+        Assert.Empty(conflicts);
+        var teammate = Shared();
+        await CollectionSync.SyncAsync(teammate, server);
+        Assert.Empty(teammate.Requests);
+    }
+
+    [Fact]
+    public async Task A_synced_request_deleted_while_its_edit_is_in_flight_is_deleted_without_a_conflict()
+    {
+        var server = new FakeServer();
+        var r = Req("a");
+        var c = Shared(r);
+        await CollectionSync.SyncAsync(c, server);
+        r.Url = "http://x/edited";
+
+        await CollectionSync.SyncAsync(c, During(server, push: () => c.RemoveRequest(r)));
+        var conflicts = await CollectionSync.SyncAsync(c, server);
+
+        Assert.Empty(conflicts);
+        Assert.Empty(c.PendingDeletes);
+        var teammate = Shared();
+        await CollectionSync.SyncAsync(teammate, server);
+        Assert.Empty(teammate.Requests);
     }
 
     [Fact]

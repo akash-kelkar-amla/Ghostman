@@ -95,7 +95,10 @@ public class MainViewModel : ObservableObject
         var tabs = ui.Tabs.Select(t => (t.Request, Origin: data.Collections.ElementAtOrDefault(t.Collection)?.Requests.ElementAtOrDefault(t.RequestIndex))).ToList();
         Tabs.Restore(tabs, ui.SelectedTab);
         for (var i = 0; i < Tabs.Items.Count && i < ui.Tabs.Count; i++)
+        {
             if (Enum.TryParse<ResponseView>(ui.Tabs[i].ViewMode, out var mode)) Tabs.Items[i].Response.ViewMode = mode;
+            if (ui.Tabs[i].Stale) Tabs.Items[i].MarkStale();
+        }
     }
 
     void CaptureUi() => data.Ui = new()
@@ -112,6 +115,7 @@ public class MainViewModel : ObservableObject
                 Collection = collection == null ? -1 : data.Collections.IndexOf(collection),
                 RequestIndex = collection == null ? -1 : collection.Requests.IndexOf(t.Origin!),
                 ViewMode = t.Response.ViewMode.ToString(),
+                Stale = t.IsStale,
             };
         }).ToList(),
     };
