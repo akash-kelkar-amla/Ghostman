@@ -259,6 +259,54 @@ public class VariableHighlightTests
         Assert.Equal("http://{{hostname}}", vm.Editor.Url);
     });
 
+    // Starts editing the first header row's Key (or Value) cell and types into its box.
+    static VariableTextBox EditHeaderCell(Window w, MainViewModel vm, int column, string text)
+    {
+        vm.Editor.Headers.Add(new KeyValue());
+        var grid = Logical<DataGrid>(w).First(g => ReferenceEquals(g.ItemsSource, vm.Editor.Headers));
+        ShowTab(grid);
+        UiHarness.Pump(w);
+        grid.CurrentCell = new DataGridCellInfo(vm.Editor.Headers[0], grid.Columns[column]);
+        grid.BeginEdit();
+        UiHarness.Pump(w);
+        var box = Descendants<VariableTextBox>(grid).Single(b => !b.IsReadOnly);
+        Keyboard.Focus(box);
+        box.Text = text;
+        box.CaretIndex = text.Length;
+        UiHarness.Pump(w);
+        return box;
+    }
+
+    [Fact]
+    public void A_header_key_cell_offers_used_and_common_header_names_and_enter_replaces_the_text() => UiHarness.InWindow((w, vm) =>
+    {
+        vm.Tabs.NewCommand.Execute(null);
+        vm.Editor.Headers.Add(new KeyValue { Key = "X-Content-Tenant" });   // used in another open tab
+        vm.Tabs.Selected = vm.Tabs.Items[0];
+        var box = EditHeaderCell(w, vm, 1, "conte");
+        var popup = SuggestionsOf(box);
+        var names = ((ListBox)((Border)popup.Child).Child).Items.Cast<string>().ToList();
+
+        Assert.True(popup.IsOpen);
+        Assert.Contains("Content-Type", names);
+        Assert.Contains("X-Content-Tenant", names);
+
+        while (((ListBox)((Border)popup.Child).Child).SelectedItem is not "Content-Type") Press(box, Key.Down);
+        Press(box, Key.Enter);
+        UiHarness.Pump(w);
+
+        Assert.Equal("Content-Type", box.Text);
+        Assert.False(popup.IsOpen);
+    });
+
+    [Fact]
+    public void A_header_value_cell_does_not_offer_header_names() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = EditHeaderCell(w, vm, 2, "conte");
+
+        Assert.False(SuggestionsOf(box).IsOpen);
+    });
+
     [Fact]
     public void Inserting_a_suggestion_can_be_undone() => UiHarness.InWindow((w, vm) =>
     {

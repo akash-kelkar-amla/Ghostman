@@ -6,6 +6,7 @@
         xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
         xmlns:views="clr-namespace:Ghostman.Views"
         views:VariableTextBox.Source="{Binding Environments}"
+        views:VariableTextBox.HeaderNames="{Binding HeaderNames}"
         Title="Ghostman" Height="760" Width="1200" MinWidth="820" MinHeight="520">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -227,7 +228,7 @@
                     <DataGrid x:Name="HeadersGrid" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
-                            <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                            <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*" OffersHeaderNames="True"/>
                             <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
                         </DataGrid.Columns>
                     </DataGrid>
