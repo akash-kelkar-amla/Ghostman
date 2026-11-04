@@ -33,7 +33,7 @@ function Start-Ghostman {
     $env:GHOSTMAN_DATA = $DataFile
     $script:GhostmanProc = Start-Process $exe -PassThru
     $deadline = (Get-Date).AddSeconds(20)
-    while (-not $script:GhostmanProc.MainWindowHandle -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200; $script:GhostmanProc.Refresh() }
+    while ($script:GhostmanProc.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200; $script:GhostmanProc.Refresh() }
     [QaWin]::ShowWindow($script:GhostmanProc.MainWindowHandle, 9) | Out-Null
     [QaWin]::SetForegroundWindow($script:GhostmanProc.MainWindowHandle) | Out-Null
     $script:GhostmanProc

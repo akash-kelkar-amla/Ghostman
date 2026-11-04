@@ -41,6 +41,13 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 - Filter: type in the box above the collections to list only requests whose name contains the text (case-insensitive). Collections without matches are hidden, the rest expand, and a count is shown; **x** or Esc clears it.
 - Manage collections: right-click a collection or request for **Rename...**, **Duplicate** (a deep copy, saved responses included) and **Delete**; a request also has **Move to** another collection, and a collection has **Sort requests** (by name A-Z / Z-A, or by method). Sorting reorders the saved list. Renaming a request updates its open tab.
 - History: last 100 sent requests, click to reload.
+- Cancel (ADR 0023): while a request is in flight, **Send** turns into **Cancel** (or press Esc); only that tab's request stops.
+- Settings (ADR 0023): **Settings** next to the theme picker sets the request timeout (default 60 s, 0 = none), whether redirects are followed, and whether server certificates are checked (turn off only for trusted development servers). Saved with your data.
+- Cookies (ADR 0023): cookies from responses are kept and sent with later requests to the same site, as in a browser. **Cookies** lists them and deletes one or all. They are kept for the session only, never written to disk.
+- Code: **</>** shows the request as cURL, PowerShell, C# HttpClient or JavaScript fetch, with the selected environment's values filled in; **Copy** puts it on the clipboard.
+- Paste a curl command (bash quoting, e.g. a browser's "Copy as cURL (bash)") into the URL box to fill in method, URL, headers, auth and body.
+- Keys: Ctrl+Enter send, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+T new tab, Ctrl+W close tab, Ctrl+L URL box, Esc cancel.
+- The Basic password is masked; **Show** reveals it (and the `{{variable}}` help).
 - Postman import/export: **Import...** reads a Postman collection (v2.0/v2.1 JSON) as a new collection; **Export...** writes the selected collection as v2.1 (saved responses become examples). Folders import as real folders (empty ones too) and export as nested items; unsupported parts (binary-file and GraphQL bodies, OAuth and other auth types, scripts, collection variables) are skipped and listed in a notice under the collections.
 - Folders (ADR 0021): right-click a collection or folder > **New folder...** (folders nest). **Rename...**, **Duplicate** (a folder is copied with everything in it), **Move to** (a request goes to any folder or collection; a folder to another folder or the collection root of its own collection) and **Delete** (a folder with contents asks first and deletes everything inside). **Save** / **Save as...** can pick a folder, and default to the one selected. Folders sort by name with the collection's **Sort requests**, open and close (remembered), and the filter shows only folders that contain a match. Shared collections share their folders too. Dragging items between folders is not there yet. Collections imported before folders existed keep their "Folder / Request" names.
 - Environments: **Edit** next to the environment selector to add environments and `{{variable}}` values. Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
@@ -64,4 +71,4 @@ If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--
 Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. Delete the file to reset.
 
 ## Not included
-Scripts/tests, Postman import/export, multipart/file upload, OAuth2, cookie UI, WebSocket/GraphQL.
+Scripts/tests, collection runner, OAuth2, binary/GraphQL bodies, persistent cookies, WebSocket.

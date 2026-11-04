@@ -15,7 +15,7 @@ public class RequestTabViewModel : ObservableObject
     int seenPulls; // origin.PullCount when this tab last took the stored request as its starting point
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
-    public RequestTabViewModel(Func<RequestTabViewModel, Task> send, Action<RequestTabViewModel> close,
+    public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Action<RequestTabViewModel> close,
         RequestDef? request = null, RequestDef? origin = null)
     {
         Editor = new();
@@ -23,7 +23,15 @@ public class RequestTabViewModel : ObservableObject
         this.origin = origin;
         seenPulls = origin?.PullCount ?? 0;
         Response = new();
-        SendCommand = new(() => send(this));
+        SendCommand = new(async () =>
+        {
+            using var cts = new CancellationTokenSource();
+            sending = cts;
+            Raise(nameof(IsSending));
+            try { await send(this, cts.Token); }
+            finally { sending = null; Raise(nameof(IsSending)); }
+        });
+        CancelCommand = new(() => sending?.Cancel());
         CloseCommand = new(() => close(this));
         baseline = Snapshot();
         Editor.PropertyChanged += (_, _) => Raise(nameof(Title));
@@ -34,6 +42,11 @@ public class RequestTabViewModel : ObservableObject
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
     public RelayCommand CloseCommand { get; }
+    /// <summary>Stops this tab's request in flight; other tabs keep sending.</summary>
+    public RelayCommand CancelCommand { get; }
+
+    CancellationTokenSource? sending;
+    public bool IsSending => sending != null;
 
     /// <summary>The saved request this tab edits; Save overwrites it. Null for a new or history request.</summary>
     public RequestDef? Origin

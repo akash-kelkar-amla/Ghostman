@@ -188,7 +188,9 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <StackPanel>
             <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Content="+" Width="28" Padding="0" ToolTip="New request tab" Command="{Binding Tabs.NewCommand}"/>
+                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Content="+" Width="28" Padding="0" ToolTip="New request tab (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
+                <Button DockPanel.Dock="Right" x:Name="SettingsButton" Content="Settings" Padding="8,0" Margin="4,0,0,0" ToolTip="Timeout, redirects and certificate checks" Command="{Binding SettingsCommand}"/>
+                <Button DockPanel.Dock="Right" x:Name="CookiesButton" Content="Cookies" Padding="8,0" Margin="4,0,0,0" ToolTip="Cookies kept from responses (this session)" Command="{Binding Cookies.OpenCommand}"/>
                 <ComboBox x:Name="ThemePicker" DockPanel.Dock="Right" Width="70" Margin="4,0" ToolTip="Theme: System follows Windows"
                           ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}"/>
                 <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0">
@@ -203,15 +205,32 @@
                     <TabControl.ContentTemplate><DataTemplate><Grid/></DataTemplate></TabControl.ContentTemplate>
                 </TabControl>
             </DockPanel>
-            <DockPanel Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" x:Name="SaveAsButton" Content="Save as..." Width="88" Margin="4,0,0,0" Command="{Binding SaveAsCommand}"/>
-                <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="Save" Width="64" Margin="4,0,0,0" Command="{Binding SaveCommand}"/>
-                <TextBox x:Name="RequestNameBox" DockPanel.Dock="Right" Width="160" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
-                <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="80" Margin="8,0,0,0" IsDefault="True" Style="{DynamicResource AccentButton}" Command="{Binding Tabs.Selected.SendCommand}"/>
-                <ComboBox x:Name="MethodPicker" DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
+            <!-- A grid, not a dock panel: in a narrow window the name box gives up its width first and the URL box keeps a usable minimum. -->
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="3*" MinWidth="110"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="30" MaxWidth="164"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="MethodPicker" Width="90" Margin="0,0,4,0"
                           ItemsSource="{x:Static vm:RequestEditorViewModel.Methods}" SelectedItem="{Binding Editor.Method}"/>
-                <views:VariableTextBox x:Name="UrlBox" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
-            </DockPanel>
+                <views:VariableTextBox x:Name="UrlBox" Grid.Column="1" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment, or paste a curl command (Ctrl+L)"/>
+                <!-- Send turns into Cancel while this tab's request is in flight. -->
+                <Grid Grid.Column="2" Width="72" Margin="8,0,0,0">
+                    <Button x:Name="SendButton" Content="Send" IsDefault="True" Style="{DynamicResource AccentButton}" ToolTip="Send (Ctrl+Enter)" Command="{Binding Tabs.Selected.SendCommand}"
+                            Visibility="{Binding Tabs.Selected.IsSending, Converter={StaticResource InvertedBool}}"/>
+                    <Button x:Name="CancelSendButton" Content="Cancel" ToolTip="Stop this request (Esc)" Command="{Binding Tabs.Selected.CancelCommand}"
+                            Visibility="{Binding Tabs.Selected.IsSending, Converter={StaticResource BoolToVisibility}}"/>
+                </Grid>
+                <Button x:Name="CodeButton" Grid.Column="3" Content="&lt;/&gt;" Width="40" Padding="0" Margin="4,0,0,0" ToolTip="Show as code: cURL, PowerShell, C#, fetch" Command="{Binding CodeCommand}"/>
+                <TextBox x:Name="RequestNameBox" Grid.Column="4" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
+                <Button x:Name="SaveButton" Grid.Column="5" Content="Save" Width="56" Margin="4,0,0,0" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}"/>
+                <Button x:Name="SaveAsButton" Grid.Column="6" Content="Save as..." Width="80" Margin="4,0,0,0" ToolTip="Save as (Ctrl+Shift+S)" Command="{Binding SaveAsCommand}"/>
+            </Grid>
             </StackPanel>
 
             <TabControl Grid.Row="1">
@@ -239,7 +258,17 @@
                                   ItemsSource="{x:Static vm:RequestEditorViewModel.AuthTypes}" SelectedItem="{Binding Type}"/>
                         <TextBlock Text="Bearer token" Margin="0,8,0,0"/><views:VariableTextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Text="Basic username" Margin="0,6,0,0"/><views:VariableTextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic password"/><views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"/>
+                        <DockPanel>
+                            <CheckBox x:Name="ShowPasswordCheck" DockPanel.Dock="Right" Content="Show" Margin="8,0,0,0" VerticalAlignment="Bottom"/>
+                            <TextBlock Text="Basic password"/>
+                        </DockPanel>
+                        <!-- Masked by default, like Postman; Show swaps in the box with {{variable}} help. -->
+                        <Grid>
+                            <PasswordBox x:Name="AuthPassMasked" mvvm:PasswordBinding.Password="{Binding Pass, Mode=TwoWay}" AutomationProperties.Name="Basic password"
+                                         Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource InvertedBool}}"/>
+                            <views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"
+                                                   Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource BoolToVisibility}}"/>
+                        </Grid>
                         <TextBlock Text="API key name" Margin="0,6,0,0"/><views:VariableTextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Text="API key value"/><views:VariableTextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
                         <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>

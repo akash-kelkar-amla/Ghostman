@@ -85,7 +85,7 @@ public class UiStateTests : IDisposable
     [Fact]
     public void Closing_a_dirty_tab_asks_and_can_be_vetoed()
     {
-        var vm = new TabsViewModel(_ => Task.CompletedTask);
+        var vm = new TabsViewModel((_, _) => Task.CompletedTask);
         vm.NewCommand.Execute(null);
         var tab = vm.Selected;
         tab.Editor.Url = "http://x";
@@ -105,7 +105,7 @@ public class UiStateTests : IDisposable
     [Fact]
     public void Closing_a_clean_tab_does_not_ask()
     {
-        var vm = new TabsViewModel(_ => Task.CompletedTask);
+        var vm = new TabsViewModel((_, _) => Task.CompletedTask);
         vm.NewCommand.Execute(null);
         vm.ConfirmClose = _ => throw new InvalidOperationException("should not ask");
 

@@ -25,6 +25,9 @@ public class MainViewModel : ObservableObject
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnv);
         Sharing = new(data.Collections, sharingClient, signIn);
+        Cookies = new(executor.Cookies);
+        SettingsCommand = new(() => SettingsRequested?.Invoke());
+        CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(Editor.Request, Environments.Selected)));
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
@@ -56,6 +59,17 @@ public class MainViewModel : ObservableObject
     public HistoryViewModel History { get; }
     public EnvironmentsViewModel Environments { get; }
     public SharingViewModel Sharing { get; }
+    public CookiesViewModel Cookies { get; }
+
+    /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
+    public RequestSettings Settings => data.Settings;
+    public RelayCommand SettingsCommand { get; }
+    public event Action? SettingsRequested;
+
+    /// <summary>Shows the selected request as code (cURL, PowerShell, ...) with the active environment's values filled in.</summary>
+    public RelayCommand CodeCommand { get; }
+    public event Action<CodeViewModel>? CodeRequested;
+
     public RelayCommand SaveCommand { get; }
     public RelayCommand SaveAsCommand { get; }
     public RelayCommand SaveResponseCommand { get; }
@@ -163,11 +177,11 @@ public class MainViewModel : ObservableObject
     }
 
     // Writes to the tab that sent the request, even if the user has switched tabs meanwhile.
-    async Task SendAsync(RequestTabViewModel tab)
+    async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
         tab.Response.Status = "Sending...";
-        tab.Response.Show(await executor.ExecuteAsync(request, Environments.Selected));
+        tab.Response.Show(await executor.ExecuteAsync(request, Environments.Selected, data.Settings, ct));
         History.Add(request.Clone());
     }
 

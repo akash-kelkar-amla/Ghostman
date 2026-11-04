@@ -10,4 +10,5 @@ public class AppData
     public string ActiveEnv { get; set; } = "";
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
     public UiState Ui { get; set; } = new();
+    public RequestSettings Settings { get; set; } = new();
 }

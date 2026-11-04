@@ -1,0 +1,17 @@
+<Window x:Class="Ghostman.Views.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Width="420" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        FocusManager.FocusedElement="{Binding ElementName=TimeoutBox}">
+    <!-- Edits the live RequestSettings: changes apply to the next request (ADR 0023). -->
+    <StackPanel Margin="12">
+        <TextBlock Text="Request timeout (seconds, 0 = wait forever)"/>
+        <TextBox x:Name="TimeoutBox" Width="90" HorizontalAlignment="Left" Margin="0,2,0,10" AutomationProperties.Name="Request timeout in seconds"
+                 Text="{Binding TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"/>
+        <CheckBox x:Name="FollowRedirectsCheck" Content="Follow redirects" IsChecked="{Binding FollowRedirects}"/>
+        <CheckBox x:Name="VerifyTlsCheck" Content="Check server certificates (TLS)" IsChecked="{Binding VerifyTls}" Margin="0,8,0,0"/>
+        <TextBlock Text="Turn off only for development servers you trust, e.g. with a self-signed certificate. It applies to every request until you turn it back on."
+                   TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="22,2,0,12"/>
+        <Button Content="Close" Width="75" HorizontalAlignment="Right" IsDefault="True" IsCancel="True"/>
+    </StackPanel>
+</Window>
