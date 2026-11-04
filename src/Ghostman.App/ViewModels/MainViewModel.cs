@@ -85,6 +85,11 @@ public class MainViewModel : ObservableObject
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
     public ResponseViewModel Response => Tabs.Selected.Response;
 
+    /// <summary>Header names to offer for <c>typed</c>: those in open tabs and saved requests first, then the common ones.</summary>
+    public Func<string, IReadOnlyList<string>> HeaderNames => typed => Core.Http.HeaderNames.Suggest(typed,
+        Tabs.Items.Select(t => t.Editor.Request).Concat(Collections.Items.SelectMany(c => c.Requests))
+            .SelectMany(r => r.Headers).Select(h => h.Key));
+
     /// <summary>Window position from the last session; the view applies it on start and updates it on close.</summary>
     public WindowPlacement? Window { get => data.Ui.Window; set => data.Ui.Window = value; }
 

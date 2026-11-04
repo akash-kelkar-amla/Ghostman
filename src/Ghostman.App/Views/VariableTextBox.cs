@@ -27,6 +27,18 @@ public class VariableTextBox : TextBox
     public static EnvironmentsViewModel? GetSource(DependencyObject d) => (EnvironmentsViewModel?)d.GetValue(SourceProperty);
     public static void SetSource(DependencyObject d, EnvironmentsViewModel? value) => d.SetValue(SourceProperty, value);
 
+    /// <summary>Header names to offer for the typed text; inherited, set once on the window. Used only by boxes with <see cref="OffersHeaderNames"/>.</summary>
+    public static readonly DependencyProperty HeaderNamesProperty = DependencyProperty.RegisterAttached(
+        "HeaderNames", typeof(Func<string, IReadOnlyList<string>>), typeof(VariableTextBox),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits));
+
+    public static Func<string, IReadOnlyList<string>>? GetHeaderNames(DependencyObject d) => (Func<string, IReadOnlyList<string>>?)d.GetValue(HeaderNamesProperty);
+    public static void SetHeaderNames(DependencyObject d, Func<string, IReadOnlyList<string>>? value) => d.SetValue(HeaderNamesProperty, value);
+
+    /// <summary>True for a header key box: outside a {{variable}} it offers header names that replace the whole text.</summary>
+    public bool OffersHeaderNames { get; set; }
+
+    bool offeringHeaders;
     readonly Popup popup = new() { Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = true, Focusable = false };
     readonly ListBox list = new() { Focusable = false, MaxHeight = 160, MinWidth = 140 };
     TextBlock? overlay;
@@ -129,8 +141,10 @@ public class VariableTextBox : TextBox
 
     void Suggest()
     {
-        var names = GetSource(this) is { } source && IsKeyboardFocused && VariableScanner.Completing(Text, CaretIndex) is var (_, prefix)
-            ? source.Names(prefix) : [];
+        var variable = IsKeyboardFocused ? VariableScanner.Completing(Text, CaretIndex) : null;
+        offeringHeaders = variable == null && IsKeyboardFocused && OffersHeaderNames && GetHeaderNames(this) != null;
+        var names = offeringHeaders ? GetHeaderNames(this)!(Text)
+            : GetSource(this) is { } source && variable is var (_, prefix) ? source.Names(prefix) : [];
         if (names.Count == 0) { popup.IsOpen = false; return; }
         list.ItemsSource = names;
         list.SelectedIndex = 0;
@@ -141,7 +155,8 @@ public class VariableTextBox : TextBox
     void Commit(string name)
     {
         popup.IsOpen = false;
-        var (start, replacement, caret) = VariableScanner.Complete(Text, CaretIndex, name);
+        var (start, replacement, caret) = offeringHeaders ? (0, name, name.Length) : VariableScanner.Complete(Text, CaretIndex, name);
+        if (offeringHeaders) CaretIndex = Text.Length;
         Select(start, CaretIndex - start);
         SelectedText = replacement;       // an edit, not a new Text, so Ctrl+Z still works
         CaretIndex = caret;
