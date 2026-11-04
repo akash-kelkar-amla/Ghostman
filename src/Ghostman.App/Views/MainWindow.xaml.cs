@@ -37,6 +37,19 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
+        vm.SettingsRequested += () => new SettingsDialog(vm.Settings) { Owner = this }.ShowDialog();
+        vm.Cookies.DialogRequested += () => new CookiesDialog(vm.Cookies) { Owner = this }.ShowDialog();
+        vm.CodeRequested += code => new CodeDialog(code) { Owner = this }.ShowDialog();
+        // A curl command pasted into the URL box fills the whole request, as in Postman; anything else pastes as usual.
+        DataObject.AddPastingHandler(UrlBox, (_, e) =>
+        {
+            if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is string text && vm.Editor.ImportCurl(text)) e.CancelCommand();
+        });
+        PreviewKeyDown += OnShortcut;
+        KeyDown += (_, e) =>   // bubbling, so the filter box and the {{ list handle their own Esc first
+        {
+            if (e.Key == Key.Escape && vm.Tabs.Selected.IsSending) { vm.Tabs.Selected.CancelCommand.Execute(null); e.Handled = true; }
+        };
         if (vm.Sharing.IsConfigured)
         {
             // Pull teammates' changes and push ours; the VM never throws, so the timer just keeps ticking.
@@ -107,6 +120,30 @@ public partial class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         (Left, Top, Width, Height) = (w.Left, w.Top, w.Width, w.Height);
         if (w.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    // Postman's keys: Ctrl+Enter send, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+T new tab, Ctrl+W close tab, Ctrl+L URL box.
+    // Preview, so a multi-line body box does not take Ctrl+Enter as a new line.
+    void OnShortcut(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers is not (ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift))) return;
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        ICommand? command = (e.Key, shift) switch
+        {
+            (Key.Enter, false) => vm.Tabs.Selected.SendCommand,
+            (Key.S, false) => vm.SaveCommand,
+            (Key.S, true) => vm.SaveAsCommand,
+            (Key.T, false) => vm.Tabs.NewCommand,
+            (Key.W, false) => vm.Tabs.Selected.CloseCommand,
+            _ => null,
+        };
+        if (e.Key == Key.L && !shift) { UrlBox.Focus(); UrlBox.SelectAll(); e.Handled = true; return; }
+        if (command == null) return;
+        e.Handled = true;
+        // A grid cell still being typed in has not reached the request yet; a click on a button commits it by taking focus, a key does not.
+        foreach (var grid in new[] { ParamsGrid, HeadersGrid, UrlEncodedGrid, FormDataGrid }) grid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (command.CanExecute(null)) command.Execute(null);
+        if (e.Key == Key.T) Dispatcher.BeginInvoke(() => UrlBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
     }
 
     // TreeView.SelectedItem cannot be bound, so the view forwards the selection.

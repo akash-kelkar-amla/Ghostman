@@ -5,7 +5,7 @@ namespace Ghostman.Tests;
 
 public class TabsViewModelTests
 {
-    static TabsViewModel Vm(Func<RequestTabViewModel, Task>? send = null) => new(send ?? (_ => Task.CompletedTask));
+    static TabsViewModel Vm(Func<RequestTabViewModel, Task>? send = null) => new((t, _) => send?.Invoke(t) ?? Task.CompletedTask);
 
     [Fact]
     public void Starts_with_one_blank_tab_selected()
