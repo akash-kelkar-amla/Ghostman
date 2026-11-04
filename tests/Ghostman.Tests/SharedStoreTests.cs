@@ -221,4 +221,66 @@ public class SharedStoreTests
         Assert.Empty(s.List(Alice));
         Assert.Empty(s.List(Bob));
     }
+
+    // ---- size caps (#68) ----
+
+    static ItemChange Sized(string id, int chars, long baseRev = 0) => Put(id, baseRev, "http://x/" + new string('a', chars));
+
+    [Fact]
+    public void A_request_over_the_cap_is_refused_and_the_whole_push_changes_nothing()
+    {
+        var s = new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000));
+        var id = s.Create(Alice, "API");
+
+        var e = Assert.Throws<TooLargeException>(() => s.Push(Alice, id, new[] { Put("small", 0), Sized("big", 2_000) }));
+
+        Assert.Contains("big", e.Message);
+        Assert.Empty(s.Pull(Alice, id, 0).Items);
+    }
+
+    [Fact]
+    public void A_push_that_takes_a_collection_over_its_cap_is_refused_and_other_collections_are_unaffected()
+    {
+        var s = new SharedStore(limits: new(MaxRequestBytes: 10_000, MaxCollectionBytes: 5_000, MaxStoreBytes: 1_000_000));
+        var full = s.Create(Alice, "Full");
+        var other = s.Create(Alice, "Other");
+        s.Push(Alice, full, new[] { Sized("a", 3_000) });
+
+        Assert.Throws<TooLargeException>(() => s.Push(Alice, full, new[] { Sized("b", 3_000) }));
+
+        Assert.Single(s.Pull(Alice, full, 0).Items);
+        Assert.Single(s.Push(Alice, other, new[] { Sized("c", 3_000) }).Accepted);
+    }
+
+    [Fact]
+    public void A_push_that_takes_the_whole_store_over_its_cap_is_refused()
+    {
+        var s = new SharedStore(limits: new(MaxRequestBytes: 10_000, MaxCollectionBytes: 10_000, MaxStoreBytes: 6_000));
+        var one = s.Create(Alice, "One");
+        var two = s.Create(Alice, "Two");
+        s.Push(Alice, one, new[] { Sized("a", 3_000) });
+
+        Assert.Throws<TooLargeException>(() => s.Push(Alice, two, new[] { Sized("b", 3_000) }));
+
+        Assert.Empty(s.Pull(Alice, two, 0).Items);
+    }
+
+    [Fact]
+    public void A_collection_over_a_lowered_cap_can_still_shrink_but_not_grow()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-caps-{Guid.NewGuid():N}.json");
+        try
+        {
+            var roomy = new SharedStore(file);
+            var id = roomy.Create(Alice, "API");
+            roomy.Push(Alice, id, new[] { Sized("a", 3_000), Sized("b", 3_000) });
+            var tight = new SharedStore(file, new(MaxRequestBytes: 10_000, MaxCollectionBytes: 2_000, MaxStoreBytes: 2_000));
+            var before = File.ReadAllBytes(file);
+
+            Assert.Throws<TooLargeException>(() => tight.Push(Alice, id, new[] { Put("c", 0) }));
+            Assert.Equal(before, File.ReadAllBytes(file));                                 // a refused push writes nothing
+            Assert.Single(tight.Push(Alice, id, new[] { new ItemChange("a", 1, null) }).Accepted); // a delete always goes through
+        }
+        finally { File.Delete(file); }
+    }
 }

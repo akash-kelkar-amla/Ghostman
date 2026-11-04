@@ -27,6 +27,7 @@ public class SharingViewModel : ObservableObject
     readonly ISignIn? signIn;
     readonly Dictionary<string, string> roles = new();
     readonly HashSet<string> lostAccess = new(); // shared collections the signed-in account cannot see right now
+    readonly List<string> tooLarge = new();      // why the server refused a collection's push in the last sync (#68)
     bool syncing;
     string status = "", dialogMessage = "", newInvite = "";
     Collection? target;
@@ -112,8 +113,13 @@ public class SharingViewModel : ObservableObject
             lostAccess.Clear();
             foreach (var c in items.Where(c => c.IsShared && visible.All(i => i.Id != c.SharedId))) lostAccess.Add(c.SharedId!);
 
+            tooLarge.Clear();
             foreach (var c in items.Where(c => c.IsShared && !lostAccess.Contains(c.SharedId!)).ToList())
-                SetConflicts(c, await CollectionSync.SyncAsync(c, client));
+            {
+                try { SetConflicts(c, await CollectionSync.SyncAsync(c, client)); }
+                // Over a size cap: its pull is applied, its push waits until the user trims it; the other collections still sync.
+                catch (SharingException e) when (e.Status == HttpStatusCode.RequestEntityTooLarge) { tooLarge.Add(e.Message); }
+            }
 
             var changed = items.Where(c => c.IsShared).SelectMany(c => c.Requests).Where(r => before.GetValueOrDefault(r) != r.Revision).ToList();
             if (changed.Count > 0) RequestsUpdated?.Invoke(changed);
@@ -125,7 +131,7 @@ public class SharingViewModel : ObservableObject
 
     string SyncStatus()
     {
-        var notes = new List<string>();
+        var notes = new List<string>(tooLarge.Select(m => $"Not synced: {m}"));
         if (Conflicts.Count > 0) notes.Add($"{Conflicts.Count} conflict(s) to resolve.");
         if (lostAccess.Count > 0)
             notes.Add($"No access to {lostAccess.Count} shared collection(s) as {Account}. Sign in with the invited account, or open Share... and Disconnect.");
@@ -239,7 +245,7 @@ public class SharingViewModel : ObservableObject
         Conflicts.Remove(item);
         if (keepMine) SyncSoon(); // re-push on top of the server's version
         else RequestsUpdated?.Invoke(item.Conflict.Local is RequestDef r ? [r] : []);
-        Status = Conflicts.Count > 0 || lostAccess.Count > 0 ? SyncStatus() : Status;
+        Status = Conflicts.Count > 0 || lostAccess.Count > 0 || tooLarge.Count > 0 ? SyncStatus() : Status;
     }
 
     static string Describe(Exception e) => e switch

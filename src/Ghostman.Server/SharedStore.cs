@@ -12,13 +12,23 @@ public class AccessDeniedException(string message) : Exception(message);
 /// <summary>Bad input, e.g. an empty name or a malformed address. Mapped to 400.</summary>
 public class InvalidInputException(string message) : Exception(message);
 
+/// <summary>A push would go over one of the <see cref="StoreLimits"/>. Mapped to 413.</summary>
+public class TooLargeException(string message) : Exception(message);
+
+/// <summary>Size caps in bytes of stored JSON: one request (saved responses included), one collection, the whole store (#68).</summary>
+public record StoreLimits(long MaxRequestBytes, long MaxCollectionBytes, long MaxStoreBytes)
+{
+    public static readonly StoreLimits Default = new(5_000_000, 50_000_000, 1_000_000_000);
+}
+
 /// <summary>
 /// All server rules in one place: membership, revisions, optimistic pushes (ADR 0020). One lock. Every change is
 /// made on a copy, written to the JSON file, and only then swapped in, so a failed write (disk full, locked file)
 /// leaves the in-memory state exactly as it was and the caller's retry sees the same server it did the first time.
-/// <paramref name="path"/> null = memory only.
+/// <paramref name="path"/> null = memory only. A push that would go over <paramref name="limits"/> is refused whole;
+/// deletes always go through, so a collection over a lowered cap can still shrink.
 /// </summary>
-public class SharedStore(string? path = null)
+public class SharedStore(string? path = null, StoreLimits? limits = null)
 {
     class Person { public string Email { get; set; } = ""; public string Role { get; set; } = "editor"; public string? Oid { get; set; } }
     class Shared
@@ -38,7 +48,9 @@ public class SharedStore(string? path = null)
     }
 
     readonly object gate = new();
+    readonly StoreLimits caps = limits ?? StoreLimits.Default;
     Dictionary<string, Shared> all = Load(path);
+    long? storeBytes; // size of the state last written (null until the first write)
 
     public string Create(User user, string name)
     {
@@ -115,11 +127,15 @@ public class SharedStore(string? path = null)
             foreach (var ch in changes)
                 if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
                     throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
+            foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null))
+                if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder)) is var size && size > caps.MaxRequestBytes)
+                    throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
 
             var ok = new List<RemoteItem>();
             var bad = new List<RemoteItem>();
             var copy = Edit(id, s =>
             {
+                var before = Size(s);
                 foreach (var ch in changes)
                 {
                     var cur = s.Items.GetValueOrDefault(ch.Id);
@@ -128,6 +144,9 @@ public class SharedStore(string? path = null)
                     s.Items[ch.Id] = item;
                     ok.Add(item with { Request = null, Folder = null });
                 }
+                // Thrown on the copy, so nothing is applied or written.
+                if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before)
+                    throw new TooLargeException($"This would make \"{s.Name}\" {Mb(after)}; the server takes at most {Mb(caps.MaxCollectionBytes)} per collection. Delete saved responses or requests you no longer need.");
                 return ok.Count > 0; // all-conflict pushes change nothing and write nothing
             });
             return new(copy.Revision, ok, bad);
@@ -167,9 +186,19 @@ public class SharedStore(string? path = null)
     {
         var next = new Dictionary<string, Shared>(all);
         change(next);
-        Write(next);
+        var json = JsonSerializer.SerializeToUtf8Bytes(next);
+        storeBytes ??= JsonSerializer.SerializeToUtf8Bytes(all).Length;
+        if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes)
+            throw new TooLargeException($"The sharing server is full ({Mb(caps.MaxStoreBytes)} in all). Ask its administrator to raise Data:MaxStoreBytes.");
+        Write(json);
         all = next;
+        storeBytes = json.Length;
     }
+
+    // ponytail: re-serialises the collection on every push (the store is rewritten whole anyway); cache item sizes if pushes get slow.
+    static long Size(Shared s) => s.Items.Values.Sum(Size);
+    static long Size(RemoteItem item) => JsonSerializer.SerializeToUtf8Bytes(item).Length;
+    static string Mb(long bytes) => $"{bytes / 1_000_000.0:0.#} MB";
 
     static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
 
@@ -178,12 +207,12 @@ public class SharedStore(string? path = null)
             ? JsonSerializer.Deserialize<Dictionary<string, Shared>>(File.ReadAllText(path)) ?? new()
             : new();
 
-    void Write(Dictionary<string, Shared> state)
+    void Write(byte[] json)
     {
         if (path == null) return;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(state));
+        File.WriteAllBytes(tmp, json);
         File.Move(tmp, path, overwrite: true);
     }
 }

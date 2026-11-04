@@ -5,6 +5,7 @@ using Ghostman.Server;
 //   Auth:Audience   the API's application id URI or client id
 //   Auth:Scope      optional scope name every token must carry (e.g. access_as_user)
 //   Data:Path       shared data file, default data/shared.json
+//   Data:MaxRequestBytes / Data:MaxCollectionBytes / Data:MaxStoreBytes   size caps, default 5 MB / 50 MB / 1 GB
 var cfg = new ConfigurationBuilder().AddJsonFile("appsettings.json", optional: true).AddEnvironmentVariables().Build();
 var authority = cfg["Auth:Authority"];
 var audience = cfg["Auth:Audience"];
@@ -15,7 +16,9 @@ if (string.IsNullOrEmpty(authority) || string.IsNullOrEmpty(audience))
     return 1;
 }
 
-var store = new SharedStore(cfg["Data:Path"] ?? "data/shared.json");
+var caps = StoreLimits.Default;
+caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes));
+var store = new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps);
 ServerApp.Build(args, store, auth => auth.AddJwtBearer(o =>
 {
     o.Authority = authority;
@@ -23,3 +26,5 @@ ServerApp.Build(args, store, auth => auth.AddJwtBearer(o =>
     o.MapInboundClaims = false; // keep Entra's own claim names (oid, email)
 }), scope).Run();
 return 0;
+
+long Cap(string name, long fallback) => long.TryParse(cfg[$"Data:{name}"], out var v) && v > 0 ? v : fallback;
