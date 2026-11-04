@@ -24,6 +24,14 @@ public class KeyValue : INotifyPropertyChanged
     }
 }
 
+/// <summary>A {{variable}} in an environment, a collection or the globals (ADR 0024). A secret is masked on screen and left out of exports.</summary>
+public class Variable : KeyValue
+{
+    bool secret;
+
+    public bool Secret { get => secret; set => Set(ref secret, value); }
+}
+
 /// <summary>A multipart form-data field: either text, or a file whose path is in <see cref="KeyValue.Value"/>.</summary>
 public class FormField : KeyValue
 {

@@ -26,6 +26,9 @@ public partial class MainWindow : Window
         ThemeManager.Attach(this);
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };
         vm.Environments.EditRequested += () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
+        // Globals open from the Environments dialog, so the owner is whichever window is active.
+        vm.Variables.EditRequested += (title, list) =>
+            new VariablesDialog(title, list) { Owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this }.ShowDialog();
         vm.Environments.AskImportPath = () =>
         {
             var picker = new OpenFileDialog { Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };

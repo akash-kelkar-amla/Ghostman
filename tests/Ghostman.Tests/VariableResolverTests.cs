@@ -8,7 +8,7 @@ public class VariableResolverTests
     static EnvironmentSet Env(params (string key, string value, bool enabled)[] vars)
     {
         var env = new EnvironmentSet();
-        foreach (var (k, v, e) in vars) env.Vars.Add(new KeyValue { Key = k, Value = v, Enabled = e });
+        foreach (var (k, v, e) in vars) env.Vars.Add(new Variable { Key = k, Value = v, Enabled = e });
         return env;
     }
 

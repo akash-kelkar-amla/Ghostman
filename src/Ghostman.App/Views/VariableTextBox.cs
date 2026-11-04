@@ -16,16 +16,16 @@ namespace Ghostman.Views;
 /// (a popup under the caret; Up/Down, Enter or Tab, Esc, or a click), and - when its template has a PART_Overlay
 /// TextBlock - paints the text there in colour, known variables in the theme's variable colour and unknown ones in red,
 /// while the box's own text is transparent. Same overlay idea as the request body (ADR 0017), for single-line boxes.
-/// The environment comes from the inherited <see cref="SourceProperty"/>, set once on the window.
+/// The variables come from the inherited <see cref="SourceProperty"/>, set once on the window.
 /// </summary>
 public class VariableTextBox : TextBox
 {
     public static readonly DependencyProperty SourceProperty = DependencyProperty.RegisterAttached(
-        "Source", typeof(EnvironmentsViewModel), typeof(VariableTextBox),
+        "Source", typeof(VariablesViewModel), typeof(VariableTextBox),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, (d, _) => (d as VariableTextBox)?.Watch()));
 
-    public static EnvironmentsViewModel? GetSource(DependencyObject d) => (EnvironmentsViewModel?)d.GetValue(SourceProperty);
-    public static void SetSource(DependencyObject d, EnvironmentsViewModel? value) => d.SetValue(SourceProperty, value);
+    public static VariablesViewModel? GetSource(DependencyObject d) => (VariablesViewModel?)d.GetValue(SourceProperty);
+    public static void SetSource(DependencyObject d, VariablesViewModel? value) => d.SetValue(SourceProperty, value);
 
     /// <summary>Header names to offer for the typed text; inherited, set once on the window. Used only by boxes with <see cref="OffersHeaderNames"/>.</summary>
     public static readonly DependencyProperty HeaderNamesProperty = DependencyProperty.RegisterAttached(
@@ -42,7 +42,7 @@ public class VariableTextBox : TextBox
     readonly Popup popup = new() { Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = true, Focusable = false };
     readonly ListBox list = new() { Focusable = false, MaxHeight = 160, MinWidth = 140 };
     TextBlock? overlay;
-    EnvironmentsViewModel? watched;
+    VariablesViewModel? watched;
     object? normalTip;
 
     public VariableTextBox()
@@ -134,7 +134,7 @@ public class VariableTextBox : TextBox
             if (index < t.Start || index >= t.Start + t.Length) continue;
             var name = VariableScanner.NameOf(Text.Substring(t.Start, t.Length));
             if (source.IsKnown(name)) return null;
-            return source.Selected is { } env ? $"\"{name}\" is not defined in \"{env.Name}\"" : $"\"{name}\": no environment selected";
+            return source.MissingMessage(name);
         }
         return null;
     }
