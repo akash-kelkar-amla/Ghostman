@@ -22,6 +22,7 @@ public static class ServerApp
             try { await next(); }
             catch (AccessDeniedException e) { await Fail(ctx, e.Message.StartsWith("No such") ? 404 : 403, e.Message); }
             catch (InvalidInputException e) { await Fail(ctx, 400, e.Message); }
+            catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
         });
 
         var api = app.MapGroup("/collections").RequireAuthorization();

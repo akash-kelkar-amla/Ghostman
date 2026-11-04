@@ -30,7 +30,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(),
+        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(limits: new(100_000, 1_000_000, 10_000_000)),
             auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
         await app.StartAsync();
     }
@@ -79,6 +79,27 @@ public class SharingViewModelTests : IAsyncLifetime
         var bob = Someone("bob");
         await bob.Vm.SyncAsync();
         return (alice, bob);
+    }
+
+    [Fact]
+    public async Task A_collection_the_server_refuses_as_too_large_does_not_stop_the_others_from_syncing()
+    {
+        var alice = Someone("alice", Local("Big"), Local("Small"));
+        foreach (var c in alice.Items.ToList())
+        {
+            alice.Vm.Open(c);
+            alice.Vm.ShareCommand.Execute(null);
+            await Eventually(() => c.IsShared);
+        }
+        alice.Items[0].Requests.Add(new RequestDef { Name = "Upload", Body = new string('a', 200_000) });
+        var small = new RequestDef { Name = "Ping", Url = "http://x/ping" };
+        alice.Items[1].Requests.Add(small);
+
+        await alice.Vm.SyncAsync();
+
+        Assert.True(small.Revision > 0);
+        Assert.Contains("\"Upload\"", alice.Vm.Status);
+        Assert.Equal(0, alice.Items[0].Requests[0].Revision);
     }
 
     [Fact]

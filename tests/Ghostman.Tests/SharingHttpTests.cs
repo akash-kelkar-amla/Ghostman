@@ -132,6 +132,23 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Empty(await With("o|a@x.com|read_only access_as_user").ListAsync());
     }
     [Fact]
+    public async Task A_push_over_the_size_cap_is_413_with_a_readable_message()
+    {
+        await using var capped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" },
+            new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000)),
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await capped.StartAsync();
+        var alice = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(capped.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));
+        var id = await alice.CreateAsync("API");
+        var big = new RequestDef { Id = "big", Name = "Upload", Url = "http://x/" + new string('a', 2_000) };
+
+        var e = await Assert.ThrowsAsync<SharingException>(() => alice.PushAsync(id, new[] { new ItemChange("big", 0, big) }));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, e.Status);
+        Assert.Contains("\"Upload\"", e.Message);
+    }
+
+    [Fact]
     public async Task Non_owner_invite_is_403_and_bad_input_is_400()
     {
         var alice = As("a", "alice@x.com");
