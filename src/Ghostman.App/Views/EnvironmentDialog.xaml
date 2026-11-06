@@ -6,8 +6,8 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <DockPanel Margin="0,0,8,0">
             <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Content="Del" Padding="6,0" Margin="4,0,0,0" Command="{Binding RemoveCommand}"/>
-                <Button DockPanel.Dock="Right" Content="Add" Padding="6,0" Margin="4,0,0,0" Command="{Binding AddCommand}"/>
+                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete environment" Margin="4,0,0,0" Command="{Binding RemoveCommand}"/>
+                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="Add environment (name it in the box)" Margin="4,0,0,0" Command="{Binding AddCommand}"/>
                 <TextBox x:Name="NameBox" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"/>
             </DockPanel>
             <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding Editing}"/>
@@ -15,8 +15,8 @@
         <DockPanel Grid.Column="1">
         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="ImportEnvButton" Content="Import..." Padding="8,0" Command="{Binding ImportCommand}"/>
-                <Button x:Name="ExportEnvButton" Content="Export..." Padding="8,0" Margin="4,0,0,0" Command="{Binding ExportCommand}"/>
+                <Button x:Name="ImportEnvButton" Style="{DynamicResource IconButton}" Content="&#xE8B5;" ToolTip="Import a Postman environment" Command="{Binding ImportCommand}"/>
+                <Button x:Name="ExportEnvButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" ToolTip="Export as a Postman environment" Margin="4,0,0,0" Command="{Binding ExportCommand}"/>
             </StackPanel>
             <TextBlock x:Name="EnvNoticeText" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
