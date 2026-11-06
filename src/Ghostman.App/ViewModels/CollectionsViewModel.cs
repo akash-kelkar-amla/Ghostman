@@ -29,6 +29,7 @@ public class CollectionsViewModel : ObservableObject
         NewFolderCommand = new(NewFolder);
         SortCommand = new(SortRequests);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
+        VariablesCommand = new(() => { if (Selected is Collection c) VariablesRequested?.Invoke(c); });
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, e) =>
         {
@@ -57,6 +58,10 @@ public class CollectionsViewModel : ObservableObject
 
     /// <summary>Raised when the user asks to share a collection (its context menu); the owner opens the Share dialog.</summary>
     public event Action<Collection>? ShareRequested;
+
+    /// <summary>Opens a collection's variables (its context menu, ADR 0024).</summary>
+    public RelayCommand VariablesCommand { get; }
+    public event Action<Collection>? VariablesRequested;
 
     /// <summary>Case-insensitive text a request name must contain to be listed; empty shows everything.</summary>
     public string Filter
@@ -93,8 +98,6 @@ public class CollectionsViewModel : ObservableObject
     /// <summary>Set by the view: lets the user pick a Postman file to import; null when cancelled.</summary>
     public Func<string?>? AskImportPath { get; set; }
 
-    /// <summary>Raised when an imported collection brought variables; the owner turns them into an environment.</summary>
-    public event Action<EnvironmentSet>? VariablesImported;
 
     /// <summary>Set by the view: takes a suggested file name, returns where to export; null when cancelled.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
@@ -204,9 +207,8 @@ public class CollectionsViewModel : ObservableObject
             result.Collection.Name = UniqueName(result.Collection.Name);
             Items.Add(result.Collection);
             current = result.Collection;
-            if (result.Variables != null) VariablesImported?.Invoke(result.Variables);
             var warnings = result.Warnings.Count == 0 ? "" : " Skipped: " + string.Join("; ", result.Warnings) + ".";
-            var vars = result.Variables == null ? "" : $" Variables added as an environment ({result.Variables.Vars.Count}).";
+            var vars = result.Collection.Variables.Count == 0 ? "" : $" {result.Collection.Variables.Count} collection variables.";
             Notice = $"Imported \"{result.Collection.Name}\" ({result.RequestCount} requests).{vars}{warnings}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or PostmanFormatException)

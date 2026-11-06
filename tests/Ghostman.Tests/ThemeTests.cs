@@ -71,7 +71,7 @@ public class ThemeTests
 
         Assert.NotEqual(lightBackground, Colour(window.Background));
         Assert.NotEqual(lightKey, Colour(Key().Foreground));
-        Assert.Equal("#FF1B1B1F", Colour(window.Background));
+        Assert.Equal("#FF1C1D21", Colour(window.Background));
         Assert.Equal(ThemeChoice.Dark, ((ComboBox)window.FindName("ThemePicker")).SelectedItem);
     });
 

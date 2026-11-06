@@ -101,6 +101,21 @@ public class RequestEditorViewModel : ObservableObject
         BeautifyMessage = result.Message;
     }
 
+    /// <summary>
+    /// Fills the request from a pasted curl command, like pasting one into Postman's URL box. The request keeps its
+    /// name, folder and identity, so Save still overwrites the stored request. False when the text is not a curl command.
+    /// </summary>
+    public bool ImportCurl(string text)
+    {
+        if (CurlImporter.Parse(text) is not { } parsed) return false;
+        var (name, folder) = (Request.Name, Request.FolderId);
+        Request.CopyFrom(parsed);
+        (Request.Name, Request.FolderId) = (name, folder);
+        BeautifyMessage = "";
+        Raise(string.Empty);
+        return true;
+    }
+
     public void Load(RequestDef request)
     {
         BeautifyMessage = "";

@@ -24,11 +24,12 @@ public static class PostmanEnvironment
             var env = new EnvironmentSet { Name = name == "" ? "Imported environment" : name };
             foreach (var v in values.EnumerateArray())
                 if (PostmanImporter.Str(v, "key") is { Length: > 0 } key)
-                    env.Vars.Add(new KeyValue
+                    env.Vars.Add(new Variable
                     {
                         Key = key,
                         Value = PostmanImporter.VariableValue(v),
                         Enabled = PostmanImporter.Prop(v, "enabled") is not { ValueKind: JsonValueKind.False },
+                        Secret = PostmanImporter.IsSecret(v),
                     });
             return env;
         }
@@ -45,9 +46,7 @@ public static class PostmanEnvironment
             foreach (var v in env.Vars.Where(v => v.Key != ""))
             {
                 w.WriteStartObject();
-                w.WriteString("key", v.Key);
-                w.WriteString("value", v.Value);
-                w.WriteString("type", "default");
+                WriteVariable(w, v);
                 w.WriteBoolean("enabled", v.Enabled);
                 w.WriteEndObject();
             }
@@ -56,5 +55,13 @@ public static class PostmanEnvironment
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>key, value and type; a secret keeps its type but not its value, so an exported file carries no secret (ADR 0024).</summary>
+    internal static void WriteVariable(Utf8JsonWriter w, Variable v)
+    {
+        w.WriteString("key", v.Key);
+        w.WriteString("value", v.Secret ? "" : v.Value);
+        w.WriteString("type", v.Secret ? "secret" : "default");
     }
 }

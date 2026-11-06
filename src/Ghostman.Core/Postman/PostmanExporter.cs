@@ -24,6 +24,18 @@ public static class PostmanExporter
             var layout = FolderTree.LayoutOf(collection);
             WriteLevel(w, layout, FolderTree.Root);
             w.WriteEndArray();
+            if (collection.Variables.Any(v => v.Key != ""))
+            {
+                w.WriteStartArray("variable");
+                foreach (var v in collection.Variables.Where(v => v.Key != ""))
+                {
+                    w.WriteStartObject();
+                    PostmanEnvironment.WriteVariable(w, v);
+                    if (!v.Enabled) w.WriteBoolean("disabled", true);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

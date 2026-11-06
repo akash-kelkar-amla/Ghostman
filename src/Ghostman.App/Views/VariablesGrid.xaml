@@ -1,0 +1,38 @@
+<UserControl x:Class="Ghostman.Views.VariablesGrid"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Edits one list of variables (an environment, a collection's, the globals); the DataContext is the list. ADR 0024. -->
+    <DataGrid x:Name="Grid" ItemsSource="{Binding}" AutoGenerateColumns="False" CanUserAddRows="True">
+        <DataGrid.Columns>
+            <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
+            <DataGridTextColumn Header="Variable" Binding="{Binding Key}" Width="*"/>
+            <!-- A secret shows as dots; it is plain only while its cell is being edited. -->
+            <DataGridTemplateColumn Header="Value" Width="2*">
+                <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                        <TextBlock Margin="2,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding Value}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Secret}" Value="True">
+                                            <Setter Property="Text" Value="••••••••"/>
+                                            <Setter Property="ToolTip" Value="Secret: double-click to edit"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+                <DataGridTemplateColumn.CellEditingTemplate>
+                    <DataTemplate>
+                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0" MinHeight="0" Padding="0"
+                                 FocusManager.FocusedElement="{Binding RelativeSource={RelativeSource Self}}"/>
+                    </DataTemplate>
+                </DataGridTemplateColumn.CellEditingTemplate>
+            </DataGridTemplateColumn>
+            <DataGridCheckBoxColumn Header="Secret" Binding="{Binding Secret}"/>
+        </DataGrid.Columns>
+    </DataGrid>
+</UserControl>

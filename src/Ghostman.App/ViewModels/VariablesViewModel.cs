@@ -1,0 +1,101 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Ghostman.Core.Models;
+using Ghostman.Core.Variables;
+using Ghostman.Mvvm;
+
+namespace Ghostman.ViewModels;
+
+/// <summary>
+/// The {{variables}} a request can use (ADR 0024): the active environment, then its collection's variables, then the globals.
+/// <see cref="Collection"/> follows the selected tab, so {{ suggestions and colours match what Send would use.
+/// </summary>
+public class VariablesViewModel : ObservableObject
+{
+    readonly VariableListWatcher collectionWatcher;
+    Collection? collection;
+
+    public VariablesViewModel(EnvironmentsViewModel environments, ObservableCollection<Variable> globals)
+    {
+        Environments = environments;
+        Globals = globals;
+        collectionWatcher = new(Changed);
+        new VariableListWatcher(Changed).Watch(globals);
+        environments.VariablesChanged += Changed;
+        environments.GlobalsRequested += () => EditRequested?.Invoke("Global variables", globals);
+    }
+
+    public EnvironmentsViewModel Environments { get; }
+    public ObservableCollection<Variable> Globals { get; }
+
+    /// <summary>The collection of the selected tab's stored request; null for an unsaved or history tab.</summary>
+    public Collection? Collection
+    {
+        get => collection;
+        set
+        {
+            if (collection == value) return;
+            collection = value;
+            collectionWatcher.Watch(value?.Variables);
+            Changed();
+        }
+    }
+
+    /// <summary>Every variable a request stored in <paramref name="owner"/> can use, in lookup order.</summary>
+    public EnvironmentSet? ScopeFor(Collection? owner) => VariableScope.Merge(Environments.Selected, owner?.Variables, Globals);
+
+    public bool IsKnown(string name) => VariableScope.IsKnown(ScopeFor(collection), name);
+
+    public IReadOnlyList<string> Names(string prefix) => VariableScope.Names(ScopeFor(collection), prefix);
+
+    /// <summary>Why a {{name}} is red: the places it was looked for.</summary>
+    public string MissingMessage(string name)
+    {
+        var places = new List<string>();
+        if (Environments.Selected is { } env) places.Add($"\"{env.Name}\"");
+        if (collection != null) places.Add($"the variables of \"{collection.Name}\"");
+        places.Add("the globals");
+        return $"\"{name}\" is not defined in {string.Join(", ", places.SkipLast(1))}{(places.Count > 1 ? " or " : "")}{places[^1]}";
+    }
+
+    /// <summary>Raised when any variable the selected tab can see changes, is added or removed, or the scope moves.</summary>
+    public event Action? VariablesChanged;
+
+    /// <summary>Opens the variables dialog for a list (title, list); the view shows it.</summary>
+    public event Action<string, ObservableCollection<Variable>>? EditRequested;
+
+    public void EditCollection(Collection c) => EditRequested?.Invoke($"Variables of \"{c.Name}\"", c.Variables);
+
+    void Changed() => VariablesChanged?.Invoke();
+}
+
+/// <summary>Calls back when a variable list gains or loses a row, or a row is edited. Watches one list at a time.</summary>
+public sealed class VariableListWatcher(Action changed)
+{
+    ObservableCollection<Variable>? list;
+
+    public void Watch(ObservableCollection<Variable>? next)
+    {
+        if (list != null)
+        {
+            list.CollectionChanged -= OnList;
+            foreach (var v in list) v.PropertyChanged -= OnItem;
+        }
+        list = next;
+        if (list != null)
+        {
+            list.CollectionChanged += OnList;
+            foreach (var v in list) v.PropertyChanged += OnItem;
+        }
+    }
+
+    void OnList(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (Variable v in e.OldItems ?? Array.Empty<Variable>()) v.PropertyChanged -= OnItem;
+        foreach (Variable v in e.NewItems ?? Array.Empty<Variable>()) v.PropertyChanged += OnItem;
+        changed();
+    }
+
+    void OnItem(object? sender, PropertyChangedEventArgs e) => changed();
+}

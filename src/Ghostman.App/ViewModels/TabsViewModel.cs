@@ -6,10 +6,10 @@ namespace Ghostman.ViewModels;
 
 public class TabsViewModel : ObservableObject
 {
-    readonly Func<RequestTabViewModel, Task> send;
+    readonly Func<RequestTabViewModel, CancellationToken, Task> send;
     RequestTabViewModel selected;
 
-    public TabsViewModel(Func<RequestTabViewModel, Task> send)
+    public TabsViewModel(Func<RequestTabViewModel, CancellationToken, Task> send)
     {
         this.send = send;
         NewCommand = new(() => Open());

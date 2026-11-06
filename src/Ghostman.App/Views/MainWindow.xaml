@@ -5,7 +5,7 @@
         xmlns:vm="clr-namespace:Ghostman.ViewModels"
         xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
         xmlns:views="clr-namespace:Ghostman.Views"
-        views:VariableTextBox.Source="{Binding Environments}"
+        views:VariableTextBox.Source="{Binding Variables}"
         views:VariableTextBox.HeaderNames="{Binding HeaderNames}"
         Title="Ghostman" Height="760" Width="1200" MinWidth="820" MinHeight="520">
     <Window.Resources>
@@ -15,6 +15,7 @@
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
         <!-- Tree nodes: a context menu (reaches the view model through the item's Tag, as it is outside the visual tree). -->
         <Style x:Key="PlainNode" TargetType="TreeViewItem">
+            <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
             <Setter Property="Tag" Value="{Binding DataContext.Collections, RelativeSource={RelativeSource AncestorType=Window}}"/>
             <Setter Property="ContextMenu">
                 <Setter.Value>
@@ -46,6 +47,9 @@
                             <MenuItem Header="By method" CommandParameter="{x:Static vm:RequestSort.Method}"
                                       Command="{Binding Tag.SortCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
                         </MenuItem>
+                        <MenuItem Header="Variables..."
+                                  Command="{Binding PlacementTarget.Tag.VariablesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                  Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"/>
                         <MenuItem Header="Share..."
                                   Command="{Binding PlacementTarget.Tag.ShareCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                   Visibility="{Binding PlacementTarget.Tag.IsCollectionSelected, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVisibility}}"/>
@@ -75,13 +79,25 @@
         <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,1,0">
         <DockPanel Margin="10">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button x:Name="EditEnvironmentButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE70F;" ToolTip="Edit environments" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"/>
+                <Button x:Name="EditEnvironmentButton" Style="{DynamicResource IconButton}" DockPanel.Dock="Right" Content="&#xE70F;" ToolTip="Edit environments" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"/>
                 <ComboBox x:Name="EnvironmentPicker" ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"/>
             </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                 <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete the selected collection or request" Margin="4,0,0,0" Command="{Binding Collections.DeleteCommand}"/>
                 <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="Add collection (name it in the box)" Margin="4,0,0,0" Command="{Binding Collections.AddCommand}"/>
-                <TextBox x:Name="NewCollectionName" Text="{Binding Collections.NewName, UpdateSourceTrigger=PropertyChanged}" ToolTip="New collection name"/>
+                <Grid>
+                    <TextBox x:Name="NewCollectionName" Text="{Binding Collections.NewName, UpdateSourceTrigger=PropertyChanged}" ToolTip="New collection name"/>
+                    <TextBlock Text="New collection" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=NewCollectionName}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
                 <Button x:Name="ImportButton" Style="{DynamicResource IconButton}" Content="&#xE8B5;" Command="{Binding Collections.ImportCommand}" ToolTip="Import a Postman collection (v2.0/v2.1 JSON)"/>
@@ -142,7 +158,7 @@
                                Visibility="{Binding Collections.IsFiltering, Converter={StaticResource BoolToVisibility}}">
                         <Run Text="{Binding Collections.MatchCount, Mode=OneWay}"/> matching request(s)
                     </TextBlock>
-                    <TreeView x:Name="Tree" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged"
+                    <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged"
                               PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
                               ItemContainerStyle="{StaticResource ExpandableNode}">
                         <TreeView.Resources>
@@ -171,7 +187,7 @@
                     </DockPanel>
                 </TabItem>
                 <TabItem Header="History">
-                    <ListBox x:Name="HistoryList" ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
+                    <ListBox x:Name="HistoryList" Background="Transparent" BorderThickness="0" ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
                         <ListBox.ItemTemplate>
                             <DataTemplate><TextBlock><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Url, Mode=OneWay}"/></TextBlock></DataTemplate>
                         </ListBox.ItemTemplate>
@@ -188,8 +204,10 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <StackPanel>
             <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="New request tab" Command="{Binding Tabs.NewCommand}"/>
-                <ComboBox x:Name="ThemePicker" DockPanel.Dock="Right" Width="70" Margin="4,0" ToolTip="Theme: System follows Windows"
+                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="New request tab (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
+                <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: timeout, redirects and certificate checks" Command="{Binding SettingsCommand}"/>
+                <Button DockPanel.Dock="Right" x:Name="CookiesButton" Style="{DynamicResource QuietButton}" Content="Cookies" Padding="8,0" Margin="4,0,0,0" ToolTip="Cookies kept from responses (this session)" Command="{Binding Cookies.OpenCommand}"/>
+                <ComboBox x:Name="ThemePicker" DockPanel.Dock="Right" Width="96" Background="Transparent" Margin="4,0" ToolTip="Theme: System follows Windows"
                           ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}"/>
                 <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0">
                     <TabControl.ItemTemplate>
@@ -203,15 +221,52 @@
                     <TabControl.ContentTemplate><DataTemplate><Grid/></DataTemplate></TabControl.ContentTemplate>
                 </TabControl>
             </DockPanel>
-            <DockPanel Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" x:Name="SaveAsButton" Style="{DynamicResource IconButton}" Content="&#xE792;" ToolTip="Save as... (always asks, stores a new copy)" Margin="4,0,0,0" Command="{Binding SaveAsCommand}"/>
-                <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74E;" ToolTip="Save" Margin="4,0,0,0" Command="{Binding SaveCommand}"/>
-                <TextBox x:Name="RequestNameBox" DockPanel.Dock="Right" Width="160" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
-                <Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send" Width="80" Margin="8,0,0,0" IsDefault="True" Style="{DynamicResource AccentButton}" Command="{Binding Tabs.Selected.SendCommand}"/>
-                <ComboBox x:Name="MethodPicker" DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
-                          ItemsSource="{x:Static vm:RequestEditorViewModel.Methods}" SelectedItem="{Binding Editor.Method}"/>
-                <views:VariableTextBox x:Name="UrlBox" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment"/>
-            </DockPanel>
+            <!-- A grid, not a dock panel: in a narrow window the name box gives up its width first and the URL box keeps a usable minimum. -->
+            <Grid Margin="0,4,0,10" MinHeight="36">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="3*" MinWidth="110"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="30" MaxWidth="164"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <!-- Method and URL read as one field: one outline, a hairline between them, the method in its own colour. -->
+                <Border Grid.ColumnSpan="2" Style="{DynamicResource FieldShell}"/>
+                <ComboBox x:Name="MethodPicker" Width="100" Margin="1" Background="Transparent" FontWeight="SemiBold"
+                          ItemsSource="{x:Static vm:RequestEditorViewModel.Methods}" SelectedItem="{Binding Editor.Method}">
+                    <ComboBox.Foreground>
+                        <MultiBinding Converter="{StaticResource MethodBrush}">
+                            <Binding Path="Editor.Method"/>
+                            <Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                        </MultiBinding>
+                    </ComboBox.Foreground>
+                </ComboBox>
+                <Border Width="1" Margin="0,8" HorizontalAlignment="Right" Background="{DynamicResource BorderBrushX}"/>
+                <views:VariableTextBox x:Name="UrlBox" Grid.Column="1" Margin="0,1,1,1" BorderThickness="0" Background="Transparent" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment, or paste a curl command (Ctrl+L)"/>
+                <!-- Send turns into Cancel while this tab's request is in flight. -->
+                <Grid Grid.Column="2" Width="84" Margin="8,0,0,0">
+                    <Button x:Name="SendButton" Content="Send" IsDefault="True" Style="{DynamicResource AccentButton}" ToolTip="Send (Ctrl+Enter)" Command="{Binding Tabs.Selected.SendCommand}"
+                            Visibility="{Binding Tabs.Selected.IsSending, Converter={StaticResource InvertedBool}}"/>
+                    <Button x:Name="CancelSendButton" Content="Cancel" ToolTip="Stop this request (Esc)" Command="{Binding Tabs.Selected.CancelCommand}"
+                            Visibility="{Binding Tabs.Selected.IsSending, Converter={StaticResource BoolToVisibility}}"/>
+                </Grid>
+                <Button x:Name="CodeButton" Style="{DynamicResource QuietButton}" Grid.Column="3" Content="&lt;/&gt;" Width="40" Padding="0" Margin="4,0,0,0" ToolTip="Show as code: cURL, PowerShell, C#, fetch" Command="{Binding CodeCommand}"/>
+                <TextBox x:Name="RequestNameBox" Grid.Column="4" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Column="4" Text="Request name" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=RequestNameBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button x:Name="SaveButton" Grid.Column="5" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}"/>
+                <Button x:Name="SaveAsButton" Style="{DynamicResource IconButton}" Grid.Column="6" Content="&#xE792;" Margin="4,0,0,0" ToolTip="Save as... (Ctrl+Shift+S): always asks, stores a new copy" Command="{Binding SaveAsCommand}"/>
+            </Grid>
             </StackPanel>
 
             <TabControl Grid.Row="1">
@@ -239,7 +294,17 @@
                                   ItemsSource="{x:Static vm:RequestEditorViewModel.AuthTypes}" SelectedItem="{Binding Type}"/>
                         <TextBlock Text="Bearer token" Margin="0,8,0,0"/><views:VariableTextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Text="Basic username" Margin="0,6,0,0"/><views:VariableTextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic password"/><views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"/>
+                        <DockPanel>
+                            <CheckBox x:Name="ShowPasswordCheck" DockPanel.Dock="Right" Content="Show" Margin="8,0,0,0" VerticalAlignment="Bottom"/>
+                            <TextBlock Text="Basic password"/>
+                        </DockPanel>
+                        <!-- Masked by default, like Postman; Show swaps in the box with {{variable}} help. -->
+                        <Grid>
+                            <PasswordBox x:Name="AuthPassMasked" mvvm:PasswordBinding.Password="{Binding Pass, Mode=TwoWay}" AutomationProperties.Name="Basic password"
+                                         Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource InvertedBool}}"/>
+                            <views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"
+                                                   Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource BoolToVisibility}}"/>
+                        </Grid>
                         <TextBlock Text="API key name" Margin="0,6,0,0"/><views:VariableTextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Text="API key value"/><views:VariableTextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
                         <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>
@@ -266,7 +331,7 @@
                             <!-- The body is a plain TextBox. When its language has colours the box turns transparent and a read-only coloured copy
                                  shows through from underneath (same font and insets, scrolled in step by the window code). -->
                             <RichTextBox x:Name="RawBodyColoured" IsReadOnly="True" IsHitTestVisible="False" IsTabStop="False" Focusable="False"
-                                         FontFamily="Consolas" Padding="3" BorderBrush="{DynamicResource BorderBrushX}"
+                                         FontFamily="{DynamicResource MonoFont}" Padding="3" BorderBrush="{DynamicResource BorderBrushX}"
                                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden"
                                          mvvm:ColouredTextBehavior.NoWrap="True"
                                          mvvm:ColouredTextBehavior.Source="{Binding Editor.BodyColoured}">
@@ -319,19 +384,19 @@
                 </TabItem>
             </TabControl>
 
-            <DockPanel Grid.Row="2" Margin="0,8,0,4">
+            <!-- Response header: the status leads; saved-response tools sit on the right. -->
+            <DockPanel Grid.Row="2" Margin="0,14,0,4">
                 <Button DockPanel.Dock="Right" x:Name="ExportResponseButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" Margin="4,0,0,0"
                         IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Export the response body to a file"/>
                 <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0"
                         IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}" ToolTip="Save response (kept with the saved request)"/>
-                <TextBlock x:Name="NoticeText" DockPanel.Dock="Right" Margin="8,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Text="{Binding Response.Notice}"/>
-                <ComboBox x:Name="SavedResponsePicker" DockPanel.Dock="Left" Width="190" Margin="0,0,4,0" ToolTip="Responses saved with this request"
-                          ItemsSource="{Binding Tabs.Selected.SavedResponses}" SelectedItem="{Binding Response.SelectedSaved}" DisplayMemberPath="Name"/>
-                <Button DockPanel.Dock="Left" x:Name="RenameResponseButton" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="0,0,4,0"
-                        IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding RenameResponseCommand}"/>
-                <Button DockPanel.Dock="Left" x:Name="DeleteResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="0,0,10,0"
+                <Button DockPanel.Dock="Right" x:Name="DeleteResponseButton" Visibility="{Binding HasItems, ElementName=SavedResponsePicker, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="4,0,0,0"
                         IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding DeleteResponseCommand}"/>
-                <TextBlock x:Name="StatusText" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
+                <Button DockPanel.Dock="Right" x:Name="RenameResponseButton" Visibility="{Binding HasItems, ElementName=SavedResponsePicker, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="4,0,0,0"
+                        IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding RenameResponseCommand}"/>
+                <ComboBox x:Name="SavedResponsePicker" Visibility="{Binding HasItems, ElementName=SavedResponsePicker, Converter={StaticResource BoolToVisibility}}" DockPanel.Dock="Right" Width="190" Margin="12,0,0,0" ToolTip="Responses saved with this request"
+                          ItemsSource="{Binding Tabs.Selected.SavedResponses}" SelectedItem="{Binding Response.SelectedSaved}" DisplayMemberPath="Name"/>
+                <TextBlock x:Name="StatusText" DockPanel.Dock="Left" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
                     <TextBlock.Foreground>
                         <MultiBinding Converter="{StaticResource StatusBrush}">
                             <Binding Path="Response.Status"/>
@@ -339,6 +404,7 @@
                         </MultiBinding>
                     </TextBlock.Foreground>
                 </TextBlock>
+                <TextBlock x:Name="NoticeText" Margin="12,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"/>
             </DockPanel>
             <TabControl Grid.Row="3">
                 <TabItem Header="Body">
@@ -347,12 +413,12 @@
                             <ComboBox x:Name="ViewModePicker" DockPanel.Dock="Left" Width="80" Margin="0,0,4,0"
                                       ItemsSource="{x:Static vm:ResponseViewModel.ViewModes}" SelectedItem="{Binding Response.ViewMode}"
                                       ToolTip="Pretty: indented JSON. Raw: exactly as received. Tree: collapsible JSON."/>
-                            <Button x:Name="CopyButton" DockPanel.Dock="Left" Style="{DynamicResource IconButton}" Content="&#xE8C8;" Margin="0,0,4,0"
+                            <Button x:Name="CopyButton" Style="{DynamicResource IconButton}" DockPanel.Dock="Left" Content="&#xE8C8;" Margin="0,0,4,0"
                                     IsEnabled="{Binding Response.HasResponse}" Command="{Binding Response.CopyCommand}" ToolTip="Copy the body as shown"/>
                             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"
                                         Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
-                                <Button x:Name="ExpandAllButton" Content="Expand all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.ExpandAllCommand}"/>
-                                <Button x:Name="CollapseAllButton" Content="Collapse all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.CollapseAllCommand}"/>
+                                <Button x:Name="ExpandAllButton" Style="{DynamicResource QuietButton}" Content="Expand all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.ExpandAllCommand}"/>
+                                <Button x:Name="CollapseAllButton" Style="{DynamicResource QuietButton}" Content="Collapse all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.CollapseAllCommand}"/>
                             </StackPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                                         Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}">
@@ -384,7 +450,7 @@
                         </DockPanel>
                         <Grid>
                             <!-- Text views (Pretty is coloured, Raw is plain) with the current search match marked; bodies over 200k characters use the plain text box below. -->
-                            <RichTextBox x:Name="ResponseBodyColoured" IsReadOnly="True" FontFamily="Consolas"
+                            <RichTextBox x:Name="ResponseBodyColoured" IsReadOnly="True" FontFamily="{DynamicResource MonoFont}"
                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                          mvvm:ColouredTextBehavior.Source="{Binding Response.Coloured}"
                                          mvvm:ColouredTextBehavior.Span="{Binding Response.HighlightSpan}"
@@ -394,9 +460,10 @@
                                      mvvm:TextBoxHighlight.Span="{Binding Response.HighlightSpan}"
                                      Visibility="{Binding Response.UsePlainBox, Converter={StaticResource BoolToVisibility}}"/>
                             <Grid Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
-                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="Consolas" mvvm:ScrollBehavior.WheelScrolls="True">
+                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="{DynamicResource MonoFont}" mvvm:ScrollBehavior.WheelScrolls="True">
                                     <TreeView.ItemContainerStyle>
                                         <Style TargetType="TreeViewItem">
+                                            <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
                                             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
                                         </Style>
                                     </TreeView.ItemContainerStyle>
