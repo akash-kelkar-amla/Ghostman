@@ -69,6 +69,7 @@ public partial class MainWindow : Window
         vm.AskRename = current => TextPromptDialog.Ask(this, "Rename response", "Name", current);
         vm.Collections.AskRename = current => TextPromptDialog.Ask(this, "Rename", "Name", current);
         vm.Collections.AskFolderName = () => TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
+        vm.Collections.AskCollectionName = () => TextPromptDialog.Ask(this, "New collection", "Name", "New collection");
         vm.Collections.ConfirmDeleteFolder = (folder, count) => MessageBox.Show(this,
             $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -149,6 +150,15 @@ public partial class MainWindow : Window
     }
 
     // TreeView.SelectedItem cannot be bound, so the view forwards the selection.
+    // The sidebar's New button is a drop-down: a click opens its menu under it (a right-click opens it too, as a context menu).
+    void SidebarNewButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = SidebarNewButton.ContextMenu;
+        menu.PlacementTarget = SidebarNewButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
     void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         vm.Collections.OnSelectionChanged(e.NewValue);
 
