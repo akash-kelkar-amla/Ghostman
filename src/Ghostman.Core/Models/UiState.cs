@@ -19,6 +19,8 @@ public class TabState
     public string ViewMode { get; set; } = "";
     /// <summary>A teammate's change was pulled into the stored request after the tab took it, so Save must still ask after a restart.</summary>
     public bool Stale { get; set; }
+    /// <summary>For an example tab, the example's index in the stored request's saved responses; -1 for a request tab.</summary>
+    public int Example { get; set; } = -1;
 }
 
 public class WindowPlacement

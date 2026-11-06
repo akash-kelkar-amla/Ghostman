@@ -29,11 +29,20 @@ public class TabsViewModel : ObservableObject
         set { if (value != null) Set(ref selected, value); }
     }
 
-    /// <summary>Opens a request in a new tab, or selects the tab that already has this saved request open.</summary>
+    /// <summary>Opens a request in a new tab, or selects the tab that already has this saved request open (not one of its example tabs).</summary>
     public RequestTabViewModel Open(RequestDef? request = null, RequestDef? origin = null)
     {
-        var existing = origin == null ? null : Items.FirstOrDefault(t => t.Origin == origin);
+        var existing = origin == null ? null : Items.FirstOrDefault(t => t.Origin == origin && t.Example == null);
         return Selected = existing ?? Add(request, origin);
+    }
+
+    /// <summary>Opens a saved response (example) of <paramref name="owner"/> in a tab of its own, or selects the one it already has.</summary>
+    public RequestTabViewModel OpenExample(RequestDef owner, SavedResponse example)
+    {
+        if (Items.FirstOrDefault(t => t.Example == example) is { } existing) return Selected = existing;
+        var tab = Add(owner, owner);
+        tab.ShowExample(example);
+        return Selected = tab;
     }
 
     /// <summary>Replaces the tabs with restored ones; each keeps its stored request as the baseline, so unsaved edits stay unsaved.</summary>

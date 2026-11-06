@@ -33,7 +33,7 @@ public class MainViewModel : ObservableObject
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
-        Collections.ExampleOpened += (r, example) => Tabs.Open(r, r).Response.ShowSaved(example);
+        Collections.ExampleOpened += (r, example) => Tabs.OpenExample(r, example);
         Collections.ExampleDeleted += OnExampleDeleted;
         History.RequestOpened += r => Tabs.Open(r);
         Collections.VariablesRequested += Variables.EditCollection;
@@ -125,6 +125,7 @@ public class MainViewModel : ObservableObject
         {
             if (Enum.TryParse<ResponseView>(ui.Tabs[i].ViewMode, out var mode)) Tabs.Items[i].Response.ViewMode = mode;
             if (ui.Tabs[i].Stale) Tabs.Items[i].MarkStale();
+            if (Tabs.Items[i].Origin?.SavedResponses.ElementAtOrDefault(ui.Tabs[i].Example) is { } example) Tabs.Items[i].ShowExample(example);
         }
     }
 
@@ -143,6 +144,7 @@ public class MainViewModel : ObservableObject
                 RequestIndex = collection == null ? -1 : collection.Requests.IndexOf(t.Origin!),
                 ViewMode = t.Response.ViewMode.ToString(),
                 Stale = t.IsStale,
+                Example = t.Example is { } e && t.Origin != null ? t.Origin.SavedResponses.IndexOf(e) : -1,
             };
         }).ToList(),
     };
@@ -255,8 +257,8 @@ public class MainViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<string> Breadcrumb =>
         Tabs.Selected.Origin is { } origin && CollectionOf(Tabs.Selected) is { } c
-            ? [c.Name, .. FolderTree.ChainOf(c, origin.FolderId).Select(f => f.Name)]
-            : [];
+            ? [c.Name, .. FolderTree.ChainOf(c, origin.FolderId).Select(f => f.Name), .. Tabs.Selected.Example != null ? [origin.Name] : Array.Empty<string>()]
+            : [];   // an example tab also names its request; the name box then holds the example's name
 
     void Wire(RequestTabViewModel tab)
     {
@@ -314,9 +316,11 @@ public class MainViewModel : ObservableObject
         tab.Response.Notice = "Saved response deleted.";
     }
 
-    // Every tab showing a deleted example moves to the request's latest remaining one, or clears.
+    // The deleted example's own tab closes (asking first if it has unsaved edits); any other tab showing it moves to the
+    // request's latest remaining example, or clears.
     void OnExampleDeleted(RequestDef owner, SavedResponse example)
     {
+        foreach (var tab in Tabs.Items.Where(t => t.Example == example).ToList()) tab.CloseCommand.Execute(null);
         foreach (var tab in Tabs.Items.Where(t => t.Response.SelectedSaved == example))
         {
             if (owner.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
