@@ -1,14 +1,15 @@
 using System.Windows;
-using Ghostman.Core.Models;
+using Ghostman.ViewModels;
 
 namespace Ghostman.Views;
 
 public partial class SettingsDialog : Window
 {
-    public SettingsDialog(RequestSettings settings)
+    public SettingsDialog(MainViewModel vm)
     {
         InitializeComponent();
         Ghostman.Mvvm.ThemeManager.Attach(this);
-        DataContext = settings;
+        DataContext = vm;
+        Loaded += (_, _) => TimeoutBox.Focus();
     }
 }

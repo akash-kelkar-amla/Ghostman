@@ -40,8 +40,7 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
-        vm.SettingsRequested += () => new SettingsDialog(vm.Settings) { Owner = this }.ShowDialog();
-        vm.Cookies.DialogRequested += () => new CookiesDialog(vm.Cookies) { Owner = this }.ShowDialog();
+        vm.SettingsRequested += () => new SettingsDialog(vm) { Owner = this }.ShowDialog();
         vm.CodeRequested += code => new CodeDialog(code) { Owner = this }.ShowDialog();
         // A curl command pasted into the URL box fills the whole request, as in Postman; anything else pastes as usual.
         DataObject.AddPastingHandler(UrlBox, (_, e) =>

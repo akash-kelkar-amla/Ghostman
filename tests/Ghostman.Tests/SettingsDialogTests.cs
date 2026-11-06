@@ -1,0 +1,61 @@
+using System.Windows;
+using System.Windows.Controls;
+using Ghostman.Core.Models;
+using Ghostman.Views;
+
+namespace Ghostman.Tests;
+
+/// <summary>Settings grouped by category (ADR 0026); the theme lives there, cookies in the response's tab.</summary>
+public class SettingsDialogTests
+{
+    static void InDialog(Action<SettingsDialog, Ghostman.ViewModels.MainViewModel> test) => UiHarness.InWindow((w, vm) =>
+    {
+        var dialog = new SettingsDialog(vm) { Left = -30000, ShowInTaskbar = false };
+        dialog.Show();
+        try { UiHarness.Pump(dialog); test(dialog, vm); }
+        finally { dialog.Close(); }
+    });
+
+    [Fact]
+    public void Categories_are_General_then_Appearance() => InDialog((d, _) =>
+    {
+        var categories = (TabControl)d.FindName("Categories");
+        Assert.Equal(["General", "Appearance"], categories.Items.Cast<TabItem>().Select(t => (string)t.Header));
+        Assert.Equal(0, categories.SelectedIndex);
+    });
+
+    [Fact]
+    public void Switches_and_timeout_edit_the_live_request_settings() => InDialog((d, vm) =>
+    {
+        ((CheckBox)d.FindName("VerifyTlsCheck")).IsChecked = false;
+        ((CheckBox)d.FindName("FollowRedirectsCheck")).IsChecked = false;
+        ((TextBox)d.FindName("TimeoutBox")).Text = "5";
+
+        Assert.False(vm.Settings.VerifyTls);
+        Assert.False(vm.Settings.FollowRedirects);
+        Assert.Equal(5, vm.Settings.TimeoutSeconds);
+        Assert.Equal(d.FindResource("Switch"), ((CheckBox)d.FindName("VerifyTlsCheck")).Style);
+    });
+
+    [Fact]
+    public void Theme_is_picked_under_Appearance() => InDialog((d, vm) =>
+    {
+        ((TabControl)d.FindName("Categories")).SelectedItem = d.FindName("AppearanceCategory");
+        UiHarness.Pump(d);
+
+        ((ComboBox)d.FindName("ThemePicker")).SelectedItem = ThemeChoice.Dark;
+
+        Assert.Equal(ThemeChoice.Dark, vm.Theme);
+    });
+
+    [Fact]
+    public void Cookies_are_a_response_tab_beside_body_and_headers() => UiHarness.InWindow((w, _) =>
+    {
+        var tab = (TabItem)w.FindName("ResponseCookiesTab");
+        var siblings = ((TabControl)tab.Parent).Items.Cast<TabItem>().Select(t => t.Header?.ToString()).ToArray();
+
+        Assert.Equal(["Body", "Headers", "Cookies"], siblings);
+        Assert.Null(w.FindName("CookiesButton"));
+        Assert.Null(w.FindName("ThemePicker"));
+    });
+}
