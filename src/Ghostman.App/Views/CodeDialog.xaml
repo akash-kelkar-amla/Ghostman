@@ -5,7 +5,7 @@
         Title="Code" Height="440" Width="720" WindowStartupLocation="CenterOwner">
     <DockPanel Margin="8">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <Button DockPanel.Dock="Right" x:Name="CopyCodeButton" Content="Copy" Width="75" Command="{Binding CopyCommand}"/>
+            <Button DockPanel.Dock="Right" x:Name="CopyCodeButton" Style="{DynamicResource IconButton}" Content="&#xE8C8;" ToolTip="Copy code" Command="{Binding CopyCommand}"/>
             <TextBlock DockPanel.Dock="Right" Text="{Binding Notice}" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
             <ComboBox x:Name="CodeLanguagePicker" Width="180" HorizontalAlignment="Left" AutomationProperties.Name="Language"
                       ItemsSource="{x:Static vm:CodeViewModel.Languages}" SelectedItem="{Binding Language}"/>

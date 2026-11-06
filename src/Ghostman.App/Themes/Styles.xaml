@@ -49,6 +49,16 @@
         <Setter Property="Padding" Value="8,4"/>
     </Style>
 
+    <!-- Icon-only button (quiet, like secondary actions): Content is a Segoe Fluent / MDL2 glyph; the ToolTip carries the label and doubles as the accessible name. -->
+    <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
     <!-- The request bar: method picker and URL box share one outlined shell that lights up while either has focus. -->
     <Style x:Key="FieldShell" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource InputBackground}"/>

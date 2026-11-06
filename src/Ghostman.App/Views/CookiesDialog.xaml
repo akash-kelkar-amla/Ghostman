@@ -6,7 +6,7 @@
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
             <Button DockPanel.Dock="Right" Content="Close" Width="75" Margin="4,0,0,0" IsCancel="True"/>
             <Button x:Name="ClearCookiesButton" DockPanel.Dock="Right" Content="Delete all" Padding="8,0" Margin="4,0,0,0" Command="{Binding ClearCommand}"/>
-            <Button x:Name="DeleteCookieButton" DockPanel.Dock="Right" Content="Delete" Padding="8,0" Command="{Binding DeleteCommand}"
+            <Button x:Name="DeleteCookieButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete the selected cookie" Command="{Binding DeleteCommand}"
                     CommandParameter="{Binding SelectedItem, ElementName=CookieGrid}"/>
             <TextBlock Text="Kept from responses and sent with later requests to the same site. Cleared when Ghostman closes."
                        TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>

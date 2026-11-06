@@ -29,7 +29,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <DockPanel LastChildFill="True">
-                            <Button DockPanel.Dock="Right" Content="Remove" Padding="6,0" Margin="8,0,0,0"
+                            <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE711;" ToolTip="Remove member" Margin="8,0,0,0"
                                     Command="{Binding DataContext.RemoveMemberCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"
                                     Visibility="{Binding DataContext.IsOwner, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
