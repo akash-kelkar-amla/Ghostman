@@ -274,7 +274,7 @@
                     </ComboBox.Foreground>
                 </ComboBox>
                 <Border Width="1" Margin="0,8" HorizontalAlignment="Right" Background="{DynamicResource BorderBrushX}"/>
-                <views:VariableTextBox x:Name="UrlBox" Grid.Column="1" Margin="0,1,1,1" BorderThickness="0" Background="Transparent" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment, or paste a curl command (Ctrl+L)"/>
+                <views:VariableTextBox x:Name="UrlBox" Grid.Column="1" PathVariables="{Binding Editor.PathVariables}" Margin="0,1,1,1" BorderThickness="0" Background="Transparent" Text="{Binding Editor.Url, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" ToolTip="Use {{var}} from the selected environment, or paste a curl command (Ctrl+L)"/>
                 <!-- Send turns into Cancel while this tab's request is in flight. -->
                 <Grid Grid.Column="2" Width="84" Margin="8,0,0,0">
                     <Button x:Name="SendButton" Content="Send" IsDefault="True" Style="{DynamicResource AccentButton}" ToolTip="Send (Ctrl+Enter)" Command="{Binding Tabs.Selected.SendCommand}"
@@ -303,15 +303,40 @@
                 <TabItem Header="Params">
                     <!-- Query params, then (when the URL has /:name segments) their values under Path Params (ADR 0025). -->
                     <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <!-- Without path params the query grid fills the tab; with them it takes only the room its rows need
+                             (up to a cap, then it scrolls), so Path Params sits right under it. -->
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition>
+                                <RowDefinition.Style>
+                                    <Style TargetType="RowDefinition">
+                                        <Setter Property="Height" Value="*"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True"><Setter Property="Height" Value="Auto"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </RowDefinition.Style>
+                            </RowDefinition>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <TextBlock Text="Query Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,4,0,4"/>
-                        <DataGrid x:Name="ParamsGrid" Grid.Row="1" ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
-                            <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
-                                <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
-                                <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <Border Grid.Row="1">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True"><Setter Property="MaxHeight" Value="230"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DataGrid x:Name="ParamsGrid" ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
+                                <DataGrid.Columns>
+                                    <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
+                                    <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                                    <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Border>
                         <TextBlock x:Name="PathParamsHeader" Grid.Row="2" Text="Path Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,10,0,4"
                                    ToolTip="Values for the :name segments in the URL; they replace those segments when the request is sent"
                                    Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}"/>

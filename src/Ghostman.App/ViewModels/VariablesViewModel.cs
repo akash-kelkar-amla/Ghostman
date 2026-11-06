@@ -85,30 +85,31 @@ public class VariablesViewModel : ObservableObject
     void Changed() => VariablesChanged?.Invoke();
 }
 
-/// <summary>Calls back when a variable list gains or loses a row, or a row is edited. Watches one list at a time.</summary>
+/// <summary>Calls back when a key/value list (variables, path params) gains or loses a row, or a row is edited. Watches one list at a time.</summary>
 public sealed class VariableListWatcher(Action changed)
 {
-    ObservableCollection<Variable>? list;
+    IEnumerable<KeyValue>? list;
 
-    public void Watch(ObservableCollection<Variable>? next)
+    /// <summary>Takes an observable list (e.g. <c>ObservableCollection&lt;Variable&gt;</c>); null stops watching.</summary>
+    public void Watch(IEnumerable<KeyValue>? next)
     {
         if (list != null)
         {
-            list.CollectionChanged -= OnList;
+            ((INotifyCollectionChanged)list).CollectionChanged -= OnList;
             foreach (var v in list) v.PropertyChanged -= OnItem;
         }
         list = next;
         if (list != null)
         {
-            list.CollectionChanged += OnList;
+            ((INotifyCollectionChanged)list).CollectionChanged += OnList;
             foreach (var v in list) v.PropertyChanged += OnItem;
         }
     }
 
     void OnList(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        foreach (Variable v in e.OldItems ?? Array.Empty<Variable>()) v.PropertyChanged -= OnItem;
-        foreach (Variable v in e.NewItems ?? Array.Empty<Variable>()) v.PropertyChanged += OnItem;
+        foreach (KeyValue v in e.OldItems ?? Array.Empty<KeyValue>()) v.PropertyChanged -= OnItem;
+        foreach (KeyValue v in e.NewItems ?? Array.Empty<KeyValue>()) v.PropertyChanged += OnItem;
         changed();
     }
 
