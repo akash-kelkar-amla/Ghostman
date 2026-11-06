@@ -307,8 +307,8 @@
                     </Border>
                     <TextBox x:Name="RequestNameBox" Margin="1" BorderThickness="0" Background="Transparent" FontWeight="SemiBold" FontSize="14" Padding="4,2" MinHeight="0"
                              AutomationProperties.Name="Request name"
-                             ToolTip="Request name: edit it and press Enter (or Ctrl+S) to rename and save"
-                             Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}">
+                             ToolTip="Name: edit it and press Enter (or Ctrl+S) to save. In an example tab it is the example's name."
+                             Text="{Binding Tabs.Selected.Name, UpdateSourceTrigger=PropertyChanged}">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding SaveCommand}"/>
                         </TextBox.InputBindings>

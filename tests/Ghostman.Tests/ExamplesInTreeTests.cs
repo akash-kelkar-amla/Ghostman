@@ -32,12 +32,62 @@ public class ExamplesInTreeTests
 
         vm.Collections.OnSelectionChanged(stored.SavedResponses[1]);
 
-        Assert.Same(stored, vm.Tabs.Selected.Origin);
+        var exampleTab = vm.Tabs.Selected;
+        Assert.Same(stored, exampleTab.Origin);
+        Assert.Same(stored.SavedResponses[1], exampleTab.Example);
         Assert.Same(stored.SavedResponses[1], vm.Response.SelectedSaved);
+        Assert.StartsWith("e.g. 200 OK Without Sub", exampleTab.Title);   // trimmed like every tab title
 
-        vm.Collections.OnSelectionChanged(stored.SavedResponses[0]);   // same request: same tab, other example
-        Assert.Single(vm.Tabs.Items, t => t.Origin == stored);
-        Assert.Same(stored.SavedResponses[0], vm.Response.SelectedSaved);
+        vm.Collections.OnSelectionChanged(stored.SavedResponses[0]);   // another example: a tab of its own
+        Assert.NotSame(exampleTab, vm.Tabs.Selected);
+        vm.Collections.OnSelectionChanged(stored.SavedResponses[1]);   // the same example again: its tab, not a new one
+        Assert.Same(exampleTab, vm.Tabs.Selected);
+
+        vm.Collections.OnSelectionChanged(stored);   // the request itself opens in its own tab, not an example tab
+        Assert.Null(vm.Tabs.Selected.Example);
+        Assert.Equal(3, vm.Tabs.Items.Count(t => t.Origin == stored));
+    }
+
+    [Fact]
+    public void Example_tab_names_the_example_and_shows_its_request_in_the_breadcrumb()
+    {
+        var (vm, stored) = Opened(1);
+        var tab = vm.Tabs.Selected;
+
+        Assert.Equal(["Knox", "Bulk Update"], vm.Breadcrumb);
+        Assert.Equal("200 OK Without Submaster", tab.Name);
+
+        tab.Name = "No Submaster";   // the name box renames the example, not the request
+        Assert.Equal("No Submaster", stored.SavedResponses[1].Name);
+        Assert.Equal("Bulk Update", stored.Name);
+        Assert.StartsWith("e.g. No Submaster", tab.Title);
+    }
+
+    [Fact]
+    public void Deleting_an_example_closes_its_tab()
+    {
+        var (vm, stored) = Opened(1);
+        var tab = vm.Tabs.Selected;
+
+        vm.Collections.DeleteCommand.Execute(null);
+
+        Assert.DoesNotContain(tab, vm.Tabs.Items);
+    }
+
+    [Fact]
+    public void An_example_tab_comes_back_after_a_restart()
+    {
+        var stored = Request();
+        var data = new AppData();
+        data.Collections.Add(new Collection { Name = "Knox", Requests = [stored] });
+        var store = new MemoryStore(data);
+        var vm = new MainViewModel(store, new RequestExecutor(new HttpClient()));
+        vm.Collections.OnSelectionChanged(stored.SavedResponses[1]);
+        vm.AutoSave();
+
+        var again = new MainViewModel(store, new RequestExecutor(new HttpClient()));
+
+        Assert.Contains(again.Tabs.Items, t => t.Example == stored.SavedResponses[1] && t.Origin == stored);
     }
 
     [Fact]
@@ -84,20 +134,23 @@ public class ExamplesInTreeTests
     }
 
     [Fact]
-    public void Delete_from_the_tree_removes_the_example_and_the_open_tab_shows_the_latest_left()
+    public void Delete_from_the_tree_removes_the_example_and_the_request_tab_showing_it_moves_on()
     {
         var (vm, stored) = Opened(1);
         var kept = stored.SavedResponses[0];
+        var requestTab = vm.Tabs.Open(stored, stored);   // the request's own tab shows its latest example
+        Assert.Same(stored.SavedResponses[1], requestTab.Response.SelectedSaved);
+        vm.Collections.OnSelectionChanged(stored.SavedResponses[1]);
 
         vm.Collections.DeleteCommand.Execute(null);
 
         Assert.Equal([kept], stored.SavedResponses);
-        Assert.Same(kept, vm.Response.SelectedSaved);
+        Assert.Same(kept, requestTab.Response.SelectedSaved);
 
         vm.Collections.OnSelectionChanged(kept);
-        vm.Collections.DeleteCommand.Execute(null);   // the last one: the tab has nothing saved to show
+        vm.Collections.DeleteCommand.Execute(null);   // the last one: the request tab has nothing saved to show
         Assert.Empty(stored.SavedResponses);
-        Assert.Null(vm.Response.SelectedSaved);
+        Assert.Null(requestTab.Response.SelectedSaved);
         Assert.Single(vm.Collections.Items[0].Requests);   // the request itself stays
     }
 }

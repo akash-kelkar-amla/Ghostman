@@ -34,7 +34,11 @@ public class RequestTabViewModel : ObservableObject
         CancelCommand = new(() => sending?.Cancel());
         CloseCommand = new(() => close(this));
         baseline = Snapshot();
-        Editor.PropertyChanged += (_, _) => Raise(nameof(Title));
+        Editor.PropertyChanged += (_, e) =>
+        {
+            Raise(nameof(Title));
+            if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
+        };
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
     }
 
@@ -69,6 +73,38 @@ public class RequestTabViewModel : ObservableObject
     /// <summary>Responses saved with the stored request; empty while the request is not stored.</summary>
     public ObservableCollection<SavedResponse> SavedResponses => origin?.SavedResponses ?? NoResponses;
 
+    SavedResponse? example;
+
+    /// <summary>
+    /// The saved response (example) this tab was opened for, or null for a request tab. An example tab edits its
+    /// request like any tab, starts by showing the example, and is titled and named after it.
+    /// </summary>
+    public SavedResponse? Example => example;
+
+    /// <summary>Makes this an example tab showing <paramref name="saved"/>; its title follows a rename of the example.</summary>
+    public void ShowExample(SavedResponse saved)
+    {
+        if (example != null) example.PropertyChanged -= OnExampleRenamed;
+        example = saved;
+        example.PropertyChanged += OnExampleRenamed;
+        Response.ShowSaved(saved);
+        Raise(nameof(Example));
+        OnExampleRenamed(null, null);
+    }
+
+    void OnExampleRenamed(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
+    {
+        Raise(nameof(Title));
+        Raise(nameof(Name));
+    }
+
+    /// <summary>What the name box edits: the example's name in an example tab, otherwise the request's.</summary>
+    public string Name
+    {
+        get => example?.Name ?? Editor.Name;
+        set { if (example != null) example.Name = value; else Editor.Name = value; Raise(); }
+    }
+
     static readonly ObservableCollection<SavedResponse> NoResponses = new();
 
     public string Title
@@ -76,7 +112,7 @@ public class RequestTabViewModel : ObservableObject
         get
         {
             var label = Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request";
-            var text = $"{Editor.Method} {label}";
+            var text = example != null ? $"e.g. {example.Name}" : $"{Editor.Method} {label}";
             return text.Length <= MaxTitleLength ? text : text[..(MaxTitleLength - 1)] + "…";
         }
     }
