@@ -106,7 +106,8 @@ public class RequestSettingsTests
         jar.Add(new Uri("http://b.test/api"), new Cookie("id", "7", "/api"));
         var vm = new CookiesViewModel(jar);
 
-        vm.OpenCommand.Execute(null);
+        vm.Refresh();
+        Assert.Equal("Cookies (3)", vm.Header);
         Assert.Equal(["session", "theme", "id"], vm.Items.Select(c => c.Name).OrderBy(n => n == "id").ThenBy(n => n));
 
         vm.DeleteCommand.Execute(vm.Items.Single(c => c.Name == "session"));
@@ -116,6 +117,7 @@ public class RequestSettingsTests
 
         vm.ClearCommand.Execute(null);
         Assert.Empty(vm.Items);
+        Assert.Equal("Cookies", vm.Header);
         Assert.Equal("", jar.GetCookieHeader(new Uri("http://b.test/api")));
     }
 

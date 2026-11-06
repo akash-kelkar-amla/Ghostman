@@ -4,7 +4,10 @@ using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
-/// <summary>Shows and deletes the cookies the executor keeps between requests (ADR 0023). The jar is in memory only.</summary>
+/// <summary>
+/// Shows and deletes the cookies the executor keeps between requests (ADR 0023), in the response's Cookies tab (ADR 0026).
+/// The jar is in memory only; the list is refreshed after every send.
+/// </summary>
 public class CookiesViewModel : ObservableObject
 {
     readonly CookieContainer jar;
@@ -12,18 +15,17 @@ public class CookiesViewModel : ObservableObject
     public CookiesViewModel(CookieContainer jar)
     {
         this.jar = jar;
-        OpenCommand = new(() => { Refresh(); DialogRequested?.Invoke(); });
         DeleteCommand = new(row => { Expire(row.Cookie); Refresh(); });
         ClearCommand = new(() => { foreach (Cookie c in jar.GetAllCookies()) Expire(c); Refresh(); });
+        Items.CollectionChanged += (_, _) => Raise(nameof(Header));
     }
 
     public ObservableCollection<CookieRow> Items { get; } = new();
-    public RelayCommand OpenCommand { get; }
     public RelayCommand<CookieRow> DeleteCommand { get; }
     public RelayCommand ClearCommand { get; }
 
-    /// <summary>Raised by <see cref="OpenCommand"/>; the view shows the dialog.</summary>
-    public event Action? DialogRequested;
+    /// <summary>The tab's header: "Cookies", with the count once there are any.</summary>
+    public string Header => Items.Count == 0 ? "Cookies" : $"Cookies ({Items.Count})";
 
     public void Refresh()
     {
