@@ -3,6 +3,7 @@ using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
+using Ghostman.Core.Variables;
 using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
@@ -24,19 +25,20 @@ public class MainViewModel : ObservableObject
         Collections = new(data.Collections);
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnv);
+        Variables = new(Environments, data.Globals);
         Sharing = new(data.Collections, sharingClient, signIn);
         Cookies = new(executor.Cookies);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
-        CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(Editor.Request, Environments.Selected)));
+        CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(Editor.Request, ScopeOf(Tabs.Selected))));
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         History.RequestOpened += r => Tabs.Open(r);
-        Collections.VariablesImported += Environments.AddImported;
+        Collections.VariablesRequested += Variables.EditCollection;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.ShareRequested += Sharing.Open;
         Sharing.RequestsUpdated += RefreshTabs;
-        Environments.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
+        Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
         // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.
         foreach (var tab in Tabs.Items) Wire(tab);
@@ -44,7 +46,8 @@ public class MainViewModel : ObservableObject
         {
             if (e.NewItems != null) foreach (RequestTabViewModel tab in e.NewItems) Wire(tab);
         };
-        Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); };
+        Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); FollowSelectedTab(); };
+        FollowSelectedTab();
 
         SaveCommand = new(Save);
         SaveAsCommand = new(() => SaveAs());
@@ -58,6 +61,8 @@ public class MainViewModel : ObservableObject
     public CollectionsViewModel Collections { get; }
     public HistoryViewModel History { get; }
     public EnvironmentsViewModel Environments { get; }
+    /// <summary>What {{variables}} the selected tab can use: environment, its collection, globals (ADR 0024).</summary>
+    public VariablesViewModel Variables { get; }
     public SharingViewModel Sharing { get; }
     public CookiesViewModel Cookies { get; }
 
@@ -181,7 +186,7 @@ public class MainViewModel : ObservableObject
     {
         var request = tab.Editor.Request;
         tab.Response.Status = "Sending...";
-        tab.Response.Show(await executor.ExecuteAsync(request, Environments.Selected, data.Settings, ct));
+        tab.Response.Show(await executor.ExecuteAsync(request, ScopeOf(tab), data.Settings, ct));
         History.Add(request.Clone());
     }
 
@@ -226,10 +231,22 @@ public class MainViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>The collection that stores the tab's request; null for an unsaved or history tab.</summary>
+    Collection? CollectionOf(RequestTabViewModel tab) =>
+        tab.Origin is { } origin ? data.Collections.FirstOrDefault(c => c.Requests.Contains(origin)) : null;
+
+    /// <summary>The variables a tab sends with: active environment, then its collection's, then globals.</summary>
+    EnvironmentSet? ScopeOf(RequestTabViewModel tab) => Variables.ScopeFor(CollectionOf(tab));
+
+    // Suggestions and colours in the shared editor panel follow the selected tab's collection.
+    void FollowSelectedTab() => Variables.Collection = CollectionOf(Tabs.Selected);
+
     void Wire(RequestTabViewModel tab)
     {
         tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
-        tab.Editor.IsKnownVariable = Environments.IsKnown;
+        tab.Editor.IsKnownVariable = name => VariableScope.IsKnown(ScopeOf(tab), name);
+        // Save, Save as or a restore can put the tab's request in another collection: the scope follows.
+        tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RequestTabViewModel.Origin)) { if (tab == Tabs.Selected) FollowSelectedTab(); tab.Editor.RefreshVariables(); } };
         tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
     }
 

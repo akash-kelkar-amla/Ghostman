@@ -29,6 +29,9 @@ public class Collection : INotifyPropertyChanged
     /// <summary>Every folder of the collection, nested ones included (ADR 0021). A request or folder says which folder it is in.</summary>
     public ObservableCollection<Folder> Folders { get; set; } = new();
 
+    /// <summary>Variables for this collection's requests; the active environment wins over them (ADR 0024). Local, not shared.</summary>
+    public ObservableCollection<Variable> Variables { get; set; } = new();
+
     /// <summary>What the tree shows at the top of the collection (folders, then requests). Derived by <see cref="FolderTree"/>, not saved.</summary>
     [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 

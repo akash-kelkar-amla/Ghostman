@@ -25,23 +25,18 @@ public static class PostmanImporter
             var name = Str(Prop(root, "info"), "name");
             var collection = new Collection { Name = name == "" ? "Imported collection" : name };
             var skipped = new Skipped();
-            var variables = ReadVariables(Prop(root, "variable"), collection.Name);
+            if (Prop(root, "variable") is { ValueKind: JsonValueKind.Array } variables)
+                foreach (var v in variables.EnumerateArray())
+                    if (Str(v, "key") is { Length: > 0 } key)
+                        collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
 
             Walk(items, null, Prop(root, "auth"), collection, skipped);
-            return new(collection, skipped.ToWarnings(), variables);
+            return new(collection, skipped.ToWarnings());
         }
     }
 
-    // Collection variables become an environment ("<collection> variables"); null when there are none.
-    static EnvironmentSet? ReadVariables(JsonElement? variables, string collectionName)
-    {
-        if (variables is not { ValueKind: JsonValueKind.Array } list) return null;
-        var env = new EnvironmentSet { Name = collectionName + " variables" };
-        foreach (var v in list.EnumerateArray())
-            if (Str(v, "key") is { Length: > 0 } key)
-                env.Vars.Add(new KeyValue { Key = key, Value = VariableValue(v), Enabled = !Bool(v, "disabled") });
-        return env.Vars.Count == 0 ? null : env;
-    }
+    /// <summary>Postman marks a secret variable with "type": "secret".</summary>
+    internal static bool IsSecret(JsonElement v) => Str(v, "type") == "secret";
 
     static void Walk(JsonElement items, Folder? parent, JsonElement? inheritedAuth, Collection into, Skipped skipped)
     {

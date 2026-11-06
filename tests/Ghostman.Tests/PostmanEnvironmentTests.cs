@@ -54,7 +54,7 @@ public class PostmanEnvironmentTests : IDisposable
     [Fact]
     public void Export_then_import_round_trips()
     {
-        var env = new EnvironmentSet { Name = "Dev", Vars = { new KeyValue { Key = "a", Value = "é \"q\"" }, new KeyValue { Key = "b", Value = "2", Enabled = false } } };
+        var env = new EnvironmentSet { Name = "Dev", Vars = { new Variable { Key = "a", Value = "é \"q\"" }, new Variable { Key = "b", Value = "2", Enabled = false } } };
 
         var back = PostmanEnvironment.Import(PostmanEnvironment.Export(env));
 
@@ -91,7 +91,7 @@ public class PostmanEnvironmentTests : IDisposable
     [Fact]
     public void View_model_export_writes_the_edited_environment()
     {
-        var env = new EnvironmentSet { Name = "a/b", Vars = { new KeyValue { Key = "k", Value = "v" } } };
+        var env = new EnvironmentSet { Name = "a/b", Vars = { new Variable { Key = "k", Value = "v" } } };
         var vm = new EnvironmentsViewModel(new() { env }, "") { Editing = env };
         string? suggested = null;
         var path = Path.Combine(dir, "out.json");
@@ -104,7 +104,7 @@ public class PostmanEnvironmentTests : IDisposable
     }
 
     [Fact]
-    public void Importing_a_collection_with_variables_adds_an_environment()
+    public void Importing_a_collection_with_variables_keeps_them_on_the_collection()   // ADR 0024
     {
         var data = new AppData();
         var vm = new MainViewModel(new MemStore(data), new Ghostman.Core.Http.RequestExecutor(new HttpClient()));
@@ -114,8 +114,9 @@ public class PostmanEnvironmentTests : IDisposable
 
         vm.Collections.ImportCommand.Execute(null);
 
-        Assert.Equal("Shop variables", Assert.Single(vm.Environments.Items).Name);
-        Assert.Contains("Variables added as an environment (1)", vm.Collections.Notice);
+        Assert.Empty(vm.Environments.Items);
+        Assert.Equal("x", Assert.Single(Assert.Single(vm.Collections.Items).Variables).Value);
+        Assert.Contains("1 collection variables", vm.Collections.Notice);
     }
 
     class MemStore(AppData data) : Ghostman.Core.Storage.IAppDataStore
@@ -138,7 +139,9 @@ public class EnvironmentDialogTests
         try
         {
             UiHarness.Pump(dialog);
-            Assert.Equal(1, ((System.Windows.Controls.DataGrid)dialog.FindName("VarGrid")).Items.OfType<object>().Count(i => i is Ghostman.Core.Models.KeyValue));
+            var grid = (System.Windows.Controls.DataGrid)((Ghostman.Views.VariablesGrid)dialog.FindName("VarGrid")).FindName("Grid");
+            Assert.Equal(1, grid.Items.OfType<object>().Count(i => i is Ghostman.Core.Models.Variable));
+            Assert.Contains(grid.Columns, c => (string)c.Header == "Secret");
             var import = (System.Windows.Controls.Button)dialog.FindName("ImportEnvButton");
             var export = (System.Windows.Controls.Button)dialog.FindName("ExportEnvButton");
             Assert.True(import.IsEnabled && export.IsEnabled && import.ActualWidth > 0 && export.ActualWidth > 0);

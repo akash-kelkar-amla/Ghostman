@@ -127,16 +127,16 @@ public class PostmanImporterTests
     {
         var result = Import("""{ "info": { "name": "C" }, "item": [], "variable": [ { "key": "n", "value": 5 }, { "key": "c", "currentValue": "x" } ] }""");
 
-        Assert.Equal(["5", "x"], result.Variables!.Vars.Select(v => v.Value));
+        Assert.Equal(["5", "x"], result.Collection.Variables.Select(v => v.Value));
     }
 
     [Fact]
-    public void Collection_variables_come_back_as_an_environment()
+    public void Collection_variables_stay_with_the_collection()
     {
         var result = Import();
 
-        Assert.Equal("Shop API variables", result.Variables!.Name);
-        Assert.Equal([("baseUrl", "http://x.test", true)], result.Variables.Vars.Select(v => (v.Key, v.Value, v.Enabled)));
+        Assert.Equal("Shop API", result.Collection.Name);
+        Assert.Equal([("baseUrl", "http://x.test", true, false)], result.Collection.Variables.Select(v => (v.Key, v.Value, v.Enabled, v.Secret)));
         Assert.DoesNotContain(result.Warnings, w => w.Contains("variables"));
     }
 

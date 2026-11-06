@@ -14,7 +14,7 @@ namespace Ghostman.Tests;
 
 public class VariableHighlightTests
 {
-    static EnvironmentSet Env(params string[] names) => new() { Name = "e", Vars = new(names.Select(n => new KeyValue { Key = n, Value = "1" })) };
+    static EnvironmentSet Env(params string[] names) => new() { Name = "e", Vars = new(names.Select(n => new Variable { Key = n, Value = "1" })) };
 
     // ---- Core: scanning, flagging, completing ----
 
@@ -61,11 +61,11 @@ public class VariableHighlightTests
     // ---- view models ----
 
     [Fact]
-    public void Environments_know_enabled_variables_and_list_names_by_prefix()
+    public void Scope_knows_enabled_environment_variables_and_lists_names_by_prefix()
     {
         var env = Env("host", "Hostname", "port");
-        env.Vars.Add(new KeyValue { Key = "hidden", Enabled = false });
-        var vm = new EnvironmentsViewModel([env], "e");
+        env.Vars.Add(new Variable { Key = "hidden", Enabled = false });
+        var vm = new VariablesViewModel(new EnvironmentsViewModel([env], "e"), new());
 
         Assert.True(vm.IsKnown("host"));
         Assert.False(vm.IsKnown("hidden"));
@@ -83,7 +83,7 @@ public class VariableHighlightTests
         vm.VariablesChanged += () => raised++;
 
         env.Vars[0].Key = "z";
-        env.Vars.Add(new KeyValue { Key = "n" });
+        env.Vars.Add(new Variable { Key = "n" });
         env.Vars[1].Enabled = false;
         Assert.Equal(3, raised);
 
@@ -97,14 +97,14 @@ public class VariableHighlightTests
     public void The_editor_flags_unknown_body_variables_and_follows_the_environment()
     {
         var env = Env("id");
-        var envs = new EnvironmentsViewModel([env], "e");
+        var envs = new VariablesViewModel(new EnvironmentsViewModel([env], "e"), new());
         var editor = new RequestEditorViewModel { Body = "{\"a\": {{id}}, \"b\": {{nope}}}", IsKnownVariable = envs.IsKnown };
         envs.VariablesChanged += editor.RefreshVariables;
         IEnumerable<JsonTokenKind> Kinds() => editor.BodyColoured!.Tokens.Where(t => t.Kind is JsonTokenKind.Variable or JsonTokenKind.MissingVariable).Select(t => t.Kind);
 
         Assert.Equal([JsonTokenKind.Variable, JsonTokenKind.MissingVariable], Kinds());
 
-        env.Vars.Add(new KeyValue { Key = "nope" });
+        env.Vars.Add(new Variable { Key = "nope" });
 
         Assert.Equal([JsonTokenKind.Variable, JsonTokenKind.Variable], Kinds());
     }
@@ -158,7 +158,7 @@ public class VariableHighlightTests
         UiHarness.Pump(w);
         Assert.Equal(Brush(w, "MissingVariableBrush"), Runs(Url(w)).Single().Colour);
 
-        env.Vars.Add(new KeyValue { Key = "late" });
+        env.Vars.Add(new Variable { Key = "late" });
         UiHarness.Pump(w);
 
         Assert.Equal(Brush(w, "VariableBrush"), Runs(Url(w)).Single().Colour);
@@ -200,7 +200,7 @@ public class VariableHighlightTests
     [Fact]
     public void Grid_cells_show_coloured_variables_too() => UiHarness.InWindow((w, vm) =>
     {
-        vm.Editor.Headers.Add(new KeyValue { Key = "X-Id", Value = "{{nope}}" });
+        vm.Editor.Headers.Add(new Variable { Key = "X-Id", Value = "{{nope}}" });
         var grid = Logical<DataGrid>(w).First(g => ReferenceEquals(g.ItemsSource, vm.Editor.Headers));
         ShowTab(grid);
         UiHarness.Pump(w);
@@ -262,7 +262,7 @@ public class VariableHighlightTests
     // Starts editing the first header row's Key (or Value) cell and types into its box.
     static VariableTextBox EditHeaderCell(Window w, MainViewModel vm, int column, string text)
     {
-        vm.Editor.Headers.Add(new KeyValue());
+        vm.Editor.Headers.Add(new Variable());
         var grid = Logical<DataGrid>(w).First(g => ReferenceEquals(g.ItemsSource, vm.Editor.Headers));
         ShowTab(grid);
         UiHarness.Pump(w);
@@ -281,7 +281,7 @@ public class VariableHighlightTests
     public void A_header_key_cell_offers_used_and_common_header_names_and_enter_replaces_the_text() => UiHarness.InWindow((w, vm) =>
     {
         vm.Tabs.NewCommand.Execute(null);
-        vm.Editor.Headers.Add(new KeyValue { Key = "X-Content-Tenant" });   // used in another open tab
+        vm.Editor.Headers.Add(new Variable { Key = "X-Content-Tenant" });   // used in another open tab
         vm.Tabs.Selected = vm.Tabs.Items[0];
         var box = EditHeaderCell(w, vm, 1, "conte");
         var popup = SuggestionsOf(box);
@@ -328,14 +328,14 @@ public class VariableHighlightTests
         var box = Url(w);
         vm.Editor.Url = "{{host}} {{nope}}";
         UiHarness.Pump(w);
-        Assert.Equal("\"nope\": no environment selected", box.MissingAt(10));   // no environment chosen yet
+        Assert.Equal("\"nope\" is not defined in the globals", box.MissingAt(10));   // no environment, unsaved tab: globals only
 
         vm.Environments.Items.Add(Env("host"));
         vm.Environments.Selected = vm.Environments.Items[0];
 
         Assert.Null(box.MissingAt(2));                                            // defined
         Assert.Null(box.MissingAt(8));                                            // between the two
-        Assert.Equal("\"nope\" is not defined in \"e\"", box.MissingAt(10));
+        Assert.Equal("\"nope\" is not defined in \"e\" or the globals", box.MissingAt(10));
     });
 
     [Fact]
