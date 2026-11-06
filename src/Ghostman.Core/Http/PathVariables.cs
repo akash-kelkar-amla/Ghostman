@@ -13,12 +13,24 @@ public static partial class PathVariables
     [GeneratedRegex(@"(?<=/):([A-Za-z_][A-Za-z0-9_\-]*)")]
     private static partial Regex Segment();
 
-    /// <summary>The <c>:name</c> segments of the URL's path, in order, each once. The query string is ignored.</summary>
-    public static IReadOnlyList<string> Names(string url)
+    static IEnumerable<Match> Matches(string url)
     {
         var q = url.IndexOf('?');
-        var path = q < 0 ? url : url[..q];
-        return [.. Segment().Matches(path).Select(m => m.Groups[1].Value).Distinct()];
+        return Segment().Matches(q < 0 ? url : url[..q]);
+    }
+
+    /// <summary>The <c>:name</c> segments of the URL's path, in order, each once. The query string is ignored.</summary>
+    public static IReadOnlyList<string> Names(string url) => [.. Matches(url).Select(m => m.Groups[1].Value).Distinct()];
+
+    /// <summary>
+    /// Colour tokens for the URL box: each <c>:name</c> segment (colon included) is a <see cref="JsonTokenKind.Variable"/>
+    /// when its Path Params row has a value, else a <see cref="JsonTokenKind.MissingVariable"/> - it would be sent as typed.
+    /// </summary>
+    public static IReadOnlyList<JsonToken> Tokens(string url, IEnumerable<KeyValue> rows)
+    {
+        var filled = rows.Where(r => r.Value != "").Select(r => r.Key).ToHashSet();
+        return [.. Matches(url).Select(m => new JsonToken(m.Index, m.Length,
+            filled.Contains(m.Groups[1].Value) ? JsonTokenKind.Variable : JsonTokenKind.MissingVariable))];
     }
 
     /// <summary>

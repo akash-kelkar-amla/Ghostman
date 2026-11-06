@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Ghostman.Core.Http;
+using Ghostman.Core.Models;
 using Ghostman.Core.Variables;
 using Ghostman.ViewModels;
 
@@ -35,6 +36,18 @@ public class VariableTextBox : TextBox
     public static Func<string, IReadOnlyList<string>>? GetHeaderNames(DependencyObject d) => (Func<string, IReadOnlyList<string>>?)d.GetValue(HeaderNamesProperty);
     public static void SetHeaderNames(DependencyObject d, Func<string, IReadOnlyList<string>>? value) => d.SetValue(HeaderNamesProperty, value);
 
+    /// <summary>
+    /// Path Params rows (ADR 0025), set on the URL box only: its <c>/:name</c> segments are painted like variables,
+    /// red while the row has no value, and repainted as the rows change.
+    /// </summary>
+    public static readonly DependencyProperty PathVariablesProperty = DependencyProperty.Register(
+        nameof(PathVariables), typeof(IEnumerable<KeyValue>), typeof(VariableTextBox),
+        new PropertyMetadata(null, (d, e) => ((VariableTextBox)d).pathWatcher.Watch((IEnumerable<KeyValue>?)e.NewValue)));
+
+    public IEnumerable<KeyValue>? PathVariables { get => (IEnumerable<KeyValue>?)GetValue(PathVariablesProperty); set => SetValue(PathVariablesProperty, value); }
+
+    readonly VariableListWatcher pathWatcher;
+
     /// <summary>True for a header key box: outside a {{variable}} it offers header names that replace the whole text.</summary>
     public bool OffersHeaderNames { get; set; }
 
@@ -47,6 +60,7 @@ public class VariableTextBox : TextBox
 
     public VariableTextBox()
     {
+        pathWatcher = new(() => Paint());
         var frame = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(2), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), Child = list };
         frame.SetResourceReference(Border.BackgroundProperty, "InputBackground");
         frame.SetResourceReference(Border.BorderBrushProperty, "BorderBrushX");
@@ -125,8 +139,12 @@ public class VariableTextBox : TextBox
             overlay.Inlines.Add(run);
             at = to;
         }
-        foreach (var token in VariableScanner.Flag(VariableScanner.Find(Text), Text, name => source?.IsKnown(name) ?? true))
+        var tokens = VariableScanner.Flag(VariableScanner.Find(Text), Text, name => source?.IsKnown(name) ?? true)
+            .Concat(PathVariables is { } rows ? Core.Http.PathVariables.Tokens(Text, rows) : [])
+            .OrderBy(t => t.Start);
+        foreach (var token in tokens)
         {
+            if (token.Start < at) continue;   // overlaps the previous token
             Add(token.Start, null);
             Add(token.Start + token.Length, token.Kind == JsonTokenKind.MissingVariable ? "MissingVariableBrush" : "VariableBrush");
         }

@@ -18,6 +18,16 @@ public class PathVariablesTests
         Assert.Equal(expected, PathVariables.Names(url));
 
     [Fact]
+    public void Tokens_mark_filled_segments_as_variables_and_empty_ones_as_missing()
+    {
+        const string url = "http://h:8080/a/:id/b/:code?x=:q";
+        var tokens = PathVariables.Tokens(url, [new KeyValue { Key = "id", Value = "7" }, new KeyValue { Key = "code" }]);
+
+        Assert.Equal([(":id", JsonTokenKind.Variable), (":code", JsonTokenKind.MissingVariable)],
+            tokens.Select(t => (url.Substring(t.Start, t.Length), t.Kind)));
+    }
+
+    [Fact]
     public void Sync_follows_the_url_and_keeps_typed_values()
     {
         var rows = new ObservableCollection<KeyValue>();
