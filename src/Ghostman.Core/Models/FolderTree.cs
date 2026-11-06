@@ -65,7 +65,13 @@ public static class FolderTree
     }
 
     /// <summary>Path of a folder, e.g. "Auth / Tokens", as shown in pickers.</summary>
-    public static string PathOf(Collection c, Folder folder)
+    public static string PathOf(Collection c, Folder folder) => string.Join(" / ", ChainOf(c, folder.Id).Select(f => f.Name));
+
+    /// <summary>
+    /// The folder with <paramref name="folderId"/> and its parents, outermost first, as the tree shows them (a folder
+    /// whose parent is gone sits at the root). Empty for null or an unknown id, i.e. directly in the collection.
+    /// </summary>
+    public static List<Folder> ChainOf(Collection c, string? folderId)
     {
         var layout = LayoutOf(c);
         var parentOf = new Dictionary<string, Folder>();
@@ -73,9 +79,9 @@ public static class FolderTree
             foreach (var f in list)
                 if (parent != Root && c.Folders.FirstOrDefault(x => x.Id == parent) is { } p) parentOf[f.Id] = p;
 
-        var parts = new List<string>();
-        for (Folder? cur = folder; cur != null; cur = parentOf.GetValueOrDefault(cur.Id)) parts.Insert(0, cur.Name);
-        return string.Join(" / ", parts);
+        var chain = new List<Folder>();
+        for (var cur = c.Folders.FirstOrDefault(f => f.Id == folderId); cur != null; cur = parentOf.GetValueOrDefault(cur.Id)) chain.Insert(0, cur);
+        return chain;
     }
 
     /// <summary>
