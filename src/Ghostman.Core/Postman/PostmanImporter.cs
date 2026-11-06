@@ -100,6 +100,13 @@ public static class PostmanImporter
                     def.Params.Add(new KeyValue { Key = key, Value = Str(p, "value"), Enabled = !Bool(p, "disabled") });
         }
         else if (q >= 0) AddQueryString(raw[(q + 1)..], def);
+
+        // Postman keeps the values of the URL's /:name segments in url.variable.
+        if (Prop(u, "variable") is { ValueKind: JsonValueKind.Array } pathVariables)
+            foreach (var v in pathVariables.EnumerateArray())
+                if (Str(v, "key") is { Length: > 0 } key)
+                    def.PathVariables.Add(new KeyValue { Key = key, Value = Str(v, "value") });
+        Http.PathVariables.Sync(def.Url, def.PathVariables);
     }
 
     static void SplitUrl(string raw, RequestDef def)

@@ -66,9 +66,16 @@ public class VariableTextBox : TextBox
         Unloaded += (_, _) => Watch();
         TextChanged += (_, _) => { Paint(); Suggest(); };
         SelectionChanged += (_, _) => Suggest();
-        // Hovering an undefined variable explains why it is red; elsewhere the box keeps the tooltip it was given.
+        // Hovering a variable shows its value and scope, or why it is red; elsewhere the box keeps the tooltip it was given.
+        // The tip is rebuilt only when the hovered variable changes, so an open tooltip does not flicker.
         Loaded += (_, _) => normalTip ??= ToolTip;
-        MouseMove += (_, e) => ToolTip = MissingAt(GetCharacterIndexFromPoint(e.GetPosition(this), false)) ?? normalTip;
+        MouseMove += (_, e) =>
+        {
+            var name = VariableAt(GetCharacterIndexFromPoint(e.GetPosition(this), false));
+            if (name == hovered && name != null) return;
+            hovered = name;
+            ToolTip = name == null ? normalTip : TipFor(name);
+        };
         LostKeyboardFocus += (_, _) => popup.IsOpen = false;
         // The painted copy follows the box's horizontal scrolling.
         AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
@@ -105,6 +112,7 @@ public class VariableTextBox : TextBox
 
     void Paint()
     {
+        hovered = null;   // text or variables changed: the next mouse move rebuilds the hover card
         if (overlay == null) return;
         overlay.Inlines.Clear();
         var source = GetSource(this);
@@ -125,18 +133,30 @@ public class VariableTextBox : TextBox
         Add(Text.Length, null);
     }
 
-    /// <summary>What to say about the variable under character <paramref name="index"/> when it is not defined; null when there is none or it is.</summary>
-    public string? MissingAt(int index)
+    string? hovered;
+
+    /// <summary>The name of the {{variable}} covering character <paramref name="index"/>; null when there is none.</summary>
+    public string? VariableAt(int index)
     {
-        if (GetSource(this) is not { } source) return null;
         foreach (var t in VariableScanner.Find(Text))
-        {
-            if (index < t.Start || index >= t.Start + t.Length) continue;
-            var name = VariableScanner.NameOf(Text.Substring(t.Start, t.Length));
-            if (source.IsKnown(name)) return null;
-            return source.MissingMessage(name);
-        }
+            if (index >= t.Start && index < t.Start + t.Length)
+                return VariableScanner.NameOf(Text.Substring(t.Start, t.Length));
         return null;
+    }
+
+    /// <summary>What to say about the variable under character <paramref name="index"/> when it is not defined; null when there is none or it is.</summary>
+    public string? MissingAt(int index) =>
+        GetSource(this) is { } source && VariableAt(index) is { } name && !source.IsKnown(name) ? source.MissingMessage(name) : null;
+
+    /// <summary>The hover card for {{name}}: its value with the scope it comes from underneath, or why it is undefined.</summary>
+    public object? TipFor(string name)
+    {
+        if (GetSource(this) is not { } source) return normalTip;
+        if (source.Lookup(name) is not var (value, scope)) return source.MissingMessage(name);
+        var valueText = new TextBlock { Text = value, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Cascadia Mono, Consolas") };
+        var scopeText = new TextBlock { Text = scope, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
+        scopeText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        return new StackPanel { Children = { valueText, scopeText } };
     }
 
     void Suggest()

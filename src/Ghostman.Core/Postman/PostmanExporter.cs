@@ -191,6 +191,18 @@ public static class PostmanExporter
             }
             w.WriteEndArray();
         }
+        if (r.PathVariables.Count > 0)
+        {
+            w.WriteStartArray("variable");
+            foreach (var p in r.PathVariables)
+            {
+                w.WriteStartObject();
+                w.WriteString("key", p.Key);
+                w.WriteString("value", p.Value);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 

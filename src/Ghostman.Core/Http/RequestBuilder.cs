@@ -16,7 +16,7 @@ public static class RequestBuilder
         if (auth.Type == AuthType.ApiKey && auth.InQuery)
             query.Add((Resolve(auth.KeyName, env), Resolve(auth.KeyValue, env)));
 
-        var url = Resolve(r.Url, env);
+        var url = PathVariables.Apply(Resolve(r.Url, env), r.PathVariables, v => Resolve(v, env));
         if (query.Count > 0)
             url += (url.Contains('?') ? "&" : "?") + string.Join("&", query.Select(q => $"{Uri.EscapeDataString(q.Item1)}={Uri.EscapeDataString(q.Item2)}"));
 
