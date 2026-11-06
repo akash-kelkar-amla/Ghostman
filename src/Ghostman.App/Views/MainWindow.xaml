@@ -248,14 +248,63 @@
                     <TabControl.ContentTemplate><DataTemplate><Grid/></DataTemplate></TabControl.ContentTemplate>
                 </TabControl>
             </DockPanel>
-            <!-- A grid, not a dock panel: in a narrow window the name box gives up its width first and the URL box keeps a usable minimum. -->
+            <!-- Breadcrumb: where the request is stored (collection > folders), then its name, which is edited in place.
+                 Enter saves (renames a stored request; asks where to store a new one), like Ctrl+S. -->
+            <DockPanel Margin="0,6,0,2" MinHeight="30">
+                <Button x:Name="SaveAsButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE792;" Margin="4,0,0,0" ToolTip="Save as... (Ctrl+Shift+S): always asks, stores a new copy" Command="{Binding SaveAsCommand}"/>
+                <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}"/>
+                <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="3" Padding="3,0" Margin="2,0,8,0" VerticalAlignment="Center">
+                    <TextBlock Text="HTTP" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
+                </Border>
+                <ItemsControl x:Name="Breadcrumb" DockPanel.Dock="Left" ItemsSource="{Binding Breadcrumb}" VerticalAlignment="Center" Focusable="False">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding}" Foreground="{DynamicResource MutedBrush}" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="8,1,8,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- The name looks like text; hovering shows an outline and editing an accent underline, so it reads as editable. -->
+                <Grid HorizontalAlignment="Left" MinWidth="160">
+                    <Border x:Name="RequestNameShell" CornerRadius="4" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=RequestNameBox}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=RequestNameBox}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                    <TextBox x:Name="RequestNameBox" Margin="1" BorderThickness="0" Background="Transparent" FontWeight="SemiBold" FontSize="14" Padding="4,2" MinHeight="0"
+                             AutomationProperties.Name="Request name"
+                             ToolTip="Request name: edit it and press Enter (or Ctrl+S) to rename and save"
+                             Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding SaveCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <TextBlock Text="Untitled request" Margin="8,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=RequestNameBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </DockPanel>
+            <!-- A grid, not a dock panel: in a narrow window the URL box keeps a usable minimum. -->
             <Grid Margin="0,4,0,10" MinHeight="36">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="3*" MinWidth="110"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*" MinWidth="30" MaxWidth="164"/>
+                    <ColumnDefinition Width="*" MinWidth="110"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
@@ -280,19 +329,6 @@
                             Visibility="{Binding Tabs.Selected.IsSending, Converter={StaticResource BoolToVisibility}}"/>
                 </Grid>
                 <Button x:Name="CodeButton" Style="{DynamicResource QuietButton}" Grid.Column="3" Content="&lt;/&gt;" Width="40" Padding="0" Margin="4,0,0,0" ToolTip="Show as code: cURL, PowerShell, C#, fetch" Command="{Binding CodeCommand}"/>
-                <TextBox x:Name="RequestNameBox" Grid.Column="4" Margin="4,0,0,0" ToolTip="Request name" Text="{Binding Editor.Name, UpdateSourceTrigger=PropertyChanged}"/>
-                <TextBlock Grid.Column="4" Text="Request name" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Text, ElementName=RequestNameBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-                <Button x:Name="SaveButton" Grid.Column="5" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0" ToolTip="Save (Ctrl+S)" Command="{Binding SaveCommand}"/>
-                <Button x:Name="SaveAsButton" Style="{DynamicResource IconButton}" Grid.Column="6" Content="&#xE792;" Margin="4,0,0,0" ToolTip="Save as... (Ctrl+Shift+S): always asks, stores a new copy" Command="{Binding SaveAsCommand}"/>
             </Grid>
             </StackPanel>
 

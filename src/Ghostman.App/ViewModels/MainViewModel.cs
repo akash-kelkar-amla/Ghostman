@@ -36,6 +36,7 @@ public class MainViewModel : ObservableObject
         History.RequestOpened += r => Tabs.Open(r);
         Collections.VariablesRequested += Variables.EditCollection;
         Collections.RequestRenamed += OnRequestRenamed;
+        Collections.TreeChanged += () => Raise(nameof(Breadcrumb));
         Collections.ShareRequested += Sharing.Open;
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
@@ -239,8 +240,21 @@ public class MainViewModel : ObservableObject
     /// <summary>The variables a tab sends with: active environment, then its collection's, then globals.</summary>
     EnvironmentSet? ScopeOf(RequestTabViewModel tab) => Variables.ScopeFor(CollectionOf(tab));
 
-    // Suggestions and colours in the shared editor panel follow the selected tab's collection.
-    void FollowSelectedTab() => Variables.Collection = CollectionOf(Tabs.Selected);
+    // Suggestions and colours in the shared editor panel, and the breadcrumb, follow the selected tab's collection.
+    void FollowSelectedTab()
+    {
+        Variables.Collection = CollectionOf(Tabs.Selected);
+        Raise(nameof(Breadcrumb));
+    }
+
+    /// <summary>
+    /// Where the selected tab's request is stored: the collection, then its folders, outermost first. The view shows it
+    /// before the editable request name. Empty for an unsaved or history tab.
+    /// </summary>
+    public IReadOnlyList<string> Breadcrumb =>
+        Tabs.Selected.Origin is { } origin && CollectionOf(Tabs.Selected) is { } c
+            ? [c.Name, .. FolderTree.ChainOf(c, origin.FolderId).Select(f => f.Name)]
+            : [];
 
     void Wire(RequestTabViewModel tab)
     {

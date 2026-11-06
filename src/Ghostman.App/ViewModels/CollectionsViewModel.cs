@@ -266,6 +266,7 @@ public class CollectionsViewModel : ObservableObject
         PropertyChangedEventHandler onItem = (_, e) =>
         {
             if (e.PropertyName is "FolderId" or "ParentId" or "" or null) Rebuild(collection);
+            else if (e.PropertyName == nameof(Folder.Name)) TreeChanged?.Invoke();
         };
         void Hook(System.Collections.IEnumerable items) { foreach (INotifyPropertyChanged i in items) i.PropertyChanged += onItem; }
         void Unhook(System.Collections.IEnumerable items) { foreach (INotifyPropertyChanged i in items) i.PropertyChanged -= onItem; }
@@ -283,7 +284,14 @@ public class CollectionsViewModel : ObservableObject
         Rebuild(collection);
     }
 
-    void Rebuild(Collection collection) => FolderTree.Rebuild(collection, IsFiltering ? Matches : null);
+    void Rebuild(Collection collection)
+    {
+        FolderTree.Rebuild(collection, IsFiltering ? Matches : null);
+        TreeChanged?.Invoke();
+    }
+
+    /// <summary>Raised when an item moves, is added or removed, or a collection, folder or request is renamed - where a request sits, or what its path reads, may have changed.</summary>
+    public event Action? TreeChanged;
 
     bool Matches(RequestDef request) => !IsFiltering || request.Name.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
@@ -301,6 +309,7 @@ public class CollectionsViewModel : ObservableObject
         {
             case Collection c when Ask(c.Name) is { } name:
                 c.Name = name;
+                TreeChanged?.Invoke();
                 break;
             case Folder f when Ask(f.Name) is { } name:
                 f.Name = name;
