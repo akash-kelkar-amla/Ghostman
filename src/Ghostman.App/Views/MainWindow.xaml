@@ -419,27 +419,102 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
-                <TabItem Header="Auth">
-                    <StackPanel Margin="8" DataContext="{Binding Editor.Auth}">
-                        <ComboBox x:Name="AuthTypePicker" Width="160" HorizontalAlignment="Left"
-                                  ItemsSource="{x:Static vm:RequestEditorViewModel.AuthTypes}" SelectedItem="{Binding Type}"/>
-                        <TextBlock Text="Bearer token" Margin="0,8,0,0"/><views:VariableTextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="Basic username" Margin="0,6,0,0"/><views:VariableTextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}"/>
-                        <DockPanel>
-                            <CheckBox x:Name="ShowPasswordCheck" DockPanel.Dock="Right" Content="Show" Margin="8,0,0,0" VerticalAlignment="Bottom"/>
-                            <TextBlock Text="Basic password"/>
-                        </DockPanel>
-                        <!-- Masked by default, like Postman; Show swaps in the box with {{variable}} help. -->
-                        <Grid>
-                            <PasswordBox x:Name="AuthPassMasked" mvvm:PasswordBinding.Password="{Binding Pass, Mode=TwoWay}" AutomationProperties.Name="Basic password"
-                                         Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource InvertedBool}}"/>
-                            <views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"
-                                                   Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource BoolToVisibility}}"/>
-                        </Grid>
-                        <TextBlock Text="API key name" Margin="0,6,0,0"/><views:VariableTextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Text="API key value"/><views:VariableTextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}"/>
-                        <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send API key in query string" IsChecked="{Binding InQuery}" Margin="0,4,0,0"/>
-                        <TextBlock Text="Only the fields for the selected type are used." Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
+                <TabItem Header="Authorization">
+                    <!-- Only the selected method's fields show; "No Auth" shows none. Sections follow the picker itself, as
+                         AuthDef does not raise change notifications. Every method keeps its values while hidden. -->
+                    <StackPanel Margin="8" Width="460" HorizontalAlignment="Left" DataContext="{Binding Editor.Auth}">
+                        <StackPanel.Resources>
+                            <Style x:Key="FieldLabel" TargetType="TextBlock">
+                                <Setter Property="Margin" Value="0,8,0,3"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Style>
+                        </StackPanel.Resources>
+                        <TextBlock Text="Auth Type" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                        <ComboBox x:Name="AuthTypePicker" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Auth type"
+                                  ItemsSource="{x:Static vm:RequestEditorViewModel.AuthTypes}" SelectedItem="{Binding Type}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock>
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.None}"><Setter Property="Text" Value="No Auth"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Bearer}"><Setter Property="Text" Value="Bearer Token"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Basic}"><Setter Property="Text" Value="Basic Auth"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.ApiKey}"><Setter Property="Text" Value="API Key"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <TextBlock x:Name="NoAuthNote" Text="This request does not use any authorization." Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.None}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <StackPanel x:Name="BearerSection" Margin="0,12,0,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Bearer}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="Token" Style="{StaticResource FieldLabel}"/>
+                            <views:VariableTextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Bearer token"/>
+                            <TextBlock Text="Sent as the Authorization header: Bearer &lt;token&gt;." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="BasicSection" Margin="0,12,0,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Basic}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="Username" Style="{StaticResource FieldLabel}"/>
+                            <views:VariableTextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Basic username"/>
+                            <DockPanel>
+                                <CheckBox x:Name="ShowPasswordCheck" DockPanel.Dock="Right" Content="Show" Margin="8,0,0,3" VerticalAlignment="Bottom"/>
+                                <TextBlock Text="Password" Style="{StaticResource FieldLabel}"/>
+                            </DockPanel>
+                            <!-- Masked by default, like Postman; Show swaps in the box with {{variable}} help. -->
+                            <Grid>
+                                <PasswordBox x:Name="AuthPassMasked" mvvm:PasswordBinding.Password="{Binding Pass, Mode=TwoWay}" AutomationProperties.Name="Basic password"
+                                             Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource InvertedBool}}"/>
+                                <views:VariableTextBox x:Name="AuthPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}"
+                                                       Visibility="{Binding IsChecked, ElementName=ShowPasswordCheck, Converter={StaticResource BoolToVisibility}}"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ApiKeySection" Margin="0,12,0,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.ApiKey}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="Key" Style="{StaticResource FieldLabel}"/>
+                            <views:VariableTextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="API key name"/>
+                            <TextBlock Text="Value" Style="{StaticResource FieldLabel}"/>
+                            <views:VariableTextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="API key value"/>
+                            <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send in the query string instead of a header" IsChecked="{Binding InQuery}" Margin="0,10,0,0"/>
+                        </StackPanel>
                     </StackPanel>
                 </TabItem>
                 <TabItem Header="Body">

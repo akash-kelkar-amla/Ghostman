@@ -22,7 +22,7 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 - Verify: disabled rows are not sent; empty key ignored; duplicate keys both sent in order; empty value (`a=`) vs no value; special characters are encoded exactly once (`& = + % ' " é 日本`); header names are case-insensitive; a user `Content-Type` wins over the automatic one; headers Postman sends automatically (User-Agent, Accept, Accept-Encoding, Connection, Host) - note what Ghostman sends instead; grid editing: commit on Tab/Enter, Esc cancels, delete key, paste a multi-line block, undo.
 
 ### 3. Auth
-- None, Bearer, Basic, API Key (header or query), all with `{{variables}}`.
+- **Authorization** tab: Auth Type picker (No Auth, Bearer Token, Basic Auth, API Key); only the selected type's fields show (No Auth: a one-line note, no fields), and each type keeps its values while hidden. API Key: header or query; all fields take `{{variables}}`.
 - Verify against `/auth/*` endpoints: Bearer sends `Authorization: Bearer <token>` (no double prefix if the user typed "Bearer "); Basic base64 of `user:pass` incl. unicode and `:` in the password; API key in header vs query, key name with spaces; switching type keeps the other types' fields but only the selected type is sent; empty token behaviour (Postman omits the header). Passwords are shown in clear text (Postman masks them) - record as deviation.
 
 ### 4. Body
