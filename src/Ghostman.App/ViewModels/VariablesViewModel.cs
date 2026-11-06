@@ -49,6 +49,21 @@ public class VariablesViewModel : ObservableObject
 
     public IReadOnlyList<string> Names(string prefix) => VariableScope.Names(ScopeFor(collection), prefix);
 
+    /// <summary>
+    /// The value Send would use for {{name}} and the scope it comes from (e.g. <c>Environment "Dev"</c>), following
+    /// the lookup order; a secret's value is masked. Null when the name is not defined.
+    /// </summary>
+    public (string Value, string Scope)? Lookup(string name)
+    {
+        static Variable? In(IEnumerable<Variable>? list, string name) => list?.FirstOrDefault(v => v.Enabled && v.Key == name);
+        var (found, scope) = In(Environments.Selected?.Vars, name) is { } e ? (e, $"Environment \"{Environments.Selected!.Name}\"")
+            : In(collection?.Variables, name) is { } c ? (c, $"Collection \"{collection!.Name}\"")
+            : In(Globals, name) is { } g ? (g, "Globals")
+            : (null, "");
+        if (found == null) return null;
+        return (found.Secret ? "••••••••" : found.Value == "" ? "(empty)" : found.Value, scope);
+    }
+
     /// <summary>Why a {{name}} is red: the places it was looked for.</summary>
     public string MissingMessage(string name)
     {

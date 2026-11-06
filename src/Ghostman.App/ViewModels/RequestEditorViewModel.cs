@@ -24,7 +24,7 @@ public class RequestEditorViewModel : ObservableObject
 
     public string Name { get => Request.Name; set { Request.Name = value; Raise(); } }
     public string Method { get => Request.Method; set { Request.Method = value; Raise(); } }
-    public string Url { get => Request.Url; set { Request.Url = value; Raise(); } }
+    public string Url { get => Request.Url; set { Request.Url = value; Raise(); SyncPathVariables(); } }
     public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); RaiseBodyColoured(); } }
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); RaiseBodyColoured(); } }
 
@@ -44,6 +44,17 @@ public class RequestEditorViewModel : ObservableObject
         Raise(nameof(UseColouredBody));
     }
     public ObservableCollection<KeyValue> Params => Request.Params;
+
+    /// <summary>One row per <c>/:name</c> segment of the URL (ADR 0025); the user fills in the values.</summary>
+    public ObservableCollection<KeyValue> PathVariables => Request.PathVariables;
+    public bool HasPathVariables => PathVariables.Count > 0;
+
+    void SyncPathVariables()
+    {
+        var had = HasPathVariables;
+        Core.Http.PathVariables.Sync(Url, PathVariables);
+        if (had != HasPathVariables) Raise(nameof(HasPathVariables));
+    }
     public ObservableCollection<KeyValue> Headers => Request.Headers;
     public AuthDef Auth => Request.Auth;
 
@@ -111,6 +122,7 @@ public class RequestEditorViewModel : ObservableObject
         var (name, folder) = (Request.Name, Request.FolderId);
         Request.CopyFrom(parsed);
         (Request.Name, Request.FolderId) = (name, folder);
+        Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);
         BeautifyMessage = "";
         Raise(string.Empty);
         return true;
@@ -120,6 +132,7 @@ public class RequestEditorViewModel : ObservableObject
     {
         BeautifyMessage = "";
         Request = request.Clone();
+        Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);   // requests saved before path params existed
         Raise(string.Empty); // refresh every binding
     }
 }

@@ -46,6 +46,21 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";
     public ObservableCollection<KeyValue> Params { get; set; } = new();
+
+    /// <summary>Values for the URL's <c>/:name</c> segments (ADR 0025), kept in step with the URL by the editor.</summary>
+    [JsonIgnore] public ObservableCollection<KeyValue> PathVariables { get; set; } = new();
+
+    /// <summary>
+    /// <see cref="PathVariables"/> as stored: left out while empty, so requests without path variables serialize - and
+    /// hash - exactly as before, and a shared collection does not look edited.
+    /// </summary>
+    [JsonPropertyName("PathVariables"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ObservableCollection<KeyValue>? StoredPathVariables
+    {
+        get => PathVariables.Count == 0 ? null : PathVariables;
+        set => PathVariables = value ?? new();
+    }
+
     public ObservableCollection<KeyValue> Headers { get; set; } = new();
     public string Body { get; set; } = "";
     public BodyType BodyType { get; set; } = BodyType.Raw;
@@ -93,6 +108,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Method = o.Method;
         Url = o.Url;
         Params = o.Params;
+        PathVariables = o.PathVariables;
         Headers = o.Headers;
         Body = o.Body;
         BodyType = o.BodyType;
