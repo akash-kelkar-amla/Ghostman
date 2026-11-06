@@ -27,6 +27,8 @@ public class CollectionsViewModel : ObservableObject
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(MoveTo);
         NewFolderCommand = new(NewFolder);
+        NewFolderInCommand = new(c => NewFolderIn(c));
+        NewCollectionCommand = new(NewCollection);
         SortCommand = new(SortRequests);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         VariablesCommand = new(() => { if (Selected is Collection c) VariablesRequested?.Invoke(c); });
@@ -52,6 +54,20 @@ public class CollectionsViewModel : ObservableObject
     public RelayCommand DuplicateCommand { get; }
     public RelayCommand<MoveTarget> MoveCommand { get; }
     public RelayCommand NewFolderCommand { get; }
+    /// <summary>New folder at the root of the given collection (the sidebar's New menu).</summary>
+    public RelayCommand<Collection> NewFolderInCommand { get; }
+    /// <summary>Asks for a name and adds a collection (the sidebar's New menu).</summary>
+    public RelayCommand NewCollectionCommand { get; }
+
+    /// <summary>Set by the view: asks for a new collection's name; null when cancelled.</summary>
+    public Func<string?>? AskCollectionName { get; set; }
+
+    void NewCollection()
+    {
+        var name = AskCollectionName?.Invoke()?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        Create(UniqueName(name, Items.Select(c => c.Name))).IsExpanded = true;
+    }
     public RelayCommand<RequestSort> SortCommand { get; }
     public RelayCommand ClearFilterCommand { get; }
     public RelayCommand ShareCommand { get; }
@@ -376,7 +392,12 @@ public class CollectionsViewModel : ObservableObject
             Folder f => (OwnerOf(f), f),
             _ => (null, null),
         };
-        if (collection == null) return;
+        if (collection != null) NewFolderIn(collection, parent);
+    }
+
+    /// <summary>Asks for a name and adds a folder to <paramref name="collection"/>, inside <paramref name="parent"/> or at its root.</summary>
+    public void NewFolderIn(Collection collection, Folder? parent = null)
+    {
         var name = AskFolderName?.Invoke()?.Trim();
         if (string.IsNullOrEmpty(name)) return;
         collection.AddFolder(UniqueName(name, collection.Folders.Where(f => f.ParentId == parent?.Id).Select(f => f.Name)), parent);

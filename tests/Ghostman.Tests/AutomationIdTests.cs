@@ -13,7 +13,7 @@ public class AutomationIdTests
         "BodyTypePicker", "RawLanguagePicker", "BeautifyButton", "RawBodyBox", "RawBodyColoured", "UrlEncodedGrid", "FormDataGrid",
         "StatusText", "NoticeText", "SaveResponseButton", "ExportResponseButton", "ViewModePicker", "CopyButton", "SearchBox",
         "ResponseBodyColoured", "ResponseBody", "ResponseTree", "ResponseHeadersBox",
-        "CancelSendButton", "CodeButton", "PathParamsGrid", "Breadcrumb", "CookieGrid", "ResponseCookiesTab", "DeleteCookieButton", "ClearCookiesButton", "SettingsButton", "AuthPassMasked", "ShowPasswordCheck",
+        "CancelSendButton", "CodeButton", "PathParamsGrid", "SidebarNewButton", "Breadcrumb", "CookieGrid", "ResponseCookiesTab", "DeleteCookieButton", "ClearCookiesButton", "SettingsButton", "AuthPassMasked", "ShowPasswordCheck",
     ];
 
     [Fact]

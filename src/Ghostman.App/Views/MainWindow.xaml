@@ -173,6 +173,8 @@
                     </ItemsControl>
                 </ScrollViewer>
             </StackPanel>
+            <!-- New request sits on the Collections / History header row, at its right end. -->
+            <Grid>
             <TabControl>
                 <TabItem Header="Collections">
                     <DockPanel>
@@ -249,6 +251,33 @@
                     </ListBox>
                 </TabItem>
             </TabControl>
+            <!-- New: a drop-down of what can be added - a request, a folder in an existing collection, a collection. -->
+            <Button x:Name="SidebarNewButton" Style="{DynamicResource QuietButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,0,0" Padding="8,0"
+                    ToolTip="Create a request, folder or collection" AutomationProperties.Name="New" Click="SidebarNewButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                    <TextBlock Text="New" VerticalAlignment="Center"/>
+                    <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="8" VerticalAlignment="Center" Margin="6,2,0,0"/>
+                </StackPanel>
+                <Button.ContextMenu>
+                    <ContextMenu x:Name="NewMenu">
+                        <MenuItem x:Name="NewRequestMenuItem" Header="Request" InputGestureText="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
+                        <!-- One entry per collection; picking one asks for the folder's name. -->
+                        <MenuItem x:Name="NewFolderMenuItem" Header="Folder in" ItemsSource="{Binding Collections.Items}" DisplayMemberPath="Name"
+                                  Tag="{Binding Collections}"
+                                  IsEnabled="{Binding HasItems, RelativeSource={RelativeSource Self}}">
+                            <MenuItem.ItemContainerStyle>
+                                <Style TargetType="MenuItem">
+                                    <Setter Property="Command" Value="{Binding Tag.NewFolderInCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                    <Setter Property="CommandParameter" Value="{Binding}"/>
+                                </Style>
+                            </MenuItem.ItemContainerStyle>
+                        </MenuItem>
+                        <MenuItem x:Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+            </Grid>
         </DockPanel>
         </Border>
 
@@ -259,8 +288,9 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <StackPanel>
             <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="New request tab (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
                 <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
+                <!-- New request sits right after the last tab, like a browser; with too many tabs for one line it moves to the next. -->
+                <WrapPanel>
                 <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0">
                     <TabControl.ItemTemplate>
                         <DataTemplate>
@@ -272,6 +302,8 @@
                     </TabControl.ItemTemplate>
                     <TabControl.ContentTemplate><DataTemplate><Grid/></DataTemplate></TabControl.ContentTemplate>
                 </TabControl>
+                <Button x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip="New request (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
+                </WrapPanel>
             </DockPanel>
             <!-- Breadcrumb: where the request is stored (collection > folders), then its name, which is edited in place.
                  Enter saves (renames a stored request; asks where to store a new one), like Ctrl+S. -->
