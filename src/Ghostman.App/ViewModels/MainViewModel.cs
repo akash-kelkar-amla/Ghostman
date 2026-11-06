@@ -33,6 +33,8 @@ public class MainViewModel : ObservableObject
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
+        Collections.ExampleOpened += (r, example) => Tabs.Open(r, r).Response.ShowSaved(example);
+        Collections.ExampleDeleted += OnExampleDeleted;
         History.RequestOpened += r => Tabs.Open(r);
         Collections.VariablesRequested += Variables.EditCollection;
         Collections.RequestRenamed += OnRequestRenamed;
@@ -300,7 +302,6 @@ public class MainViewModel : ObservableObject
         var name = AskRename?.Invoke(saved.Name)?.Trim();
         if (string.IsNullOrEmpty(name) || name == saved.Name) return;
         saved.Name = name;
-        response.Refresh();
         response.Notice = "Renamed.";
     }
 
@@ -309,9 +310,18 @@ public class MainViewModel : ObservableObject
         var tab = Tabs.Selected;
         if (tab.Response.SelectedSaved is not { } saved || tab.Origin == null) return;
         tab.Origin.SavedResponses.Remove(saved);
-        if (tab.Origin.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
-        else tab.Response.Clear();
+        OnExampleDeleted(tab.Origin, saved);
         tab.Response.Notice = "Saved response deleted.";
+    }
+
+    // Every tab showing a deleted example moves to the request's latest remaining one, or clears.
+    void OnExampleDeleted(RequestDef owner, SavedResponse example)
+    {
+        foreach (var tab in Tabs.Items.Where(t => t.Response.SelectedSaved == example))
+        {
+            if (owner.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
+            else tab.Response.Clear();
+        }
     }
 
     void ExportResponse()

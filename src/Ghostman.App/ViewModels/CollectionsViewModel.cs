@@ -151,8 +151,22 @@ public class CollectionsViewModel : ObservableObject
                 currentFolder = r.FolderId is { } id ? current?.Folders.FirstOrDefault(x => x.Id == id) : null;
                 RequestOpened?.Invoke(r);
                 break;
+            case SavedResponse s when OwnerOfExample(s) is { } owner:
+                current = OwnerOf(owner);
+                currentFolder = owner.FolderId is { } fid ? current?.Folders.FirstOrDefault(x => x.Id == fid) : null;
+                ExampleOpened?.Invoke(owner, s);
+                break;
         }
     }
+
+    /// <summary>A saved response (example) under a request was picked in the tree: open the request showing it.</summary>
+    public event Action<RequestDef, SavedResponse>? ExampleOpened;
+
+    /// <summary>An example was deleted from the tree; open tabs showing it move on.</summary>
+    public event Action<RequestDef, SavedResponse>? ExampleDeleted;
+
+    /// <summary>The stored request a saved response (example) belongs to.</summary>
+    RequestDef? OwnerOfExample(SavedResponse s) => Items.SelectMany(c => c.Requests).FirstOrDefault(r => r.SavedResponses.Contains(s));
 
     /// <summary>The collection that holds a request or folder.</summary>
     Collection? OwnerOf(object item) => item switch
@@ -320,6 +334,9 @@ public class CollectionsViewModel : ObservableObject
                 RequestRenamed?.Invoke(r, old);
                 RefreshFilter();
                 break;
+            case SavedResponse s when OwnerOfExample(s) is { } owner && Ask(s.Name) is { } name:
+                s.Name = name;
+                break;
         }
     }
 
@@ -447,6 +464,10 @@ public class CollectionsViewModel : ObservableObject
                 return;
             case Collection c: Items.Remove(c); break;
             case RequestDef r: Items.First(c => c.Requests.Contains(r)).RemoveRequest(r); break;
+            case SavedResponse s when OwnerOfExample(s) is { } owner:
+                owner.SavedResponses.Remove(s);
+                ExampleDeleted?.Invoke(owner, s);
+                break;
             case Folder f when OwnerOf(f) is { } owner:
                 var inside = FolderTree.SelfAndDescendants(owner, f).Select(x => x.Id).ToHashSet();
                 var count = inside.Count - 1 + owner.Requests.Count(r => r.FolderId is { } id && inside.Contains(id));

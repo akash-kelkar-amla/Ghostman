@@ -191,14 +191,8 @@ public class ResponseViewModel : ObservableObject
     {
         SetSelectedSaved(saved);
         var shown = ResponseResult.FromSaved(saved);
-        Display(shown, $"Saved \"{saved.Name}\" ({saved.SavedAt.ToLocalTime():g}): {Describe(shown)}");
+        Display(shown, Describe(shown));   // which example it is shows in the collection tree, not here
         Notice = "";
-    }
-
-    /// <summary>Re-renders the status line, e.g. after the viewed saved response was renamed.</summary>
-    public void Refresh()
-    {
-        if (selectedSaved != null) ShowSaved(selectedSaved);
     }
 
     public void Clear()

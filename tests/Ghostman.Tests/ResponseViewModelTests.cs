@@ -57,7 +57,7 @@ public class ResponseViewModelTests
         vm.SelectedSaved = saved;
 
         Assert.Same(saved, vm.SelectedSaved);
-        Assert.StartsWith("Saved \"login ok\"", vm.Status);
+        Assert.DoesNotContain("Saved", vm.Status);   // the tree says which example it is; the bar shows only the status
         Assert.Equal("kept", vm.Body);
         Assert.True(vm.HasResponse);     // exportable
         Assert.False(vm.CanSave);        // already stored
@@ -83,18 +83,6 @@ public class ResponseViewModelTests
         vm.SelectedSaved = null;
 
         Assert.Same(saved, vm.SelectedSaved);
-    }
-
-    [Fact]
-    public void Refresh_rerenders_the_status_with_the_current_name()
-    {
-        var saved = Saved("old");
-        var vm = new ResponseViewModel { SelectedSaved = saved };
-
-        saved.Name = "new";
-        vm.Refresh();
-
-        Assert.StartsWith("Saved \"new\"", vm.Status);
     }
 
     [Fact]
