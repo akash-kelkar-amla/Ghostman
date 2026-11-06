@@ -7,13 +7,13 @@ public class AutomationIdTests
 {
     static readonly string[] Names =
     [
-        "UrlBox", "MethodPicker", "SendButton", "SaveButton", "SaveAsButton", "RequestNameBox", "NewTabButton", "TabStrip", "ThemePicker",
+        "UrlBox", "MethodPicker", "SendButton", "SaveButton", "SaveAsButton", "RequestNameBox", "NewTabButton", "TabStrip",
         "EnvironmentPicker", "EditEnvironmentButton", "HistoryList", "Tree", "FilterBox", "ImportButton", "ExportButton",
         "SignInButton", "SharingStatus", "ConflictList", "ParamsGrid", "HeadersGrid", "AuthTypePicker", "AuthTokenBox", "AuthUserBox", "AuthPassBox", "ApiKeyNameBox", "ApiKeyValueBox", "ApiKeyInQueryCheck",
         "BodyTypePicker", "RawLanguagePicker", "BeautifyButton", "RawBodyBox", "RawBodyColoured", "UrlEncodedGrid", "FormDataGrid",
         "StatusText", "NoticeText", "SavedResponsePicker", "SaveResponseButton", "ExportResponseButton", "ViewModePicker", "CopyButton", "SearchBox",
         "ResponseBodyColoured", "ResponseBody", "ResponseTree", "ResponseHeadersBox",
-        "CancelSendButton", "CodeButton", "PathParamsGrid", "Breadcrumb", "CookiesButton", "SettingsButton", "AuthPassMasked", "ShowPasswordCheck",
+        "CancelSendButton", "CodeButton", "PathParamsGrid", "Breadcrumb", "CookieGrid", "ResponseCookiesTab", "DeleteCookieButton", "ClearCookiesButton", "SettingsButton", "AuthPassMasked", "ShowPasswordCheck",
     ];
 
     [Fact]

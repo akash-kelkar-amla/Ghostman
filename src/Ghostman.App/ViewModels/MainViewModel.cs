@@ -188,6 +188,7 @@ public class MainViewModel : ObservableObject
         var request = tab.Editor.Request;
         tab.Response.Status = "Sending...";
         tab.Response.Show(await executor.ExecuteAsync(request, ScopeOf(tab), data.Settings, ct));
+        Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
         History.Add(request.Clone());
     }
 

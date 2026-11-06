@@ -32,7 +32,7 @@ public class QuickWinsWindowTests
     [Fact]
     public void Dialogs_open_with_their_view_models() => UiHarness.InWindow((window, vm) =>
     {
-        foreach (Window dialog in new Window[] { new SettingsDialog(vm.Settings), new CookiesDialog(vm.Cookies), new CodeDialog(new(new RequestDef { Url = "http://x.test" }, null)) })
+        foreach (Window dialog in new Window[] { new SettingsDialog(vm), new CodeDialog(new(new RequestDef { Url = "http://x.test" }, null)) })
         {
             dialog.Left = -30000;
             dialog.Show();
