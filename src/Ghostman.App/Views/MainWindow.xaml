@@ -70,6 +70,20 @@
             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
         </Style>
         <views:NodeStyleSelector x:Key="NodeStyles" Expandable="{StaticResource ExpandableNode}" Plain="{StaticResource PlainNode}"/>
+        <!-- A saved response (example) under its request: same look, and a menu of what applies to it - rename and delete. -->
+        <Style x:Key="ExampleNode" TargetType="TreeViewItem">
+            <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
+            <Setter Property="Tag" Value="{Binding DataContext.Collections, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Setter Property="ContextMenu">
+                <Setter.Value>
+                    <ContextMenu>
+                        <MenuItem Header="Rename..." Command="{Binding PlacementTarget.Tag.RenameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                        <Separator/>
+                        <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    </ContextMenu>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <mvvm:StatusBrushConverter x:Key="StatusBrush"/>
     </Window.Resources>
     <Grid>
@@ -188,7 +202,9 @@
                                Visibility="{Binding Collections.IsFiltering, Converter={StaticResource BoolToVisibility}}">
                         <Run Text="{Binding Collections.MatchCount, Mode=OneWay}"/> matching request(s)
                     </TextBlock>
+                    <!-- No sideways scrolling: selecting a deep or long-named item (an example) must not shift the whole tree left. -->
                     <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
                               ItemContainerStyle="{StaticResource ExpandableNode}">
                         <TreeView.Resources>
@@ -209,8 +225,17 @@
                                     <TextBlock Text="{Binding Name}"/>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
-                            <DataTemplate DataType="{x:Type core:RequestDef}">
+                            <!-- A request holds its saved responses (examples), like Postman; clicking one opens the request showing it. -->
+                            <HierarchicalDataTemplate DataType="{x:Type core:RequestDef}" ItemsSource="{Binding SavedResponses}" ItemContainerStyle="{StaticResource ExampleNode}">
                                 <TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock>
+                            </HierarchicalDataTemplate>
+                            <DataTemplate DataType="{x:Type core:SavedResponse}">
+                                <StackPanel Orientation="Horizontal" Margin="0,1" ToolTip="Saved response (example): click to open the request showing it">
+                                    <Border BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" CornerRadius="2" Padding="2,0" Margin="0,1,6,0" VerticalAlignment="Center">
+                                        <TextBlock Text="e.g." FontSize="9" Foreground="{DynamicResource MutedBrush}"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding Name}"/>
+                                </StackPanel>
                             </DataTemplate>
                         </TreeView.Resources>
                     </TreeView>
@@ -496,12 +521,18 @@
                         IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Export the response body to a file"/>
                 <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0"
                         IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}" ToolTip="Save response (kept with the saved request)"/>
-                <Button DockPanel.Dock="Right" x:Name="DeleteResponseButton" Visibility="{Binding HasItems, ElementName=SavedResponsePicker, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="4,0,0,0"
-                        IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding DeleteResponseCommand}"/>
-                <Button DockPanel.Dock="Right" x:Name="RenameResponseButton" Visibility="{Binding HasItems, ElementName=SavedResponsePicker, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="4,0,0,0"
-                        IsEnabled="{Binding Response.SelectedSaved, Converter={StaticResource NotNull}}" Command="{Binding RenameResponseCommand}"/>
-                <ComboBox x:Name="SavedResponsePicker" Visibility="{Binding HasItems, ElementName=SavedResponsePicker, Converter={StaticResource BoolToVisibility}}" DockPanel.Dock="Right" Width="190" Margin="12,0,0,0" ToolTip="Responses saved with this request"
-                          ItemsSource="{Binding Tabs.Selected.SavedResponses}" SelectedItem="{Binding Response.SelectedSaved}" DisplayMemberPath="Name"/>
+                <!-- Saved responses (examples) are picked in the collection tree; these act on the one shown, if any. -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Response.SelectedSaved}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <Button x:Name="RenameResponseButton" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="4,0,0,0" Command="{Binding RenameResponseCommand}"/>
+                    <Button x:Name="DeleteResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="4,0,0,0" Command="{Binding DeleteResponseCommand}"/>
+                </StackPanel>
                 <TextBlock x:Name="StatusText" DockPanel.Dock="Left" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
                     <TextBlock.Foreground>
                         <MultiBinding Converter="{StaticResource StatusBrush}">

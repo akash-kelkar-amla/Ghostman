@@ -342,7 +342,7 @@ public class MainViewModelTests
         vm.RenameResponseCommand.Execute(null);
 
         Assert.Equal("happy path", data.Collections[0].Requests[0].SavedResponses.Single().Name);
-        Assert.StartsWith("Saved \"happy path\"", vm.Response.Status);
+        Assert.Equal("Renamed.", vm.Response.Notice);
     }
 
     [Fact]
