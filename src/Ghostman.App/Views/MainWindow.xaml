@@ -78,9 +78,39 @@
         <!-- Sidebar -->
         <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,1,0">
         <DockPanel Margin="10">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button x:Name="EditEnvironmentButton" Style="{DynamicResource IconButton}" DockPanel.Dock="Right" Content="&#xE70F;" ToolTip="Edit environments" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"/>
-                <ComboBox x:Name="EnvironmentPicker" ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"/>
+            <!-- Active environment: a caption says what the picker is, each entry shows its variable count,
+                 and an empty selection reads "No environment" instead of a blank box. -->
+            <TextBlock DockPanel.Dock="Top" Text="ENVIRONMENT" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,0,0,4"/>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <Button x:Name="EditEnvironmentButton" Style="{DynamicResource IconButton}" DockPanel.Dock="Right" Content="&#xE713;" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"
+                        ToolTip="Manage environments and globals: add, rename, import, export and edit their variables"/>
+                <Grid>
+                    <ComboBox x:Name="EnvironmentPicker" ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"
+                              AutomationProperties.Name="Active environment"
+                              ToolTip="Active environment: its variables fill {{name}} placeholders in the requests you send">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Run Text="{Binding Vars.Count, Mode=OneWay}"/><Run Text=" vars"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock x:Name="NoEnvironmentHint" Text="No environment" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=EnvironmentPicker}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
                 <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete the selected collection or request" Margin="4,0,0,0" Command="{Binding Collections.DeleteCommand}"/>
