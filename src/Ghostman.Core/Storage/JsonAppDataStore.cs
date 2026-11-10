@@ -13,7 +13,8 @@ public class JsonAppDataStore(string path, Func<DateTime>? now = null) : IAppDat
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     string? lastSaved;   // the JSON last written, so an unchanged autosave does no I/O
-    bool readOnly;       // the file must not be overwritten: unreadable and not set aside, newer than this build, or not backed up
+    /// <summary>The file must not be overwritten: unreadable and not set aside, newer than this build, or not backed up. <see cref="Warning"/> says which.</summary>
+    public bool ReadOnly { get; private set; }
     bool pruneBackups;   // a backup was made by this load: thin out old ones once the migrated data is safely saved
 
     /// <summary>Where the app keeps its data: %APPDATA%\Ghostman\data.json, or the file named by the GHOSTMAN_DATA environment variable (lets a test run use a throw-away file).</summary>
@@ -42,7 +43,7 @@ public class JsonAppDataStore(string path, Func<DateTime>? now = null) : IAppDat
             if (version > DataMigrations.Current)
             {
                 // Reading it would drop whatever this build does not know at the next save (ADR 0028): leave it alone.
-                readOnly = true;
+                ReadOnly = true;
                 var back = Backups().LastOrDefault() is { } bak ? $"\nTo keep using this version, close Ghostman and restore the backup\n{bak}" : "";
                 Warning = $"{path} was written by a newer version of Ghostman (data version {version}; this version reads up to {DataMigrations.Current}). " +
                           $"Update Ghostman to open it. Ghostman started with empty data and will not save, so the file is left as it is.{back}";
@@ -59,7 +60,7 @@ public class JsonAppDataStore(string path, Func<DateTime>? now = null) : IAppDat
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    readOnly = true;
+                    ReadOnly = true;
                     Warning = $"{path} is from an older version of Ghostman and could not be backed up before upgrading it ({e.Message}). " +
                               "Your data is shown, but Ghostman will not save, so the file is left as it is.";
                 }
@@ -80,7 +81,7 @@ public class JsonAppDataStore(string path, Func<DateTime>? now = null) : IAppDat
             }
             catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException)
             {
-                readOnly = true;
+                ReadOnly = true;
                 Warning = $"Your data file {path} could not be read ({e.Message}) and could not be set aside ({moveError.Message}). Ghostman started with empty data and will not save, so the file is left as it is.";
             }
             return new();
@@ -90,7 +91,7 @@ public class JsonAppDataStore(string path, Func<DateTime>? now = null) : IAppDat
     /// <summary>Writes atomically (temp file, then replace): a failed or interrupted save leaves the old file intact. Throws IOException/UnauthorizedAccessException on failure.</summary>
     public void Save(AppData data)
     {
-        if (readOnly) throw new IOException($"Not saving: {path} is kept as it was at start-up.");
+        if (ReadOnly) throw new IOException($"Not saving: {path} is kept as it was at start-up.");
         var json = JsonSerializer.Serialize(data, Options);
         if (json == lastSaved) return;
 
