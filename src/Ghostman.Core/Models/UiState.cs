@@ -13,14 +13,13 @@ public class UiState
 public class TabState
 {
     public RequestDef Request { get; set; } = new();
-    /// <summary>Index of the stored request's collection and of the request in it; -1 when the tab has no stored request.</summary>
-    public int Collection { get; set; } = -1;
-    public int RequestIndex { get; set; } = -1;
+    /// <summary>Id of the stored request this tab edits; null when the tab has none (ADR 0029).</summary>
+    public string? RequestId { get; set; }
     public string ViewMode { get; set; } = "";
     /// <summary>A teammate's change was pulled into the stored request after the tab took it, so Save must still ask after a restart.</summary>
     public bool Stale { get; set; }
-    /// <summary>For an example tab, the example's index in the stored request's saved responses; -1 for a request tab.</summary>
-    public int Example { get; set; } = -1;
+    /// <summary>For an example tab, the id of the saved response it shows; null for a request tab.</summary>
+    public string? ExampleId { get; set; }
 }
 
 public class WindowPlacement

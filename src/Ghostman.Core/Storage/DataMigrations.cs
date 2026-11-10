@@ -15,10 +15,41 @@ public static class DataMigrations
     {
         _ => { }, // 0 -> 1: files written before versions existed; nothing to change but the stamp
         AddIds,   // 1 -> 2: ids on collections, environments and saved responses (ADR 0029)
+        UseIds,   // 2 -> 3: tabs and the active environment refer to ids, not to positions and a name (ADR 0029)
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 2;
+    public const int Current = 3;
+
+    /// <summary>
+    /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active
+    /// environment's name by its id. A position or name that points at nothing becomes no reference, as loading
+    /// treated it before.
+    /// </summary>
+    static void UseIds(JsonObject root)
+    {
+        foreach (var tab in Objects((root["Ui"] as JsonObject)?["Tabs"]))
+        {
+            var request = At(At(root["Collections"], tab["Collection"])?["Requests"], tab["RequestIndex"]);
+            tab["RequestId"] = IdOf(request);
+            tab["ExampleId"] = IdOf(At(request?["SavedResponses"], tab["Example"]));
+            tab.Remove("Collection");
+            tab.Remove("RequestIndex");
+            tab.Remove("Example");
+        }
+
+        var name = Text(root["ActiveEnv"]);
+        root["ActiveEnvId"] = name == null ? null : IdOf(Objects(root["Envs"]).FirstOrDefault(env => Text(env["Name"]) == name));
+        root.Remove("ActiveEnv");
+    }
+
+    /// <summary>The object at position <paramref name="index"/> of a JSON list; null when either is not what it should be.</summary>
+    static JsonObject? At(JsonNode? list, JsonNode? index) =>
+        list is JsonArray items && index is JsonValue v && v.TryGetValue<int>(out var i) && i >= 0 && i < items.Count ? items[i] as JsonObject : null;
+
+    static string? IdOf(JsonObject? item) => Text(item?["Id"]);
+
+    static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     /// <summary>
     /// Gives an id to every collection, environment, saved response, request and folder that has none. Requests and

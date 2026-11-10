@@ -6,11 +6,11 @@ namespace Ghostman.Tests;
 
 public class EnvironmentsViewModelTests
 {
-    static EnvironmentsViewModel Vm(string active = "local") =>
-        new(new ObservableCollection<EnvironmentSet> { new() { Name = "local" } }, active);
+    static EnvironmentsViewModel Vm() =>
+        new(new ObservableCollection<EnvironmentSet> { new() { Id = "local-id", Name = "local" } }, "local-id");
 
     [Fact]
-    public void Preselects_the_active_environment_by_name() => Assert.Equal("local", Vm().Selected?.Name);
+    public void Preselects_the_active_environment_by_id() => Assert.Equal("local", Vm().Selected?.Name);
 
     [Fact]
     public void Adding_in_the_dialog_does_not_change_the_active_environment()

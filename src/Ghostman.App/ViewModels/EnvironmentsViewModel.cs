@@ -11,10 +11,10 @@ public class EnvironmentsViewModel : ObservableObject
     string newName = "", notice = "";
     EnvironmentSet? selected, editing;
 
-    public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string activeName)
+    public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId)
     {
         Items = items;
-        selected = items.FirstOrDefault(e => e.Name == activeName);
+        selected = activeId == null ? null : items.FirstOrDefault(e => e.Id == activeId);
         watcher = new(() => VariablesChanged?.Invoke());
         watcher.Watch(selected?.Vars);
         AddCommand = new(Add);

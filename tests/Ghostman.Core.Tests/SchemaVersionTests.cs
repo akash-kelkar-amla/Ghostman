@@ -115,7 +115,7 @@ public class SchemaVersionTests : IDisposable
         Assert.Empty(data.Collections);
         Assert.Contains("newer version of Ghostman", store.Warning);
         Assert.Throws<IOException>(() => store.Save(data));
-        Assert.Throws<IOException>(() => store.Save(new AppData { ActiveEnv = "x" }));
+        Assert.Throws<IOException>(() => store.Save(new AppData { ActiveEnvId = "x" }));
         Assert.Equal(newer, File.ReadAllText(path));
         Assert.Equal(new[] { "data.json" }, Directory.GetFiles(dir).Select(Path.GetFileName)); // not renamed, no backup, no temp file
     }
