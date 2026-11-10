@@ -130,7 +130,7 @@ version (see ADR 0028, point 8).
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|
 | 1.1 | Schema version in `data.json`, migration pipeline, backup before migrating, refuse a newer file | S | 0.4 | 0028 |
-| 1.2 | GUIDs on collections, environments, saved responses; order keys | M | 1.1 | 0029 |
+| 1.2 | Ids on collections, environments, saved responses (order keys move to 4.2, see ADR 0029) | M | 1.1 | 0029 |
 | 1.3 | Tabs and active environment reference ids, not indexes or names | M | 1.2 | 0029 |
 | 1.4 | Single-instance guard (fixes #35) | S | - | 0030 |
 | 1.5 | Data root per profile (local-only, and one per account) | S | 1.1 | 0030 |
@@ -163,7 +163,7 @@ Outcome: existing sharing works with a remembered sign-in and no config file.
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|
 | 4.1 | Scopes in the engine and server; personal workspace created at first sign-in | M | 2.2, 3.2 | 0035 |
-| 4.2 | Collections as sync items (name, order, non-secret variables); requests and folders reuse today's path | M | 1.2, 4.1 | 0035 |
+| 4.2 | Collections as sync items (name, order key, non-secret variables); requests and folders reuse today's path | M | 1.2, 4.1 | 0035 |
 | 4.3 | First-sign-in flow: upload, keep local, or choose per collection; preview when the account already has data; resumable; backup first | L | 4.2 | 0036 |
 | 4.4 | Guard: an empty or quarantined local store never deletes server data | S | 4.1 | 0036 |
 | 4.5 | Environments and globals as sync items, secrets blanked | M | 4.2, 1.6 | 0035 |
