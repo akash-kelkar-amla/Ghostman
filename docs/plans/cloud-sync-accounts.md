@@ -133,7 +133,7 @@ version (see ADR 0028, point 8).
 | 1.2 | Ids on collections, environments, saved responses (order keys move to 4.2, see ADR 0029) | M | 1.1 | 0029 |
 | 1.3 | Tabs and active environment reference ids, not indexes or names | M | 1.2 | 0029 |
 | 1.4 | Single-instance guard (fixes #35) | S | - | 0030 |
-| 1.5 | Data root per profile (local-only, and one per account) | S | 1.1 | 0030 |
+| 1.5 | Data root per profile (local-only, and one per account): layout decided in ADR 0030, code lands with 2.3 | S | 1.1 | 0030 |
 | 1.6 | Secrets out of `data.json` into the OS secret store (fixes the storage half of #58) | M | 1.1 | 0031 |
 | 1.7 | View models and `Mvvm` into `Ghostman.Presentation` | L | - | 0032 |
 | 1.8 | Split the test project; portable half retargeted to net8.0 and run on three OSes | M | 1.7, 0.1 | 0032 |
