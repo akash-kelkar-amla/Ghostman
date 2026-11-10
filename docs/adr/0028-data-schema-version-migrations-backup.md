@@ -1,6 +1,6 @@
 # ADR 0028: Schema version, migrations and backup for data.json
 
-Status: proposed (plan step 1.1; no code yet)
+Status: accepted (plan step 1.1)
 
 ## Context
 `data.json` has no version. Every change so far has been additive, and an older file loads because a missing
