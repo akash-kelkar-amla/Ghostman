@@ -1,6 +1,6 @@
 # ADR 0030: One running Ghostman per data file, and a data folder per profile
 
-Status: proposed (plan steps 1.4 and 1.5)
+Status: accepted (plan steps 1.4 and 1.5)
 
 ## Context
 Nothing stops two Ghostman processes from opening the same `data.json`. Each holds the whole file in memory and
