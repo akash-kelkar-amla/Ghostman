@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Ghostman.Core.Sharing;
 
 namespace Ghostman.Core.Models;
@@ -89,6 +90,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     {
         var copy = JsonSerializer.Deserialize<RequestDef>(JsonSerializer.Serialize(this))!;
         copy.ResetIdentity();
+        foreach (var s in copy.SavedResponses) s.Id = Guid.NewGuid().ToString("N");
         return copy;
     }
 
@@ -127,8 +129,29 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         copy.Revision = 0;
         copy.SyncedHash = "";
         copy.SavedResponses = SavedResponses;
-        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(copy)));
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(copy, HashedShape)));
     }
+
+    /// <summary>
+    /// What <see cref="ContentHash"/> covers: everything but the id of a saved response. Counting that id would make
+    /// every shared request with a saved response look edited after the upgrade that added it; it joins the hash when
+    /// the wire format is versioned (ADR 0029 point 6, plan step 3.2).
+    /// </summary>
+    static readonly JsonSerializerOptions HashedShape = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                type =>
+                {
+                    if (type.Type != typeof(SavedResponse)) return;
+                    for (var i = type.Properties.Count - 1; i >= 0; i--)
+                        if (type.Properties[i].Name == nameof(SavedResponse.Id)) type.Properties.RemoveAt(i);
+                },
+            },
+        },
+    };
 
     public override string ToString() => string.IsNullOrEmpty(Name) ? $"{Method} {Url}" : Name;
 }

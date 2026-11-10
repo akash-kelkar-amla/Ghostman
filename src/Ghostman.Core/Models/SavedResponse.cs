@@ -10,6 +10,9 @@ public class SavedResponse : INotifyPropertyChanged
 {
     string name = "";
 
+    /// <summary>Stays the same through renames and reordering; a copy gets a new one (ADR 0029).</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Name

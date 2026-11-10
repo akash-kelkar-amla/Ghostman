@@ -11,6 +11,9 @@ public class Collection : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>Local identity: stays the same through renames, sharing and unsharing; a copy gets a new one (ADR 0029). Not the server id, see <see cref="SharedId"/>.</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
     /// <summary>Notifies on change so a rename shows up in the tree.</summary>
     public string Name
     {
@@ -155,6 +158,7 @@ public class Collection : INotifyPropertyChanged
     public Collection Duplicate()
     {
         var copy = JsonSerializer.Deserialize<Collection>(JsonSerializer.Serialize(this))!;
+        copy.Id = Guid.NewGuid().ToString("N");
         copy.SharedId = null;
         copy.SyncRevision = 0;
         copy.PendingDeletes = new();

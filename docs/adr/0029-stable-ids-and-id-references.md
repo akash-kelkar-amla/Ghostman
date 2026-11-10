@@ -1,6 +1,6 @@
 # ADR 0029: Stable ids on collections, environments and saved responses; tabs and the active environment refer to ids
 
-Status: proposed (plan steps 1.2 and 1.3)
+Status: accepted (plan steps 1.2 and 1.3)
 
 ## Context
 Requests and folders have an id (`Guid.NewGuid().ToString("N")`). Nothing else does:
