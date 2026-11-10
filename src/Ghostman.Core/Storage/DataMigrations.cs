@@ -14,10 +14,40 @@ public static class DataMigrations
     static readonly Action<JsonObject>[] Steps =
     {
         _ => { }, // 0 -> 1: files written before versions existed; nothing to change but the stamp
+        AddIds,   // 1 -> 2: ids on collections, environments and saved responses (ADR 0029)
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 1;
+    public const int Current = 2;
+
+    /// <summary>
+    /// Gives an id to every collection, environment, saved response, request and folder that has none. Requests and
+    /// folders are included because the oldest files predate their ids. An id that is there is left alone.
+    /// </summary>
+    static void AddIds(JsonObject root)
+    {
+        foreach (var collection in Objects(root["Collections"]))
+        {
+            AddId(collection);
+            foreach (var folder in Objects(collection["Folders"])) AddId(folder);
+            foreach (var request in Objects(collection["Requests"])) AddRequestIds(request);
+        }
+        foreach (var env in Objects(root["Envs"])) AddId(env);
+        foreach (var request in Objects(root["History"])) AddRequestIds(request);
+        foreach (var tab in Objects((root["Ui"] as JsonObject)?["Tabs"]))
+            if (tab["Request"] is JsonObject request) AddRequestIds(request);
+    }
+
+    static void AddRequestIds(JsonObject request)
+    {
+        AddId(request);
+        foreach (var saved in Objects(request["SavedResponses"])) AddId(saved);
+    }
+
+    static void AddId(JsonObject item) => item["Id"] ??= Guid.NewGuid().ToString("N");
+
+    /// <summary>The objects in a JSON list; nothing when it is not a list, and entries that are not objects are skipped.</summary>
+    static IEnumerable<JsonObject> Objects(JsonNode? list) => (list as JsonArray)?.OfType<JsonObject>() ?? [];
 
     /// <summary>The version a file says it is; a file without one predates versions and is 0.</summary>
     public static int VersionOf(JsonObject root) => root["SchemaVersion"] switch
