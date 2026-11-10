@@ -4,6 +4,8 @@ namespace Ghostman.Core.Models;
 
 public class AppData
 {
+    /// <summary>Which shape this data is in; any change to what is saved raises it (ADR 0028).</summary>
+    public int SchemaVersion { get; set; } = Storage.DataMigrations.Current;
     public ObservableCollection<Collection> Collections { get; set; } = new();
     public ObservableCollection<EnvironmentSet> Envs { get; set; } = new();
     /// <summary>Variables every request can use; the environment and the collection win over them (ADR 0024).</summary>

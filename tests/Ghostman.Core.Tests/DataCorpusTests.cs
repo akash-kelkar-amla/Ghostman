@@ -129,13 +129,16 @@ public class DataCorpusTests : IDisposable
     [Fact]
     public void Todays_saved_shape_is_the_newest_file_in_the_corpus()
     {
-        var path = Path.Combine(dir, "today.json");
-        new JsonAppDataStore(path).Save((AppData)CorpusFiller.Fill(typeof(AppData)));
+        var path = Path.Combine(Path.GetTempPath(), "ghostman-todays-shape.json"); // outside the test folder, so it is still there after a failure
+        File.Delete(path);
+        var today = (AppData)CorpusFiller.Fill(typeof(AppData));
+        today.SchemaVersion = DataMigrations.Current; // the filler sets every number to 0
+        new JsonAppDataStore(path).Save(today);
         var newest = (string)Files().Last()[0];
 
         static string Lines(string text) => text.Replace("\r\n", "\n");
         Assert.True(Lines(File.ReadAllText(Path.Combine(CorpusDir, newest))) == Lines(File.ReadAllText(path)),
             $"What Ghostman saves has changed since Corpus/{newest}. Keep that file, and add what this version writes as the next one: " +
-            $"run this test, copy {path} (kept when the test fails) into tests/Ghostman.Core.Tests/Corpus as NN-<commit>.json.");
+            $"copy {path} into tests/Ghostman.Core.Tests/Corpus as NN-<what changed>.json, and add a step to DataMigrations (ADR 0028).");
     }
 }
