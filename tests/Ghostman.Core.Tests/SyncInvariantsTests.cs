@@ -6,41 +6,6 @@ using Ghostman.Server;
 namespace Ghostman.Tests;
 
 /// <summary>
-/// The real server store behind the client boundary, with everything copied through JSON as HTTP would, so devices
-/// never share objects. Faults are switched on by the test.
-/// </summary>
-class StoreClient(SharedStore store, User user) : ISharingClient
-{
-    static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    static T Wire<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Web), Web)!;
-
-    public bool Offline;
-    /// <summary>The server applies the next push but the answer never arrives.</summary>
-    public bool LoseNextPushReply;
-
-    public Task<ChangeSet> PullAsync(string id, long since)
-    {
-        if (Offline) throw new HttpRequestException("offline");
-        return Task.FromResult(Wire(store.Pull(user, id, since)));
-    }
-
-    public Task<PushResult> PushAsync(string id, IReadOnlyList<ItemChange> changes)
-    {
-        if (Offline) throw new HttpRequestException("offline");
-        var result = store.Push(user, id, Wire(changes));
-        if (LoseNextPushReply) { LoseNextPushReply = false; throw new HttpRequestException("reply lost"); }
-        return Task.FromResult(Wire(result));
-    }
-
-    public Task<string> CreateAsync(string name) => throw new NotSupportedException();
-    public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => throw new NotSupportedException();
-    public Task InviteAsync(string collectionId, string email) => throw new NotSupportedException();
-    public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => throw new NotSupportedException();
-    public Task RemoveMemberAsync(string collectionId, string email) => throw new NotSupportedException();
-    public Task DeleteAsync(string collectionId) => throw new NotSupportedException();
-}
-
-/// <summary>
 /// The sync invariants of docs/plans/cloud-sync-accounts.md section 9, checked against today's engine
 /// (<see cref="CollectionSync"/>) and the real <see cref="SharedStore"/>. The number in each test name is the
 /// invariant's. A skipped test is a known gap, with the plan step that closes it. Invariants 10, 11 and 15 have no
@@ -61,7 +26,7 @@ public class SyncInvariantsTests
     class Device(SharedStore store, string id, User user)
     {
         public Collection Data { get; } = new() { Name = "API", SharedId = id };
-        public StoreClient Net { get; } = new(store, user);
+        public StoreClient Net { get; } = new(() => store, user);
         public Task<IReadOnlyList<SyncConflict>> Sync() => CollectionSync.SyncAsync(Data, Net);
         public RequestDef Add(string name, string url = "http://x")
         {

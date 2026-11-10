@@ -249,6 +249,19 @@ per invariant, named `I01` to `I14`, run against the real engine and the real se
 
 A skipped test is un-skipped by the step that closes it; that step is not done while the test is skipped.
 
+Simulator (phase 0.3), `tests/Ghostman.Core.Tests/SyncSimulator.cs`: three or five devices run the real engine
+against the real server store under a seeded random script of edits, syncs and faults (offline, answer lost, push
+sent twice, another device syncing between a pull and its push, device crash back to its last save, server
+restart). It checks invariants 1, 2, 3, 7 and 9 on every run and prints the seed and the last steps on failure.
+There is no injectable clock yet because the engine does not use time; it is added with the first code that does
+(tombstone retention in 3.6, backoff in 4.6).
+
+Found by the simulator, a consequence of the invariant 4 gap: when a device's first push of an item reaches the
+server but the device never learns of it (answer lost, sent twice, or a crash before the next save), the item
+still looks never-synced locally. Deleting it then tells the server nothing, so it stays on the server for
+everyone else and never returns to that device. Seed 58 reproduces it; the test is skipped until 3.2, and the
+default script avoids that one action so that every other fault stays covered.
+
 ## 10. Test strategy and release gates
 
 | Layer | Proves | To build |
