@@ -1,0 +1,42 @@
+{
+  "Collections": [
+    {
+      "Name": "Petstore",
+      "Requests": [
+        {
+          "Name": "List pets",
+          "Method": "GET",
+          "Url": "{{base}}/pets?limit=10",
+          "Params": [ { "Key": "limit", "Value": "10", "Enabled": true } ],
+          "Headers": [ { "Key": "Accept", "Value": "application/json", "Enabled": true } ],
+          "Body": "",
+          "Auth": { "Type": "Bearer", "Token": "{{token}}", "User": "", "Pass": "", "KeyName": "X-API-Key", "KeyValue": "", "InQuery": false }
+        },
+        {
+          "Name": "Create pet",
+          "Method": "POST",
+          "Url": "{{base}}/pets",
+          "Params": [],
+          "Headers": [ { "Key": "Content-Type", "Value": "application/json", "Enabled": false } ],
+          "Body": "{ \"name\": \"Rex\" }",
+          "Auth": { "Type": "ApiKey", "Token": "", "User": "", "Pass": "", "KeyName": "X-API-Key", "KeyValue": "first-version-key", "InQuery": true }
+        }
+      ]
+    }
+  ],
+  "Envs": [
+    { "Name": "Local", "Vars": [ { "Key": "base", "Value": "http://localhost:5000", "Enabled": true }, { "Key": "token", "Value": "first-version-token", "Enabled": true } ] }
+  ],
+  "History": [
+    {
+      "Name": "",
+      "Method": "DELETE",
+      "Url": "http://localhost:5000/pets/1",
+      "Params": [],
+      "Headers": [],
+      "Body": "",
+      "Auth": { "Type": "Basic", "Token": "", "User": "first-version-user", "Pass": "first-version-pass", "KeyName": "X-API-Key", "KeyValue": "", "InQuery": false }
+    }
+  ],
+  "ActiveEnv": "Local"
+}
