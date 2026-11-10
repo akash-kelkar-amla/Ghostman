@@ -140,4 +140,23 @@ public class StorageSafetyTests : IDisposable
 
         Assert.Equal("http://example.test/autosaved", new JsonAppDataStore(FilePath).Load().Ui.Tabs.Single().Request.Url);
     }
+
+    // ADR 0028: a file from a newer version is left alone on purpose, and the start-up warning has said so.
+    [Fact]
+    public void AutoSave_says_nothing_when_the_file_is_deliberately_left_alone_but_closing_still_reports_it()
+    {
+        File.WriteAllText(FilePath, $$"""{"SchemaVersion":{{DataMigrations.Current + 1}}}""");
+        var vm = Vm(new JsonAppDataStore(FilePath));
+        var shown = 0;
+        vm.ShowSaveError = _ => shown++;
+        vm.Collections.Create("typed after the warning");
+
+        vm.AutoSave();
+        vm.AutoSave();
+
+        Assert.Contains("newer version", vm.StartupWarning);
+        Assert.Equal(0, shown);                                              // no "will keep trying": it will not
+        Assert.StartsWith("Could not save your data", vm.Persist());         // what the close question is built on
+        Assert.Equal($$"""{"SchemaVersion":{{DataMigrations.Current + 1}}}""", File.ReadAllText(FilePath));
+    }
 }

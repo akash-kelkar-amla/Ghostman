@@ -177,9 +177,14 @@ public class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Called on a timer by the view. Reports a failure once, not on every retry, until a save works again.</summary>
+    /// <summary>
+    /// Called on a timer by the view. Reports a failure once, not on every retry, until a save works again. Does nothing
+    /// when the store is read-only: the start-up warning already said nothing will be saved, and retrying cannot help.
+    /// Closing the window still goes through <see cref="Persist"/>, so unsaved work is not dropped without a question.
+    /// </summary>
     public void AutoSave()
     {
+        if (store.ReadOnly) return;
         var error = Persist();
         var report = error != null && !autoSaveFailing;
         autoSaveFailing = error != null;
