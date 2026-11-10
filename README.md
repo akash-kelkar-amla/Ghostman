@@ -69,7 +69,7 @@ Setup needs a Microsoft Entra tenant and a server:
 If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
 
 ## Data
-Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. The file carries a data version: when a newer Ghostman upgrades it, the original is first kept as `data.json.v<old>.<time>.bak` (the five newest are kept), and a file written by a newer Ghostman is refused and left untouched rather than read (ADR 0028). Delete the file to reset.
+Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. The file carries a data version: when a newer Ghostman upgrades it, the original is first kept as `data.json.v<old>.<time>.bak` (the five newest are kept), and a file written by a newer Ghostman is refused and left untouched rather than read (ADR 0028). Only one Ghostman works on a data file at a time: a second one started on the same file says so and exits (ADR 0030). Delete the file to reset.
 
 ## Not included
 Scripts/tests, collection runner, OAuth2, binary/GraphQL bodies, persistent cookies, WebSocket.

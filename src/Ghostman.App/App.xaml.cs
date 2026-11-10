@@ -11,10 +11,25 @@ namespace Ghostman;
 
 public partial class App : Application
 {
+    DataLock? dataLock; // held until the process ends
+
     /// <summary>Composition root: the only place that knows the concrete implementations.</summary>
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // One Ghostman per data file (ADR 0030): a second one would overwrite what this one saves.
+        var dataPath = JsonAppDataStore.DefaultPath;
+        dataLock = DataLock.TryAcquire(dataPath);
+        if (dataLock == null)
+        {
+            MessageBox.Show(
+                $"Ghostman is already open with this data, or its folder cannot be written:\n\n{dataPath}\n\nSwitch to the Ghostman window that is already open.",
+                "Ghostman", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+            return;
+        }
+
         var executor = new RequestExecutor();
 
         // Sharing is optional: without a valid sharing.json the app stays purely local.
@@ -27,7 +42,7 @@ public partial class App : Application
             sharing = new HttpSharingClient(http, signIn.TokenAsync);
         }
 
-        var vm = new MainViewModel(new JsonAppDataStore(JsonAppDataStore.DefaultPath), executor, sharing, signIn);
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath), executor, sharing, signIn);
         new MainWindow(vm).Show();
     }
 }
