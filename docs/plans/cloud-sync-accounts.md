@@ -121,6 +121,11 @@ Each phase ends in something shippable. Sizes: S about a day, M a few days, L a 
 | 0.3 | Deterministic multi-client simulator: N real engines, real in-process server, injectable clock and transport, drop / duplicate / reorder / crash faults, seeded and replayable | L | 0.2 |
 | 0.4 | Corpus of historical `data.json` shapes for migration tests; characterisation tests for autosave, corrupt-file quarantine and tab restore | M | - |
 
+Phase 0 is done (PRs #95 to #98). 0.4 result: `tests/Ghostman.Core.Tests/Corpus` holds a `data.json` for each of
+the 15 shapes ever saved, and today's code opens all of them. One historical loss was found and is recorded in
+`DataCorpusTests.KnownLosses`: the single `SavedResponse` that commit `f9e285a` wrote is dropped by every later
+version (see ADR 0028, point 8).
+
 ### Phase 1: foundations (behaviour-neutral, Windows)
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|
