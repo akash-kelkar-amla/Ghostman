@@ -20,7 +20,8 @@ A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 ## Structure (see ADR 0001)
 - `src/Ghostman.Core` – UI-free logic, reusable by any front end: `Models`, `Variables`, `Http` (request building and execution), `Storage`. No WPF references.
 - `src/Ghostman.App` – WPF only: `Views` (XAML, no logic beyond view wiring), `ViewModels` (all UI logic, one per feature), `Mvvm` (tiny base classes), composition root in `App.xaml.cs`.
-- `tests/Ghostman.Tests` – xUnit. Core logic and view models are tested without opening a window.
+- `tests/Ghostman.Core.Tests` – xUnit, net8.0. Core and Server tests; no WPF, so CI runs them on Windows, Linux and macOS. New Core/Server tests go here.
+- `tests/Ghostman.Tests` – xUnit, Windows only. View models and anything that needs WPF, tested without opening a window.
 
 Adding a feature: logic goes in Core (or a ViewModel if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
 
