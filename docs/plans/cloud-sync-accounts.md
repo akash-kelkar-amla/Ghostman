@@ -235,6 +235,20 @@ then synced (must never push "empty").
 14. An older client never destroys fields written by a newer one.
 15. Device-local state and secret values never leave the device.
 
+Status against today's engine (phase 0.2). Tests are in `tests/Ghostman.Core.Tests/SyncInvariantsTests.cs`, one
+per invariant, named `I01` to `I14`, run against the real engine and the real server store.
+
+| # | Today | Note |
+|---|---|---|
+| 1, 2, 3, 5, 6, 7, 8, 9, 12, 13 | Holds, tested | 3 is tested without tombstone retention, which does not exist until 3.6. 8 covers the server store; the local store is covered by `StorageSafetyTests` in `tests/Ghostman.Tests`. |
+| 4 | **Fails**, test skipped | A push whose answer is lost comes back as a conflict with itself. Closed by 3.2. |
+| 14 | **Fails**, test skipped | Fields this version does not know are dropped on a round trip. Closed by 3.2. |
+| 10 | Holds in the view models | Covered by the stale-tab tests in `SharingViewModelTests`; moves to the portable tests with 1.8. |
+| 11 | Not applicable yet | There are no accounts to switch between; test arrives with 1.5 and 2.x. |
+| 15 | Partly | Folder expansion is tested as never sent. Secret values are not separated yet; test arrives with 1.6 and 4.5. |
+
+A skipped test is un-skipped by the step that closes it; that step is not done while the test is skipped.
+
 ## 10. Test strategy and release gates
 
 | Layer | Proves | To build |
