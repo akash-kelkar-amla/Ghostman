@@ -26,7 +26,7 @@ public class JsonAppDataStoreTests : IDisposable
     [Fact]
     public void Save_then_load_round_trips_everything()
     {
-        var data = new AppData { ActiveEnv = "dev" };
+        var data = new AppData { ActiveEnvId = "dev" };
         var req = new RequestDef { Name = "r", Url = "http://x", Auth = new() { Type = AuthType.Bearer, Token = "t" } };
         req.Headers.Add(new() { Key = "h", Value = "v" });
         data.Collections.Add(new Collection { Name = "c", Requests = { req } });
@@ -36,7 +36,7 @@ public class JsonAppDataStoreTests : IDisposable
         store.Save(data);
         var back = store.Load();
 
-        Assert.Equal("dev", back.ActiveEnv);
+        Assert.Equal("dev", back.ActiveEnvId);
         var r = back.Collections.Single().Requests.Single();
         Assert.Equal(AuthType.Bearer, r.Auth.Type);
         Assert.Equal("h", r.Headers.Single().Key);

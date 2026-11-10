@@ -24,7 +24,7 @@ public class MainViewModel : ObservableObject
         Tabs = new(SendAsync);
         Collections = new(data.Collections);
         History = new(data.History);
-        Environments = new(data.Envs, data.ActiveEnv);
+        Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
         Sharing = new(data.Collections, sharingClient, signIn);
         Cookies = new(executor.Cookies);
@@ -119,13 +119,14 @@ public class MainViewModel : ObservableObject
     {
         var ui = data.Ui;
         Collections.Filter = ui.Filter;
-        var tabs = ui.Tabs.Select(t => (t.Request, Origin: data.Collections.ElementAtOrDefault(t.Collection)?.Requests.ElementAtOrDefault(t.RequestIndex))).ToList();
+        var stored = data.Collections.SelectMany(c => c.Requests).ToList();
+        var tabs = ui.Tabs.Select(t => (t.Request, Origin: t.RequestId == null ? null : stored.FirstOrDefault(r => r.Id == t.RequestId))).ToList();
         Tabs.Restore(tabs, ui.SelectedTab);
         for (var i = 0; i < Tabs.Items.Count && i < ui.Tabs.Count; i++)
         {
             if (Enum.TryParse<ResponseView>(ui.Tabs[i].ViewMode, out var mode)) Tabs.Items[i].Response.ViewMode = mode;
             if (ui.Tabs[i].Stale) Tabs.Items[i].MarkStale();
-            if (Tabs.Items[i].Origin?.SavedResponses.ElementAtOrDefault(ui.Tabs[i].Example) is { } example) Tabs.Items[i].ShowExample(example);
+            if (ui.Tabs[i].ExampleId is { } exampleId && Tabs.Items[i].Origin?.SavedResponses.FirstOrDefault(s => s.Id == exampleId) is { } example) Tabs.Items[i].ShowExample(example);
         }
     }
 
@@ -136,15 +137,14 @@ public class MainViewModel : ObservableObject
         Window = data.Ui.Window,
         Tabs = Tabs.Items.Select(t =>
         {
-            var collection = data.Collections.FirstOrDefault(c => t.Origin != null && c.Requests.Contains(t.Origin));
+            var stored = t.Origin != null && data.Collections.Any(c => c.Requests.Contains(t.Origin)); // not a request that was deleted under the tab
             return new TabState
             {
                 Request = t.Editor.Request,
-                Collection = collection == null ? -1 : data.Collections.IndexOf(collection),
-                RequestIndex = collection == null ? -1 : collection.Requests.IndexOf(t.Origin!),
+                RequestId = stored ? t.Origin!.Id : null,
                 ViewMode = t.Response.ViewMode.ToString(),
                 Stale = t.IsStale,
-                Example = t.Example is { } e && t.Origin != null ? t.Origin.SavedResponses.IndexOf(e) : -1,
+                ExampleId = stored && t.Example is { } e && t.Origin!.SavedResponses.Contains(e) ? e.Id : null,
             };
         }).ToList(),
     };
@@ -168,7 +168,7 @@ public class MainViewModel : ObservableObject
     /// <summary>Saves everything. Never throws for I/O problems: returns a message for the user instead, and the data stays in memory.</summary>
     public string? Persist()
     {
-        data.ActiveEnv = Environments.Selected?.Name ?? "";
+        data.ActiveEnvId = Environments.Selected?.Id;
         CaptureUi();
         try { store.Save(data); return null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

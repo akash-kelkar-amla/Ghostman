@@ -41,6 +41,14 @@ public class DataCorpusTests : IDisposable
         },
     };
 
+    /// <summary>
+    /// What ADR 0029 replaced in every file rather than lost: a tab's positions became <c>RequestId</c> and
+    /// <c>ExampleId</c>, and the active environment's name became <c>ActiveEnvId</c> (IdReferencesTests checks they
+    /// point at the same things). The name the filler wrote matches no environment, so it resolves to none.
+    /// </summary>
+    static bool ReplacedByIds(string item) =>
+        item is "property ActiveEnv" or "property Collection" or "property RequestIndex" or "property Example" || item.StartsWith("text ActiveEnv ");
+
     string Copy(string name)
     {
         var path = Path.Combine(dir, name);
@@ -106,7 +114,8 @@ public class DataCorpusTests : IDisposable
 
         store.Save(store.Load());
 
-        var lost = before.Except(Contents(File.ReadAllText(path))).Except(KnownLosses.GetValueOrDefault(name, Array.Empty<string>())).Order().ToList();
+        var lost = before.Except(Contents(File.ReadAllText(path))).Except(KnownLosses.GetValueOrDefault(name, Array.Empty<string>()))
+            .Where(item => !ReplacedByIds(item)).Order().ToList();
         Assert.True(lost.Count == 0, $"{name}: lost on upgrade: {string.Join(", ", lost)}");
     }
 

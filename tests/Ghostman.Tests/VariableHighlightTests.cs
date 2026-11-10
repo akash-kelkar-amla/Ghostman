@@ -65,7 +65,7 @@ public class VariableHighlightTests
     {
         var env = Env("host", "Hostname", "port");
         env.Vars.Add(new Variable { Key = "hidden", Enabled = false });
-        var vm = new VariablesViewModel(new EnvironmentsViewModel([env], "e"), new());
+        var vm = new VariablesViewModel(new EnvironmentsViewModel([env], env.Id), new());
 
         Assert.True(vm.IsKnown("host"));
         Assert.False(vm.IsKnown("hidden"));
@@ -78,7 +78,7 @@ public class VariableHighlightTests
     public void Environments_say_when_what_is_known_changes()
     {
         var env = Env("a");
-        var vm = new EnvironmentsViewModel([env, Env("b")], "e");
+        var vm = new EnvironmentsViewModel([env, Env("b")], env.Id);
         var raised = 0;
         vm.VariablesChanged += () => raised++;
 
@@ -97,7 +97,7 @@ public class VariableHighlightTests
     public void The_editor_flags_unknown_body_variables_and_follows_the_environment()
     {
         var env = Env("id");
-        var envs = new VariablesViewModel(new EnvironmentsViewModel([env], "e"), new());
+        var envs = new VariablesViewModel(new EnvironmentsViewModel([env], env.Id), new());
         var editor = new RequestEditorViewModel { Body = "{\"a\": {{id}}, \"b\": {{nope}}}", IsKnownVariable = envs.IsKnown };
         envs.VariablesChanged += editor.RefreshVariables;
         IEnumerable<JsonTokenKind> Kinds() => editor.BodyColoured!.Tokens.Where(t => t.Kind is JsonTokenKind.Variable or JsonTokenKind.MissingVariable).Select(t => t.Kind);
