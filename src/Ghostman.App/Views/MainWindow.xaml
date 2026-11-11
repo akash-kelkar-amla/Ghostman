@@ -13,6 +13,11 @@
         <mvvm:NotNullConverter x:Key="NotNull"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
+        <!-- A request tab title, in the tab strip and in the open-tabs list: the method in its colour (as in the method picker), then the name.
+             A method without a colour of its own, and "e.g." of an example tab, take the colour of the text around them. -->
+        <DataTemplate x:Key="TabTitle">
+            <TextBlock VerticalAlignment="Center"><Run Text="{Binding Badge, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Badge"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=TextBlock}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
+        </DataTemplate>
         <!-- Tree nodes: a context menu (reaches the view model through the item's Tag, as it is outside the visual tree). -->
         <Style x:Key="PlainNode" TargetType="TreeViewItem">
             <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
@@ -292,7 +297,7 @@
                 <!-- Every open tab by name: the way to a tab that is scrolled out of the single-line strip. -->
                 <Button DockPanel.Dock="Right" x:Name="TabListButton" Style="{DynamicResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0" ToolTip="Open tabs" AutomationProperties.Name="Open tabs" Click="DropDownButton_Click">
                     <Button.ContextMenu>
-                        <ContextMenu x:Name="TabListMenu" ItemsSource="{Binding Tabs.Items}" MaxHeight="420" ItemContainerStyle="{DynamicResource TabListItem}"/>
+                        <ContextMenu x:Name="TabListMenu" ItemsSource="{Binding Tabs.Items}" MaxHeight="420" ItemTemplate="{StaticResource TabTitle}" ItemContainerStyle="{DynamicResource TabListItem}"/>
                     </Button.ContextMenu>
                 </Button>
                 <!-- New request sits right after the last tab, like a browser. The tabs stay on one line: with too many to fit
@@ -310,7 +315,7 @@
                     <TabControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TabTitle}"/>
                                 <Button Content="&#215;" Margin="8,0,0,0" Padding="4,0" MinHeight="0" BorderThickness="0" Background="Transparent" ToolTip="Close tab" Command="{Binding CloseCommand}"/>
                             </StackPanel>
                         </DataTemplate>

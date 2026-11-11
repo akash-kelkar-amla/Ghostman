@@ -403,6 +403,7 @@
 
     <!-- A request tab: hovering shows the uncut title. -->
     <Style x:Key="RequestTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding FullTitle}"/>
         <Setter Property="ToolTip" Value="{Binding FullTitle}"/>
     </Style>
 
@@ -544,9 +545,9 @@
         </Setter>
     </Style>
 
-    <!-- An entry of the open-tabs list: a tab by its title, the uncut one on hover; picking it switches to that tab. -->
+    <!-- An entry of the open-tabs list: a tab by its title (the TabTitle template of the window), the uncut one on hover; picking it switches to that tab. -->
     <Style x:Key="TabListItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-        <Setter Property="Header" Value="{Binding Title}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding FullTitle}"/>
         <Setter Property="ToolTip" Value="{Binding FullTitle}"/>
         <Setter Property="Margin" Value="0,3"/>
         <Setter Property="Command" Value="{Binding DataContext.Tabs.SelectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>

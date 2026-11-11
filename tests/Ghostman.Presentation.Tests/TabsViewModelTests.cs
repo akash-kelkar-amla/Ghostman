@@ -131,6 +131,8 @@ public class TabsViewModelTests
         Assert.Equal(28, tab.Title.Length);
         Assert.EndsWith("…", tab.Title);
         Assert.Equal("GET " + new string('n', 60), tab.FullTitle);   // what hovering the tab shows
+        Assert.Equal("GET", tab.Badge);   // the title in two parts, so the view can colour the method
+        Assert.Equal(tab.Title, tab.Badge + " " + tab.Label);
     }
 
     [Fact]

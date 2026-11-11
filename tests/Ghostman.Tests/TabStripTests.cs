@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Media;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Tests;
@@ -9,6 +11,20 @@ namespace Ghostman.Tests;
 public class TabStripTests
 {
     static TabItem Container(TabControl strip, object tab) => (TabItem)strip.ItemContainerGenerator.ContainerFromItem(tab);
+
+    static TextBlock? TitleOf(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if ((child as TextBlock ?? TitleOf(child)) is { } found) return found;
+        }
+        return null;
+    }
+
+    static Run[] Runs(DependencyObject item) => TitleOf(item)!.Inlines.OfType<Run>().ToArray();
+    static string Shown(DependencyObject item) => string.Concat(Runs(item).Select(r => r.Text));
+    static Color Colour(Run run) => ((SolidColorBrush)run.Foreground).Color;
 
     static void OpenMany(Window w, MainViewModel vm)
     {
@@ -56,6 +72,31 @@ public class TabStripTests
     });
 
     [Fact]
+    public void Method_is_in_its_colour_in_the_tab_and_in_the_tab_list_and_the_name_is_not() => UiHarness.InWindow((w, vm) =>
+    {
+        var post = Color.FromRgb(0xE0, 0x8A, 0x00);   // POST in the method picker
+        vm.Tabs.Selected.Editor.Method = "POST";
+        vm.Tabs.Selected.Editor.Name = "Customer Create";
+        var button = (Button)w.FindName("TabListButton");
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        UiHarness.Pump(w);
+        try
+        {
+            var tab = Runs(Container((TabControl)w.FindName("TabStrip"), vm.Tabs.Selected));
+            var entry = Runs(button.ContextMenu.ItemContainerGenerator.ContainerFromItem(vm.Tabs.Selected));
+
+            foreach (var runs in new[] { tab, entry })
+            {
+                Assert.Equal("POST", runs[0].Text);
+                Assert.Equal(post, Colour(runs[0]));
+                Assert.Equal("Customer Create", runs[^1].Text);
+                Assert.NotEqual(post, Colour(runs[^1]));
+            }
+        }
+        finally { button.ContextMenu.IsOpen = false; }
+    });
+
+    [Fact]
     public void Tab_list_shows_every_open_tab_and_picking_one_switches_to_it() => UiHarness.InWindow((w, vm) =>
     {
         OpenMany(w, vm);
@@ -68,7 +109,7 @@ public class TabStripTests
             Assert.True(menu.IsOpen);
             Assert.Equal(vm.Tabs.Items, menu.Items.Cast<RequestTabViewModel>());
             var entry = (MenuItem)menu.ItemContainerGenerator.ContainerFromItem(vm.Tabs.Items[3]);
-            Assert.Equal(vm.Tabs.Items[3].Title, entry.Header);
+            Assert.Equal(vm.Tabs.Items[3].Title, Shown(entry));
             Assert.Equal(vm.Tabs.Items[3].FullTitle, entry.ToolTip);
             Assert.NotNull(entry.Template.FindName("Box", entry));   // the themed menu item, not the system one
 

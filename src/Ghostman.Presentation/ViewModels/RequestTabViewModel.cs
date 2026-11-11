@@ -36,7 +36,7 @@ public class RequestTabViewModel : ObservableObject
         baseline = Snapshot();
         Editor.PropertyChanged += (_, e) =>
         {
-            Raise(nameof(Title)); Raise(nameof(FullTitle));
+            RaiseTitle();
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
         };
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
@@ -94,7 +94,7 @@ public class RequestTabViewModel : ObservableObject
 
     void OnExampleRenamed(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
     {
-        Raise(nameof(Title)); Raise(nameof(FullTitle));
+        RaiseTitle();
         Raise(nameof(Name));
     }
 
@@ -116,7 +116,18 @@ public class RequestTabViewModel : ObservableObject
         get
         {
             var label = Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request";
-            return example != null ? $"e.g. {example.Name}" : $"{Editor.Method} {label}";
+            return $"{Badge} {example?.Name ?? label}";
         }
+    }
+
+    /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
+    public string Badge => example != null ? "e.g." : Editor.Method;
+
+    /// <summary>The rest of <see cref="Title"/> after the <see cref="Badge"/>.</summary>
+    public string Label => Title[(Badge.Length + 1)..];
+
+    void RaiseTitle()
+    {
+        Raise(nameof(Title)); Raise(nameof(FullTitle)); Raise(nameof(Badge)); Raise(nameof(Label));
     }
 }
