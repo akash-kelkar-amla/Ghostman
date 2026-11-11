@@ -54,6 +54,8 @@ public class VariableTextBox : TextBox
     bool offeringHeaders;
     readonly Popup popup = new() { Placement = PlacementMode.Bottom, AllowsTransparency = true, StaysOpen = true, Focusable = false };
     readonly ListBox list = new() { Focusable = false, MaxHeight = 160, MinWidth = 140 };
+    readonly ToolTip hoverTip = new() { Placement = PlacementMode.Mouse };
+    public ToolTip HoverTip => hoverTip;
     TextBlock? overlay;
     VariablesViewModel? watched;
     object? normalTip;
@@ -67,6 +69,11 @@ public class VariableTextBox : TextBox
         popup.Child = frame;
         AddLogicalChild(popup);                    // so the popup finds the window's theme resources
         popup.PlacementTarget = this;
+        hoverTip.SetResourceReference(Control.BackgroundProperty, "InputBackground");
+        hoverTip.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+        hoverTip.SetResourceReference(Control.BorderBrushProperty, "BorderBrushX");
+        hoverTip.BorderThickness = new Thickness(1);
+        hoverTip.Padding = new Thickness(8, 5, 8, 5);
         list.PreviewMouseLeftButtonDown += (_, e) =>   // handled here so the click never takes the focus from the box
         {
             if (ItemsControl.ContainerFromElement(list, (DependencyObject)e.OriginalSource) is ListBoxItem { Content: string name })
@@ -77,23 +84,20 @@ public class VariableTextBox : TextBox
         };
 
         Loaded += (_, _) => Watch();
-        Unloaded += (_, _) => Watch();
-        TextChanged += (_, _) => { Paint(); Suggest(); };
+        Unloaded += (_, _) => { hoverTip.IsOpen = false; Watch(); };
+        TextChanged += (_, _) => { hoverTip.IsOpen = false; Paint(); Suggest(); };
         SelectionChanged += (_, _) => Suggest();
+        PreviewMouseDown += (_, _) => hoverTip.IsOpen = false;
         // Hovering a variable shows its value and scope, or why it is red; elsewhere the box keeps the tooltip it was given.
         // The tip is rebuilt only when the hovered variable changes, so an open tooltip does not flicker.
         Loaded += (_, _) => normalTip ??= ToolTip;
-        MouseMove += (_, e) =>
-        {
-            var name = VariableAt(GetCharacterIndexFromPoint(e.GetPosition(this), false));
-            if (name == hovered && name != null) return;
-            hovered = name;
-            ToolTip = name == null ? normalTip : TipFor(name);
-        };
-        LostKeyboardFocus += (_, _) => popup.IsOpen = false;
+        MouseMove += (_, e) => UpdateHover(e.GetPosition(this));
+        MouseLeave += (_, _) => ResetHover();
+        LostKeyboardFocus += (_, _) => { popup.IsOpen = false; hoverTip.IsOpen = false; };
         // The painted copy follows the box's horizontal scrolling.
         AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
+            hoverTip.IsOpen = false;
             if (overlay != null) overlay.RenderTransform = new TranslateTransform(-e.HorizontalOffset, 0);
         }));
     }
@@ -162,9 +166,76 @@ public class VariableTextBox : TextBox
         return null;
     }
 
+    /// <summary>The name of the {{variable}} under mouse position <paramref name="pos"/>; null when there is none.</summary>
+    public string? VariableAtPoint(Point pos)
+    {
+        var index = GetCharacterIndexFromPoint(pos, false);
+        if (index < 0)
+        {
+            index = GetCharacterIndexFromPoint(pos, true);
+            if (index >= 0 && index < Text.Length)
+            {
+                var leading = GetRectFromCharacterIndex(index, false);
+                var trailing = GetRectFromCharacterIndex(index, true);
+                if (leading.IsEmpty || trailing.IsEmpty)
+                {
+                    index = -1;
+                }
+                else
+                {
+                    var left = Math.Min(leading.Left, trailing.Left);
+                    var right = Math.Max(leading.Right, trailing.Right);
+                    var top = Math.Min(leading.Top, trailing.Top);
+                    var bottom = Math.Max(leading.Bottom, trailing.Bottom);
+                    if (pos.X < left - 4 || pos.X > right + 4 || pos.Y < top - 4 || pos.Y > bottom + 4)
+                        index = -1;
+                }
+            }
+            else index = -1;
+        }
+        return index >= 0 ? VariableAt(index) : null;
+    }
+
     /// <summary>What to say about the variable under character <paramref name="index"/> when it is not defined; null when there is none or it is.</summary>
     public string? MissingAt(int index) =>
         GetSource(this) is { } source && VariableAt(index) is { } name && !source.IsKnown(name) ? source.MissingMessage(name) : null;
+
+    /// <summary>Updates the hover card on <paramref name="tooltipTarget"/> (or this box) for the variable at <paramref name="pos"/>.</summary>
+    public void UpdateHover(Point pos, FrameworkElement? tooltipTarget = null)
+    {
+        var target = tooltipTarget ?? this;
+        var name = VariableAtPoint(pos);
+        if (name == hovered && name != null) return;
+        hovered = name;
+        if (name == null)
+        {
+            ResetHover(target);
+            return;
+        }
+
+        var card = TipFor(name);
+        target.ToolTip = card;
+        if (card != null)
+        {
+            hoverTip.PlacementTarget = target;
+            hoverTip.Placement = PlacementMode.Mouse;
+            hoverTip.Content = card;
+            hoverTip.IsOpen = true;
+        }
+        else
+        {
+            hoverTip.IsOpen = false;
+        }
+    }
+
+    /// <summary>Resets the hover card on <paramref name="tooltipTarget"/> (or this box).</summary>
+    public void ResetHover(FrameworkElement? tooltipTarget = null)
+    {
+        hovered = null;
+        var target = tooltipTarget ?? this;
+        target.ToolTip = target == this ? normalTip : null;
+        hoverTip.IsOpen = false;
+    }
 
     /// <summary>The hover card for {{name}}: its value with the scope it comes from underneath, or why it is undefined.</summary>
     public object? TipFor(string name)
@@ -202,6 +273,7 @@ public class VariableTextBox : TextBox
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        hoverTip.IsOpen = false;
         if (popup.IsOpen)
         {
             switch (e.Key)
