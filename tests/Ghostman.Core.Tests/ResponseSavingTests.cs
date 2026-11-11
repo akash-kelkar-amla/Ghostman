@@ -49,7 +49,7 @@ public class ResponseSavingTests : IDisposable
         req.SavedResponses.Add(Ok("two").ToSaved(DateTime.UtcNow));
         req.SavedResponses[1].Name = "renamed";
         var data = new AppData { Collections = { new Collection { Name = "c", Requests = { req } } } };
-        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"));
+        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"), TestKeys.Fixed);
 
         store.Save(data);
         var loaded = store.Load().Collections[0].Requests[0].SavedResponses;

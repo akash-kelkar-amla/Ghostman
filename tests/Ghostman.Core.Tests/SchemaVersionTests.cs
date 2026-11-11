@@ -21,7 +21,7 @@ public class SchemaVersionTests : IDisposable
 
     public void Dispose() { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 
-    JsonAppDataStore Store() => new(path, () => clock);
+    JsonAppDataStore Store() => new(path, TestKeys.Fixed, () => clock);
     string[] Backups() => Directory.GetFiles(dir, "*.bak").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
     static int VersionIn(string file) => JsonDocument.Parse(File.ReadAllText(file)).RootElement.GetProperty("SchemaVersion").GetInt32();
 

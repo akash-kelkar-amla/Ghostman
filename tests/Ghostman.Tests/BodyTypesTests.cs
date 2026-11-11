@@ -55,7 +55,7 @@ public class BodyTypesTests : IDisposable
             Assert.False(copy.UrlEncodedFields[0].Enabled);
         }
 
-        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"));
+        var store = new JsonAppDataStore(Path.Combine(dir, "d.json"), TestKeys.Fixed);
         store.Save(new AppData { History = { r } });
         var loaded = store.Load().History[0];
         Assert.Equal(BodyType.FormData, loaded.BodyType);

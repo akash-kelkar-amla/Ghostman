@@ -15,7 +15,7 @@ public class IdReferencesRestartTests : IDisposable
 
     public void Dispose() => File.Delete(path);
 
-    MainViewModel Start() => new(new JsonAppDataStore(path), new RequestExecutor(new HttpClient()));
+    MainViewModel Start() => new(new JsonAppDataStore(path, TestKeys.Fixed), new RequestExecutor(new HttpClient()));
 
     /// <summary>A session with one collection ("c": requests "a" and "b", "b" with examples "x" and "y") and environments "dev" and "prod".</summary>
     MainViewModel Seeded()
@@ -32,14 +32,14 @@ public class IdReferencesRestartTests : IDisposable
         });
         data.Envs.Add(new EnvironmentSet { Name = "dev" });
         data.Envs.Add(new EnvironmentSet { Name = "prod" });
-        new JsonAppDataStore(path).Save(data);
+        new JsonAppDataStore(path, TestKeys.Fixed).Save(data);
         return Start();
     }
 
     /// <summary>Changes the saved data between two sessions, the way a pull from another device would.</summary>
     void BetweenSessions(Action<AppData> change)
     {
-        var store = new JsonAppDataStore(path);
+        var store = new JsonAppDataStore(path, TestKeys.Fixed);
         var data = store.Load();
         change(data);
         store.Save(data);

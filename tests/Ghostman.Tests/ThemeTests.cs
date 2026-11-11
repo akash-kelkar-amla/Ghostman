@@ -27,7 +27,7 @@ public class ThemeTests
         var path = Path.Combine(Path.GetTempPath(), $"ghostman-theme-{Guid.NewGuid():N}.json");
         try
         {
-            var store = new JsonAppDataStore(path);
+            var store = new JsonAppDataStore(path, TestKeys.Fixed);
             Assert.Equal(ThemeChoice.System, new AppData().Theme);
 
             store.Save(new AppData { Theme = ThemeChoice.Dark });

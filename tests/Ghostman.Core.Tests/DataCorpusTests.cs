@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
 
@@ -56,6 +57,18 @@ public class DataCorpusTests : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// A saved file with its secret values decrypted (ADR 0031). Cipher text differs on every save, so files are
+    /// compared, and searched for what an old file held, in this form.
+    /// </summary>
+    static string Readable(string json)
+    {
+        var root = JsonNode.Parse(json)!.AsObject();
+        var cipher = new SecretCipher(TestKeys.Fixed.Key()!);
+        Secrets.Transform(root, stored => cipher.Unprotect(stored) ?? stored); // an older file's plain values stay as they are
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
     /// <summary>Every property name and every piece of text in a JSON file, wherever it sits.</summary>
     static HashSet<string> Contents(string json)
     {
@@ -91,7 +104,7 @@ public class DataCorpusTests : IDisposable
     public void A_file_from_any_past_version_opens_without_being_set_aside(string name)
     {
         var path = Copy(name);
-        var store = new JsonAppDataStore(path);
+        var store = new JsonAppDataStore(path, TestKeys.Fixed);
 
         var data = store.Load();
 
@@ -109,12 +122,12 @@ public class DataCorpusTests : IDisposable
     public void Nothing_in_a_file_from_a_past_version_is_lost_by_opening_and_saving_it(string name)
     {
         var path = Copy(name);
-        var before = Contents(File.ReadAllText(path));
-        var store = new JsonAppDataStore(path);
+        var before = Contents(Readable(File.ReadAllText(path)));
+        var store = new JsonAppDataStore(path, TestKeys.Fixed);
 
         store.Save(store.Load());
 
-        var lost = before.Except(Contents(File.ReadAllText(path))).Except(KnownLosses.GetValueOrDefault(name, Array.Empty<string>()))
+        var lost = before.Except(Contents(Readable(File.ReadAllText(path)))).Except(KnownLosses.GetValueOrDefault(name, Array.Empty<string>()))
             .Where(item => !ReplacedByIds(item)).Order().ToList();
         Assert.True(lost.Count == 0, $"{name}: lost on upgrade: {string.Join(", ", lost)}");
     }
@@ -124,15 +137,15 @@ public class DataCorpusTests : IDisposable
     public void Opening_and_saving_twice_writes_the_same_file_as_once(string name)
     {
         var path = Copy(name);
-        var first = new JsonAppDataStore(path);
+        var first = new JsonAppDataStore(path, TestKeys.Fixed);
         first.Save(first.Load());
-        var once = File.ReadAllText(path);
+        var once = Readable(File.ReadAllText(path));
 
-        var second = new JsonAppDataStore(path);
+        var second = new JsonAppDataStore(path, TestKeys.Fixed);
         var again = Path.Combine(dir, "again.json");
-        new JsonAppDataStore(again).Save(second.Load());
+        new JsonAppDataStore(again, TestKeys.Fixed).Save(second.Load());
 
-        Assert.Equal(once, File.ReadAllText(again));
+        Assert.Equal(once, Readable(File.ReadAllText(again)));
     }
 
     [Fact]
@@ -142,11 +155,11 @@ public class DataCorpusTests : IDisposable
         File.Delete(path);
         var today = (AppData)CorpusFiller.Fill(typeof(AppData));
         today.SchemaVersion = DataMigrations.Current; // the filler sets every number to 0
-        new JsonAppDataStore(path).Save(today);
+        new JsonAppDataStore(path, TestKeys.Fixed).Save(today);
         var newest = (string)Files().Last()[0];
 
         static string Lines(string text) => text.Replace("\r\n", "\n");
-        Assert.True(Lines(File.ReadAllText(Path.Combine(CorpusDir, newest))) == Lines(File.ReadAllText(path)),
+        Assert.True(Lines(Readable(File.ReadAllText(Path.Combine(CorpusDir, newest)))) == Lines(Readable(File.ReadAllText(path))),
             $"What Ghostman saves has changed since Corpus/{newest}. Keep that file, and add what this version writes as the next one: " +
             $"copy {path} into tests/Ghostman.Core.Tests/Corpus as NN-<what changed>.json, and add a step to DataMigrations (ADR 0028).");
     }

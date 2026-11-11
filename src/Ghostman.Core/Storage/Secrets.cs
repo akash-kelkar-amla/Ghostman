@@ -1,0 +1,106 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Ghostman.Core.Storage;
+
+/// <summary>
+/// Where the key that encrypts secret values comes from (ADR 0031). The one part that differs per operating
+/// system: Windows protects it with DPAPI; macOS and Linux get theirs with the port.
+/// </summary>
+public interface IDeviceKeyStore
+{
+    /// <summary>The 32-byte key of this device and user, created on first use. Null when the system offers no way to protect one: secrets are then never saved.</summary>
+    byte[]? Key();
+}
+
+public static class DeviceKeys
+{
+    /// <summary>A system without a secret store: secret values live for the session only.</summary>
+    public static readonly IDeviceKeyStore None = new NoKey();
+
+    sealed class NoKey : IDeviceKeyStore
+    {
+        public byte[]? Key() => null;
+    }
+}
+
+/// <summary>Encrypts one secret value at a time with the device key (AES-256-GCM, a fresh nonce per value).</summary>
+public sealed class SecretCipher(byte[] key)
+{
+    const string Prefix = "v1:";
+    const int NonceSize = 12, TagSize = 16;
+
+    /// <summary>"v1:" and the base64 of nonce, tag and cipher text.</summary>
+    public string Protect(string plain)
+    {
+        var text = Encoding.UTF8.GetBytes(plain);
+        var packed = new byte[NonceSize + TagSize + text.Length];
+        RandomNumberGenerator.Fill(packed.AsSpan(0, NonceSize));
+        using var aes = new AesGcm(key, TagSize);
+        aes.Encrypt(packed.AsSpan(0, NonceSize), text, packed.AsSpan(NonceSize + TagSize), packed.AsSpan(NonceSize, TagSize));
+        return Prefix + Convert.ToBase64String(packed);
+    }
+
+    /// <summary>The plain value; null when <paramref name="stored"/> was not written with this key or was altered.</summary>
+    public string? Unprotect(string stored)
+    {
+        if (!stored.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+        var packed = new byte[stored.Length];
+        if (!Convert.TryFromBase64String(stored[Prefix.Length..], packed, out var length) || length < NonceSize + TagSize) return null;
+        var text = new byte[length - NonceSize - TagSize];
+        try
+        {
+            using var aes = new AesGcm(key, TagSize);
+            aes.Decrypt(packed.AsSpan(0, NonceSize), packed.AsSpan(NonceSize + TagSize, text.Length), packed.AsSpan(NonceSize, TagSize), text);
+            return Encoding.UTF8.GetString(text);
+        }
+        catch (CryptographicException) { return null; }
+    }
+}
+
+/// <summary>
+/// The one list of what is secret in a data.json (ADR 0031, point 4): the value of a variable marked Secret, and
+/// the password, token and API key of every request, wherever a request or a variable is saved.
+/// </summary>
+public static class Secrets
+{
+    static readonly string[] AuthFields = { "Pass", "Token", "KeyValue" };
+
+    /// <summary>Replaces every non-empty secret value in <paramref name="root"/> by what <paramref name="map"/> makes of it. Returns how many there were.</summary>
+    public static int Transform(JsonObject root, Func<string, string> map)
+    {
+        var count = 0;
+
+        void Field(JsonObject owner, string name)
+        {
+            if (DataMigrations.Text(owner[name]) is not { Length: > 0 } value) return;
+            owner[name] = map(value);
+            count++;
+        }
+
+        void Variables(JsonNode? list)
+        {
+            foreach (var variable in DataMigrations.Objects(list))
+                if (variable["Secret"] is JsonValue secret && secret.TryGetValue<bool>(out var yes) && yes) Field(variable, "Value");
+        }
+
+        void Request(JsonObject request)
+        {
+            if (request["Auth"] is not JsonObject auth) return;
+            foreach (var name in AuthFields) Field(auth, name);
+        }
+
+        foreach (var collection in DataMigrations.Objects(root["Collections"]))
+        {
+            Variables(collection["Variables"]);
+            foreach (var request in DataMigrations.Objects(collection["Requests"])) Request(request);
+        }
+        foreach (var env in DataMigrations.Objects(root["Envs"])) Variables(env["Vars"]);
+        Variables(root["Globals"]);
+        foreach (var request in DataMigrations.Objects(root["History"])) Request(request);
+        foreach (var tab in DataMigrations.Objects((root["Ui"] as JsonObject)?["Tabs"]))
+            if (tab["Request"] is JsonObject request) Request(request);
+        return count;
+    }
+}

@@ -496,7 +496,7 @@ public class SharingViewModelTests : IAsyncLifetime
     MainViewModel Restart(MainViewModel vm, string path, AppData? data = null)
     {
         vm.Persist();
-        var file = new JsonAppDataStore(path);
+        var file = new JsonAppDataStore(path, TestKeys.Fixed);
         if (data != null) file.Save(data);
         return new MainViewModel(file, new RequestExecutor(new HttpClient()), Client("alice"), new FakeSignIn("alice@x.com"));
     }

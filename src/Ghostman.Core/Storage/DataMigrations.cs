@@ -16,10 +16,11 @@ public static class DataMigrations
         _ => { }, // 0 -> 1: files written before versions existed; nothing to change but the stamp
         AddIds,   // 1 -> 2: ids on collections, environments and saved responses (ADR 0029)
         UseIds,   // 2 -> 3: tabs and the active environment refer to ids, not to positions and a name (ADR 0029)
+        _ => { }, // 3 -> 4: secret values are encrypted when saved (ADR 0031); an older file's are plain text and load as they are
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 3;
+    public const int Current = 4;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active
@@ -49,7 +50,7 @@ public static class DataMigrations
 
     static string? IdOf(JsonObject? item) => Text(item?["Id"]);
 
-    static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    internal static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     /// <summary>
     /// Gives an id to every collection, environment, saved response, request and folder that has none. Requests and
@@ -78,7 +79,7 @@ public static class DataMigrations
     static void AddId(JsonObject item) => item["Id"] ??= Guid.NewGuid().ToString("N");
 
     /// <summary>The objects in a JSON list; nothing when it is not a list, and entries that are not objects are skipped.</summary>
-    static IEnumerable<JsonObject> Objects(JsonNode? list) => (list as JsonArray)?.OfType<JsonObject>() ?? [];
+    internal static IEnumerable<JsonObject> Objects(JsonNode? list) => (list as JsonArray)?.OfType<JsonObject>() ?? [];
 
     /// <summary>The version a file says it is; a file without one predates versions and is 0.</summary>
     public static int VersionOf(JsonObject root) => root["SchemaVersion"] switch

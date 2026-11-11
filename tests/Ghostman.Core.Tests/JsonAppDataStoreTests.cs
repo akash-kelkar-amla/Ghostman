@@ -12,7 +12,7 @@ public class JsonAppDataStoreTests : IDisposable
 
     [Fact]
     public void Missing_file_loads_empty_data() =>
-        Assert.Empty(new JsonAppDataStore(FilePath).Load().Collections);
+        Assert.Empty(new JsonAppDataStore(FilePath, TestKeys.Fixed).Load().Collections);
 
     [Fact]
     public void Corrupt_file_loads_empty_data()
@@ -20,7 +20,7 @@ public class JsonAppDataStoreTests : IDisposable
         Directory.CreateDirectory(dir);
         File.WriteAllText(FilePath, "{ not json");
 
-        Assert.Empty(new JsonAppDataStore(FilePath).Load().Collections);
+        Assert.Empty(new JsonAppDataStore(FilePath, TestKeys.Fixed).Load().Collections);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class JsonAppDataStoreTests : IDisposable
         data.Collections.Add(new Collection { Name = "c", Requests = { req } });
         data.Envs.Add(new EnvironmentSet { Name = "dev", Vars = { new() { Key = "k", Value = "v" } } });
 
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         store.Save(data);
         var back = store.Load();
 
@@ -48,7 +48,7 @@ public class JsonAppDataStoreTests : IDisposable
     {
         var data = new AppData();
         data.History.Add(new RequestDef { Auth = new() { Type = AuthType.Basic } });
-        new JsonAppDataStore(FilePath).Save(data);
+        new JsonAppDataStore(FilePath, TestKeys.Fixed).Save(data);
 
         Assert.Contains("\"Basic\"", File.ReadAllText(FilePath));
     }
