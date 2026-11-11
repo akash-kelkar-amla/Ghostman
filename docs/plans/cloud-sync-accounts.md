@@ -60,7 +60,7 @@ and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file
 - `Ghostman.Core`: unchanged role. Gains ids, schema migrations, the sync engine generalised to scopes, the OIDC
   client flow and interfaces for platform services (secret store, single-instance lock).
 - `Ghostman.Presentation` (new, net8.0): all view models and the `Mvvm` base, moved out of the WPF project.
-  `DispatcherTimer` is replaced by the in-box `TimeProvider`; `CollectionView` use by plain filtered lists.
+  No view model uses a timer; the one `CollectionView` use becomes a list the view model owns (ADR 0032).
 - `Ghostman.App` (WPF) until the port reaches parity, then `Ghostman.Desktop` (Avalonia) replaces it.
 - `Ghostman.Server`: the hosted service.
 - Tests split into a portable project (Core, Presentation, server) and a UI project per front end.
@@ -136,8 +136,8 @@ version (see ADR 0028, point 8).
 | 1.4 | Single-instance guard (fixes #35) | S | - | 0030 |
 | 1.5 | Data root per profile (local-only, and one per account): layout decided in ADR 0030, code lands with 2.3 | S | 1.1 | 0030 |
 | 1.6 | Secrets encrypted in `data.json` with a key held by the OS secret store (fixes the storage half of #58) | M | 1.1 | 0031 |
-| 1.7 | View models and `Mvvm` into `Ghostman.Presentation` | L | - | 0032 |
-| 1.8 | Split the test project; portable half retargeted to net8.0 and run on three OSes | M | 1.7, 0.1 | 0032 |
+| 1.7 | View models and the portable `Mvvm` base classes into `Ghostman.Presentation` | M | - | 0032 |
+| 1.8 | View-model tests into a portable `Ghostman.Presentation.Tests`, run on three OSes | M | 1.7, 0.1 | 0032 |
 
 ### Phase 2: accounts
 | # | Work | Size | Needs | ADR |
