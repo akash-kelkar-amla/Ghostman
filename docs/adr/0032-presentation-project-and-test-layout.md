@@ -1,6 +1,6 @@
 # ADR 0032: View models move to a portable Ghostman.Presentation project, with their tests
 
-Status: proposed (plan steps 1.7 and 1.8)
+Status: accepted (plan steps 1.7 and 1.8)
 
 ## Context
 ADR 0001 split the code into `Ghostman.Core` (no UI, `net8.0`) and `Ghostman.App` (WPF, `net8.0-windows`). All UI

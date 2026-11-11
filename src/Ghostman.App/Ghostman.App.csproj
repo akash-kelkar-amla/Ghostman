@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ghostman.Core\Ghostman.Core.csproj" />
+    <ProjectReference Include="..\Ghostman.Presentation\Ghostman.Presentation.csproj" />
   </ItemGroup>
 
 </Project>

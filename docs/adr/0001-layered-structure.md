@@ -1,6 +1,6 @@
 # ADR 0001: Core library + MVVM app + test project
 
-Status: accepted
+Status: accepted (the view models later moved out of the WPF project into `Ghostman.Presentation`, ADR 0032)
 
 ## Context
 The first version was four flat files; `MainWindow.xaml.cs` held UI, state, persistence calls and workflow. Many features are planned, so logic must be reusable and testable without a window.
