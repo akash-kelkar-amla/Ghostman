@@ -125,27 +125,3 @@ public class PostmanEnvironmentTests : IDisposable
         public void Save(AppData d) { }
     }
 }
-
-public class EnvironmentDialogTests
-{
-    [Fact]
-    public void Dialog_shows_variables_with_import_export_buttons_and_the_notice() => UiHarness.OnSta(() =>
-    {
-        var env = new Ghostman.Core.Models.EnvironmentSet { Name = "e", Vars = { new() { Key = "k", Value = "v" } } };
-        var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
-        vm.AskImportPath = () => null;
-        var dialog = new Ghostman.Views.EnvironmentDialog(vm) { WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -30000, ShowInTaskbar = false };
-        dialog.Show();
-        try
-        {
-            UiHarness.Pump(dialog);
-            var grid = (System.Windows.Controls.DataGrid)((Ghostman.Views.VariablesGrid)dialog.FindName("VarGrid")).FindName("Grid");
-            Assert.Equal(1, grid.Items.OfType<object>().Count(i => i is Ghostman.Core.Models.Variable));
-            Assert.Contains(grid.Columns, c => (string)c.Header == "Secret");
-            var import = (System.Windows.Controls.Button)dialog.FindName("ImportEnvButton");
-            var export = (System.Windows.Controls.Button)dialog.FindName("ExportEnvButton");
-            Assert.True(import.IsEnabled && export.IsEnabled && import.ActualWidth > 0 && export.ActualWidth > 0);
-        }
-        finally { dialog.Close(); }
-    });
-}

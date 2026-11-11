@@ -107,7 +107,7 @@ public class EnvironmentsViewModel : ObservableObject
     void Export()
     {
         if (Editing is not { } env) { Notice = "Select an environment to export."; return; }
-        var safeName = string.Concat(env.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var safeName = CollectionsViewModel.SafeFileName(env.Name);
         var path = AskExportPath?.Invoke(safeName + ".postman_environment.json");
         if (path == null) return;
         try

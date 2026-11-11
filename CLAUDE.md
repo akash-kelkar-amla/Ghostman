@@ -10,7 +10,7 @@ WPF (.NET 8) Postman clone. See README.md for run instructions and docs/adr for 
 ## Workflow for every change
 1. **Architecture decisions** (new layer, dependency, storage, structure change): invoke `/senior-architect` first and record the decision as an ADR in `docs/adr/`.
 2. **Development**: invoke `/ponytail:ponytail` while writing code (smallest working change, reuse before adding) – inside the structure below, not instead of it.
-3. **Tests and verification**: invoke `/csharp-xunit` to write the test cases (`tests/Ghostman.Tests`) and verify the outcome before opening the PR. `dotnet test` must pass; UI paths are also verified by driving the real window.
+3. **Tests and verification**: invoke `/csharp-xunit` to write the test cases (in the test project that matches the code, see Structure) and verify the outcome before opening the PR. `dotnet test` must pass; UI paths are also verified by driving the real window.
 4. **UI/design changes** (layout, styling, XAML): invoke `/wpf-best-practices`.
 
 5. **Release / big-batch check**: run the `qa-engineer` agent (`qa/CHARTER.md`); fix or consciously defer what it reports, and keep the charter current when a feature ships.
@@ -22,7 +22,8 @@ A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 - `src/Ghostman.Presentation` – UI logic for any front end (ADR 0032): `ViewModels` (all UI logic, one per feature) and `Mvvm` (`ObservableObject`, `RelayCommand`). Plain net8.0: a WPF type here does not compile. Dialogs, file pickers and the clipboard are reached through delegates the view sets.
 - `src/Ghostman.App` – WPF only: `Views` (XAML, no logic beyond view wiring), `Mvvm` (converters, behaviours, `ThemeManager`), `Sharing` and `Storage` (Windows-specific services), composition root in `App.xaml.cs`.
 - `tests/Ghostman.Core.Tests` – xUnit, net8.0. Core and Server tests; no WPF, so CI runs them on Windows, Linux and macOS. New Core/Server tests go here.
-- `tests/Ghostman.Tests` – xUnit, Windows only. View models and anything that needs WPF, tested without opening a window.
+- `tests/Ghostman.Presentation.Tests` – xUnit, net8.0. View-model tests; no WPF, so CI runs them on Windows, Linux and macOS. New view-model tests go here.
+- `tests/Ghostman.Tests` – xUnit, Windows only. Only what needs WPF: XAML, converters, behaviours, theming, Windows services, and the window-side check of a view-model feature.
 
 Adding a feature: logic goes in Core (or a ViewModel in Presentation if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
 

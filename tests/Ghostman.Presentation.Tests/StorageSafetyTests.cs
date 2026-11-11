@@ -15,11 +15,30 @@ public class StorageSafetyTests : IDisposable
 
     public void Dispose()
     {
+        AllowSaving();
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         foreach (var f in Directory.GetFiles(dir)) File.SetAttributes(f, FileAttributes.Normal);
         Directory.Delete(dir, true);
     }
 
     static AppData WithCollection(string name) => new() { Collections = { new Collection { Name = name } } };
+
+    /// <summary>
+    /// Makes the next save fail, the way it fails for a real user on this system. Windows: the data file is read-only.
+    /// macOS and Linux: a read-only file does not stop a save there (the file is replaced, not written into), so a
+    /// folder is put where the save's temporary file must go.
+    /// </summary>
+    void BlockSaving()
+    {
+        if (OperatingSystem.IsWindows()) File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        else Directory.CreateDirectory(FilePath + ".tmp");
+    }
+
+    void AllowSaving()
+    {
+        if (OperatingSystem.IsWindows()) { if (File.Exists(FilePath)) File.SetAttributes(FilePath, FileAttributes.Normal); }
+        else if (Directory.Exists(FilePath + ".tmp")) Directory.Delete(FilePath + ".tmp");
+    }
 
     [Fact]
     public void Corrupt_file_is_kept_as_a_backup_and_the_user_is_warned()
@@ -52,11 +71,20 @@ public class StorageSafetyTests : IDisposable
     public void Unreadable_file_that_cannot_be_set_aside_is_never_overwritten()
     {
         File.WriteAllText(FilePath, "{ broken");
-        using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None); // can be neither read nor moved
         var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
 
-        store.Load();
-        locked.Dispose();
+        if (OperatingSystem.IsWindows())
+        {
+            using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None); // can be neither read nor moved
+            store.Load();
+        }
+        else
+        {
+            // A lock does not stop a rename on macOS and Linux; a folder that cannot be written does. (Not when run as root.)
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            store.Load();
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
 
         Assert.NotNull(store.Warning);
         Assert.Throws<IOException>(() => store.Save(WithCollection("new")));
@@ -76,9 +104,10 @@ public class StorageSafetyTests : IDisposable
     {
         var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         store.Save(WithCollection("old"));
-        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        BlockSaving();
 
         Assert.Throws<UnauthorizedAccessException>(() => store.Save(WithCollection("new")));
+        AllowSaving();
 
         Assert.Equal("old", new JsonAppDataStore(FilePath, TestKeys.Fixed).Load().Collections.Single().Name);
         Assert.False(File.Exists(FilePath + ".tmp"));
@@ -90,7 +119,7 @@ public class StorageSafetyTests : IDisposable
         var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         var data = WithCollection("c");
         store.Save(data);
-        File.SetAttributes(FilePath, FileAttributes.ReadOnly); // a real write would now throw
+        BlockSaving(); // a real write would now throw
 
         store.Save(data);
     }
@@ -101,8 +130,8 @@ public class StorageSafetyTests : IDisposable
     public void Persist_reports_a_read_only_file_instead_of_throwing()
     {
         File.WriteAllText(FilePath, "{}");
-        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
         var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
+        BlockSaving();
 
         var error = vm.Persist();
 
@@ -113,8 +142,8 @@ public class StorageSafetyTests : IDisposable
     public void AutoSave_reports_a_failure_once_and_again_after_a_recovery()
     {
         File.WriteAllText(FilePath, "{}");
-        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
         var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
+        BlockSaving();
         var shown = 0;
         vm.ShowSaveError = _ => shown++;
 
@@ -122,10 +151,10 @@ public class StorageSafetyTests : IDisposable
         vm.AutoSave();
         Assert.Equal(1, shown);
 
-        File.SetAttributes(FilePath, FileAttributes.Normal);
+        AllowSaving();
         vm.AutoSave();
         vm.Collections.Create("changed"); // next save writes again
-        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        BlockSaving();
         vm.AutoSave();
         Assert.Equal(2, shown);
     }

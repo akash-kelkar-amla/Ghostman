@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Portable view-model tests (ADR 0032): no WPF, so they run on Windows, Linux and macOS. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ghostman.Core\Ghostman.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ghostman.Presentation\Ghostman.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\Ghostman.Server\Ghostman.Server.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared with the Core test project: the stub sign-in for the in-process server, and the fixed device key. -->
+    <Compile Include="..\Ghostman.Core.Tests\TestAuth.cs" Link="TestAuth.cs" />
+    <Compile Include="..\Ghostman.Core.Tests\TestKeys.cs" Link="TestKeys.cs" />
+    <!-- A data.json as each past version wrote it; see DataCorpusAppTests. -->
+    <None Include="..\Ghostman.Core.Tests\Corpus\*.json" Link="Corpus\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
