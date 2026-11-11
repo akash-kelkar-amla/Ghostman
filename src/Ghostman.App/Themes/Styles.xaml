@@ -500,7 +500,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="{StaticResource Radius}" Padding="2">
-                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        <!-- Scrolls when a menu is taller than its MaxHeight (the open-tabs list). -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </ScrollViewer>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>

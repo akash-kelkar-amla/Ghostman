@@ -29,6 +29,17 @@ public class TabsViewModelTests
     }
 
     [Fact]
+    public void Select_command_switches_to_the_given_tab()
+    {
+        var vm = Vm();
+        vm.NewCommand.Execute(null);
+
+        vm.SelectCommand.Execute(vm.Items[0]);
+
+        Assert.Same(vm.Items[0], vm.Selected);
+    }
+
+    [Fact]
     public void Opening_a_request_loads_a_copy_not_the_original()
     {
         var vm = Vm();

@@ -13,11 +13,14 @@ public class TabsViewModel : ObservableObject
     {
         this.send = send;
         NewCommand = new(() => Open());
+        SelectCommand = new(tab => Selected = tab);
         selected = Add(null, null);
     }
 
     public ObservableCollection<RequestTabViewModel> Items { get; } = new();
     public RelayCommand NewCommand { get; }
+    /// <summary>Switches to the given open tab (the open-tabs list).</summary>
+    public RelayCommand<RequestTabViewModel> SelectCommand { get; }
 
     /// <summary>Set by the view: asked before closing a tab with unsaved edits; false keeps the tab open.</summary>
     public Func<RequestTabViewModel, bool>? ConfirmClose { get; set; }
