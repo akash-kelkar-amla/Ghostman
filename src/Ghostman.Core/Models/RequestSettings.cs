@@ -8,4 +8,6 @@ public class RequestSettings
     public bool FollowRedirects { get; set; } = true;
     /// <summary>False accepts any server certificate (self-signed development servers).</summary>
     public bool VerifyTls { get; set; } = true;
+    /// <summary>Spaces per indent level when Beautify formats a request body.</summary>
+    public int BeautifyIndent { get; set; } = 2;
 }

@@ -94,6 +94,51 @@ public class BeautifyTests
         Assert.Equal("", vm.BeautifyMessage);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    [InlineData(10)]
+    public void Json_is_indented_by_the_chosen_number_of_spaces_per_level(int indent)
+    {
+        var (one, two) = (new string(' ', indent), new string(' ', indent * 2));
+
+        var r = BodyBeautifier.Beautify("""{"a":{"b":[{{x}}," keep  spaces "]}}""", RawLanguage.Json, indent);
+
+        Assert.Equal($"{{\n{one}\"a\": {{\n{two}\"b\": [\n{two}{one}{{{{x}}}},\n{two}{one}\" keep  spaces \"\n{two}]\n{one}}}\n}}", r.Text);
+    }
+
+    [Fact]
+    public void Xml_is_indented_by_the_chosen_number_of_spaces_per_level()
+    {
+        var r = BodyBeautifier.Beautify("""<?xml version="1.0"?><a><b><c>t</c></b></a>""", RawLanguage.Xml, 4);
+
+        Assert.Equal("<?xml version=\"1.0\"?>\n<a>\n    <b>\n        <c>t</c>\n    </b>\n</a>", r.Text);
+    }
+
+    [Theory]
+    [InlineData(-3, "{\n\"a\": 1\n}")]
+    [InlineData(99, "{\n          \"a\": 1\n}")]
+    public void An_indent_outside_the_range_is_clamped_not_thrown(int indent, string expected)
+    {
+        Assert.Equal(expected, BodyBeautifier.Beautify("{\"a\":1}", RawLanguage.Json, indent).Text);
+    }
+
+    [Fact]
+    public void The_command_reads_the_indent_each_time_it_runs()
+    {
+        var indent = 4;
+        var vm = new RequestEditorViewModel { Body = "{\"a\":1}", RawLanguage = RawLanguage.Json, BeautifyIndent = () => indent };
+
+        vm.BeautifyCommand.Execute(null);
+        Assert.Equal("{\n    \"a\": 1\n}", vm.Body);
+
+        indent = 8;
+        vm.BeautifyCommand.Execute(null);
+        Assert.Equal("{\n        \"a\": 1\n}", vm.Body);
+    }
+
     [Fact]
     public void A_body_that_cannot_be_formatted_is_left_alone_and_the_reason_shown()
     {

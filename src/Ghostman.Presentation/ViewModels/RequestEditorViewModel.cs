@@ -105,9 +105,12 @@ public class RequestEditorViewModel : ObservableObject
     string beautifyMessage = "";
     public string BeautifyMessage { get => beautifyMessage; private set => Set(ref beautifyMessage, value); }
 
+    /// <summary>Spaces per indent level for Beautify, read from Settings each time; set by the app. Until set, 2.</summary>
+    public Func<int>? BeautifyIndent { get; set; }
+
     void Beautify()
     {
-        var result = BodyBeautifier.Beautify(Body, RawLanguage);
+        var result = BodyBeautifier.Beautify(Body, RawLanguage, BeautifyIndent?.Invoke() ?? 2);
         if (result.Text != Body) Body = result.Text;
         BeautifyMessage = result.Message;
     }

@@ -71,7 +71,8 @@
                         <StackPanel IsItemsHost="True" Margin="10,14"/>
                     </Border>
                     <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                        <ContentPresenter ContentSource="SelectedContent" Margin="24,18,24,24"/>
+                        <!-- The name is what lets UI Automation (screen readers, qa/tools) reach the selected category's controls. -->
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="24,18,24,24"/>
                     </ScrollViewer>
                 </Grid>
             </ControlTemplate>
@@ -106,6 +107,18 @@
                         <StackPanel>
                             <TextBlock Text="Follow redirects" Style="{StaticResource RowName}"/>
                             <TextBlock Text="Follow 3xx responses to their new location. Off shows the redirect response itself." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Editor" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="BeautifyIndentPicker" DockPanel.Dock="Right" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Beautify indent size in spaces"
+                                  ItemsSource="{x:Static vm:MainViewModel.IndentSizes}" SelectedItem="{Binding Settings.BeautifyIndent}"/>
+                        <StackPanel>
+                            <TextBlock Text="Beautify indent size" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Spaces per indent level when Beautify formats a JSON or XML body." Style="{StaticResource RowHelp}"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
