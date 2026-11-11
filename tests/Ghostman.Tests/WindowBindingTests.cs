@@ -1,0 +1,79 @@
+using System.Windows.Controls;
+using Ghostman.Core.Models;
+
+namespace Ghostman.Tests;
+
+/// <summary>
+/// The real-window halves of view-model tests that moved to Ghostman.Presentation.Tests (ADR 0032): each checks
+/// that the window shows what the view model offers.
+/// </summary>
+public class WindowBindingTests
+{
+    // View-model side: BeautifyTests.
+    [Fact]
+    public void The_button_and_message_are_in_the_window_and_only_for_raw_bodies() => UiHarness.InWindow((window, vm) =>
+    {
+        var button = (Button)window.FindName("BeautifyButton");
+        vm.Editor.Body = "{\"a\":1}";
+        vm.Editor.RawLanguage = RawLanguage.Json;
+
+        button.Command.Execute(null);
+        UiHarness.Pump(window);
+
+        Assert.Equal("{\n  \"a\": 1\n}", vm.Editor.Body);
+        Assert.Equal("Formatted as JSON.", ((TextBlock)window.FindName("BeautifyMessage")).Text);
+        vm.Editor.BodyType = BodyType.UrlEncoded;
+        Assert.Equal(System.Windows.Visibility.Collapsed, button.Visibility);
+    });
+
+    // View-model side: RawLanguageAndMultiFileTests.
+    [Fact]
+    public void The_language_picker_is_in_the_window_bound_to_the_editor_and_only_shown_for_raw_bodies() => UiHarness.InWindow((window, vm) =>
+    {
+        var picker = (ComboBox)window.FindName("RawLanguagePicker");
+        Assert.Equal(RawLanguage.Auto, picker.SelectedItem);
+        Assert.Equal(System.Windows.Visibility.Visible, picker.Visibility);
+
+        picker.SelectedItem = RawLanguage.Xml;
+        Assert.Equal(RawLanguage.Xml, vm.Editor.RawLanguage);
+
+        vm.Editor.BodyType = BodyType.FormData;
+        Assert.Equal(System.Windows.Visibility.Collapsed, picker.Visibility);
+    });
+
+    // View-model side: BreadcrumbTests.
+    [Fact]
+    public void Window_shows_the_crumbs_and_the_name_box_in_one_row() => UiHarness.InWindow((w, vm) =>
+    {
+        var crumbs = (ItemsControl)w.FindName("Breadcrumb");
+        var name = (TextBox)w.FindName("RequestNameBox");
+
+        Assert.Same(crumbs.Parent, ((System.Windows.FrameworkElement)name.Parent).Parent);
+        Assert.Equal("Request name", System.Windows.Automation.AutomationProperties.GetName(name));
+    });
+}
+
+// View-model side: PostmanEnvironmentTests.
+public class EnvironmentDialogTests
+{
+    [Fact]
+    public void Dialog_shows_variables_with_import_export_buttons_and_the_notice() => UiHarness.OnSta(() =>
+    {
+        var env = new EnvironmentSet { Name = "e", Vars = { new() { Key = "k", Value = "v" } } };
+        var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
+        vm.AskImportPath = () => null;
+        var dialog = new Ghostman.Views.EnvironmentDialog(vm) { WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -30000, ShowInTaskbar = false };
+        dialog.Show();
+        try
+        {
+            UiHarness.Pump(dialog);
+            var grid = (DataGrid)((Ghostman.Views.VariablesGrid)dialog.FindName("VarGrid")).FindName("Grid");
+            Assert.Equal(1, grid.Items.OfType<object>().Count(i => i is Variable));
+            Assert.Contains(grid.Columns, c => (string)c.Header == "Secret");
+            var import = (Button)dialog.FindName("ImportEnvButton");
+            var export = (Button)dialog.FindName("ExportEnvButton");
+            Assert.True(import.IsEnabled && export.IsEnabled && import.ActualWidth > 0 && export.ActualWidth > 0);
+        }
+        finally { dialog.Close(); }
+    });
+}

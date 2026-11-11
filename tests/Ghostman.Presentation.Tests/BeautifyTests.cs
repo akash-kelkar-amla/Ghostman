@@ -104,20 +104,4 @@ public class BeautifyTests
         Assert.Equal("{oops", vm.Body);
         Assert.StartsWith("Not valid JSON", vm.BeautifyMessage);
     }
-
-    [Fact]
-    public void The_button_and_message_are_in_the_window_and_only_for_raw_bodies() => UiHarness.InWindow((window, vm) =>
-    {
-        var button = (System.Windows.Controls.Button)window.FindName("BeautifyButton");
-        vm.Editor.Body = "{\"a\":1}";
-        vm.Editor.RawLanguage = RawLanguage.Json;
-
-        button.Command.Execute(null);
-        UiHarness.Pump(window);
-
-        Assert.Equal("{\n  \"a\": 1\n}", vm.Editor.Body);
-        Assert.Equal("Formatted as JSON.", ((System.Windows.Controls.TextBlock)window.FindName("BeautifyMessage")).Text);
-        vm.Editor.BodyType = BodyType.UrlEncoded;
-        Assert.Equal(System.Windows.Visibility.Collapsed, button.Visibility);
-    });
 }

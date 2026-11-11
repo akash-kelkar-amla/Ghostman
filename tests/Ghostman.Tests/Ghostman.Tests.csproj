@@ -18,16 +18,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ghostman.Core\Ghostman.Core.csproj" />
     <ProjectReference Include="..\..\src\Ghostman.App\Ghostman.App.csproj" />
-    <ProjectReference Include="..\..\src\Ghostman.Server\Ghostman.Server.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared with the portable test project: the stub sign-in for the in-process server. -->
-    <Compile Include="..\Ghostman.Core.Tests\TestAuth.cs" Link="TestAuth.cs" />
-    <!-- Shared with the portable test project: the fixed device key test stores encrypt secrets with. -->
+    <!-- Shared with the portable test projects: the fixed device key test stores encrypt secrets with. -->
     <Compile Include="..\Ghostman.Core.Tests\TestKeys.cs" Link="TestKeys.cs" />
-    <!-- A data.json as each past version wrote it; see DataCorpusAppTests. -->
-    <None Include="..\Ghostman.Core.Tests\Corpus\*.json" Link="Corpus\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

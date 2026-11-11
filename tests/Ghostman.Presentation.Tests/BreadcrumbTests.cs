@@ -1,4 +1,3 @@
-using System.Windows.Controls;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
@@ -75,14 +74,4 @@ public class BreadcrumbTests
         Assert.Equal("Bulk Update Cart Custom Data by Partner", stored.Name);
         Assert.False(vm.Tabs.Selected.IsDirty);
     }
-
-    [Fact]
-    public void Window_shows_the_crumbs_and_the_name_box_in_one_row() => UiHarness.InWindow((w, vm) =>
-    {
-        var crumbs = (ItemsControl)w.FindName("Breadcrumb");
-        var name = (TextBox)w.FindName("RequestNameBox");
-
-        Assert.Same(crumbs.Parent, ((System.Windows.FrameworkElement)name.Parent).Parent);
-        Assert.Equal("Request name", System.Windows.Automation.AutomationProperties.GetName(name));
-    });
 }

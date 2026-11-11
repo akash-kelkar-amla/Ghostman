@@ -154,18 +154,4 @@ public class RawLanguageAndMultiFileTests : IDisposable
         Assert.Equal([("docs", "/a.png", true, true), ("docs", "/b.png", true, true), ("one", "/c.png", true, true), ("none", "", true, true), ("t", "v", false, false)],
             fields.Select(f => (f.Key, f.Value, f.IsFile, f.Enabled)));
     }
-
-    [Fact]
-    public void The_language_picker_is_in_the_window_bound_to_the_editor_and_only_shown_for_raw_bodies() => UiHarness.InWindow((window, vm) =>
-    {
-        var picker = (System.Windows.Controls.ComboBox)window.FindName("RawLanguagePicker");
-        Assert.Equal(RawLanguage.Auto, picker.SelectedItem);
-        Assert.Equal(System.Windows.Visibility.Visible, picker.Visibility);
-
-        picker.SelectedItem = RawLanguage.Xml;
-        Assert.Equal(RawLanguage.Xml, vm.Editor.RawLanguage);
-
-        vm.Editor.BodyType = BodyType.FormData;
-        Assert.Equal(System.Windows.Visibility.Collapsed, picker.Visibility);
-    });
 }
