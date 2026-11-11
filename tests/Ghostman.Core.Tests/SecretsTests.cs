@@ -290,7 +290,7 @@ public class SecretsTests : IDisposable
         Assert.All(SecretsOf(data), value => Assert.Equal("", value));
         Assert.Equal("plain-user", data.Collections[0].Requests[0].Auth.User);
         Assert.Contains("8 secret value(s)", store.Warning);
-        Assert.Contains("data.json.v4.20261111-090000.bak", store.Warning);
+        Assert.Contains($"data.json.v{DataMigrations.Current}.20261111-090000.bak", store.Warning);
         Assert.Equal(original, File.ReadAllBytes(Path.Combine(dir, Backups().Single())));
     }
 
@@ -311,7 +311,7 @@ public class SecretsTests : IDisposable
     {
         Store().Save(WithSecrets());
         var original = File.ReadAllBytes(path);
-        Directory.CreateDirectory(Path.Combine(dir, "data.json.v4.20261111-090000.bak")); // a folder sits where the backup must go
+        Directory.CreateDirectory(Path.Combine(dir, $"data.json.v{DataMigrations.Current}.20261111-090000.bak")); // a folder sits where the backup must go
         var store = Store(TestKeys.Other);
 
         var data = store.Load();

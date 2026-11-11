@@ -65,6 +65,22 @@ public class RequestSettingsTests
         Assert.Equal(60, data.Settings.TimeoutSeconds);
         Assert.True(data.Settings.FollowRedirects);
         Assert.True(data.Settings.VerifyTls);
+        Assert.Equal(2, data.Settings.BeautifyIndent);
+    }
+
+    [Fact]
+    public void Beautify_in_a_tab_uses_the_indent_size_from_settings()
+    {
+        var vm = new MainViewModel(new MemStore(new()), new RequestExecutor(new HttpClient(new HangingHandler())));
+        var editor = vm.Tabs.Selected.Editor;
+        editor.RawLanguage = RawLanguage.Json;
+        editor.Body = "{\"a\":1}";
+
+        vm.Settings.BeautifyIndent = 6;
+        editor.BeautifyCommand.Execute(null);
+
+        Assert.Equal("{\n      \"a\": 1\n}", editor.Body);
+        Assert.Equal([2, 4, 6, 8, 10], MainViewModel.IndentSizes);
     }
 
     [Fact]

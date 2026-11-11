@@ -38,6 +38,18 @@ public class SettingsDialogTests
     });
 
     [Fact]
+    public void Beautify_indent_size_offers_2_to_10_and_edits_the_live_settings() => InDialog((d, vm) =>
+    {
+        var picker = (ComboBox)d.FindName("BeautifyIndentPicker");
+        Assert.Equal([2, 4, 6, 8, 10], picker.Items.Cast<int>());
+        Assert.Equal(2, picker.SelectedItem);
+
+        picker.SelectedItem = 8;
+
+        Assert.Equal(8, vm.Settings.BeautifyIndent);
+    });
+
+    [Fact]
     public void Theme_is_picked_under_Appearance() => InDialog((d, vm) =>
     {
         ((TabControl)d.FindName("Categories")).SelectedItem = d.FindName("AppearanceCategory");

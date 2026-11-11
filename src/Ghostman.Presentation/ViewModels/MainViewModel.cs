@@ -71,6 +71,8 @@ public class MainViewModel : ObservableObject
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;
+    /// <summary>The indent sizes Settings offers for Beautify.</summary>
+    public static int[] IndentSizes { get; } = [2, 4, 6, 8, 10];
     public RelayCommand SettingsCommand { get; }
     public event Action? SettingsRequested;
 
@@ -273,6 +275,7 @@ public class MainViewModel : ObservableObject
     {
         tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
         tab.Editor.IsKnownVariable = name => VariableScope.IsKnown(ScopeOf(tab), name);
+        tab.Editor.BeautifyIndent = () => Settings.BeautifyIndent;
         // Save, Save as or a restore can put the tab's request in another collection: the scope follows.
         tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RequestTabViewModel.Origin)) { if (tab == Tabs.Selected) FollowSelectedTab(); tab.Editor.RefreshVariables(); } };
         tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
