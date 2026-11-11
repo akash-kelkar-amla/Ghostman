@@ -62,7 +62,8 @@ public class RequestExecutor
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", error);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
-                                 or FormatException or IOException or UnauthorizedAccessException)
+                                 or FormatException or IOException or UnauthorizedAccessException
+                                 or NotSupportedException or ArgumentException)   // a bad URL or path must never end the app (#113, #114)
         {
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
         }
