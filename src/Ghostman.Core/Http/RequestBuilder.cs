@@ -17,6 +17,8 @@ public static class RequestBuilder
             query.Add((Resolve(auth.KeyName, env), Resolve(auth.KeyValue, env)));
 
         var url = PathVariables.Apply(Resolve(r.Url, env), r.PathVariables, v => Resolve(v, env));
+        // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.
+        if (string.IsNullOrWhiteSpace(url)) throw new FormatException("Enter a request URL.");
         if (query.Count > 0)
             url += (url.Contains('?') ? "&" : "?") + string.Join("&", query.Select(q => $"{Uri.EscapeDataString(q.Item1)}={Uri.EscapeDataString(q.Item2)}"));
 

@@ -174,4 +174,10 @@ public class CodeGeneratorTests
 
         Assert.StartsWith("This request cannot be sent yet:", new CodeViewModel(r, null).Code);
     }
+
+    [Fact]
+    public void CodeViewModel_ReportsAnEmptyUrl()
+    {
+        Assert.Equal("This request cannot be sent yet: Enter a request URL.", new CodeViewModel(new RequestDef(), null).Code);
+    }
 }
