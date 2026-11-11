@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:Ghostman.Core.Models;assembly=Ghostman.Core"
-        xmlns:vm="clr-namespace:Ghostman.ViewModels"
+        xmlns:vm="clr-namespace:Ghostman.ViewModels;assembly=Ghostman.Presentation"
         xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
         xmlns:views="clr-namespace:Ghostman.Views"
         views:VariableTextBox.Source="{Binding Variables}"
@@ -205,7 +205,7 @@
                         <Run Text="{Binding Collections.MatchCount, Mode=OneWay}"/> matching request(s)
                     </TextBlock>
                     <!-- No sideways scrolling: selecting a deep or long-named item (an example) must not shift the whole tree left. -->
-                    <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.Items}" SelectedItemChanged="Tree_SelectedItemChanged"
+                    <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.VisibleItems}" SelectedItemChanged="Tree_SelectedItemChanged"
                               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                               PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
                               ItemContainerStyle="{StaticResource ExpandableNode}">

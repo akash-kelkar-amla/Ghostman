@@ -104,8 +104,13 @@ public static class FolderTree
         foreach (var f in c.Folders) SyncList(f.Children, Desired(f.Id));
     }
 
-    static void SyncList(ObservableCollection<object> target, List<object> desired)
+    /// <summary>Makes <paramref name="target"/> equal <paramref name="desired"/> with the fewest moves, inserts and removals, so a bound list keeps its selection and expansion.</summary>
+    public static void SyncList<T>(ObservableCollection<T> target, IReadOnlyList<T> desired) where T : class
     {
+        // What is going away goes first, so what stays is not moved around it.
+        var keep = new HashSet<T>(desired, ReferenceEqualityComparer.Instance);
+        for (var i = target.Count - 1; i >= 0; i--) if (!keep.Contains(target[i])) target.RemoveAt(i);
+
         for (var i = 0; i < desired.Count; i++)
         {
             if (i < target.Count && ReferenceEquals(target[i], desired[i])) continue;

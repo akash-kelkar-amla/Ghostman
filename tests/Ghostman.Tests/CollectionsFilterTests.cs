@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows.Data;
 using Ghostman.Core.Models;
 using Ghostman.ViewModels;
 
@@ -16,9 +15,8 @@ public class CollectionsFilterTests
 
     static CollectionsViewModel Vm(params Collection[] items) => new(new ObservableCollection<Collection>(items));
 
-    // What the tree shows: the collections view it binds to, and each collection's derived children.
-    static string[] VisibleCollections(CollectionsViewModel vm) =>
-        CollectionViewSource.GetDefaultView(vm.Items).Cast<Collection>().Select(c => c.Name).ToArray();
+    // What the tree shows: the list of collections it binds to, and each collection's derived children.
+    static string[] VisibleCollections(CollectionsViewModel vm) => vm.VisibleItems.Select(c => c.Name).ToArray();
 
     static string[] VisibleRequests(Collection c) => Flatten(c.Children).Select(r => r.Name).ToArray();
 
@@ -197,5 +195,44 @@ public class CollectionsFilterTests
 
         Assert.Contains(nameof(CollectionsViewModel.IsFiltering), raised);
         Assert.Contains(nameof(CollectionsViewModel.MatchCount), raised);
+    }
+
+    // ADR 0032: the tree binds to a list the view model keeps, not to a filtered view of Items.
+    [Fact]
+    public void Filtering_never_touches_the_full_list_that_dialogs_and_move_targets_use()
+    {
+        var (vm, users, orders) = Sample();
+
+        vm.Filter = "list";
+
+        Assert.Equal(["Orders"], VisibleCollections(vm));
+        Assert.Equal([users, orders], vm.Items);
+    }
+
+    [Fact]
+    public void The_visible_list_follows_removals_and_reordering_of_collections()
+    {
+        var (vm, users, orders) = Sample();
+        var third = Col("Third", "login again");
+        vm.Items.Add(third);
+
+        vm.Items.Move(2, 0);
+        vm.Items.Remove(users);
+
+        Assert.Equal(["Third", "Orders"], VisibleCollections(vm));
+    }
+
+    [Fact]
+    public void Changing_the_filter_only_adds_and_removes_what_changed_so_the_tree_keeps_its_state()
+    {
+        var (vm, _, _) = Sample();
+        var changes = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        vm.VisibleItems.CollectionChanged += (_, e) => changes.Add(e.Action);
+
+        vm.Filter = "list";   // hides Users
+        vm.Filter = "";       // shows it again
+
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add], changes);
+        Assert.Equal(["Users", "Orders"], VisibleCollections(vm));
     }
 }

@@ -18,8 +18,10 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 
 ## Layout
 - `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
-- `src/Ghostman.App` – WPF views and view models.
-- `tests/Ghostman.Tests` – xUnit tests.
+- `src/Ghostman.Presentation` – view models, usable by any front end.
+- `src/Ghostman.App` – WPF views.
+- `tests/Ghostman.Core.Tests` – xUnit tests for Core and the server; run on Windows, macOS and Linux.
+- `tests/Ghostman.Tests` – xUnit tests for view models and WPF; Windows only.
 - `docs/adr` – architecture decisions.
 
 ## Features

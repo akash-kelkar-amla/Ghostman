@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Windows.Data;
 using System.Globalization;
 using System.IO;
 using Ghostman.Mvvm;
@@ -37,14 +36,20 @@ public class CollectionsViewModel : ObservableObject
         {
             Raise(nameof(MoveTargets));
             if (e.NewItems != null) foreach (Collection c in e.NewItems) Track(c);
-            RefreshFilter(refreshItems: false); // the bound view applies the filter to the Add/Remove itself; a Refresh here lists the item twice
+            RefreshFilter();
         };
-        // Set once, up front: assigning a view's Filter refreshes it, which mid-Add makes a bound tree list the new collection twice.
-        CollectionViewSource.GetDefaultView(Items).Filter = o => !IsFiltering || ((Collection)o).Requests.Any(Matches);
         foreach (var c in Items) Track(c);
+        RefreshFilter();
     }
 
     public ObservableCollection<Collection> Items { get; }
+
+    /// <summary>
+    /// What the tree lists: every collection, or while filtering only those with a matching request. Kept in step with
+    /// <see cref="Items"/> and the filter here, so no front end needs a filtering view of its own (ADR 0032). Anything
+    /// else that lists collections (move targets, the save dialog) binds to <see cref="Items"/> and shows them all.
+    /// </summary>
+    public ObservableCollection<Collection> VisibleItems { get; } = new();
     public string NewName { get => newName; set => Set(ref newName, value); }
     public RelayCommand AddCommand { get; }
     public RelayCommand DeleteCommand { get; }
@@ -325,12 +330,12 @@ public class CollectionsViewModel : ObservableObject
 
     bool Matches(RequestDef request) => !IsFiltering || request.Name.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
 
-    void RefreshFilter(bool refreshItems = true)
+    void RefreshFilter()
     {
         Raise(nameof(IsFiltering));
         Raise(nameof(MatchCount));
         foreach (var c in Items) Rebuild(c);
-        if (refreshItems) CollectionViewSource.GetDefaultView(Items).Refresh();
+        FolderTree.SyncList(VisibleItems, Items.Where(c => !IsFiltering || c.Requests.Any(Matches)).ToList());
     }
 
     void Rename()
