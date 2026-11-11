@@ -100,8 +100,9 @@ and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file
 ## 6. Secrets in v1
 
 - A value is secret when it is a `Secret` variable, a Basic password, a Bearer token or an API key value.
-- Secret values move out of `data.json` into the OS secret store (DPAPI, Keychain, libsecret) behind a Core
-  interface. If no store is available (headless Linux) the app says so and keeps secrets for the session only.
+- Secret values are encrypted inside `data.json` with a device key that only the OS secret store (DPAPI, Keychain,
+  libsecret) can release, behind a Core interface (ADR 0031). If no store is available (headless Linux) the app
+  says so and keeps secrets for the session only.
 - Sync sends the variable or field with its secret value blanked. On another device it shows as "not set on this
   device".
 - What is *not* protected: a literal token typed into a URL, header or body is part of the request and is
@@ -134,7 +135,7 @@ version (see ADR 0028, point 8).
 | 1.3 | Tabs and active environment reference ids, not indexes or names | M | 1.2 | 0029 |
 | 1.4 | Single-instance guard (fixes #35) | S | - | 0030 |
 | 1.5 | Data root per profile (local-only, and one per account): layout decided in ADR 0030, code lands with 2.3 | S | 1.1 | 0030 |
-| 1.6 | Secrets out of `data.json` into the OS secret store (fixes the storage half of #58) | M | 1.1 | 0031 |
+| 1.6 | Secrets encrypted in `data.json` with a key held by the OS secret store (fixes the storage half of #58) | M | 1.1 | 0031 |
 | 1.7 | View models and `Mvvm` into `Ghostman.Presentation` | L | - | 0032 |
 | 1.8 | Split the test project; portable half retargeted to net8.0 and run on three OSes | M | 1.7, 0.1 | 0032 |
 
