@@ -285,7 +285,7 @@
 
         <!-- Request / response -->
         <Grid Grid.Column="2" Margin="12">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="120"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="120"/></Grid.RowDefinitions>
             <StackPanel>
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
@@ -650,6 +650,10 @@
                 </TextBlock>
                 <TextBlock x:Name="NoticeText" Margin="12,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"/>
             </DockPanel>
+            <!-- Drag the gap above the response header to trade height between request and response. -->
+            <GridSplitter x:Name="ResponseSplitter" Grid.Row="2" Height="10" VerticalAlignment="Top" HorizontalAlignment="Stretch"
+                          ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="Transparent" Cursor="SizeNS"
+                          ToolTip="Drag to resize the response pane"/>
             <TabControl Grid.Row="3">
                 <TabItem Header="Body">
                     <DockPanel>
