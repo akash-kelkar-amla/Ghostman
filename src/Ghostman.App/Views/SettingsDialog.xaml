@@ -114,11 +114,11 @@
                 <TextBlock Text="Editor" Style="{StaticResource SectionTitle}"/>
                 <Border Style="{StaticResource RowRule}">
                     <DockPanel Style="{StaticResource Row}">
-                        <ComboBox x:Name="BeautifyIndentPicker" DockPanel.Dock="Right" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Beautify indent size in spaces"
-                                  ItemsSource="{x:Static vm:MainViewModel.IndentSizes}" SelectedItem="{Binding Settings.BeautifyIndent}"/>
+                        <ComboBox x:Name="BeautifyIndentPicker" DockPanel.Dock="Right" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Indent size in spaces"
+                                  ItemsSource="{x:Static vm:MainViewModel.IndentSizes}" SelectedItem="{Binding IndentSize}"/>
                         <StackPanel>
-                            <TextBlock Text="Beautify indent size" Style="{StaticResource RowName}"/>
-                            <TextBlock Text="Spaces per indent level when Beautify formats a JSON or XML body." Style="{StaticResource RowHelp}"/>
+                            <TextBlock Text="Indent size" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Spaces per indent level when Beautify formats a request body, and in the response's Pretty view." Style="{StaticResource RowHelp}"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>

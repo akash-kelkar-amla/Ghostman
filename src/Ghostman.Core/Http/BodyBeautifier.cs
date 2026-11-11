@@ -15,23 +15,17 @@ public static class BodyBeautifier
     {
         if (string.IsNullOrWhiteSpace(body)) return new(body, "Nothing to beautify.");
 
-        var pad = new string(' ', Math.Clamp(indent, 0, 10));   // clamped: the value comes from a data file anyone can edit
         return (language == RawLanguage.Auto ? RawLanguages.Detect(body) : language) switch
         {
-            RawLanguage.Json => Json(body, pad),
-            RawLanguage.Xml => Xml(body, pad),
+            RawLanguage.Json => Json(body, indent),
+            RawLanguage.Xml => Xml(body, BodyFormatter.Pad(indent)),
             _ => new(body, language == RawLanguage.Auto ? "Can't tell the language: pick JSON or XML." : "Beautify supports JSON and XML."),
         };
     }
 
-    // The serializer always indents by two spaces (.NET 8 has no indent size), so each line's indent is rewritten.
-    // Safe because indented JSON never has a line break inside a string: leading spaces are always indentation.
-    static string Reindent(string pretty, string pad) => pad.Length == 2 ? pretty
-        : System.Text.RegularExpressions.Regex.Replace(pretty, "(?m)^ +", m => string.Concat(Enumerable.Repeat(pad, m.Length / 2)));
-
-    static BeautifyResult Json(string body, string pad)
+    static BeautifyResult Json(string body, int indent)
     {
-        if (BodyFormatter.TryPretty(body, out var pretty, out var line)) return new(Reindent(Lf(pretty), pad), "Formatted as JSON.");
+        if (BodyFormatter.TryPretty(body, out var pretty, out var line, indent)) return new(Lf(pretty), "Formatted as JSON.");
 
         // {{variables}} outside quotes are not JSON; swap each for a number that cannot occur by accident, format, then swap back.
         var tokens = new List<string>();
@@ -40,10 +34,10 @@ public static class BodyBeautifier
             tokens.Add(m.Value);
             return "31415926" + (tokens.Count - 1).ToString("D6");
         });
-        if (tokens.Count > 0 && BodyFormatter.TryPretty(swapped, out pretty, out _))
+        if (tokens.Count > 0 && BodyFormatter.TryPretty(swapped, out pretty, out _, indent))
         {
             for (var i = 0; i < tokens.Count; i++) pretty = pretty.Replace("31415926" + i.ToString("D6"), tokens[i]);
-            return new(Reindent(Lf(pretty), pad), "Formatted as JSON.");
+            return new(Lf(pretty), "Formatted as JSON.");
         }
         return new(body, line > 0 ? $"Not valid JSON (line {line})." : "Not valid JSON.");
     }

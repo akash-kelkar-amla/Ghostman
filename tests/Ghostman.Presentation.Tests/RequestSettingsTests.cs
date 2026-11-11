@@ -84,6 +84,23 @@ public class RequestSettingsTests
     }
 
     [Fact]
+    public void Changing_the_indent_size_reindents_the_responses_already_shown_in_every_tab()
+    {
+        var vm = new MainViewModel(new MemStore(new()), new RequestExecutor(new HttpClient(new HangingHandler())));
+        var first = vm.Tabs.Selected;
+        first.Response.Show(new(200, "OK", 1, 7, "", "{\"a\":1}", null));
+        vm.Tabs.NewCommand.Execute(null);
+        var second = vm.Tabs.Selected;
+        second.Response.Show(new(200, "OK", 1, 7, "", "[true]", null));
+
+        vm.IndentSize = 4;
+
+        Assert.Equal(4, vm.Settings.BeautifyIndent);
+        Assert.Equal("{\n    \"a\": 1\n}", first.Response.Body.Replace("\r\n", "\n"));
+        Assert.Equal("[\n    true\n]", second.Response.Body.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
     public async Task Cancel_in_one_tab_leaves_the_other_tab_sending()
     {
         var gate = new TaskCompletionSource();

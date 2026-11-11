@@ -205,6 +205,37 @@ public class ResponseViewerTests
         Assert.True(root.IsExpanded);
     }
 
+    // ---- indent size ----
+
+    [Fact]
+    public void Pretty_view_and_copy_indent_by_the_size_from_settings_and_follow_a_change()
+    {
+        var indent = 4;
+        var vm = new ResponseViewModel { IndentSize = () => indent };
+        string? copied = null;
+        vm.CopyToClipboard = t => copied = t;
+
+        vm.Show(Ok("{\"a\":{\"b\":1}}"));
+        Assert.Equal("{\n    \"a\": {\n        \"b\": 1\n    }\n}", vm.Body.Replace("\r\n", "\n"));
+        Assert.Equal(vm.Body, vm.Coloured!.Text);
+
+        indent = 8;
+        vm.RefreshIndent();
+        vm.CopyCommand.Execute(null);
+        Assert.Equal("{\n        \"a\": {\n                \"b\": 1\n        }\n}", vm.Body.Replace("\r\n", "\n"));
+        Assert.Equal(vm.Body, copied);
+    }
+
+    [Fact]
+    public void Raw_view_is_not_touched_by_the_indent_size()
+    {
+        var vm = new ResponseViewModel { IndentSize = () => 10, ViewMode = ResponseView.Raw };
+
+        vm.Show(Ok("{\"a\":\n  1}"));
+
+        Assert.Equal("{\"a\":\n  1}", vm.Body);
+    }
+
     // ---- copy ----
 
     [Fact]
