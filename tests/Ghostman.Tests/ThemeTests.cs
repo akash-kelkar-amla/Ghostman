@@ -74,6 +74,20 @@ public class ThemeTests
         Assert.Equal("#FF1C1D21", Colour(window.Background));
     });
 
+    [Fact]
+    public void Switching_theme_after_a_dialog_was_closed_does_not_throw() => UiHarness.InWindow((window, vm) =>
+    {
+        var dialog = new Ghostman.Views.SettingsDialog(vm) { Owner = window, Left = -30000, ShowInTaskbar = false };
+        dialog.Show();
+        dialog.Close();
+
+        vm.Theme = ThemeChoice.Dark;
+        vm.Theme = ThemeChoice.Light;
+        UiHarness.Pump(window);
+
+        GC.KeepAlive(dialog);
+    });
+
     class Mem(AppData data) : IAppDataStore
     {
         public AppData Load() => data;

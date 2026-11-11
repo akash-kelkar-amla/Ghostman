@@ -38,7 +38,10 @@ public static class ThemeManager
     /// <summary>Gives a window the current theme and keeps it in step when the theme changes. Call once, before showing it.</summary>
     public static void Attach(Window window)
     {
-        Windows.Add(new(window));
+        var reference = new WeakReference<Window>(window);
+        Windows.Add(reference);
+        // A closed window cannot be re-themed (EnsureHandle throws), so stop tracking it when it closes.
+        window.Closed += (_, _) => Windows.Remove(reference);
         Apply(window, replace: false);
     }
 
