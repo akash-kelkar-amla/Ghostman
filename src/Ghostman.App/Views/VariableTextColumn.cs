@@ -26,6 +26,10 @@ public class VariableTextColumn : DataGridTextColumn
         cell.MouseMove += Cell_MouseMove;
         cell.MouseLeave -= Cell_MouseLeave;
         cell.MouseLeave += Cell_MouseLeave;
+        cell.PreviewMouseDown -= Cell_PreviewMouseDown;
+        cell.PreviewMouseDown += Cell_PreviewMouseDown;
+        cell.Unloaded -= Cell_Unloaded;
+        cell.Unloaded += Cell_Unloaded;
 
         return box;
     }
@@ -37,6 +41,18 @@ public class VariableTextColumn : DataGridTextColumn
     }
 
     static void Cell_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (sender is DataGridCell { Content: VariableTextBox box } cell)
+            box.ResetHover(cell);
+    }
+
+    static void Cell_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGridCell { Content: VariableTextBox box } cell)
+            box.ResetHover(cell);
+    }
+
+    static void Cell_Unloaded(object sender, RoutedEventArgs e)
     {
         if (sender is DataGridCell { Content: VariableTextBox box } cell)
             box.ResetHover(cell);

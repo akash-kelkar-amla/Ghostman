@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Ghostman.Core.Models;
 using Ghostman.Views;
@@ -109,9 +110,11 @@ public class VariableHoverAndPathParamsUiTests
         box.UpdateHover(new Point(rect.Left + 2, rect.Top + 2), cell);
         Assert.NotNull(cell.ToolTip);
         Assert.Equal(["tok_123", "Globals"], TipLines(cell.ToolTip));
+        Assert.True(box.HoverTip.IsOpen);
 
         box.ResetHover(cell);
         Assert.Null(cell.ToolTip);
+        Assert.False(box.HoverTip.IsOpen);
     });
 
     [Fact]
@@ -131,26 +134,37 @@ public class VariableHoverAndPathParamsUiTests
         box.UpdateHover(new Point(rect.Left + 2, rect.Top + 2), cell);
         Assert.NotNull(cell.ToolTip);
         Assert.Contains("undefined_var", Assert.IsType<string>(cell.ToolTip));
+        Assert.True(box.HoverTip.IsOpen);
+
+        box.ResetHover(cell);
+        Assert.False(box.HoverTip.IsOpen);
     });
 
     [Fact]
     public void Hover_over_raw_body_shows_variable_value_and_scope() => UiHarness.InWindow((w, vm) =>
     {
-        vm.Variables.Globals.Add(new Variable { Key = "endpoint", Value = "https://api.test" });
-        vm.Editor.Body = "{\n  \"url\": \"{{endpoint}}\"\n}";
+        var env = new EnvironmentSet { Name = "Dev", Vars = [new Variable { Key = "my_var", Value = "hello_world" }] };
+        vm.Environments.Items.Add(env);
+        vm.Environments.Selected = env;
+
+        vm.Editor.RawLanguage = RawLanguage.Json;
+        vm.Editor.Body = "{\n  \"name\": \"{{my_var}}\"\n}";
         var bodyBox = (VariableTextBox)w.FindName("RawBodyBox");
         ShowTab(bodyBox);
         UiHarness.Pump(w);
         bodyBox.UpdateLayout();
 
-        var idx = bodyBox.Text.IndexOf("{{endpoint}}");
-        var rect = bodyBox.GetRectFromCharacterIndex(idx + 2);
-        bodyBox.UpdateHover(new Point(rect.Left + 2, rect.Top + 2));
+        var varIdx = bodyBox.Text.IndexOf("{{my_var}}");
+        var rLeading = bodyBox.GetRectFromCharacterIndex(varIdx + 3, false);
+
+        bodyBox.UpdateHover(new Point(rLeading.Left + 2, rLeading.Top + 2));
         Assert.NotNull(bodyBox.ToolTip);
-        Assert.Equal(["https://api.test", "Globals"], TipLines(bodyBox.ToolTip));
+        Assert.Equal(["hello_world", "Environment \"Dev\""], TipLines(bodyBox.ToolTip));
+        Assert.True(bodyBox.HoverTip.IsOpen);
 
         bodyBox.ResetHover();
         Assert.Null(bodyBox.ToolTip);
+        Assert.False(bodyBox.HoverTip.IsOpen);
     });
 
     [Fact]
@@ -169,6 +183,11 @@ public class VariableHoverAndPathParamsUiTests
         tokenBox.UpdateHover(new Point(rect.Left + 2, rect.Top + 2));
         Assert.NotNull(tokenBox.ToolTip);
         Assert.Equal(["••••••••", "Globals"], TipLines(tokenBox.ToolTip));
+        Assert.True(tokenBox.HoverTip.IsOpen);
+
+        tokenBox.ResetHover();
+        Assert.Null(tokenBox.ToolTip);
+        Assert.False(tokenBox.HoverTip.IsOpen);
     });
 
     [Fact]
@@ -189,5 +208,10 @@ public class VariableHoverAndPathParamsUiTests
         box.UpdateHover(new Point(rect.Left + 2, rect.Top + 2), cell);
         Assert.NotNull(cell.ToolTip);
         Assert.Equal(["gadgets", "Globals"], TipLines(cell.ToolTip));
+        Assert.True(box.HoverTip.IsOpen);
+
+        box.ResetHover(cell);
+        Assert.Null(cell.ToolTip);
+        Assert.False(box.HoverTip.IsOpen);
     });
 }
