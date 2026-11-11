@@ -292,22 +292,14 @@
                 <!-- Every open tab by name: the way to a tab that is scrolled out of the single-line strip. -->
                 <Button DockPanel.Dock="Right" x:Name="TabListButton" Style="{DynamicResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0" ToolTip="Open tabs" AutomationProperties.Name="Open tabs" Click="DropDownButton_Click">
                     <Button.ContextMenu>
-                        <ContextMenu x:Name="TabListMenu" ItemsSource="{Binding Tabs.Items}" MaxHeight="420">
-                            <ContextMenu.ItemContainerStyle>
-                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                                    <Setter Property="Header" Value="{Binding Title}"/>
-                                    <Setter Property="Command" Value="{Binding DataContext.Tabs.SelectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                    <Setter Property="CommandParameter" Value="{Binding}"/>
-                                </Style>
-                            </ContextMenu.ItemContainerStyle>
-                        </ContextMenu>
+                        <ContextMenu x:Name="TabListMenu" ItemsSource="{Binding Tabs.Items}" MaxHeight="420" ItemContainerStyle="{DynamicResource TabListItem}"/>
                     </Button.ContextMenu>
                 </Button>
                 <!-- New request sits right after the last tab, like a browser. The tabs stay on one line: with too many to fit
                      the strip scrolls (the selected tab is brought into view) and the + stays at its right end. -->
                 <DockPanel HorizontalAlignment="Left">
                 <Button DockPanel.Dock="Right" x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip="New request (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
-                <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0" SelectionChanged="TabStrip_ShowSelected" SizeChanged="TabStrip_ShowSelected">
+                <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0" ItemContainerStyle="{DynamicResource RequestTab}" SelectionChanged="TabStrip_ShowSelected" SizeChanged="TabStrip_ShowSelected">
                     <TabControl.Template>
                         <ControlTemplate TargetType="TabControl">
                             <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">

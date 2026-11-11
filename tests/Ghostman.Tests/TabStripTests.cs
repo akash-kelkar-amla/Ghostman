@@ -43,6 +43,19 @@ public class TabStripTests
     });
 
     [Fact]
+    public void Hovering_a_tab_shows_the_full_name_its_title_cuts_short() => UiHarness.InWindow((w, vm) =>
+    {
+        var name = "Bulk Update Cart Custom Data by Parent Order Number";
+        vm.Tabs.Selected.Editor.Name = name;
+        UiHarness.Pump(w);
+
+        var tab = Container((TabControl)w.FindName("TabStrip"), vm.Tabs.Selected);
+
+        Assert.EndsWith("…", vm.Tabs.Selected.Title);
+        Assert.Equal("GET " + name, tab.ToolTip);
+    });
+
+    [Fact]
     public void Tab_list_shows_every_open_tab_and_picking_one_switches_to_it() => UiHarness.InWindow((w, vm) =>
     {
         OpenMany(w, vm);
@@ -56,6 +69,8 @@ public class TabStripTests
             Assert.Equal(vm.Tabs.Items, menu.Items.Cast<RequestTabViewModel>());
             var entry = (MenuItem)menu.ItemContainerGenerator.ContainerFromItem(vm.Tabs.Items[3]);
             Assert.Equal(vm.Tabs.Items[3].Title, entry.Header);
+            Assert.Equal(vm.Tabs.Items[3].FullTitle, entry.ToolTip);
+            Assert.NotNull(entry.Template.FindName("Box", entry));   // the themed menu item, not the system one
 
             entry.Command.Execute(entry.CommandParameter);
 

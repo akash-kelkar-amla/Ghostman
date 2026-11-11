@@ -130,6 +130,7 @@ public class TabsViewModelTests
         tab.Editor.Name = new string('n', 60);
         Assert.Equal(28, tab.Title.Length);
         Assert.EndsWith("…", tab.Title);
+        Assert.Equal("GET " + new string('n', 60), tab.FullTitle);   // what hovering the tab shows
     }
 
     [Fact]

@@ -36,7 +36,7 @@ public class RequestTabViewModel : ObservableObject
         baseline = Snapshot();
         Editor.PropertyChanged += (_, e) =>
         {
-            Raise(nameof(Title));
+            Raise(nameof(Title)); Raise(nameof(FullTitle));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
         };
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
@@ -94,7 +94,7 @@ public class RequestTabViewModel : ObservableObject
 
     void OnExampleRenamed(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
     {
-        Raise(nameof(Title));
+        Raise(nameof(Title)); Raise(nameof(FullTitle));
         Raise(nameof(Name));
     }
 
@@ -107,13 +107,16 @@ public class RequestTabViewModel : ObservableObject
 
     static readonly ObservableCollection<SavedResponse> NoResponses = new();
 
-    public string Title
+    /// <summary>The tab's label, cut to fit a tab; <see cref="FullTitle"/> is the whole of it.</summary>
+    public string Title => FullTitle.Length <= MaxTitleLength ? FullTitle : FullTitle[..(MaxTitleLength - 1)] + "…";
+
+    /// <summary>The uncut label, shown when hovering a tab or its entry in the open-tabs list.</summary>
+    public string FullTitle
     {
         get
         {
             var label = Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request";
-            var text = example != null ? $"e.g. {example.Name}" : $"{Editor.Method} {label}";
-            return text.Length <= MaxTitleLength ? text : text[..(MaxTitleLength - 1)] + "…";
+            return example != null ? $"e.g. {example.Name}" : $"{Editor.Method} {label}";
         }
     }
 }
