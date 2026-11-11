@@ -4,6 +4,7 @@ using Ghostman.Core.Http;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Sharing;
+using Ghostman.Storage;
 using Ghostman.ViewModels;
 using Ghostman.Views;
 
@@ -42,7 +43,7 @@ public partial class App : Application
             sharing = new HttpSharingClient(http, signIn.TokenAsync);
         }
 
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath), executor, sharing, signIn);
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, new DpapiKeyStore(dataPath + ".key")), executor, sharing, signIn);
         new MainWindow(vm).Show();
     }
 }

@@ -25,7 +25,7 @@ public class StorageSafetyTests : IDisposable
     public void Corrupt_file_is_kept_as_a_backup_and_the_user_is_warned()
     {
         File.WriteAllText(FilePath, "{ \"Collections\": [ { \"Name\": \"Precious");
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
 
         var data = store.Load();
 
@@ -39,7 +39,7 @@ public class StorageSafetyTests : IDisposable
     public void Saving_after_a_corrupt_load_does_not_touch_the_backup()
     {
         File.WriteAllText(FilePath, "{ broken");
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         store.Load();
 
         store.Save(WithCollection("new"));
@@ -53,7 +53,7 @@ public class StorageSafetyTests : IDisposable
     {
         File.WriteAllText(FilePath, "{ broken");
         using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None); // can be neither read nor moved
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
 
         store.Load();
         locked.Dispose();
@@ -66,7 +66,7 @@ public class StorageSafetyTests : IDisposable
     [Fact]
     public void Missing_file_starts_fresh_without_a_warning()
     {
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         store.Load();
         Assert.Null(store.Warning);
     }
@@ -74,20 +74,20 @@ public class StorageSafetyTests : IDisposable
     [Fact]
     public void Failed_save_leaves_the_old_file_intact_and_no_temp_file()
     {
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         store.Save(WithCollection("old"));
         File.SetAttributes(FilePath, FileAttributes.ReadOnly);
 
         Assert.Throws<UnauthorizedAccessException>(() => store.Save(WithCollection("new")));
 
-        Assert.Equal("old", new JsonAppDataStore(FilePath).Load().Collections.Single().Name);
+        Assert.Equal("old", new JsonAppDataStore(FilePath, TestKeys.Fixed).Load().Collections.Single().Name);
         Assert.False(File.Exists(FilePath + ".tmp"));
     }
 
     [Fact]
     public void Unchanged_data_is_not_written_again()
     {
-        var store = new JsonAppDataStore(FilePath);
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
         var data = WithCollection("c");
         store.Save(data);
         File.SetAttributes(FilePath, FileAttributes.ReadOnly); // a real write would now throw
@@ -102,7 +102,7 @@ public class StorageSafetyTests : IDisposable
     {
         File.WriteAllText(FilePath, "{}");
         File.SetAttributes(FilePath, FileAttributes.ReadOnly);
-        var vm = Vm(new JsonAppDataStore(FilePath));
+        var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
 
         var error = vm.Persist();
 
@@ -114,7 +114,7 @@ public class StorageSafetyTests : IDisposable
     {
         File.WriteAllText(FilePath, "{}");
         File.SetAttributes(FilePath, FileAttributes.ReadOnly);
-        var vm = Vm(new JsonAppDataStore(FilePath));
+        var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
         var shown = 0;
         vm.ShowSaveError = _ => shown++;
 
@@ -133,12 +133,12 @@ public class StorageSafetyTests : IDisposable
     [Fact]
     public void Autosave_writes_current_tab_edits_to_disk()
     {
-        var vm = Vm(new JsonAppDataStore(FilePath));
+        var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
         vm.Editor.Url = "http://example.test/autosaved";
 
         vm.AutoSave();
 
-        Assert.Equal("http://example.test/autosaved", new JsonAppDataStore(FilePath).Load().Ui.Tabs.Single().Request.Url);
+        Assert.Equal("http://example.test/autosaved", new JsonAppDataStore(FilePath, TestKeys.Fixed).Load().Ui.Tabs.Single().Request.Url);
     }
 
     // ADR 0028: a file from a newer version is left alone on purpose, and the start-up warning has said so.
@@ -146,7 +146,7 @@ public class StorageSafetyTests : IDisposable
     public void AutoSave_says_nothing_when_the_file_is_deliberately_left_alone_but_closing_still_reports_it()
     {
         File.WriteAllText(FilePath, $$"""{"SchemaVersion":{{DataMigrations.Current + 1}}}""");
-        var vm = Vm(new JsonAppDataStore(FilePath));
+        var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
         var shown = 0;
         vm.ShowSaveError = _ => shown++;
         vm.Collections.Create("typed after the warning");

@@ -1,6 +1,6 @@
 # ADR 0031: Secret values are encrypted in data.json with a key the operating system protects
 
-Status: proposed (plan step 1.6)
+Status: accepted (plan step 1.6)
 
 ## Context
 `data.json` holds every secret as plain text (#58): the value of a variable marked `Secret`, a Basic password

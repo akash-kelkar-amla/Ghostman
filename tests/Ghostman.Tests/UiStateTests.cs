@@ -11,14 +11,14 @@ public class UiStateTests : IDisposable
 
     public void Dispose() => File.Delete(path);
 
-    MainViewModel Start() => new(new JsonAppDataStore(path), new RequestExecutor(new HttpClient()));
+    MainViewModel Start() => new(new JsonAppDataStore(path, TestKeys.Fixed), new RequestExecutor(new HttpClient()));
 
     [Fact]
     public void Tabs_filter_view_mode_and_window_survive_a_restart()
     {
         var data = new AppData();
         data.Collections.Add(new Collection { Name = "c", Requests = { new RequestDef { Name = "a", Url = "http://a" }, new RequestDef { Name = "b", Url = "http://b" } } });
-        new JsonAppDataStore(path).Save(data);
+        new JsonAppDataStore(path, TestKeys.Fixed).Save(data);
 
         var vm = Start();
         vm.Tabs.Open(vm.Collections.Items[0].Requests[1], vm.Collections.Items[0].Requests[1]);
@@ -45,7 +45,7 @@ public class UiStateTests : IDisposable
     {
         var data = new AppData();
         data.Collections.Add(new Collection { Name = "c", Requests = { new RequestDef { Url = "http://a" } } });
-        new JsonAppDataStore(path).Save(data);
+        new JsonAppDataStore(path, TestKeys.Fixed).Save(data);
         var vm = Start();
         vm.Tabs.Open(vm.Collections.Items[0].Requests[0], vm.Collections.Items[0].Requests[0]);
         vm.Editor.Url = "http://edited";
@@ -70,7 +70,7 @@ public class UiStateTests : IDisposable
     {
         var data = new AppData();
         data.Collections.Add(new Collection { Name = "c" });
-        var vm = new MainViewModel(new JsonAppDataStore(path), new RequestExecutor(new HttpClient()));
+        var vm = new MainViewModel(new JsonAppDataStore(path, TestKeys.Fixed), new RequestExecutor(new HttpClient()));
         vm.AskSaveTarget = d => { d.Name = "r"; d.SelectedCollection = vm.Collections.Items.FirstOrDefault() ?? d.SelectedCollection; d.NewCollectionName = "new"; return true; };
         var tab = vm.Tabs.Selected;
         Assert.False(tab.IsDirty);

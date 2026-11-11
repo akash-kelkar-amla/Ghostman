@@ -131,7 +131,7 @@ public class StableIdsTests : IDisposable
              "History":[{"Name":"h","SavedResponses":[{"Name":"hs"}]}],
              "Ui":{"Tabs":[{"Request":{"Name":"t"}}]}}
             """);
-        var store = new JsonAppDataStore(path);
+        var store = new JsonAppDataStore(path, TestKeys.Fixed);
 
         store.Save(store.Load());
 
@@ -149,11 +149,11 @@ public class StableIdsTests : IDisposable
     public void Load_Version1File_KeepsTheSameIdsOnEveryLaterLoad()
     {
         File.WriteAllText(path, """{"SchemaVersion":1,"Collections":[{"Name":"c","Requests":[]}],"Envs":[{"Name":"dev"}]}""");
-        var first = new JsonAppDataStore(path);
+        var first = new JsonAppDataStore(path, TestKeys.Fixed);
         var migrated = first.Load();
         first.Save(migrated);
 
-        var again = new JsonAppDataStore(path).Load();
+        var again = new JsonAppDataStore(path, TestKeys.Fixed).Load();
 
         Assert.Equal(migrated.Collections[0].Id, again.Collections[0].Id);
         Assert.Equal(migrated.Envs[0].Id, again.Envs[0].Id);
@@ -167,7 +167,7 @@ public class StableIdsTests : IDisposable
     {
         File.WriteAllText(path, json);
 
-        new JsonAppDataStore(path).Load();
+        new JsonAppDataStore(path, TestKeys.Fixed).Load();
     }
 
     [Theory]
@@ -176,7 +176,7 @@ public class StableIdsTests : IDisposable
     {
         File.Copy(Path.Combine(DataCorpusTests.CorpusDir, name), path);
         var before = JsonNode.Parse(File.ReadAllText(path))!;
-        var store = new JsonAppDataStore(path);
+        var store = new JsonAppDataStore(path, TestKeys.Fixed);
 
         store.Save(store.Load());
 

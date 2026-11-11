@@ -158,7 +158,11 @@ public class MainViewModel : ObservableObject
     }
 
     /// <summary>Told once by <see cref="IAppDataStore.Load"/> (e.g. an unreadable file was set aside); the view shows it on start.</summary>
-    public string? StartupWarning => store.Warning;
+    public string? StartupWarning => (store.Warning, store.Notice) switch
+    {
+        ({ } warning, { } notice) => $"{warning}\n\n{notice}",
+        var (warning, notice) => warning ?? notice,
+    };
 
     /// <summary>Set by the view: shows a save problem to the user.</summary>
     public Action<string>? ShowSaveError { get; set; }

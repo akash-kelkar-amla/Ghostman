@@ -27,7 +27,7 @@ public class DataCorpusAppTests : IDisposable
         var path = Path.Combine(dir, name);
         File.Copy(Path.Combine(CorpusDir, name), path);
 
-        var vm = new MainViewModel(new JsonAppDataStore(path), new RequestExecutor(new HttpClient()));
+        var vm = new MainViewModel(new JsonAppDataStore(path, TestKeys.Fixed), new RequestExecutor(new HttpClient()));
 
         Assert.NotEmpty(vm.Collections.Items);
         Assert.NotEmpty(vm.Collections.Items[0].Requests);
@@ -35,7 +35,7 @@ public class DataCorpusAppTests : IDisposable
         Assert.NotNull(vm.Tabs.Selected);
         vm.Persist();
 
-        var reopened = new JsonAppDataStore(path);
+        var reopened = new JsonAppDataStore(path, TestKeys.Fixed);
         var data = reopened.Load();
         Assert.Null(reopened.Warning);
         Assert.Equal(vm.Collections.Items.Count, data.Collections.Count);

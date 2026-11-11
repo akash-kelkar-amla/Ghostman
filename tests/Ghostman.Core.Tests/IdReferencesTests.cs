@@ -35,7 +35,7 @@ public class IdReferencesTests : IDisposable
     AppData LoadText(string json)
     {
         File.WriteAllText(path, json);
-        return new JsonAppDataStore(path).Load();
+        return new JsonAppDataStore(path, TestKeys.Fixed).Load();
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class IdReferencesTests : IDisposable
     public void Save_AfterUpgrade_WritesTheIdsAndNoneOfTheOldProperties()
     {
         File.WriteAllText(path, Version2);
-        var store = new JsonAppDataStore(path);
+        var store = new JsonAppDataStore(path, TestKeys.Fixed);
 
         store.Save(store.Load());
 
