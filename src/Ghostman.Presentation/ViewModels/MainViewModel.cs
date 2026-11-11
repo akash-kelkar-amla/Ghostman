@@ -71,8 +71,24 @@ public class MainViewModel : ObservableObject
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;
-    /// <summary>The indent sizes Settings offers for Beautify.</summary>
+    /// <summary>The indent sizes Settings offers.</summary>
     public static int[] IndentSizes { get; } = [2, 4, 6, 8, 10];
+
+    /// <summary>
+    /// Spaces per indent level, for Beautify of a request body and for the response's Pretty view. The next Beautify
+    /// uses it; responses already on screen are indented again at once.
+    /// </summary>
+    public int IndentSize
+    {
+        get => Settings.BeautifyIndent;
+        set
+        {
+            if (Settings.BeautifyIndent == value) return;
+            Settings.BeautifyIndent = value;
+            Raise();
+            foreach (var tab in Tabs.Items) tab.Response.RefreshIndent();
+        }
+    }
     public RelayCommand SettingsCommand { get; }
     public event Action? SettingsRequested;
 
@@ -278,7 +294,8 @@ public class MainViewModel : ObservableObject
         tab.Editor.BeautifyIndent = () => Settings.BeautifyIndent;
         // Save, Save as or a restore can put the tab's request in another collection: the scope follows.
         tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RequestTabViewModel.Origin)) { if (tab == Tabs.Selected) FollowSelectedTab(); tab.Editor.RefreshVariables(); } };
-        tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
+        tab.Response.IndentSize = () => Settings.BeautifyIndent;
+        tab.Response.CopyToClipboard =text => SetClipboardText?.Invoke(text);
     }
 
     // A tab editing the renamed request follows the new name; otherwise its next Save would put the old one back.

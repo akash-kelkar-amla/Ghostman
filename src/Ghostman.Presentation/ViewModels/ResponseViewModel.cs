@@ -97,7 +97,13 @@ public class ResponseViewModel : ObservableObject
     public bool UsePlainBox => IsTextView && coloured == null && body.Length > 0;
 
     /// <summary>The text that Copy and Export use: the raw body in Raw view, otherwise indented when it is JSON.</summary>
-    public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body);
+    public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body, IndentSize?.Invoke() ?? 2);
+
+    /// <summary>Spaces per indent level for the Pretty view, read from Settings; set by the app. Until set, 2.</summary>
+    public Func<int>? IndentSize { get; set; }
+
+    /// <summary>Call when the indent size has changed, so the response on screen follows.</summary>
+    public void RefreshIndent() => Redisplay();
 
     /// <summary>Root of the JSON tree (zero or one node); empty when the body is not JSON.</summary>
     public ObservableCollection<JsonTreeNode> JsonTree { get; } = new();
