@@ -29,6 +29,17 @@ public class TabsViewModelTests
     }
 
     [Fact]
+    public void Select_command_switches_to_the_given_tab()
+    {
+        var vm = Vm();
+        vm.NewCommand.Execute(null);
+
+        vm.SelectCommand.Execute(vm.Items[0]);
+
+        Assert.Same(vm.Items[0], vm.Selected);
+    }
+
+    [Fact]
     public void Opening_a_request_loads_a_copy_not_the_original()
     {
         var vm = Vm();
@@ -119,6 +130,9 @@ public class TabsViewModelTests
         tab.Editor.Name = new string('n', 60);
         Assert.Equal(28, tab.Title.Length);
         Assert.EndsWith("…", tab.Title);
+        Assert.Equal("GET " + new string('n', 60), tab.FullTitle);   // what hovering the tab shows
+        Assert.Equal("GET", tab.Badge);   // the title in two parts, so the view can colour the method
+        Assert.Equal(tab.Title, tab.Badge + " " + tab.Label);
     }
 
     [Fact]

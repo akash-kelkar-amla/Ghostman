@@ -36,7 +36,7 @@ public class RequestTabViewModel : ObservableObject
         baseline = Snapshot();
         Editor.PropertyChanged += (_, e) =>
         {
-            Raise(nameof(Title));
+            RaiseTitle();
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
         };
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
@@ -94,7 +94,7 @@ public class RequestTabViewModel : ObservableObject
 
     void OnExampleRenamed(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
     {
-        Raise(nameof(Title));
+        RaiseTitle();
         Raise(nameof(Name));
     }
 
@@ -107,13 +107,27 @@ public class RequestTabViewModel : ObservableObject
 
     static readonly ObservableCollection<SavedResponse> NoResponses = new();
 
-    public string Title
+    /// <summary>The tab's label, cut to fit a tab; <see cref="FullTitle"/> is the whole of it.</summary>
+    public string Title => FullTitle.Length <= MaxTitleLength ? FullTitle : FullTitle[..(MaxTitleLength - 1)] + "…";
+
+    /// <summary>The uncut label, shown when hovering a tab or its entry in the open-tabs list.</summary>
+    public string FullTitle
     {
         get
         {
             var label = Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request";
-            var text = example != null ? $"e.g. {example.Name}" : $"{Editor.Method} {label}";
-            return text.Length <= MaxTitleLength ? text : text[..(MaxTitleLength - 1)] + "…";
+            return $"{Badge} {example?.Name ?? label}";
         }
+    }
+
+    /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
+    public string Badge => example != null ? "e.g." : Editor.Method;
+
+    /// <summary>The rest of <see cref="Title"/> after the <see cref="Badge"/>.</summary>
+    public string Label => Title[(Badge.Length + 1)..];
+
+    void RaiseTitle()
+    {
+        Raise(nameof(Title)); Raise(nameof(FullTitle)); Raise(nameof(Badge)); Raise(nameof(Label));
     }
 }

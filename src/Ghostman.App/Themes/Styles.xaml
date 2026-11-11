@@ -401,6 +401,12 @@
         </Setter>
     </Style>
 
+    <!-- A request tab: hovering shows the uncut title. -->
+    <Style x:Key="RequestTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding FullTitle}"/>
+        <Setter Property="ToolTip" Value="{Binding FullTitle}"/>
+    </Style>
+
     <!-- Tables -->
     <Style TargetType="DataGrid">
         <Setter Property="Background" Value="Transparent"/>
@@ -500,7 +506,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="{StaticResource Radius}" Padding="2">
-                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        <!-- Scrolls when a menu is taller than its MaxHeight (the open-tabs list). -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </ScrollViewer>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -534,6 +543,15 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- An entry of the open-tabs list: a tab by its title (the TabTitle template of the window), the uncut one on hover; picking it switches to that tab. -->
+    <Style x:Key="TabListItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding FullTitle}"/>
+        <Setter Property="ToolTip" Value="{Binding FullTitle}"/>
+        <Setter Property="Margin" Value="0,3"/>
+        <Setter Property="Command" Value="{Binding DataContext.Tabs.SelectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+        <Setter Property="CommandParameter" Value="{Binding}"/>
     </Style>
 
     <Style TargetType="Separator">

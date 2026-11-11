@@ -150,14 +150,21 @@ public partial class MainWindow : Window
     }
 
     // TreeView.SelectedItem cannot be bound, so the view forwards the selection.
-    // The sidebar's New button is a drop-down: a click opens its menu under it (a right-click opens it too, as a context menu).
-    void SidebarNewButton_Click(object sender, RoutedEventArgs e)
+    // A drop-down button (the sidebar's New, the open-tabs list): a click opens its menu under it (a right-click opens it too, as a context menu).
+    void DropDownButton_Click(object sender, RoutedEventArgs e)
     {
-        var menu = SidebarNewButton.ContextMenu;
-        menu.PlacementTarget = SidebarNewButton;
+        var button = (Button)sender;
+        var menu = button.ContextMenu;
+        menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
     }
+
+    // The tab strip is one scrolling line: bring the selected tab into view when the selection or the strip's width changes
+    // (after layout, so a new tab has its container).
+    void TabStrip_ShowSelected(object sender, EventArgs e) => Dispatcher.BeginInvoke(
+        () => (TabStrip.ItemContainerGenerator.ContainerFromItem(TabStrip.SelectedItem) as FrameworkElement)?.BringIntoView(),
+        System.Windows.Threading.DispatcherPriority.Loaded);
 
     void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         vm.Collections.OnSelectionChanged(e.NewValue);

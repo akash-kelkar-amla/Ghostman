@@ -13,6 +13,11 @@
         <mvvm:NotNullConverter x:Key="NotNull"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
+        <!-- A request tab title, in the tab strip and in the open-tabs list: the method in its colour (as in the method picker), then the name.
+             A method without a colour of its own, and "e.g." of an example tab, take the colour of the text around them. -->
+        <DataTemplate x:Key="TabTitle">
+            <TextBlock VerticalAlignment="Center"><Run Text="{Binding Badge, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Badge"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=TextBlock}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
+        </DataTemplate>
         <!-- Tree nodes: a context menu (reaches the view model through the item's Tag, as it is outside the visual tree). -->
         <Style x:Key="PlainNode" TargetType="TreeViewItem">
             <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
@@ -253,7 +258,7 @@
             </TabControl>
             <!-- New: a drop-down of what can be added - a request, a folder in an existing collection, a collection. -->
             <Button x:Name="SidebarNewButton" Style="{DynamicResource QuietButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,0,0" Padding="8,0"
-                    ToolTip="Create a request, folder or collection" AutomationProperties.Name="New" Click="SidebarNewButton_Click">
+                    ToolTip="Create a request, folder or collection" AutomationProperties.Name="New" Click="DropDownButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,1,6,0"/>
                     <TextBlock Text="New" VerticalAlignment="Center"/>
@@ -289,21 +294,34 @@
             <StackPanel>
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
-                <!-- New request sits right after the last tab, like a browser; with too many tabs for one line it moves to the next. -->
-                <WrapPanel>
-                <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0">
+                <!-- Every open tab by name: the way to a tab that is scrolled out of the single-line strip. -->
+                <Button DockPanel.Dock="Right" x:Name="TabListButton" Style="{DynamicResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0" ToolTip="Open tabs" AutomationProperties.Name="Open tabs" Click="DropDownButton_Click">
+                    <Button.ContextMenu>
+                        <ContextMenu x:Name="TabListMenu" ItemsSource="{Binding Tabs.Items}" MaxHeight="420" ItemTemplate="{StaticResource TabTitle}" ItemContainerStyle="{DynamicResource TabListItem}"/>
+                    </Button.ContextMenu>
+                </Button>
+                <!-- New request sits right after the last tab, like a browser. The tabs stay on one line: with too many to fit
+                     the strip scrolls (the selected tab is brought into view) and the + stays at its right end. -->
+                <DockPanel HorizontalAlignment="Left">
+                <Button DockPanel.Dock="Right" x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip="New request (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
+                <TabControl x:Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}" BorderThickness="0" Padding="0" ItemContainerStyle="{DynamicResource RequestTab}" SelectionChanged="TabStrip_ShowSelected" SizeChanged="TabStrip_ShowSelected">
+                    <TabControl.Template>
+                        <ControlTemplate TargetType="TabControl">
+                            <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                                <StackPanel Orientation="Horizontal" IsItemsHost="True"/>
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </TabControl.Template>
                     <TabControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TabTitle}"/>
                                 <Button Content="&#215;" Margin="8,0,0,0" Padding="4,0" MinHeight="0" BorderThickness="0" Background="Transparent" ToolTip="Close tab" Command="{Binding CloseCommand}"/>
                             </StackPanel>
                         </DataTemplate>
                     </TabControl.ItemTemplate>
-                    <TabControl.ContentTemplate><DataTemplate><Grid/></DataTemplate></TabControl.ContentTemplate>
                 </TabControl>
-                <Button x:Name="NewTabButton" Style="{DynamicResource IconButton}" Content="&#xE710;" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip="New request (Ctrl+T)" Command="{Binding Tabs.NewCommand}"/>
-                </WrapPanel>
+                </DockPanel>
             </DockPanel>
             <!-- Breadcrumb: where the request is stored (collection > folders), then its name, which is edited in place.
                  Enter saves (renames a stored request; asks where to store a new one), like Ctrl+S. -->
