@@ -83,13 +83,8 @@ public class VariableTextBox : TextBox
         // Hovering a variable shows its value and scope, or why it is red; elsewhere the box keeps the tooltip it was given.
         // The tip is rebuilt only when the hovered variable changes, so an open tooltip does not flicker.
         Loaded += (_, _) => normalTip ??= ToolTip;
-        MouseMove += (_, e) =>
-        {
-            var name = VariableAt(GetCharacterIndexFromPoint(e.GetPosition(this), false));
-            if (name == hovered && name != null) return;
-            hovered = name;
-            ToolTip = name == null ? normalTip : TipFor(name);
-        };
+        MouseMove += (_, e) => UpdateHover(e.GetPosition(this));
+        MouseLeave += (_, _) => ResetHover();
         LostKeyboardFocus += (_, _) => popup.IsOpen = false;
         // The painted copy follows the box's horizontal scrolling.
         AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
@@ -162,9 +157,45 @@ public class VariableTextBox : TextBox
         return null;
     }
 
+    /// <summary>The name of the {{variable}} under mouse position <paramref name="pos"/>; null when there is none.</summary>
+    public string? VariableAtPoint(Point pos)
+    {
+        var index = GetCharacterIndexFromPoint(pos, false);
+        if (index < 0)
+        {
+            index = GetCharacterIndexFromPoint(pos, true);
+            if (index >= 0 && index < Text.Length)
+            {
+                var rect = GetRectFromCharacterIndex(index);
+                if (pos.X < rect.Left - 4 || pos.X > rect.Right + 4 || pos.Y < rect.Top - 4 || pos.Y > rect.Bottom + 4)
+                    index = -1;
+            }
+            else index = -1;
+        }
+        return index >= 0 ? VariableAt(index) : null;
+    }
+
     /// <summary>What to say about the variable under character <paramref name="index"/> when it is not defined; null when there is none or it is.</summary>
     public string? MissingAt(int index) =>
         GetSource(this) is { } source && VariableAt(index) is { } name && !source.IsKnown(name) ? source.MissingMessage(name) : null;
+
+    /// <summary>Updates the hover card on <paramref name="tooltipTarget"/> (or this box) for the variable at <paramref name="pos"/>.</summary>
+    public void UpdateHover(Point pos, FrameworkElement? tooltipTarget = null)
+    {
+        var target = tooltipTarget ?? this;
+        var name = VariableAtPoint(pos);
+        if (name == hovered && name != null) return;
+        hovered = name;
+        target.ToolTip = name == null ? (target == this ? normalTip : null) : TipFor(name);
+    }
+
+    /// <summary>Resets the hover card on <paramref name="tooltipTarget"/> (or this box).</summary>
+    public void ResetHover(FrameworkElement? tooltipTarget = null)
+    {
+        hovered = null;
+        var target = tooltipTarget ?? this;
+        target.ToolTip = target == this ? normalTip : null;
+    }
 
     /// <summary>The hover card for {{name}}: its value with the scope it comes from underneath, or why it is undefined.</summary>
     public object? TipFor(string name)
