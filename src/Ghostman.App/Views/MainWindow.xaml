@@ -607,7 +607,7 @@
                                 </RichTextBox.Style>
                             </RichTextBox>
                             <views:VariableTextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
-                                     Tag="{Binding Editor.UseColouredBody}"
+                                     Tag="{Binding Editor.UseColouredBody}" AcceptsTab="True"
                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                             <DataGrid x:Name="UrlEncodedGrid" ItemsSource="{Binding Editor.UrlEncodedFields}" AutoGenerateColumns="False" CanUserAddRows="True"
                                       Visibility="{Binding Editor.IsUrlEncodedBody, Converter={StaticResource BoolToVisibility}}">

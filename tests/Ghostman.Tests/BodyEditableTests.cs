@@ -43,4 +43,23 @@ public class BodyEditableTests
 
         Assert.Equal(Of(w.FindResource("TextBrush")), Of(box.Foreground));
     });
+
+    [Fact]
+    public void Tab_in_the_body_box_types_a_tab_instead_of_moving_focus() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = (TextBox)w.FindName("RawBodyBox");
+        vm.Editor.Body = "ab";
+        for (System.Windows.DependencyObject d = box; d != null; d = System.Windows.LogicalTreeHelper.GetParent(d))
+            if (d is TabItem tab) tab.IsSelected = true;      // the Body tab is not the one shown at start
+        UiHarness.Pump(w);
+        box.Focus();
+        box.CaretIndex = 1;
+
+        // What the Tab key runs in a text box; it does nothing unless the box accepts tabs.
+        System.Windows.Documents.EditingCommands.TabForward.Execute(null, box);
+        UiHarness.Pump(w);
+
+        Assert.Equal("a\tb", vm.Editor.Body);
+        Assert.True(box.IsKeyboardFocusWithin);
+    });
 }
