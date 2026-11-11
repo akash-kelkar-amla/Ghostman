@@ -116,4 +116,31 @@ public class RequestBuilderTests
 
         Assert.Null(RequestBuilder.Build(r, null).Content);
     }
+
+    [Theory]   // #113
+    [InlineData("localhost:8765/echo", "http://localhost:8765/echo")]
+    [InlineData("127.0.0.1:8765/echo", "http://127.0.0.1:8765/echo")]
+    [InlineData("  x.test/a?next=http://y.test ", "http://x.test/a?next=http://y.test")]
+    [InlineData("HTTPS://x.test/a", "https://x.test/a")]
+    public void Url_without_protocol_is_sent_over_http(string url, string expected) =>
+        Assert.Equal(expected, RequestBuilder.Build(Req(url), null).RequestUri!.AbsoluteUri);
+
+    [Theory]   // #113
+    [InlineData("ftp://127.0.0.1/file.txt")]
+    [InlineData("file:///c:/windows/win.ini")]
+    public void Non_http_scheme_is_a_format_error(string url) =>
+        Assert.Throws<FormatException>(() => RequestBuilder.Build(Req(url), null));
+
+    [Theory]   // #114
+    [InlineData("")]
+    [InlineData("   ")]
+    public void File_field_without_a_path_is_an_io_error(string path)
+    {
+        var r = Req(method: "POST");
+        r.BodyType = BodyType.FormData;
+        r.FormDataFields.Add(new FormField { Key = "file", Value = path, IsFile = true });
+
+        var e = Assert.Throws<IOException>(() => RequestBuilder.Build(r, null));
+        Assert.Contains("'file'", e.Message);
+    }
 }

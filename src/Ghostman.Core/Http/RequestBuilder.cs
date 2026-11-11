@@ -19,6 +19,11 @@ public static class RequestBuilder
         var url = PathVariables.Apply(Resolve(r.Url, env), r.PathVariables, v => Resolve(v, env));
         // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.
         if (string.IsNullOrWhiteSpace(url)) throw new FormatException("Enter a request URL.");
+        url = url.Trim();
+        // Like Postman, a URL without a protocol (localhost:3000/api) is sent over http.
+        if (!System.Text.RegularExpressions.Regex.IsMatch(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://")) url = "http://" + url;
+        else if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            throw new FormatException($"Only http:// and https:// URLs can be sent: {url}");
         if (query.Count > 0)
             url += (url.Contains('?') ? "&" : "?") + string.Join("&", query.Select(q => $"{Uri.EscapeDataString(q.Item1)}={Uri.EscapeDataString(q.Item2)}"));
 
@@ -120,6 +125,7 @@ public static class RequestBuilder
                 var name = Resolve(f.Key, env);
                 var value = Resolve(f.Value, env);
                 if (!f.IsFile) { form.Add(new StringContent(value, Encoding.UTF8), name); continue; }
+                if (string.IsNullOrWhiteSpace(value)) throw new IOException($"Form-data field '{name}' is marked File but no file is chosen.");
 
                 var file = new StreamContent(File.OpenRead(value));
                 file.Headers.ContentType = MediaTypeHeaderValue.Parse(MimeTypes.For(Path.GetExtension(value)));

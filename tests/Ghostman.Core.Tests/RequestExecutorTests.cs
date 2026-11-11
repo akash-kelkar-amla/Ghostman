@@ -56,6 +56,20 @@ public class RequestExecutorTests
     }
 
     [Fact]
+    public async Task Unsupported_scheme_and_empty_file_path_become_error_results_not_crashes()   // #113, #114
+    {
+        var ex = new RequestExecutor();   // the real client: it is what threw NotSupportedException
+        var form = new RequestDef { Url = "http://127.0.0.1:1", Method = "POST", BodyType = BodyType.FormData };
+        form.FormDataFields.Add(new FormField { Key = "file", Value = "", IsFile = true });
+
+        var ftp = await ex.ExecuteAsync(new RequestDef { Url = "ftp://127.0.0.1/file.txt" }, null);
+        var file = await ex.ExecuteAsync(form, null);
+
+        Assert.Contains("http", ftp.Error);
+        Assert.Contains("no file", file.Error);
+    }
+
+    [Fact]
     public async Task Format_error_while_building_becomes_error_result()
     {
         var r = await Executor(_ => new(HttpStatusCode.OK)).ExecuteAsync(new RequestDef { Url = "http://x.test", Method = "BAD METHOD" }, null);
