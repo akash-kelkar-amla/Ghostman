@@ -279,9 +279,16 @@ public class CollectionsViewModel : ObservableObject
         return candidate;
     }
 
+    /// <summary>
+    /// <paramref name="name"/> with every character replaced by '_' that some operating system refuses in a file name.
+    /// The same on every system, so a file exported on macOS or Linux can be opened on Windows.
+    /// </summary>
+    internal static string SafeFileName(string name) =>
+        string.Concat(name.Select(ch => ch < ' ' || "\"<>|:*?\\/".Contains(ch) ? '_' : ch));
+
     static string FileNameFor(string collectionName)
     {
-        var safe = string.Concat(collectionName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+        var safe = SafeFileName(collectionName).Trim();
         return (safe == "" ? "collection" : safe) + ".postman_collection.json";
     }
 

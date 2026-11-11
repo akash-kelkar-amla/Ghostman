@@ -89,7 +89,9 @@ public class SharingViewModelTests : IAsyncLifetime
         {
             alice.Vm.Open(c);
             alice.Vm.ShareCommand.Execute(null);
-            await Eventually(() => c.IsShared);
+            // Sharing ends with its own sync and then lists the members. Waiting for the members means that sync is over;
+            // a sync still running would make the one below return at once and push nothing.
+            await Eventually(() => c.IsShared && alice.Vm.Members.Count == 1);
         }
         alice.Items[0].Requests.Add(new RequestDef { Name = "Upload", Body = new string('a', 200_000) });
         var small = new RequestDef { Name = "Ping", Url = "http://x/ping" };
