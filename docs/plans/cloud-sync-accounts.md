@@ -1,6 +1,6 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status: plan only, nothing implemented. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status: phases 0 and 1 are done; phase 2 has its ADRs proposed (0033, 0034) and no code. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -11,6 +11,8 @@ and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file
 | Platforms | macOS and Linux desktop through an Avalonia port that retires WPF. Sync ships first on Windows. |
 | Identity | Generic OpenID Connect; users keyed on issuer + subject. |
 | Secrets | Not synced in v1. Revisit after personal sync ships (R1, section 12). |
+| Sign-in broker (Q1, 2026-11-12) | Auth0, bought, offering Microsoft, Google and GitHub; server and client stay generic OIDC (ADR 0033). |
+| Self-hosting (Q2, 2026-11-12) | The server stays runnable by anyone through the `sharing.json` override, unsupported (ADR 0033). |
 
 ## 2. Where the app is today
 
@@ -84,8 +86,8 @@ and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file
   MSAL can go. The server validates tokens from an allow-list of issuers.
 - Server user record keyed on `(issuer, subject)`; email is a display and invite attribute and must be a verified
   claim. Invites bind to the user key when accepted (adds the accept step from #65).
-- Refresh token in the OS secret store; silent refresh; a device list on the server so a lost device can be
-  revoked.
+- Refresh token encrypted with the device key in the account folder; silent refresh; a lost device is handled
+  by "Sign out everywhere" (ADR 0034). A per-device list is deferred (R6).
 
 **Server (hosted)**
 - One row per item in a relational database (PostgreSQL proposed; ADR 0039), every query scoped by scope id and
@@ -139,14 +141,20 @@ version (see ADR 0028, point 8).
 | 1.7 | View models and the portable `Mvvm` base classes into `Ghostman.Presentation` | M | - | 0032 |
 | 1.8 | View-model tests into a portable `Ghostman.Presentation.Tests`, run on three OSes | M | 1.7, 0.1 | 0032 |
 
+Phase 1 is done (ADRs 0028 to 0032, last PR #124). The code of 1.5 lands with 2.3, as planned.
+
 ### Phase 2: accounts
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|
 | 2.1 | OIDC sign-in in Core; refresh token in the secret store; MSAL removed | M | 1.6 | 0033, 0034 |
 | 2.2 | Server: issuer allow-list, user record on issuer + subject, existing Entra members mapped | M | - | 0033 |
-| 2.3 | Account UI: sign in, sign out (keep or remove local copy, warns about unsynced changes), switch account, device list | M | 1.5, 2.1 | 0034 |
+| 2.3 | Account UI: sign in (copy local data or start empty), sign out (keep or remove local copy, warns about unsynced changes), switch account, sign out everywhere | M | 1.5, 2.1 | 0034 |
 | 2.4 | Built-in service address replaces hand-written `sharing.json` (file stays as an override) | S | 2.1 | 0033 |
 | 2.5 | Invite accept step and "changed by" marker (#65) | M | 2.2 | 0033 |
+
+Order: 2.1 opens with a check of the broker's loopback-port rule against the real tenant (ADR 0033, point 4);
+2.2 can run beside 2.1; then 2.4, 2.3, 2.5. The Auth0 tenant and its three connections (created by the owner)
+must exist before 2.1 can be verified in the real window.
 
 Outcome: existing sharing works with a remembered sign-in and no config file.
 
@@ -287,20 +295,24 @@ Gates:
 - Every phase: `dotnet test` green, real window exercised, no open data-loss or leak issue, backup and restore
   tested, downgrade to the previous version proven on migrated data, QA agent pass with the charter updated.
 - Before the hosted service takes real users: restore drill done, security review done, terms and privacy
-  policy published, kill switch tested, account export and delete working.
+  policy published, kill switch tested, account export and delete working, and the issuer host name (Q8)
+  confirmed or moved to a domain of our own while the user count is still small.
 - Before each new OS ships: full charter and accessibility pass on that OS.
 
 ## 11. Open questions for the owner (answers needed before the named phase)
 
 | # | Question | Needed by | Proposed answer |
 |---|---|---|---|
-| Q1 | Which sign-in providers does the hosted service offer, and is the issuer a broker you run (Keycloak) or buy (Auth0, Entra External ID)? | Phase 2 | A bought broker offering Microsoft, Google and GitHub sign-in; the server stays generic OIDC. |
-| Q2 | What happens to existing self-hosted Entra sharing deployments? | Phase 2 | The server stays runnable by anyone but is unsupported; document moving to the hosted service. |
+| Q1 | Which sign-in providers does the hosted service offer, and is the issuer a broker you run (Keycloak) or buy (Auth0, Entra External ID)? | Phase 2 | **Answered 2026-11-12:** Auth0, offering Microsoft, Google and GitHub; the server stays generic OIDC (ADR 0033). |
+| Q2 | What happens to existing self-hosted Entra sharing deployments? | Phase 2 | **Answered 2026-11-12:** the server stays runnable by anyone but is unsupported; document moving to the hosted service (ADR 0033). |
 | Q3 | Where is the service hosted and in which region; any data-residency requirement? | Phase 3 | One region to start; state it in the privacy policy. |
 | Q4 | Free quota per account, and is paid capacity in scope? | Phase 3 | A fixed free quota; no billing in v1. |
 | Q5 | Tombstone retention and how long an offline device is supported | Phase 3 | 90 days, then full resync. |
 | Q6 | Supported OS versions | Phase 5 | Windows 10/11, macOS 13+, Ubuntu LTS. |
 | Q7 | When an account is deleted, are the shared collections it owns transferred or deleted? | Phase 3 | Offer transfer to a member; otherwise delete after notice. |
+| Q8 | Which domain does the service use? The sign-in issuer (`login.<domain>`) is part of every user key and cannot change later without a migration. | Step 2.1 | **Answered 2026-11-12:** the tenant's own Auth0 host name for now; revisited before public launch (section 10), because a later change migrates every user key (ADR 0033). |
+| Q9 | Is "Sign out everywhere" enough for a lost device in v1, with the per-device list deferred (ADR 0034, point 11)? | Step 2.3 | **Answered 2026-11-12:** yes; the device list is deferred (R6). |
+| Q10 | On an account's first sign-in on a device, offer "Copy my local data" or "Start empty" (ADR 0034, point 8)? | Step 2.3 | **Answered 2026-11-12:** yes, ask once: copy or start empty; the local profile is never changed. |
 
 ## 12. Deferred, to revisit
 
@@ -311,6 +323,7 @@ Gates:
 - R3 Field-level three-way merge, once conflict frequency is measured.
 - R4 Viewer role, version history and restore, theme sync.
 - R5 SQLite for the local store, only if whole-file writes stall.
+- R6 A device list with per-device revoke, through the broker's management API (ADR 0034).
 - Out of scope: web client, mobile, billing, real-time co-editing.
 
 ## 13. Risks
