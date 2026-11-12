@@ -28,9 +28,12 @@ public static partial class ScriptCompletion
     {
         [""] =
         [
-            new("pm", "pm: variables, response, tests"),
+            new("pm", "pm: variables, request, response, tests"),
             new("console", "console: log, info, warn, error"),
             new("JSON", "JSON: parse, stringify"),
+            new("CryptoJS", "CryptoJS: hashes, HMACs and encoders"),
+            new("btoa", "btoa(text): text as Base64"),
+            new("atob", "atob(base64): the text behind Base64"),
         ],
         ["pm"] =
         [
@@ -38,9 +41,56 @@ public static partial class ScriptCompletion
             new("collectionVariables", "collectionVariables: variables of this request's collection"),
             new("globals", "globals: global variables"),
             new("variables", "variables: read in lookup order (environment, collection, globals)"),
+            new("request", "request: the request being sent; a pre-request script can change it"),
             new("response", "response: the response (post-response script only)"),
             new("info", "info: eventName, requestName"),
             new("test", "test(name, fn): a named check; passes unless fn throws"),
+            new("expect", "expect(value): an assertion, e.g. pm.expect(x).to.equal(1)"),
+        ],
+        ["pm.request"] =
+        [
+            new("url", "url: the address, before {{variables}} are filled in"),
+            new("method", "method: GET, POST, ..."),
+            new("headers", "headers: get, add, upsert, remove"),
+            new("body", "body: raw"),
+        ],
+        ["pm.request.headers"] =
+        [
+            new("get", "get(name): a header value (any case), or undefined"),
+            new("add", "add({ key, value }): add a header"),
+            new("upsert", "upsert({ key, value }): set a header, adding it when missing"),
+            new("remove", "remove(name): remove a header"),
+        ],
+        ["pm.request.body"] = [new("raw", "raw: the raw body text; setting it sends a raw body")],
+        ["pm.response.to"] =
+        [
+            new("have", "have: status, header, jsonBody"),
+            new("be", "be: ok"),
+            new("not", "not: turns the check around"),
+        ],
+        ["pm.response.to.have"] =
+        [
+            new("status", "status(code or text): the status is this"),
+            new("header", "header(name, value?): the header is there (with this value)"),
+            new("jsonBody", "jsonBody(): the body is JSON"),
+        ],
+        ["pm.response.to.be"] = [new("ok", "ok: the status is 200")],
+        ["CryptoJS"] =
+        [
+            new("MD5", "MD5(message): digest; .toString() gives hex"),
+            new("SHA1", "SHA1(message)"),
+            new("SHA256", "SHA256(message)"),
+            new("SHA512", "SHA512(message)"),
+            new("HmacSHA1", "HmacSHA1(message, key)"),
+            new("HmacSHA256", "HmacSHA256(message, key): e.g. .toString(CryptoJS.enc.Base64)"),
+            new("HmacSHA512", "HmacSHA512(message, key)"),
+            new("enc", "enc: Hex, Base64, Utf8"),
+        ],
+        ["CryptoJS.enc"] =
+        [
+            new("Hex", "Hex: for toString(...), or Hex.parse(text)"),
+            new("Base64", "Base64: for toString(...), or Base64.parse(text)"),
+            new("Utf8", "Utf8: for toString(...), or Utf8.parse(text)"),
         ],
         ["pm.environment"] = VariableScope("environment"),
         ["pm.collectionVariables"] = VariableScope("collection"),
@@ -59,6 +109,7 @@ public static partial class ScriptCompletion
             new("headers", "headers: get(name)"),
             new("text", "text(): the body as text"),
             new("json", "json(): the body parsed as JSON"),
+            new("to", "to: checks, e.g. pm.response.to.have.status(200)"),
         ],
         ["pm.response.headers"] = [new("get", "get(name): a header value (any case), or undefined")],
         ["pm.info"] =

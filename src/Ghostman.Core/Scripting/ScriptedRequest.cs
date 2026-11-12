@@ -52,9 +52,11 @@ public static class ScriptedRequest
         RequestSettings? settings = null, CancellationToken ct = default)
     {
         ScriptReport? pre = null, post = null;
+        // pm.request changes this copy, never the tab's or the saved request (point 5).
+        if (!string.IsNullOrWhiteSpace(request.PreRequestScript) || !string.IsNullOrWhiteSpace(request.PostResponseScript)) request = request.Clone();
         if (!string.IsNullOrWhiteSpace(request.PreRequestScript))
         {
-            pre = await RunAsync(request.PreRequestScript, new("prerequest", request.Name, null), scopes, ct);
+            pre = await RunAsync(request.PreRequestScript, new("prerequest", request.Name, null, request), scopes, ct);
             if (pre.Error != null)   // like Postman: nothing leaves the machine (point 8)
                 return new(new(0, "", 0, 0, "", "", ct.IsCancellationRequested
                     ? "Request cancelled."
@@ -62,7 +64,7 @@ public static class ScriptedRequest
         }
         var response = await executor.ExecuteAsync(request, scopes.Merge(), settings, ct);
         if (response.IsHttpResponse && !string.IsNullOrWhiteSpace(request.PostResponseScript))
-            post = await RunAsync(request.PostResponseScript, new("test", request.Name, response), scopes, ct);
+            post = await RunAsync(request.PostResponseScript, new("test", request.Name, response, request), scopes, ct);
         return new(response, pre, post);
     }
 

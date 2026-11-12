@@ -54,7 +54,7 @@ public class ScriptEditorTests
         var box = Typing(w, "PostResponseScriptBox", "pm.");
 
         Assert.True(box.IsSuggesting);
-        Assert.Equal(["environment", "collectionVariables", "globals", "variables", "response", "info", "test"], Offered(box));
+        Assert.Equal(["environment", "collectionVariables", "globals", "variables", "request", "response", "info", "test", "expect"], Offered(box));
 
         Press(box, Key.Down);
         Press(box, Key.Down);
@@ -91,7 +91,7 @@ public class ScriptEditorTests
         box.Suggest(invoked: true);   // what Ctrl+Space calls; a raised key event cannot carry the Ctrl state (the real window check covers the key)
         UiHarness.Pump(w);
 
-        Assert.Equal(["pm", "console", "JSON"], Offered(box));
+        Assert.Equal(["pm", "console", "JSON", "CryptoJS", "btoa", "atob"], Offered(box));
         Press(box, Key.Escape);
         Assert.False(box.IsSuggesting);
     });
