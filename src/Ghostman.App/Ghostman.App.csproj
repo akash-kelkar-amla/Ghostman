@@ -13,11 +13,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Entra sign-in for sharing (ADR 0020). -->
-    <PackageReference Include="Microsoft.Identity.Client" Version="4.66.2" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\Ghostman.Core\Ghostman.Core.csproj" />
     <ProjectReference Include="..\Ghostman.Presentation\Ghostman.Presentation.csproj" />
   </ItemGroup>

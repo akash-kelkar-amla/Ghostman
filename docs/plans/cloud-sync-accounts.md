@@ -156,6 +156,13 @@ Order: 2.1 opens with a check of the broker's loopback-port rule against the rea
 2.2 can run beside 2.1; then 2.4, 2.3, 2.5. The Auth0 tenant and its three connections (created by the owner)
 must exist before 2.1 can be verified in the real window.
 
+2.1 is done: `OidcSignIn` in Core, `session.json` next to the data file, MSAL and the last package in
+`src/Ghostman.App` removed. Two things are left open by it:
+- The loopback-port check against the real Auth0 tenant (ADR 0033, point 4) has not been run, because the
+  tenant does not exist yet. The three ports are `OidcSignIn.DefaultPorts`.
+- Until 2.3 the session belongs to whatever data file is open, the local profile included, and there is no
+  sign-out in the window (delete `session.json`). ADR 0034, point 1, takes effect with 2.3.
+
 Outcome: existing sharing works with a remembered sign-in and no config file.
 
 ### Phase 3: hosted server

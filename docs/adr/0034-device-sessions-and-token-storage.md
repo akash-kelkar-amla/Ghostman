@@ -1,6 +1,6 @@
 # ADR 0034: A sign-in is remembered per account folder; sign-in, sign-out and switch restart on another folder
 
-Status: proposed (plan steps 2.1 and 2.3, and the code of step 1.5)
+Status: accepted (plan steps 2.1 and 2.3, and the code of step 1.5)
 
 ## Context
 ADR 0033 gives the app a standard sign-in that returns an access token and a refresh token. This ADR decides

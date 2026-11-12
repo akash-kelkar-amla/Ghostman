@@ -1,6 +1,6 @@
 # ADR 0033: Identity is generic OpenID Connect; the hosted service signs in through one bought broker
 
-Status: proposed (plan steps 2.1, 2.2, 2.4, 2.5; answers plan questions Q1 and Q2)
+Status: accepted (plan steps 2.1, 2.2, 2.4, 2.5; answers plan questions Q1 and Q2)
 
 ## Context
 ADR 0027 decided the direction: generic OpenID Connect, a user keyed on issuer and subject, no Ghostman-owned

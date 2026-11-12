@@ -21,9 +21,24 @@ public class SharingCoreTests : IDisposable
     [Fact]
     public void Config_loads_a_complete_file_case_insensitively()
     {
-        var c = SharingConfig.Load(Write("""{"server":"https://s.example/api","tenantId":"t","clientId":"c","scope":"api://x/access"}"""));
-        Assert.Equal(new SharingConfig("https://s.example/api", "t", "c", "api://x/access"), c);
+        var c = SharingConfig.Load(Write("""{"server":"https://s.example/api","issuer":"https://login.example/","clientId":"c","scope":"sync","audience":"https://api"}"""));
+        Assert.Equal(new SharingConfig("https://s.example/api", "https://login.example/", "c", "sync", "https://api"), c);
+        Assert.Equal("http://127.0.0.1:{0}/callback", c!.Redirect);
     }
+
+    [Fact]
+    public void Config_written_for_Entra_only_sign_in_still_loads_as_the_Entra_issuer()
+    {
+        var c = SharingConfig.Load(Write("""{"server":"https://s.example/api","tenantId":"t","clientId":"c","scope":"api://x/access"}"""));
+        Assert.Equal(new SharingConfig("https://s.example/api", "https://login.microsoftonline.com/t/v2.0", "c", "api://x/access", null, "http://localhost:{0}"), c);
+    }
+
+    [Theory]
+    [InlineData("http://login.example/")] // tokens would travel in clear
+    [InlineData("not a url")]
+    [InlineData("")]
+    public void Config_is_null_when_the_issuer_is_missing_or_not_https(string issuer) =>
+        Assert.Null(SharingConfig.Load(Write($$"""{"server":"https://s","issuer":"{{issuer}}","clientId":"c","scope":"s"}""")));
 
     [Theory]
     [InlineData("""{"server":"https://s","tenantId":"t","clientId":"c"}""")]            // scope missing

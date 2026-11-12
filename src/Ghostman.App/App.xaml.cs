@@ -1,9 +1,10 @@
+using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Windows;
 using Ghostman.Core.Http;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
-using Ghostman.Sharing;
 using Ghostman.Storage;
 using Ghostman.ViewModels;
 using Ghostman.Views;
@@ -36,14 +37,19 @@ public partial class App : Application
         // Sharing is optional: without a valid sharing.json the app stays purely local.
         ISharingClient? sharing = null;
         ISignIn? signIn = null;
+        var keys = new DpapiKeyStore(dataPath + ".key");
         if (SharingConfig.Load(SharingConfig.DefaultPath) is { } config)
         {
-            signIn = new EntraSignIn(config);
+            // The sign-in is remembered next to the data it belongs to (ADR 0034).
+            var session = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "session.json");
+            var oidc = new OidcSignIn(config, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+                url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), session, keys);
+            signIn = oidc;
             var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-            sharing = new HttpSharingClient(http, signIn.TokenAsync);
+            sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
         }
 
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, new DpapiKeyStore(dataPath + ".key")), executor, sharing, signIn);
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn);
         new MainWindow(vm).Show();
     }
 }
