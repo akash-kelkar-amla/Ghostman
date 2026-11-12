@@ -76,18 +76,19 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 ### 15. Scripts, test results and console (ADR 0035)
 - The request editor has a **Scripts** tab, with a dot when a script is there, holding **Pre-request** and **Post-response** boxes.
 - Completion runs while typing and on Ctrl+Space:
-  - It offers `pm` members after a dot, the top-level names `pm`, `console` and `JSON`, and variable names inside `pm.environment.get('...')` and similar calls.
+  - It offers `gm` members after a dot, the top-level names `gm`, `console` and `JSON`, and variable names inside `gm.environment.get('...')` and similar calls.
   - Up/Down, Enter/Tab, Esc and a click work, and Ctrl+Z undoes a pick.
 - Supported calls:
-  - `pm.environment`, `pm.collectionVariables`, `pm.globals`: get, set, unset, has.
-  - `pm.variables`: get, has, replaceIn.
-  - `pm.response`: code, status, responseTime, headers.get, text(), json().
-  - `pm.info`, `pm.test`, `console.*`.
-- Anything else on `pm` or `postman`, and `require` and timers, fails with "... is not supported by Ghostman yet".
+  - `gm.environment`, `gm.collectionVariables`, `gm.globals`: get, set, unset, has.
+  - `gm.variables`: get, has, replaceIn.
+  - `gm.response`: code, status, responseTime, headers.get, text(), json().
+  - `gm.info`, `gm.test`, `console.*`.
+- `pm` is the same object as `gm`: a script written for Postman runs unchanged, and completion works after `pm.` too.
+- Anything else on `gm` or `postman`, and `require` and timers, fails with "... is not supported by Ghostman yet".
 - The response has **Test Results (passed/total)** and **Console (n)** tabs. A failing pre-request script stops the send.
 - Verify:
   - Variables:
-    - a login response with `pm.environment.set('token', ...)`, then a second request sending `{{token}}`;
+    - a login response with `gm.environment.set('token', ...)`, then a second request sending `{{token}}`;
     - a set on a secret variable stays secret (no plain text in data.json);
     - `set` with no environment selected warns in Console;
     - collection variables on an unsaved tab.
@@ -100,4 +101,4 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
   - Accessibility: screen reader names of the two result tabs include their counts.
 
 ## Known gaps (from README/handover - confirm once, do not file individually)
-Cookies are not kept after the app closes and cannot be added by hand; no OAuth 1/2 or other auth types (Digest, AWS, NTLM, Hawk); no binary-file or GraphQL body; no folder or collection scripts, no `pm.sendRequest`/`pm.request`/`pm.expect`/`CryptoJS` yet, no chaining (`setNextRequest`), scripts are not imported from Postman yet; no collection runner, no mock server, no WebSocket/gRPC/SSE; no drag-and-drop in the tree, no initial-vs-current variable values, collection variables are not shared; no response Preview/Visualize tab, no proxy settings or per-request settings, no cloud sync/accounts; Windows only; two instances on one data file overwrite each other (autosave every few seconds, ADR 0022).
+Cookies are not kept after the app closes and cannot be added by hand; no OAuth 1/2 or other auth types (Digest, AWS, NTLM, Hawk); no binary-file or GraphQL body; no folder or collection scripts, no `gm.sendRequest`/`gm.request`/`gm.expect`/`CryptoJS` yet, no chaining (`setNextRequest`), scripts are not imported from Postman yet; no collection runner, no mock server, no WebSocket/gRPC/SSE; no drag-and-drop in the tree, no initial-vs-current variable values, collection variables are not shared; no response Preview/Visualize tab, no proxy settings or per-request settings, no cloud sync/accounts; Windows only; two instances on one data file overwrite each other (autosave every few seconds, ADR 0022).

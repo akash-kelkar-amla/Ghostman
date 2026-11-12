@@ -105,6 +105,11 @@ managed code with a `net8.0` build. Together they add about 3 MB.
    Anything else on `pm` (`sendRequest`, `cookies`, `vault`, `visualizer`, `execution`, `require`,
    `postman.setNextRequest`, timers) throws "`pm.sendRequest` is not supported by Ghostman yet". It never returns
    `undefined` silently. The list lives in one place in Core, and the import notice and the docs both read it.
+
+   **Amended 2026-11-12: the object is named `gm` (Ghostman).** The editor hints, completion list, error messages
+   and docs say `gm`. `pm` stays as a second name for the same object (`pm === gm`), and completion follows it
+   too, so the promise above holds: a Postman script runs unchanged. The rest of this ADR still writes `pm`; read
+   it as `gm`.
 7. **Variable writes go to the scope the script names, are applied when the script ends, and are saved like hand
    edits.**
    - A script works on copies of the three lists. When it ends, its writes are applied to the real lists on the

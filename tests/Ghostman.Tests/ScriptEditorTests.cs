@@ -40,18 +40,18 @@ public class ScriptEditorTests
     [Fact]
     public void Both_script_boxes_edit_the_request() => UiHarness.InWindow((w, vm) =>
     {
-        Box(w, "PreRequestScriptBox").Text = "pm.globals.set('a', 1);";
+        Box(w, "PreRequestScriptBox").Text = "gm.globals.set('a', 1);";
         Box(w, "PostResponseScriptBox").Text = "console.log(1);";
 
-        Assert.Equal("pm.globals.set('a', 1);", vm.Editor.Request.PreRequestScript);
+        Assert.Equal("gm.globals.set('a', 1);", vm.Editor.Request.PreRequestScript);
         Assert.Equal("console.log(1);", vm.Editor.Request.PostResponseScript);
         Assert.Equal(Visibility.Visible, ((FrameworkElement)w.FindName("ScriptsDot")).Visibility);
     });
 
     [Fact]
-    public void Typing_pm_dot_offers_the_members_and_enter_inserts_the_chosen_one() => UiHarness.InWindow((w, vm) =>
+    public void Typing_gm_dot_offers_the_members_and_enter_inserts_the_chosen_one() => UiHarness.InWindow((w, vm) =>
     {
-        var box = Typing(w, "PostResponseScriptBox", "pm.");
+        var box = Typing(w, "PostResponseScriptBox", "gm.");
 
         Assert.True(box.IsSuggesting);
         Assert.Equal(["environment", "collectionVariables", "globals", "variables", "request", "response", "info", "test", "expect"], Offered(box));
@@ -61,10 +61,10 @@ public class ScriptEditorTests
         Press(box, Key.Enter);
         UiHarness.Pump(w);
 
-        Assert.Equal("pm.globals", box.Text);
+        Assert.Equal("gm.globals", box.Text);
         Assert.Equal(box.Text.Length, box.CaretIndex);
         Assert.False(box.IsSuggesting);
-        Assert.Equal("pm.globals", vm.Editor.PostResponseScript);
+        Assert.Equal("gm.globals", vm.Editor.PostResponseScript);
     });
 
     [Fact]
@@ -74,12 +74,12 @@ public class ScriptEditorTests
         vm.Environments.Selected = vm.Environments.Items[0];
         vm.Variables.Globals.Add(new Variable { Key = "apiKey" });
 
-        var box = Typing(w, "PreRequestScriptBox", "pm.environment.get('t");
+        var box = Typing(w, "PreRequestScriptBox", "gm.environment.get('t");
 
         Assert.Equal(["tenant", "token"], Offered(box));
         Press(box, Key.Tab);
         UiHarness.Pump(w);
-        Assert.Equal("pm.environment.get('tenant", box.Text);
+        Assert.Equal("gm.environment.get('tenant", box.Text);
     });
 
     [Fact]
@@ -91,7 +91,7 @@ public class ScriptEditorTests
         box.Suggest(invoked: true);   // what Ctrl+Space calls; a raised key event cannot carry the Ctrl state (the real window check covers the key)
         UiHarness.Pump(w);
 
-        Assert.Equal(["pm", "console", "JSON", "CryptoJS", "btoa", "atob"], Offered(box));
+        Assert.Equal(["gm", "console", "JSON", "CryptoJS", "btoa", "atob"], Offered(box));
         Press(box, Key.Escape);
         Assert.False(box.IsSuggesting);
     });
@@ -99,8 +99,8 @@ public class ScriptEditorTests
     [Fact]
     public void No_popup_in_comments_or_once_a_name_is_complete() => UiHarness.InWindow((w, vm) =>
     {
-        Assert.False(Typing(w, "PostResponseScriptBox", "// pm.").IsSuggesting);
-        Assert.False(Typing(w, "PostResponseScriptBox", "pm").IsSuggesting);
+        Assert.False(Typing(w, "PostResponseScriptBox", "// gm.").IsSuggesting);
+        Assert.False(Typing(w, "PostResponseScriptBox", "gm").IsSuggesting);
     });
 
     [Fact]
@@ -119,7 +119,7 @@ public class ScriptEditorTests
     [Fact]
     public void Test_results_and_console_show_what_the_scripts_produced() => UiHarness.InWindow((w, vm) =>
     {
-        var post = ScriptRunner.Run("pm.test('ok', function () {}); pm.test('bad', function () { throw new Error('nope'); }); console.warn('careful');",
+        var post = ScriptRunner.Run("gm.test('ok', function () {}); gm.test('bad', function () { throw new Error('nope'); }); console.warn('careful');",
             new("test", "r", null), new(null, new(), new()));
 
         vm.Response.ShowScripts(null, post);

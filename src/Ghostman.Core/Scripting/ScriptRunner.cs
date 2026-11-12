@@ -33,7 +33,7 @@ public sealed class ScriptReport
 
 /// <summary>
 /// What the script sees of the run. Response is null for a pre-request script. Request is the copy being sent: the
-/// script changes it through <c>pm.request</c>, so never pass the tab's or the saved request (ADR 0035, point 5).
+/// script changes it through <c>gm.request</c>, so never pass the tab's or the saved request (ADR 0035, point 5).
 /// </summary>
 public record ScriptInput(string EventName, string RequestName, ResponseResult? Response, RequestDef? Request = null);
 
@@ -94,7 +94,7 @@ public static class ScriptRunner
         });
 
         var req = input.Request;
-        // pm.request (point 6): url, method, the raw body and the headers of the copy being sent. A null value reads.
+        // gm.request (point 6): url, method, the raw body and the headers of the copy being sent. A null value reads.
         string? Request(string op, string? name, string? value)
         {
             var header = req!.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -187,17 +187,17 @@ public static class ScriptRunner
     static readonly Regex ScriptFrame = new($@"\b{Source}:(\d+):\d+");
 
     /// <summary>
-    /// The line in the user's script. An error thrown by a pm function points into the prelude, so the innermost
+    /// The line in the user's script. An error thrown by a gm function points into the prelude, so the innermost
     /// frame of the user's script is taken from the stack instead. Jint records frames for calls only, so an
-    /// unsupported <c>pm.x</c> (failing on the property read) has no line; its message names the member.
+    /// unsupported <c>gm.x</c> (failing on the property read) has no line; its message names the member.
     /// </summary>
     static int? LineOf(JavaScriptException j) =>
         j.Location.SourceFile == Source ? j.Location.Start.Line
         : ScriptFrame.Match(j.JavaScriptStackTrace ?? "") is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
 
     /// <summary>
-    /// Builds <c>pm</c>, <c>console</c> and the stubs from the host functions it is called with. Anything on
-    /// <c>pm</c> or <c>postman</c> Ghostman does not provide throws "... is not supported by Ghostman yet" instead
+    /// Builds <c>gm</c>, <c>console</c> and the stubs from the host functions it is called with. Anything on
+    /// <c>gm</c> or <c>postman</c> Ghostman does not provide throws "... is not supported by Ghostman yet" instead
     /// of being silently undefined (ADR 0035, point 6).
     /// </summary>
     const string Prelude = """
@@ -224,8 +224,8 @@ public static class ScriptRunner
               throw new Error(prefix + k + ' is not supported by Ghostman yet.');
             } });
           }
-          var environment = scope(0, 'pm.environment'), collectionVariables = scope(1, 'pm.collectionVariables'), globals = scope(2, 'pm.globals');
-          // pm.expect: the Chai chains of ADR 0035, point 6. Anything else on the chain throws "not supported".
+          var environment = scope(0, 'gm.environment'), collectionVariables = scope(1, 'gm.collectionVariables'), globals = scope(2, 'gm.globals');
+          // gm.expect: the Chai chains of ADR 0035, point 6. Anything else on the chain throws "not supported".
           function kind(v) { return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v; }
           function eql(x, y) {
             if (x === y) return true;
@@ -245,7 +245,7 @@ public static class ScriptRunner
             function word(n, fn) { Object.defineProperty(a, n, { enumerable: true, get: function () { if (fn) fn(); return chain; } }); }
             function does(n, fn, onlyResponse) {
               a[n] = function () {
-                if (onlyResponse && !res) throw new Error(n + ' can only be checked on pm.response.');
+                if (onlyResponse && !res) throw new Error(n + ' can only be checked on gm.response.');
                 fn.apply(null, arguments);
                 return chain;
               };
@@ -283,24 +283,24 @@ public static class ScriptRunner
               try { v.json(); } catch (e) { ok = false; }
               check(ok, 'to have a JSON body');
             }, true);
-            return chain = unsupported('pm.expect().', a);
+            return chain = unsupported('gm.expect().', a);
           }
           function pair(h, v) {
             if (h && typeof h === 'object') { v = h.value; h = h.key; }
             if (h === undefined || h === null || h === '') throw new Error('A header needs a name: use { key: "X-Name", value: "..." }.');
             return { key: String(h), value: value(v) };
           }
-          var requestApi = !hasRequest ? undefined : unsupported('pm.request.', {
+          var requestApi = !hasRequest ? undefined : unsupported('gm.request.', {
             get url() { return request('url', null, null); }, set url(v) { request('url', null, String(v)); },
             get method() { return request('method', null, null); }, set method(v) { request('method', null, String(v)); },
-            headers: unsupported('pm.request.headers.', {
+            headers: unsupported('gm.request.headers.', {
               get: function (k) { var v = request('get', String(k), null); return v === null ? undefined : v; },
               // Postman passes { key, value }; a name and a value are taken too.
               add: function (h, v) { h = pair(h, v); request('add', h.key, h.value); },
               upsert: function (h, v) { h = pair(h, v); request('upsert', h.key, h.value); },
               remove: function (k) { request('remove', String(k), null); }
             }),
-            body: unsupported('pm.request.body.', {
+            body: unsupported('gm.request.body.', {
               get raw() { var v = request('body', null, null); return v === null ? undefined : v; }, set raw(v) { request('body', null, value(v)); }
             })
           });
@@ -319,7 +319,8 @@ public static class ScriptRunner
             json: function () { return JSON.parse(body); },
             get to() { return expect(response, true); }
           };
-          g.pm = unsupported('pm.', {
+          // gm is Ghostman's name; pm is the same object, so Postman scripts run unchanged (ADR 0035, point 6).
+          g.pm = g.gm = unsupported('gm.', {
             environment: environment, collectionVariables: collectionVariables, globals: globals,
             variables: {
               get: function (k) {

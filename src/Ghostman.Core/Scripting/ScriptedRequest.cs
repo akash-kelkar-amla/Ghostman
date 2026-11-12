@@ -52,7 +52,7 @@ public static class ScriptedRequest
         RequestSettings? settings = null, CancellationToken ct = default)
     {
         ScriptReport? pre = null, post = null;
-        // pm.request changes this copy, never the tab's or the saved request (point 5).
+        // gm.request changes this copy, never the tab's or the saved request (point 5).
         if (!string.IsNullOrWhiteSpace(request.PreRequestScript) || !string.IsNullOrWhiteSpace(request.PostResponseScript)) request = request.Clone();
         if (!string.IsNullOrWhiteSpace(request.PreRequestScript))
         {

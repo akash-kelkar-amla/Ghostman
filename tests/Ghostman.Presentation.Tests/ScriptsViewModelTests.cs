@@ -56,11 +56,11 @@ public class ScriptsViewModelTests
         var tab = vm.Tabs.Selected;
         Assert.False(vm.Editor.HasScripts);
 
-        vm.Editor.PostResponseScript = "pm.test('x', function () {});";
+        vm.Editor.PostResponseScript = "gm.test('x', function () {});";
 
         Assert.True(tab.IsDirty);
         Assert.True(vm.Editor.HasScripts);
-        Assert.Equal("pm.test('x', function () {});", vm.Editor.Request.PostResponseScript);
+        Assert.Equal("gm.test('x', function () {});", vm.Editor.Request.PostResponseScript);
 
         vm.Editor.PostResponseScript = "";
 
@@ -75,10 +75,10 @@ public class ScriptsViewModelTests
         var vm = Vm();
         vm.Editor.Url = "http://x.test/login";
         vm.Editor.PostResponseScript = """
-            pm.environment.set('token', pm.response.json().token);
-            pm.test('has a token', function () { if (!pm.response.json().token) throw new Error('no token'); });
-            pm.test('is 201', function () { if (pm.response.code !== 201) throw new Error('got ' + pm.response.code); });
-            console.log('token', pm.environment.get('token'));
+            gm.environment.set('token', gm.response.json().token);
+            gm.test('has a token', function () { if (!gm.response.json().token) throw new Error('no token'); });
+            gm.test('is 201', function () { if (gm.response.code !== 201) throw new Error('got ' + gm.response.code); });
+            console.log('token', gm.environment.get('token'));
             """;
 
         Send(vm);
@@ -110,7 +110,7 @@ public class ScriptsViewModelTests
     {
         var vm = Vm();
         vm.Editor.Url = "http://x.test/{{id}}";
-        vm.Editor.PreRequestScript = "pm.collectionVariables.set('ignored', '1'); pm.globals.set('id', '42');";
+        vm.Editor.PreRequestScript = "gm.collectionVariables.set('ignored', '1'); gm.globals.set('id', '42');";
 
         Send(vm);
 
@@ -139,7 +139,7 @@ public class ScriptsViewModelTests
     public void A_post_response_error_is_shown_with_the_tests_that_ran_before_it()
     {
         var response = new ResponseViewModel();
-        var post = ScriptRunner.Run("pm.test('first', function () {});\n\nnope();", new("test", "r", null), new(null, new(), new()));
+        var post = ScriptRunner.Run("gm.test('first', function () {});\n\nnope();", new("test", "r", null), new(null, new(), new()));
 
         response.ShowScripts(null, post);
 
@@ -156,9 +156,9 @@ public class ScriptsViewModelTests
         vm.Variables.Globals.Add(new Variable { Key = "apiKey" });
         vm.Variables.Globals.Add(new Variable { Key = "" });
 
-        Assert.Equal(["token"], vm.Variables.ScriptNames("pm.environment"));
-        Assert.Equal(["apiKey"], vm.Variables.ScriptNames("pm.globals"));
-        Assert.Empty(vm.Variables.ScriptNames("pm.collectionVariables"));   // the selected tab is unsaved
-        Assert.Equal(["token", "apiKey"], vm.Variables.ScriptNames("pm.variables"));
+        Assert.Equal(["token"], vm.Variables.ScriptNames("gm.environment"));
+        Assert.Equal(["apiKey"], vm.Variables.ScriptNames("gm.globals"));
+        Assert.Empty(vm.Variables.ScriptNames("gm.collectionVariables"));   // the selected tab is unsaved
+        Assert.Equal(["token", "apiKey"], vm.Variables.ScriptNames("gm.variables"));
     }
 }

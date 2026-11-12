@@ -25,9 +25,9 @@ public class ScriptSandboxTests
     }
 
     [Fact]
-    public void A_limit_hit_inside_pm_test_is_not_swallowed_as_a_failed_test()
+    public void A_limit_hit_inside_gm_test_is_not_swallowed_as_a_failed_test()
     {
-        var report = Run("pm.test('spin', function () { while (true) {} });");
+        var report = Run("gm.test('spin', function () { while (true) {} });");
 
         Assert.Contains("longer than 5 s", report.Error);
         Assert.Empty(report.Tests);
@@ -55,7 +55,7 @@ public class ScriptSandboxTests
     [Fact]
     public void Host_functions_do_not_expose_dotnet_members()
     {
-        var report = Run("console.log(typeof pm.environment.get.GetType, typeof pm.environment.get.Method, typeof pm.test.Target);");
+        var report = Run("console.log(typeof gm.environment.get.GetType, typeof gm.environment.get.Method, typeof gm.test.Target);");
 
         Assert.Equal("undefined undefined undefined", Assert.Single(report.Console).Text);
     }
@@ -73,7 +73,7 @@ public class ScriptSandboxTests
     [Fact]
     public void A_new_engine_per_run_leaks_nothing_between_runs()
     {
-        Run("globalThis.leak = 1; pm.info.extra = 2;");
+        Run("globalThis.leak = 1; gm.info.extra = 2;");
 
         var report = Run("console.log(typeof leak);");
 
