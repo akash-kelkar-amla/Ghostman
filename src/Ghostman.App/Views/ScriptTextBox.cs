@@ -9,8 +9,8 @@ namespace Ghostman.Views;
 
 /// <summary>
 /// A multi-line box for a pre-request or post-response script with completion (ADR 0035, point 11): while typing,
-/// and on Ctrl+Space, a popup under the caret offers what <see cref="ScriptCompletion"/> finds - pm members after a
-/// dot, top-level names, variable names inside <c>pm.environment.get('…')</c>. Up/Down, Enter or Tab, Esc, or a
+/// and on Ctrl+Space, a popup under the caret offers what <see cref="ScriptCompletion"/> finds - gm members after a
+/// dot, top-level names, variable names inside <c>gm.environment.get('…')</c>. Up/Down, Enter or Tab, Esc, or a
 /// click, like the {{variable}} popup of <see cref="VariableTextBox"/>, whose inherited Source gives the names.
 /// </summary>
 public class ScriptTextBox : TextBox

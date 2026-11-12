@@ -638,7 +638,7 @@
                         </Grid>
                     </DockPanel>
                 </TabItem>
-                <!-- JavaScript run around the send (ADR 0035). The dot says a script is there; Ctrl+Space suggests pm members. -->
+                <!-- JavaScript run around the send (ADR 0035). The dot says a script is there; Ctrl+Space suggests gm members. -->
                 <TabItem x:Name="ScriptsTab" AutomationProperties.Name="Scripts">
                     <TabItem.Header>
                         <StackPanel Orientation="Horizontal">
@@ -659,7 +659,7 @@
                         <TabItem x:Name="PostResponseScriptTab" Header="Post-response">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
-                                           Text="Runs after the response arrives: pm.test(...) results show under Test Results, console.log(...) under Console. Ctrl+Space suggests."/>
+                                           Text="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console. Ctrl+Space suggests."/>
                                 <views:ScriptTextBox x:Name="PostResponseScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
                                                      Text="{Binding Editor.PostResponseScript, UpdateSourceTrigger=PropertyChanged}"/>
                             </DockPanel>
@@ -804,7 +804,7 @@
                                    Text="{Binding Response.ScriptError}" Visibility="{Binding Response.HasScriptError, Converter={StaticResource BoolToVisibility}}"/>
                         <Grid>
                             <TextBlock x:Name="NoTestsText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
-                                       Text="No tests ran. Add pm.test('name', function () { ... }) to the Post-response script."
+                                       Text="No tests ran. Add gm.test('name', function () { ... }) to the Post-response script."
                                        Visibility="{Binding Response.HasTests, Converter={StaticResource InvertedBool}}"/>
                             <ListBox x:Name="TestResultsList" ItemsSource="{Binding Response.Tests}" BorderThickness="0" Background="Transparent"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"

@@ -30,7 +30,7 @@ public class ScriptedRequestTests
     [Fact]
     public async Task The_pre_request_script_runs_before_variables_are_resolved()
     {
-        var request = new RequestDef { Url = "http://x.test/{{id}}", PreRequestScript = "pm.environment.set('id', '7');" };
+        var request = new RequestDef { Url = "http://x.test/{{id}}", PreRequestScript = "gm.environment.set('id', '7');" };
 
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes);
 
@@ -42,7 +42,7 @@ public class ScriptedRequestTests
     [Fact]
     public async Task The_post_response_script_writes_to_the_real_lists()
     {
-        var request = new RequestDef { Url = "http://x.test", PostResponseScript = "pm.environment.set('token', pm.response.json().token); pm.collectionVariables.set('c', '1'); pm.globals.set('g', '2');" };
+        var request = new RequestDef { Url = "http://x.test", PostResponseScript = "gm.environment.set('token', gm.response.json().token); gm.collectionVariables.set('c', '1'); gm.globals.set('g', '2');" };
 
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes);
 
@@ -55,7 +55,7 @@ public class ScriptedRequestTests
     [Fact]
     public async Task A_failing_pre_request_script_stops_the_send()
     {
-        var request = new RequestDef { Url = "http://x.test", PreRequestScript = "pm.globals.set('before', 'kept');\nthrow new Error('no key');", PostResponseScript = "pm.globals.set('after', 'x');" };
+        var request = new RequestDef { Url = "http://x.test", PreRequestScript = "gm.globals.set('before', 'kept');\nthrow new Error('no key');", PostResponseScript = "gm.globals.set('after', 'x');" };
 
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes);
 
@@ -68,7 +68,7 @@ public class ScriptedRequestTests
     [Fact]
     public async Task A_failing_post_response_script_keeps_the_response()
     {
-        var request = new RequestDef { Url = "http://x.test", PostResponseScript = "pm.test('first', function () {});\nnope();" };
+        var request = new RequestDef { Url = "http://x.test", PostResponseScript = "gm.test('first', function () {});\nnope();" };
 
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes);
 
@@ -81,7 +81,7 @@ public class ScriptedRequestTests
     public async Task The_post_response_script_does_not_run_without_a_response()
     {
         var failing = new RequestExecutor(new HttpClient(new StubHandler(_ => throw new HttpRequestException("refused"))));
-        var request = new RequestDef { Url = "http://x.test", PostResponseScript = "pm.globals.set('ran', '1');" };
+        var request = new RequestDef { Url = "http://x.test", PostResponseScript = "gm.globals.set('ran', '1');" };
 
         var result = await ScriptedRequest.SendAsync(failing, request, Scopes);
 
@@ -167,7 +167,7 @@ public class ScriptedRequestTests
         Assert.Equal(before, plain.ContentHash());
         Assert.DoesNotContain("Script", System.Text.Json.JsonSerializer.Serialize(plain));
 
-        plain.PostResponseScript = "pm.test('x', function () {});";
+        plain.PostResponseScript = "gm.test('x', function () {});";
         Assert.NotEqual(before, plain.ContentHash());
     }
 

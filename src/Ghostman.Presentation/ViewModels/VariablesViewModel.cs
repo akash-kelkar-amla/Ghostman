@@ -51,16 +51,16 @@ public class VariablesViewModel : ObservableObject
 
     /// <summary>
     /// Names a script can pass to <c>get</c>/<c>set</c> of a scope, for completion in the script editors:
-    /// <c>pm.environment</c>, <c>pm.collectionVariables</c>, <c>pm.globals</c>, or <c>pm.variables</c> for every scope.
+    /// <c>gm.environment</c>, <c>gm.collectionVariables</c>, <c>gm.globals</c>, or <c>gm.variables</c> for every scope.
     /// </summary>
     public IEnumerable<string> ScriptNames(string scope)
     {
         IEnumerable<Variable>? list = scope switch
         {
-            "pm.environment" => Environments.Selected?.Vars,
-            "pm.collectionVariables" => collection?.Variables,
-            "pm.globals" => Globals,
-            "pm.variables" => ScopeFor(collection)?.Vars,
+            "gm.environment" => Environments.Selected?.Vars,
+            "gm.collectionVariables" => collection?.Variables,
+            "gm.globals" => Globals,
+            "gm.variables" => ScopeFor(collection)?.Vars,
             _ => null,
         };
         return (list ?? []).Where(v => v.Key != "").Select(v => v.Key);

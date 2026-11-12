@@ -9,8 +9,8 @@ public record ScriptSuggestion(string Text, string Detail);
 public record ScriptCompletionResult(int Start, IReadOnlyList<ScriptSuggestion> Items);
 
 /// <summary>
-/// Completion for the script editors (ADR 0035, point 11): members of the <c>pm</c> API after a dot, the top-level
-/// names, and variable names inside <c>pm.environment.get('…')</c> and friends. Offers exactly what
+/// Completion for the script editors (ADR 0035, point 11): members of the <c>gm</c> API after a dot, the top-level
+/// names, and variable names inside <c>gm.environment.get('…')</c> and friends. Offers exactly what
 /// <see cref="ScriptRunner"/> provides; ScriptCompletionTests runs every member through it.
 /// </summary>
 public static partial class ScriptCompletion
@@ -28,14 +28,14 @@ public static partial class ScriptCompletion
     {
         [""] =
         [
-            new("pm", "pm: variables, request, response, tests"),
+            new("gm", "gm: variables, request, response, tests"),
             new("console", "console: log, info, warn, error"),
             new("JSON", "JSON: parse, stringify"),
             new("CryptoJS", "CryptoJS: hashes, HMACs and encoders"),
             new("btoa", "btoa(text): text as Base64"),
             new("atob", "atob(base64): the text behind Base64"),
         ],
-        ["pm"] =
+        ["gm"] =
         [
             new("environment", "environment: variables of the selected environment"),
             new("collectionVariables", "collectionVariables: variables of this request's collection"),
@@ -45,36 +45,36 @@ public static partial class ScriptCompletion
             new("response", "response: the response (post-response script only)"),
             new("info", "info: eventName, requestName"),
             new("test", "test(name, fn): a named check; passes unless fn throws"),
-            new("expect", "expect(value): an assertion, e.g. pm.expect(x).to.equal(1)"),
+            new("expect", "expect(value): an assertion, e.g. gm.expect(x).to.equal(1)"),
         ],
-        ["pm.request"] =
+        ["gm.request"] =
         [
             new("url", "url: the address, before {{variables}} are filled in"),
             new("method", "method: GET, POST, ..."),
             new("headers", "headers: get, add, upsert, remove"),
             new("body", "body: raw"),
         ],
-        ["pm.request.headers"] =
+        ["gm.request.headers"] =
         [
             new("get", "get(name): a header value (any case), or undefined"),
             new("add", "add({ key, value }): add a header"),
             new("upsert", "upsert({ key, value }): set a header, adding it when missing"),
             new("remove", "remove(name): remove a header"),
         ],
-        ["pm.request.body"] = [new("raw", "raw: the raw body text; setting it sends a raw body")],
-        ["pm.response.to"] =
+        ["gm.request.body"] = [new("raw", "raw: the raw body text; setting it sends a raw body")],
+        ["gm.response.to"] =
         [
             new("have", "have: status, header, jsonBody"),
             new("be", "be: ok"),
             new("not", "not: turns the check around"),
         ],
-        ["pm.response.to.have"] =
+        ["gm.response.to.have"] =
         [
             new("status", "status(code or text): the status is this"),
             new("header", "header(name, value?): the header is there (with this value)"),
             new("jsonBody", "jsonBody(): the body is JSON"),
         ],
-        ["pm.response.to.be"] = [new("ok", "ok: the status is 200")],
+        ["gm.response.to.be"] = [new("ok", "ok: the status is 200")],
         ["CryptoJS"] =
         [
             new("MD5", "MD5(message): digest; .toString() gives hex"),
@@ -92,16 +92,16 @@ public static partial class ScriptCompletion
             new("Base64", "Base64: for toString(...), or Base64.parse(text)"),
             new("Utf8", "Utf8: for toString(...), or Utf8.parse(text)"),
         ],
-        ["pm.environment"] = VariableScope("environment"),
-        ["pm.collectionVariables"] = VariableScope("collection"),
-        ["pm.globals"] = VariableScope("global"),
-        ["pm.variables"] =
+        ["gm.environment"] = VariableScope("environment"),
+        ["gm.collectionVariables"] = VariableScope("collection"),
+        ["gm.globals"] = VariableScope("global"),
+        ["gm.variables"] =
         [
             new("get", "get(name): the value in lookup order, or undefined"),
             new("has", "has(name): true when any scope has it"),
             new("replaceIn", "replaceIn(text): text with its {{variables}} filled in"),
         ],
-        ["pm.response"] =
+        ["gm.response"] =
         [
             new("code", "code: status code, e.g. 200"),
             new("status", "status: status text, e.g. OK"),
@@ -109,10 +109,10 @@ public static partial class ScriptCompletion
             new("headers", "headers: get(name)"),
             new("text", "text(): the body as text"),
             new("json", "json(): the body parsed as JSON"),
-            new("to", "to: checks, e.g. pm.response.to.have.status(200)"),
+            new("to", "to: checks, e.g. gm.response.to.have.status(200)"),
         ],
-        ["pm.response.headers"] = [new("get", "get(name): a header value (any case), or undefined")],
-        ["pm.info"] =
+        ["gm.response.headers"] = [new("get", "get(name): a header value (any case), or undefined")],
+        ["gm.info"] =
         [
             new("eventName", "eventName: prerequest or test"),
             new("requestName", "requestName: the request's name"),
@@ -134,7 +134,7 @@ public static partial class ScriptCompletion
     /// <summary>
     /// What to offer with the caret at <paramref name="caret"/>; null when nothing fits (also inside comments and
     /// template strings). <paramref name="variableNames"/> gives the names of a scope by its path
-    /// (<c>pm.environment</c>, <c>pm.collectionVariables</c>, <c>pm.globals</c>, or <c>pm.variables</c> for all).
+    /// (<c>gm.environment</c>, <c>gm.collectionVariables</c>, <c>gm.globals</c>, or <c>gm.variables</c> for all).
     /// <paramref name="invoked"/> is true for Ctrl+Space: then the top-level names show even before a letter is typed.
     /// </summary>
     public static ScriptCompletionResult? Suggest(string text, int caret, Func<string, IEnumerable<string>> variableNames, bool invoked = false)
@@ -148,14 +148,14 @@ public static partial class ScriptCompletion
             case (Where.Quoted, var quote):
                 var prefix = before[(quote + 1)..];
                 if (prefix.Contains('\n') || VariableCall().Match(before[..quote]) is not { Success: true } call) return null;
-                var scope = call.Groups[1].Value;
-                if (scope == "pm.variables" && call.Groups[2].Value is not ("get" or "has")) return null;
+                var scope = Canonical(call.Groups[1].Value);
+                if (scope == "gm.variables" && call.Groups[2].Value is not ("get" or "has")) return null;
                 var names = variableNames(scope).Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => new ScriptSuggestion(n, $"{scope} variable"));
                 return Result(quote + 1, prefix, names);
             default:
                 if (MemberAccess().Match(before) is { Success: true } member)
-                    return Members.TryGetValue(Regex.Replace(member.Groups[1].Value, @"\s", ""), out var items)
+                    return Members.TryGetValue(Canonical(Regex.Replace(member.Groups[1].Value, @"\s", "")), out var items)
                         ? Result(caret - member.Groups[2].Length, member.Groups[2].Value, items.Where(i => Starts(i, member.Groups[2].Value)))
                         : null;
                 var word = Word().Match(before).Value;
@@ -163,6 +163,9 @@ public static partial class ScriptCompletion
                 return Result(caret - word.Length, word, Members[""].Where(i => Starts(i, word)));
         }
     }
+
+    // pm is an alias of gm in the runner, so a Postman script completes the same way.
+    static string Canonical(string path) => path == "pm" || path.StartsWith("pm.") ? "gm" + path[2..] : path;
 
     static bool Starts(ScriptSuggestion item, string prefix) => item.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
@@ -210,8 +213,8 @@ public static partial class ScriptCompletion
         return (where, quote);
     }
 
-    // pm.environment.get(   pm.globals.set (   ... right before the opening quote.
-    [GeneratedRegex(@"(pm\.(?:environment|collectionVariables|globals|variables))\s*\.\s*(get|set|unset|has)\s*\(\s*$")]
+    // gm.environment.get(   gm.globals.set (   ... right before the opening quote.
+    [GeneratedRegex(@"((?:gm|pm)\.(?:environment|collectionVariables|globals|variables))\s*\.\s*(get|set|unset|has)\s*\(\s*$")]
     private static partial Regex VariableCall();
 
     // a.b.c.pre  ->  path "a.b.c", prefix "pre"
