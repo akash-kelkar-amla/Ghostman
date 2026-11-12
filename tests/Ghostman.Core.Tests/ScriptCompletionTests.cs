@@ -26,15 +26,18 @@ public class ScriptCompletionTests
         var result = At("pm.|");
 
         Assert.Equal(3, result!.Start);
-        Assert.Equal(["environment", "collectionVariables", "globals", "variables", "response", "info", "test"], result.Items.Select(i => i.Text));
+        Assert.Equal(["environment", "collectionVariables", "globals", "variables", "request", "response", "info", "test", "expect"], result.Items.Select(i => i.Text));
     }
 
     [Theory]
     [InlineData("pm.env|", new[] { "environment" })]
     [InlineData("pm.environment.|", new[] { "get", "set", "unset", "has" })]
     [InlineData("pm.environment.s|", new[] { "set" })]
-    [InlineData("pm.response.|", new[] { "code", "status", "responseTime", "headers", "text", "json" })]
+    [InlineData("pm.response.|", new[] { "code", "status", "responseTime", "headers", "text", "json", "to" })]
     [InlineData("pm.response.headers.|", new[] { "get" })]
+    [InlineData("pm.response.to.have.|", new[] { "status", "header", "jsonBody" })]
+    [InlineData("pm.request.headers.u|", new[] { "upsert" })]
+    [InlineData("CryptoJS.enc.|", new[] { "Hex", "Base64", "Utf8" })]
     [InlineData("pm . response . j|", new[] { "json" })]
     [InlineData("console.|", new[] { "log", "info", "warn", "error" })]
     [InlineData("var x = 1;\n  pm.var|", new[] { "variables" })]
@@ -56,6 +59,7 @@ public class ScriptCompletionTests
     [Theory]
     [InlineData("p|", new[] { "pm" })]
     [InlineData("co|", new[] { "console" })]
+    [InlineData("Cr|", new[] { "CryptoJS" })]
     [InlineData("var j = J|", new[] { "JSON" })]
     public void Top_level_names_are_offered_once_a_letter_is_typed(string marked, string[] expected)
     {
@@ -66,7 +70,7 @@ public class ScriptCompletionTests
     public void Ctrl_space_offers_the_top_level_names_on_an_empty_line()
     {
         Assert.Null(At("x;\n|"));
-        Assert.Equal(["pm", "console", "JSON"], At("x;\n|", invoked: true)!.Items.Select(i => i.Text));
+        Assert.Equal(["pm", "console", "JSON", "CryptoJS", "btoa", "atob"], At("x;\n|", invoked: true)!.Items.Select(i => i.Text));
     }
 
     [Theory]
@@ -139,7 +143,7 @@ public class ScriptCompletionTests
         var script = string.Join("\n", paths.Select(p => $"console.log('{p}', typeof {p});"));
         var response = new ResponseResult(200, "OK", 1, 2, "A: b", "{}", null);
 
-        var report = ScriptRunner.Run(script, new("test", "r", response), new(new(), new(), new()));
+        var report = ScriptRunner.Run(script, new("test", "r", response, new Ghostman.Core.Models.RequestDef()), new(new(), new(), new()));
 
         Assert.Null(report.Error);
         Assert.Equal(paths.Count, report.Console.Count);

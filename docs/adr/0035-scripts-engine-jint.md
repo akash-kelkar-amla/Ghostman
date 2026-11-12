@@ -1,6 +1,6 @@
 # ADR 0035: Pre-request and post-response scripts run in a sandboxed Jint engine in Core
 
-Status: accepted (step 1 in Core)
+Status: accepted (steps 1 to 3 built)
 
 ## Context
 Postman runs a JavaScript **pre-request script** before a request is sent and a **post-response script** (the
@@ -186,6 +186,13 @@ One pull request per step, each with its tests:
    Found while building it: Jint records stack frames for function calls only, so an unsupported `pm.x`, which fails
    on the property read, is reported without a line. Its message names the member.
 2. Core: `pm.request` (on a copy of the request), the `expect` chains, `CryptoJS`, `btoa`/`atob`.
+   Settled while building it:
+   - `pm.request.url` is the address as text, before variables are filled in (not Postman's `Url` object), and the
+     Params rows are still appended to it. The raw body is `pm.request.body.raw`; setting it makes the body raw.
+   - `pm.response.to.be.ok` means status 200, as in Postman. Chains outside point 6 (`deep`, `oneOf`, ...) throw
+     "`pm.expect().oneOf` is not supported by Ghostman yet".
+   - Jint drops the caller's stack frame for a call in tail position (`return check(...)`), so the prelude never
+     throws from one; otherwise the error loses its line.
 3. Presentation and App: the Scripts tab, Test results and Console tabs; `SendAsync` uses the new method.
 4. Postman import and export of request scripts; the QA charter updated.
 
