@@ -6,6 +6,11 @@
     <CornerRadius x:Key="Radius">6</CornerRadius>
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
 
+    <!-- Script results (ADR 0035): the status colours of StatusBrushConverter, readable on both themes. -->
+    <SolidColorBrush x:Key="PassBrush" Color="#2EA043"/>
+    <SolidColorBrush x:Key="FailBrush" Color="#E5484D"/>
+    <SolidColorBrush x:Key="WarnBrush" Color="#E08A00"/>
+
     <!-- Buttons are tonal (filled, no outline) so they read as actions next to outlined inputs; the outline appears only for keyboard focus. -->
     <Style TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>

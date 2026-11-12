@@ -1,0 +1,172 @@
+using System.Text.RegularExpressions;
+
+namespace Ghostman.Core.Scripting;
+
+/// <summary>One completion: <see cref="Text"/> is inserted, <see cref="Detail"/> explains it (signature and meaning).</summary>
+public record ScriptSuggestion(string Text, string Detail);
+
+/// <summary>What to offer at the caret: replace the text from <see cref="Start"/> to the caret with the picked item.</summary>
+public record ScriptCompletionResult(int Start, IReadOnlyList<ScriptSuggestion> Items);
+
+/// <summary>
+/// Completion for the script editors (ADR 0035, point 11): members of the <c>pm</c> API after a dot, the top-level
+/// names, and variable names inside <c>pm.environment.get('…')</c> and friends. Offers exactly what
+/// <see cref="ScriptRunner"/> provides; ScriptCompletionTests runs every member through it.
+/// </summary>
+public static partial class ScriptCompletion
+{
+    static ScriptSuggestion[] VariableScope(string what) =>
+    [
+        new("get", $"get(name): the value of a {what} variable, or undefined"),
+        new("set", $"set(name, value): set a {what} variable (saved after the script)"),
+        new("unset", $"unset(name): remove a {what} variable"),
+        new("has", $"has(name): true when the {what} variable exists"),
+    ];
+
+    /// <summary>The members offered after each object path; "" holds the top-level names.</summary>
+    public static IReadOnlyDictionary<string, ScriptSuggestion[]> Members { get; } = new Dictionary<string, ScriptSuggestion[]>
+    {
+        [""] =
+        [
+            new("pm", "pm: variables, response, tests"),
+            new("console", "console: log, info, warn, error"),
+            new("JSON", "JSON: parse, stringify"),
+        ],
+        ["pm"] =
+        [
+            new("environment", "environment: variables of the selected environment"),
+            new("collectionVariables", "collectionVariables: variables of this request's collection"),
+            new("globals", "globals: global variables"),
+            new("variables", "variables: read in lookup order (environment, collection, globals)"),
+            new("response", "response: the response (post-response script only)"),
+            new("info", "info: eventName, requestName"),
+            new("test", "test(name, fn): a named check; passes unless fn throws"),
+        ],
+        ["pm.environment"] = VariableScope("environment"),
+        ["pm.collectionVariables"] = VariableScope("collection"),
+        ["pm.globals"] = VariableScope("global"),
+        ["pm.variables"] =
+        [
+            new("get", "get(name): the value in lookup order, or undefined"),
+            new("has", "has(name): true when any scope has it"),
+            new("replaceIn", "replaceIn(text): text with its {{variables}} filled in"),
+        ],
+        ["pm.response"] =
+        [
+            new("code", "code: status code, e.g. 200"),
+            new("status", "status: status text, e.g. OK"),
+            new("responseTime", "responseTime: in milliseconds"),
+            new("headers", "headers: get(name)"),
+            new("text", "text(): the body as text"),
+            new("json", "json(): the body parsed as JSON"),
+        ],
+        ["pm.response.headers"] = [new("get", "get(name): a header value (any case), or undefined")],
+        ["pm.info"] =
+        [
+            new("eventName", "eventName: prerequest or test"),
+            new("requestName", "requestName: the request's name"),
+        ],
+        ["console"] =
+        [
+            new("log", "log(...values): a line in the Console tab"),
+            new("info", "info(...values)"),
+            new("warn", "warn(...values)"),
+            new("error", "error(...values)"),
+        ],
+        ["JSON"] =
+        [
+            new("parse", "parse(text): the value written in text"),
+            new("stringify", "stringify(value): value as JSON text"),
+        ],
+    };
+
+    /// <summary>
+    /// What to offer with the caret at <paramref name="caret"/>; null when nothing fits (also inside comments and
+    /// template strings). <paramref name="variableNames"/> gives the names of a scope by its path
+    /// (<c>pm.environment</c>, <c>pm.collectionVariables</c>, <c>pm.globals</c>, or <c>pm.variables</c> for all).
+    /// <paramref name="invoked"/> is true for Ctrl+Space: then the top-level names show even before a letter is typed.
+    /// </summary>
+    public static ScriptCompletionResult? Suggest(string text, int caret, Func<string, IEnumerable<string>> variableNames, bool invoked = false)
+    {
+        caret = Math.Clamp(caret, 0, text.Length);
+        var before = text[..caret];
+        switch (Context(before))
+        {
+            case (Where.Comment or Where.Template, _):
+                return null;
+            case (Where.Quoted, var quote):
+                var prefix = before[(quote + 1)..];
+                if (prefix.Contains('\n') || VariableCall().Match(before[..quote]) is not { Success: true } call) return null;
+                var scope = call.Groups[1].Value;
+                if (scope == "pm.variables" && call.Groups[2].Value is not ("get" or "has")) return null;
+                var names = variableNames(scope).Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => new ScriptSuggestion(n, $"{scope} variable"));
+                return Result(quote + 1, prefix, names);
+            default:
+                if (MemberAccess().Match(before) is { Success: true } member)
+                    return Members.TryGetValue(Regex.Replace(member.Groups[1].Value, @"\s", ""), out var items)
+                        ? Result(caret - member.Groups[2].Length, member.Groups[2].Value, items.Where(i => Starts(i, member.Groups[2].Value)))
+                        : null;
+                var word = Word().Match(before).Value;
+                if (word.Length == 0 && !invoked) return null;
+                return Result(caret - word.Length, word, Members[""].Where(i => Starts(i, word)));
+        }
+    }
+
+    static bool Starts(ScriptSuggestion item, string prefix) => item.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+
+    // Nothing to offer, or only what is already typed in full: no popup.
+    static ScriptCompletionResult? Result(int start, string prefix, IEnumerable<ScriptSuggestion> items)
+    {
+        var list = items.ToList();
+        return list.Count == 0 || list.Count == 1 && list[0].Text == prefix ? null : new(start, list);
+    }
+
+    enum Where { Code, Comment, Quoted, Template }
+
+    /// <summary>Whether the end of <paramref name="code"/> is in code, a comment, or a string (and where its quote is).</summary>
+    static (Where, int Quote) Context(string code)
+    {
+        var where = Where.Code;
+        var quote = -1;
+        var blockComment = false;
+        for (var i = 0; i < code.Length; i++)
+        {
+            var c = code[i];
+            var next = i + 1 < code.Length ? code[i + 1] : '\0';
+            switch (where)
+            {
+                case Where.Code:
+                    if (c == '/' && next == '/') { where = Where.Comment; blockComment = false; i++; }
+                    else if (c == '/' && next == '*') { where = Where.Comment; blockComment = true; i++; }
+                    else if (c is '\'' or '"') { where = Where.Quoted; quote = i; }
+                    else if (c == '`') where = Where.Template;
+                    break;
+                case Where.Comment:
+                    if (!blockComment && c == '\n') where = Where.Code;
+                    else if (blockComment && c == '*' && next == '/') { where = Where.Code; i++; }
+                    break;
+                case Where.Quoted:
+                    if (c == '\\') i++;
+                    else if (c == code[quote] || c == '\n') where = Where.Code;
+                    break;
+                case Where.Template:
+                    if (c == '\\') i++;
+                    else if (c == '`') where = Where.Code;
+                    break;
+            }
+        }
+        return (where, quote);
+    }
+
+    // pm.environment.get(   pm.globals.set (   ... right before the opening quote.
+    [GeneratedRegex(@"(pm\.(?:environment|collectionVariables|globals|variables))\s*\.\s*(get|set|unset|has)\s*\(\s*$")]
+    private static partial Regex VariableCall();
+
+    // a.b.c.pre  ->  path "a.b.c", prefix "pre"
+    [GeneratedRegex(@"(?<![\w$.])([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\.\s*([\w$]*)$")]
+    private static partial Regex MemberAccess();
+
+    [GeneratedRegex(@"(?<![\w$.])[A-Za-z_$][\w$]*$|$")]
+    private static partial Regex Word();
+}

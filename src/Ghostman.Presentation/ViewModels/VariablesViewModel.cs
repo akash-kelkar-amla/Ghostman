@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Ghostman.Core.Models;
+using Ghostman.Core.Scripting;
 using Ghostman.Core.Variables;
 using Ghostman.Mvvm;
 
@@ -44,6 +45,26 @@ public class VariablesViewModel : ObservableObject
 
     /// <summary>Every variable a request stored in <paramref name="owner"/> can use, in lookup order.</summary>
     public EnvironmentSet? ScopeFor(Collection? owner) => VariableScope.Merge(Environments.Selected, owner?.Variables, Globals);
+
+    /// <summary>The same lists kept apart, so a script's write lands in the scope it names (ADR 0035).</summary>
+    public ScriptScopes ScriptScopesFor(Collection? owner) => new(Environments.Selected, owner?.Variables, Globals);
+
+    /// <summary>
+    /// Names a script can pass to <c>get</c>/<c>set</c> of a scope, for completion in the script editors:
+    /// <c>pm.environment</c>, <c>pm.collectionVariables</c>, <c>pm.globals</c>, or <c>pm.variables</c> for every scope.
+    /// </summary>
+    public IEnumerable<string> ScriptNames(string scope)
+    {
+        IEnumerable<Variable>? list = scope switch
+        {
+            "pm.environment" => Environments.Selected?.Vars,
+            "pm.collectionVariables" => collection?.Variables,
+            "pm.globals" => Globals,
+            "pm.variables" => ScopeFor(collection)?.Vars,
+            _ => null,
+        };
+        return (list ?? []).Where(v => v.Key != "").Select(v => v.Key);
+    }
 
     public bool IsKnown(string name) => VariableScope.IsKnown(ScopeFor(collection), name);
 

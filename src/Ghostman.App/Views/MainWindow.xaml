@@ -638,6 +638,34 @@
                         </Grid>
                     </DockPanel>
                 </TabItem>
+                <!-- JavaScript run around the send (ADR 0035). The dot says a script is there; Ctrl+Space suggests pm members. -->
+                <TabItem x:Name="ScriptsTab" AutomationProperties.Name="Scripts">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Scripts"/>
+                            <Ellipse x:Name="ScriptsDot" Width="6" Height="6" Margin="5,1,0,0" VerticalAlignment="Center" Fill="{DynamicResource AccentBrush}"
+                                     Visibility="{Binding Editor.HasScripts, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </TabItem.Header>
+                    <TabControl x:Name="ScriptKindTabs" Margin="0,4,0,0">
+                        <TabItem x:Name="PreRequestScriptTab" Header="Pre-request">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                                           Text="Runs before the request is sent; variables it sets are used by this request. A failing script stops the send. Ctrl+Space suggests."/>
+                                <views:ScriptTextBox x:Name="PreRequestScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
+                                                     Text="{Binding Editor.PreRequestScript, UpdateSourceTrigger=PropertyChanged}"/>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem x:Name="PostResponseScriptTab" Header="Post-response">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                                           Text="Runs after the response arrives: pm.test(...) results show under Test Results, console.log(...) under Console. Ctrl+Space suggests."/>
+                                <views:ScriptTextBox x:Name="PostResponseScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
+                                                     Text="{Binding Editor.PostResponseScript, UpdateSourceTrigger=PropertyChanged}"/>
+                            </DockPanel>
+                        </TabItem>
+                    </TabControl>
+                </TabItem>
             </TabControl>
 
             <!-- Response header: the status leads; saved-response tools sit on the right. -->
@@ -768,6 +796,79 @@
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
+                </TabItem>
+                <!-- What the scripts of the last send produced (ADR 0035); in memory only, cleared by the next response. -->
+                <TabItem x:Name="TestResultsTab" Header="{Binding Response.TestsHeader}">
+                    <DockPanel Margin="0,6,0,0">
+                        <TextBlock x:Name="ScriptErrorText" DockPanel.Dock="Top" Margin="2,0,0,8" TextWrapping="Wrap" Foreground="{DynamicResource FailBrush}"
+                                   Text="{Binding Response.ScriptError}" Visibility="{Binding Response.HasScriptError, Converter={StaticResource BoolToVisibility}}"/>
+                        <Grid>
+                            <TextBlock x:Name="NoTestsText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                       Text="No tests ran. Add pm.test('name', function () { ... }) to the Post-response script."
+                                       Visibility="{Binding Response.HasTests, Converter={StaticResource InvertedBool}}"/>
+                            <ListBox x:Name="TestResultsList" ItemsSource="{Binding Response.Tests}" BorderThickness="0" Background="Transparent"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     Visibility="{Binding Response.HasTests, Converter={StaticResource BoolToVisibility}}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <TextBlock DockPanel.Dock="Left" Width="44" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Top" Margin="0,1,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="FAIL"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource FailBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Passed}" Value="True">
+                                                                <Setter Property="Text" Value="PASS"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource PassBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Error}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem x:Name="ConsoleTab" Header="{Binding Response.ConsoleHeader}">
+                    <Grid Margin="0,6,0,0">
+                        <TextBlock x:Name="NoConsoleText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                   Text="Nothing logged. console.log(...) in a script writes here."
+                                   Visibility="{Binding Response.HasConsole, Converter={StaticResource InvertedBool}}"/>
+                        <ListBox x:Name="ConsoleList" ItemsSource="{Binding Response.ConsoleLines}" BorderThickness="0" Background="Transparent"
+                                 FontFamily="{DynamicResource MonoFont}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 Visibility="{Binding Response.HasConsole, Converter={StaticResource BoolToVisibility}}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Level}" Value="warn"><Setter Property="Foreground" Value="{DynamicResource WarnBrush}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="error"><Setter Property="Foreground" Value="{DynamicResource FailBrush}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
                 </TabItem>
             </TabControl>
         </Grid>

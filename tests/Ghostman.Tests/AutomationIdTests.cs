@@ -14,6 +14,7 @@ public class AutomationIdTests
         "StatusText", "NoticeText", "SaveResponseButton", "ExportResponseButton", "ViewModePicker", "CopyButton", "SearchBox",
         "ResponseBodyColoured", "ResponseBody", "ResponseTree", "ResponseHeadersBox",
         "CancelSendButton", "CodeButton", "PathParamsGrid", "SidebarNewButton", "Breadcrumb", "CookieGrid", "ResponseCookiesTab", "DeleteCookieButton", "ClearCookiesButton", "SettingsButton", "AuthPassMasked", "ShowPasswordCheck",
+        "ScriptsTab", "PreRequestScriptTab", "PostResponseScriptTab", "PreRequestScriptBox", "PostResponseScriptBox", "TestResultsTab", "TestResultsList", "ConsoleTab", "ConsoleList",
     ];
 
     [Fact]

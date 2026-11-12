@@ -129,7 +129,21 @@ managed code with a `net8.0` build. Together they add about 3 MB.
     Folder and collection events are still skipped with a warning. Export writes the two fields back as events.
 11. **UI (WPF, thin views):** a **Scripts** tab in the request editor with a Pre-request and a Post-response editor,
     and **Test results** (passed/failed count, each test with its message) and **Console** tabs beside Body,
-    Headers and Cookies in the response. The editors are plain text in v1: no colouring, no completion.
+    Headers and Cookies in the response. The editors have no colouring in v1, but they do have **completion**:
+    - **Core decides what to offer.** `ScriptCompletion` (Core, UI-free, tested on all three systems) reads the
+      script up to the caret, skipping strings and comments, and offers:
+      - the members of the `pm` object being typed (after `pm.`, `pm.environment.`, `pm.response.` and so on);
+      - the top-level names `pm`, `console` and `JSON`;
+      - inside the quotes of `pm.environment.get('…')`, `set`, `unset` and `has`: the variable names of that
+        scope. `pm.variables` offers every scope.
+    - **One source of truth.** What `ScriptCompletion` offers is exactly what `ScriptRunner` provides. A test runs
+      every offered member through the runner and fails if one is missing, so completion never suggests something
+      that throws "not supported".
+    - **The view works like the `{{variable}}` popup (ADR 0019).** `ScriptTextBox` (Views) shows a popup under
+      the caret as you type and on Ctrl+Space. Up and Down move through it, Enter or Tab inserts, Esc closes it, and
+      a click picks an item. Each item shows its signature (`get(name)`). Picking one is an edit of the box, so
+      Ctrl+Z still works. Variable names come from the inherited `VariablesViewModel` that the `{{` popup already
+      uses.
 
 ## Options considered
 - **ClearScript (V8).** The fastest engine with full modern JavaScript, but it ships native V8 binaries per system
@@ -159,8 +173,10 @@ managed code with a `net8.0` build. Together they add about 3 MB.
   encoders fail with a clear error.
 - Scripts can read every secret in scope. That is the same power a request has, and it is accepted (point 3).
 - A pull can change a script you run without a prompt. It is shown as an edit, like a URL change.
-- Plain-text editors in v1 make longer scripts uncomfortable to write. Colouring can reuse the body highlighter
-  later.
+- The editors have completion but no colouring in v1. Colouring can reuse the body highlighter later.
+- Completion understands member chains that start at a known name. It does not infer types: after
+  `var r = pm.response.json(); r.` nothing is offered. That needs a JavaScript type model, which is not worth it for
+  scripts this short.
 
 ## Delivery
 One pull request per step, each with its tests:

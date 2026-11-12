@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Core.Scripting;
 using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
@@ -184,11 +185,64 @@ public class ResponseViewModel : ObservableObject
         Raise(nameof(HighlightSpan));
     }
 
+    // ---- script results (ADR 0035): kept with the live response in memory, never saved ----
+
+    public ObservableCollection<ScriptTest> Tests { get; } = new();
+    public ObservableCollection<ConsoleLine> ConsoleLines { get; } = new();
+
+    string scriptError = "";
+
+    /// <summary>Why a script stopped early, naming which one; empty when every script ran to the end.</summary>
+    public string ScriptError { get => scriptError; private set { Set(ref scriptError, value); Raise(nameof(HasScriptError)); } }
+    public bool HasScriptError => scriptError != "";
+
+    public bool HasTests => Tests.Count > 0;
+    public bool HasConsole => ConsoleLines.Count > 0;
+
+    /// <summary>"Test Results (2/3)": passed of all, like Postman; no count when no test ran.</summary>
+    public string TestsHeader => Tests.Count == 0 ? "Test Results" : $"Test Results ({Tests.Count(t => t.Passed)}/{Tests.Count})";
+    public string ConsoleHeader => ConsoleLines.Count == 0 ? "Console" : $"Console ({ConsoleLines.Count})";
+
+    /// <summary>Shows what the scripts around the last send produced: pre-request first, then post-response.</summary>
+    public void ShowScripts(ScriptReport? preRequest, ScriptReport? postResponse)
+    {
+        ClearScripts();
+        foreach (var (which, report) in new[] { ("Pre-request", preRequest), ("Post-response", postResponse) })
+        {
+            if (report == null) continue;
+            foreach (var line in report.Console) ConsoleLines.Add(line);
+            foreach (var test in report.Tests) Tests.Add(test);
+            if (report.Error == null) continue;
+            ConsoleLines.Add(new("error", $"{which} script: {report.Error}"));
+            ScriptError = $"The {which.ToLowerInvariant()} script stopped: {report.Error}";
+        }
+        RaiseScripts();
+    }
+
+    void ClearScripts()
+    {
+        if (Tests.Count == 0 && ConsoleLines.Count == 0 && scriptError == "") return;
+        Tests.Clear();
+        ConsoleLines.Clear();
+        ScriptError = "";
+        RaiseScripts();
+    }
+
+    void RaiseScripts()
+    {
+        Raise(nameof(HasTests));
+        Raise(nameof(HasConsole));
+        Raise(nameof(TestsHeader));
+        Raise(nameof(ConsoleHeader));
+    }
+
     // ---- showing responses ----
 
+    /// <summary>Shows a live response; script results of an earlier send are cleared (<see cref="ShowScripts"/> adds this send's).</summary>
     public void Show(ResponseResult r)
     {
         SetSelectedSaved(null);
+        ClearScripts();
         Display(r, Describe(r));
         Notice = "";
     }
@@ -196,6 +250,7 @@ public class ResponseViewModel : ObservableObject
     public void ShowSaved(SavedResponse saved)
     {
         SetSelectedSaved(saved);
+        ClearScripts();
         var shown = ResponseResult.FromSaved(saved);
         Display(shown, Describe(shown));   // which example it is shows in the collection tree, not here
         Notice = "";
@@ -204,6 +259,7 @@ public class ResponseViewModel : ObservableObject
     public void Clear()
     {
         SetSelectedSaved(null);
+        ClearScripts();
         Last = null;
         Status = Empty;
         Headers = Notice = "";

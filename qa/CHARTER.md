@@ -73,5 +73,31 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 - Send becomes Cancel while the tab's request is in flight (Esc too); Settings dialog (ADR 0026: categories on the left - General: timeout s, 0 = none, follow redirects, SSL certificate verification; Appearance: theme), saved in data.json; session-only cookie jar shown in the response's **Cookies** tab beside Body and Headers (list with count, delete, delete all, refreshed after each send); **</>** Code dialog (cURL, PowerShell, C# HttpClient, JavaScript fetch; variables filled in; Copy); a curl command pasted into the URL box fills the request; Ctrl+Enter / Ctrl+S / Ctrl+Shift+S / Ctrl+T / Ctrl+W / Ctrl+L; Basic password masked with **Show**.
 - Verify: cancel in one tab leaves the others sending, history after a cancel, Cancel then Send again at once; timeout 1 s vs `/delay/3000`, 0 waits past 100 s; redirects off shows the 3xx with its Location header, on follows (count?); self-signed HTTPS fails with checks on and works with them off, and the sharing connection still verifies; settings survive a restart; cookies: Set-Cookie with Path/Domain/Expires/Max-Age/Secure/HttpOnly, a user-typed Cookie header together with jar cookies (sent twice? merged?), delete one, delete all, cookies gone after restart, `/cookies/set` on 127.0.0.1 vs localhost; Code: each language with every body type (raw, url-encoded, form-data with files and text starting with `@`), `{{variables}}`, quotes/newlines/unicode in values, duplicate headers, HEAD/OPTIONS, an invalid header (message, no crash) - and run the generated cURL and PowerShell against the echo server (same request logged as Send); cURL paste: Chrome/Firefox "Copy as cURL (bash)", Postman's cURL export, `$'...'` quoting, `-d` without Content-Type (urlencoded rows), `-F` files, `-u`, `-G`, line continuations `\` `^` and backtick, a cmd-style (`^"`) command (not supported: record what happens), pasting a plain URL still pastes, Ctrl+Z after an import; shortcuts with focus in each grid while a cell is being edited (the cell value must be sent/saved), in the body, in dialogs; password box: typing, paste, switching tabs, Show/hide, both themes.
 
+### 15. Scripts, test results and console (ADR 0035)
+- The request editor has a **Scripts** tab, with a dot when a script is there, holding **Pre-request** and **Post-response** boxes.
+- Completion runs while typing and on Ctrl+Space:
+  - It offers `pm` members after a dot, the top-level names `pm`, `console` and `JSON`, and variable names inside `pm.environment.get('...')` and similar calls.
+  - Up/Down, Enter/Tab, Esc and a click work, and Ctrl+Z undoes a pick.
+- Supported calls:
+  - `pm.environment`, `pm.collectionVariables`, `pm.globals`: get, set, unset, has.
+  - `pm.variables`: get, has, replaceIn.
+  - `pm.response`: code, status, responseTime, headers.get, text(), json().
+  - `pm.info`, `pm.test`, `console.*`.
+- Anything else on `pm` or `postman`, and `require` and timers, fails with "... is not supported by Ghostman yet".
+- The response has **Test Results (passed/total)** and **Console (n)** tabs. A failing pre-request script stops the send.
+- Verify:
+  - Variables:
+    - a login response with `pm.environment.set('token', ...)`, then a second request sending `{{token}}`;
+    - a set on a secret variable stays secret (no plain text in data.json);
+    - `set` with no environment selected warns in Console;
+    - collection variables on an unsaved tab.
+  - Limits and errors:
+    - an endless loop (stopped after 5 s; Cancel stops it sooner), a huge allocation, deep recursion;
+    - a syntax error names its line;
+    - 5,000 console lines (capped at 1,000).
+  - Persistence: script text survives save, restart, Save as, duplicate and sync to a teammate, and the history entry keeps the script.
+  - Completion: nothing inside comments or strings, works again after a closed string, long lists scroll, popup position at the bottom of the box, both themes.
+  - Accessibility: screen reader names of the two result tabs include their counts.
+
 ## Known gaps (from README/handover - confirm once, do not file individually)
-Cookies are not kept after the app closes and cannot be added by hand; no OAuth 1/2 or other auth types (Digest, AWS, NTLM, Hawk); no binary-file or GraphQL body; no pre-request/test scripts, no chaining or test results; no collection runner, no mock server, no WebSocket/gRPC/SSE; no drag-and-drop in the tree, no initial-vs-current variable values, collection variables are not shared; no response Preview/Visualize tab, no proxy settings or per-request settings, no cloud sync/accounts; Windows only; two instances on one data file overwrite each other (autosave every few seconds, ADR 0022).
+Cookies are not kept after the app closes and cannot be added by hand; no OAuth 1/2 or other auth types (Digest, AWS, NTLM, Hawk); no binary-file or GraphQL body; no folder or collection scripts, no `pm.sendRequest`/`pm.request`/`pm.expect`/`CryptoJS` yet, no chaining (`setNextRequest`), scripts are not imported from Postman yet; no collection runner, no mock server, no WebSocket/gRPC/SSE; no drag-and-drop in the tree, no initial-vs-current variable values, collection variables are not shared; no response Preview/Visualize tab, no proxy settings or per-request settings, no cloud sync/accounts; Windows only; two instances on one data file overwrite each other (autosave every few seconds, ADR 0022).

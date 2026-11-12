@@ -103,17 +103,11 @@ public class BodyColourTests
 
     // ---- the window ----
 
-    // Shows the request's Body tab (the 4th tab of the request editor).
+    // Shows the request's Body tab: the tab that holds the body box, whatever its position.
     static void ShowBodyTab(Window w)
     {
-        var queue = new Queue<DependencyObject>();
-        queue.Enqueue(w);
-        while (queue.Count > 0)
-        {
-            var d = queue.Dequeue();
-            if (d is TabControl { Name: "", Items.Count: 4 } tabs) { tabs.SelectedIndex = 3; break; }
-            foreach (var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>()) queue.Enqueue(child);
-        }
+        for (DependencyObject? d = (DependencyObject)w.FindName("RawBodyBox"); d != null; d = LogicalTreeHelper.GetParent(d))
+            if (d is TabItem tab) { tab.IsSelected = true; break; }
         UiHarness.Pump(w);
         w.UpdateLayout();
     }

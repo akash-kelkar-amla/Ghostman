@@ -84,7 +84,7 @@ public class SettingsDialogTests
         var tab = (TabItem)w.FindName("ResponseCookiesTab");
         var siblings = ((TabControl)tab.Parent).Items.Cast<TabItem>().Select(t => t.Header?.ToString()).ToArray();
 
-        Assert.Equal(["Body", "Headers", "Cookies"], siblings);
+        Assert.Equal(["Body", "Headers", "Cookies", "Test Results", "Console"], siblings);   // script results after (ADR 0035)
         Assert.Null(w.FindName("CookiesButton"));
         Assert.Null(w.FindName("ThemePicker"));
     });
