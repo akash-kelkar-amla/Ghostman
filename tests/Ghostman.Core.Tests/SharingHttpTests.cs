@@ -31,6 +31,29 @@ public class SharingHttpTests : IAsyncLifetime
         new(new HttpClient { BaseAddress = new Uri(url) }, () => Task.FromResult(token ?? $"{oid}|{email}"));
 
     [Fact]
+    public async Task A_refused_token_is_reported_and_the_call_made_once_more()
+    {
+        var token = ""; // refused by the server
+        var reports = 0;
+        var client = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(url) }, () => Task.FromResult(token), () => { reports++; token = "a|alice@x.com"; });
+
+        Assert.Empty(await client.ListAsync());
+        Assert.Equal(1, reports);
+    }
+
+    [Fact]
+    public async Task A_token_refused_twice_is_a_401_and_not_a_loop()
+    {
+        var reports = 0;
+        var client = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(url) }, () => Task.FromResult(""), () => reports++);
+
+        var e = await Assert.ThrowsAsync<SharingException>(client.ListAsync);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, e.Status);
+        Assert.Equal(1, reports);
+    }
+
+    [Fact]
     public async Task Two_users_collaborate_over_http()
     {
         var alice = As("a", "alice@x.com");

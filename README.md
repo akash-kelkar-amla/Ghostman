@@ -59,7 +59,7 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 ## Sharing collections (ADR 0020)
 Right-click a collection > **Share...**, invite people by work email, and everyone you invite sees the collection and can edit it. Saved changes reach the others within a few seconds (a sync runs every 5 s and right after **Save**). Only saved requests sync; environments are never shared, and requests are shared exactly as saved, so keep secrets in your own `{{variables}}`. A request changed by two people at once shows under the collection list with **Keep mine** / **Take theirs**; saving a tab whose request a teammate changed since you opened it asks before replacing their version. If your account can no longer see a shared collection (removed, sharing stopped, or the wrong account is signed in) it stays linked and is skipped; open **Share...** and choose **Disconnect** to keep a local copy. The owner can **Stop sharing**; an invited person can **Leave**; both keep a local copy. A shared collection cannot be deleted locally (stop sharing or leave first).
 
-Setup needs a Microsoft Entra tenant and a server:
+Setup needs an OpenID Connect sign-in service and a server. With a Microsoft Entra tenant:
 1. **API app registration** (single tenant): expose an API with a scope such as `access_as_user`, set `accessTokenAcceptedVersion` to `2` in its manifest, and make sure tokens carry `preferred_username` (default) or an `email` claim.
 2. **Desktop app registration**: add the "Mobile and desktop" platform with redirect URI `http://localhost`, and permission to the API's scope.
 3. **Run the server** (`src/Ghostman.Server`, behind HTTPS): `Auth__Authority=https://login.microsoftonline.com/<tenant-id>/v2.0`, `Auth__Audience=<API application id URI or client id>`, optionally `Auth__Scope` (e.g. `access_as_user`: tokens without it are refused), `Data__Path` (default `data/shared.json`) and the size caps `Data__MaxRequestBytes`, `Data__MaxCollectionBytes`, `Data__MaxStoreBytes` (default 5 MB per request with its saved responses, 50 MB per collection, 1 GB in all; a push over a cap is refused with a message saying which, deletes always go through), then `dotnet run --project src/Ghostman.Server`. Invites match the token's email; the first sign-in pins that person's object id to the invite.
@@ -67,7 +67,11 @@ Setup needs a Microsoft Entra tenant and a server:
    ```json
    { "server": "https://ghostman.example.com", "tenantId": "<tenant-id>", "clientId": "<desktop app client id>", "scope": "api://<api-client-id>/access_as_user" }
    ```
-   Without this file Ghostman works exactly as before. Click **Sign in** in the sidebar once per launch.
+   Any other OpenID Connect issuer works with `"issuer"` in place of `"tenantId"` (and `"audience"` if the issuer needs one); register `http://127.0.0.1:17823/callback`, `:27823/callback` and `:37823/callback` there as callback addresses for a public client with PKCE:
+   ```json
+   { "server": "https://ghostman.example.com", "issuer": "https://login.example.com/", "clientId": "<desktop app client id>", "scope": "<api scope>", "audience": "<api identifier>" }
+   ```
+   Without this file Ghostman works exactly as before and contacts no server. Click **Sign in** in the sidebar once: the sign-in is remembered in `session.json` next to `data.json`, encrypted for this Windows user (ADR 0034), and renewed silently until the sign-in service ends it. Until the account screen arrives, delete `session.json` while Ghostman is closed to sign out.
 
 If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
 

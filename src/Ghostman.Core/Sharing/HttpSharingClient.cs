@@ -3,8 +3,11 @@ using System.Net.Http.Json;
 
 namespace Ghostman.Core.Sharing;
 
-/// <summary>Talks to Ghostman.Server. <paramref name="token"/> supplies the Entra access token for each call.</summary>
-public class HttpSharingClient(HttpClient http, Func<Task<string>> token) : ISharingClient
+/// <summary>
+/// Talks to Ghostman.Server. <paramref name="token"/> supplies the access token for each call; <paramref name="rejected"/>
+/// is told when the server refuses it, and the call is then made once more with whatever token comes next.
+/// </summary>
+public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action? rejected = null) : ISharingClient
 {
     public async Task<string> CreateAsync(string name) =>
         (await Read<Created>(await Send(HttpMethod.Post, "collections", new { name }))).Id;
@@ -36,12 +39,23 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token) : ISha
     {
         if (http.BaseAddress is not { } server || !SharingConfig.IsSafe(server))
             throw new InvalidOperationException("The sharing server must use https (plain http only for localhost).");
-        using var req = new HttpRequestMessage(method, url);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await token());
-        if (body != null) req.Content = JsonContent.Create(body);
-        var res = await http.SendAsync(req);
+        var res = await Once();
+        if (res.StatusCode == System.Net.HttpStatusCode.Unauthorized && rejected != null)
+        {
+            res.Dispose();
+            rejected();
+            res = await Once();
+        }
         if (!res.IsSuccessStatusCode) throw new SharingException(res.StatusCode, await Message(res));
         return res;
+
+        async Task<HttpResponseMessage> Once()
+        {
+            using var req = new HttpRequestMessage(method, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await token());
+            if (body != null) req.Content = JsonContent.Create(body);
+            return await http.SendAsync(req);
+        }
     }
 
     static async Task<T> Read<T>(HttpResponseMessage res)
