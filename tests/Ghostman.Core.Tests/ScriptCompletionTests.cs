@@ -61,10 +61,36 @@ public class ScriptCompletionTests
     [InlineData("g|", new[] { "gm" })]
     [InlineData("co|", new[] { "console" })]
     [InlineData("Cr|", new[] { "CryptoJS" })]
-    [InlineData("var j = J|", new[] { "JSON" })]
+    [InlineData("var x = J|", new[] { "JSON" })]
     public void Top_level_names_are_offered_once_a_letter_is_typed(string marked, string[] expected)
     {
         Assert.Equal(expected, Offered(marked));
+    }
+
+    [Theory]
+    [InlineData("const token = 1;\nto|", new[] { "token" })]
+    [InlineData("to|\nvar token, other;", new[] { "token" })]                       // declared further down counts too
+    [InlineData("function sign(key) {}\nlet secret;\ns|", new[] { "sign", "secret" })]
+    [InlineData("const { id, name: label } = x;\nl|", new[] { "label" })]
+    [InlineData("var count; var console2;\nco|", new[] { "count", "console2", "console" })]   // the script's names first
+    [InlineData("var j = J|", new[] { "j", "JSON" })]                               // any case, like the members
+    [InlineData("// var hidden\nvar s = 'let quoted';\nh|", new string[0])]
+    [InlineData("let tok|", new string[0])]                                         // the name being declared is not offered to itself
+    [InlineData("var token;\nlet to|", new[] { "token" })]
+    [InlineData("var JSON;\nJ|", new[] { "JSON" })]                                 // once, even when it shadows a top-level name
+    [InlineData("var token;\ngm.to|", new string[0])]                               // not after a dot
+    public void Names_the_script_declares_are_offered_with_the_top_level_names(string marked, string[] expected)
+    {
+        Assert.Equal(expected, Offered(marked));
+    }
+
+    [Fact]
+    public void A_declared_name_says_where_it_comes_from_and_shows_on_ctrl_space()
+    {
+        var result = At("var token;\n|", invoked: true);
+
+        Assert.Equal(new ScriptSuggestion("token", "declared in this script"), result!.Items[0]);
+        Assert.Equal(7, result.Items.Count);
     }
 
     [Fact]

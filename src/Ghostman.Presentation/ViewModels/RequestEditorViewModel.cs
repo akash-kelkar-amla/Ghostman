@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Ghostman.Core.Http;
 using Ghostman.Mvvm;
 using Ghostman.Core.Models;
+using Ghostman.Core.Scripting;
 using Ghostman.Core.Variables;
 
 namespace Ghostman.ViewModels;
@@ -29,13 +30,19 @@ public class RequestEditorViewModel : ObservableObject
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); RaiseBodyColoured(); } }
 
     /// <summary>JavaScript run before the request is sent (ADR 0035). The empty text means no script.</summary>
-    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; Raise(); Raise(nameof(HasScripts)); } }
+    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; Raise(); Raise(nameof(HasScripts)); Raise(nameof(PreRequestScriptColoured)); } }
 
     /// <summary>JavaScript run after the response arrives (Postman's Tests).</summary>
-    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; Raise(); Raise(nameof(HasScripts)); } }
+    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; Raise(); Raise(nameof(HasScripts)); Raise(nameof(PostResponseScriptColoured)); } }
 
     /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
     public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
+
+    /// <summary>Each script with its colour tokens, for the coloured copy shown under its editor; null when there is nothing to colour.</summary>
+    public ColouredText? PreRequestScriptColoured => ScriptColoured(PreRequestScript);
+    public ColouredText? PostResponseScriptColoured => ScriptColoured(PostResponseScript);
+
+    static ColouredText? ScriptColoured(string script) => ScriptSyntax.Tokenize(script) is { Count: > 0 } tokens ? new(script, tokens) : null;
 
     /// <summary>The raw body with its colour tokens, for the coloured copy shown under the editor; null when the language has no colours.</summary>
     public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, VariableScanner.Flag(tokens, Body, IsKnownVariable ?? (_ => true))) : null;

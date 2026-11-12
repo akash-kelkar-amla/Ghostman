@@ -77,7 +77,9 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 - The request editor has a **Scripts** tab, with a dot when a script is there, holding **Pre-request** and **Post-response** boxes.
 - Completion runs while typing and on Ctrl+Space:
   - It offers `gm` members after a dot, the top-level names `gm`, `console` and `JSON`, and variable names inside `gm.environment.get('...')` and similar calls.
+  - It also offers the names the script itself declares (`var`/`let`/`const`, destructuring, function names and `function (...)` parameters), listed before the top-level names and marked "declared in this script".
   - Up/Down, Enter/Tab, Esc and a click work, and Ctrl+Z undoes a pick.
+- Both boxes are **coloured** like the raw body (a transparent box over a coloured copy): comments, strings, numbers, keywords, the API objects (`gm`, `pm`, `console`, ...) and the declared names.
 - Supported calls:
   - `gm.environment`, `gm.collectionVariables`, `gm.globals`: get, set, unset, has.
   - `gm.variables`: get, has, replaceIn.
@@ -97,7 +99,8 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
     - a syntax error names its line;
     - 5,000 console lines (capped at 1,000).
   - Persistence: script text survives save, restart, Save as, duplicate and sync to a teammate, and the history entry keeps the script.
-  - Completion: nothing inside comments or strings, works again after a closed string, long lists scroll, popup position at the bottom of the box, both themes.
+  - Completion: nothing inside comments or strings, works again after a closed string, long lists scroll, popup position at the bottom of the box, both themes; a declared name is offered above and below its declaration, not while it is being declared, and not from a comment or string.
+  - Colours: text never doubled or offset from its colour layer while typing, selecting, pasting and scrolling long lines/many lines; both themes and a theme switch; an unclosed string or block comment; an empty box shows a normal caret; a script over 200 000 characters is not coloured but still editable. Known: arrow-function and `catch` parameters and `let a, b` (the `b`) are not picked up, and a quote inside a regex literal colours the rest of its line as a string.
   - Accessibility: screen reader names of the two result tabs include their counts.
 
 ## Known gaps (from README/handover - confirm once, do not file individually)

@@ -16,12 +16,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = this.vm = vm;
-        // The coloured copy under the body box follows its scrolling.
-        RawBodyBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
-        {
-            RawBodyColoured.ScrollToHorizontalOffset(e.HorizontalOffset);
-            RawBodyColoured.ScrollToVerticalOffset(e.VerticalOffset);
-        }));
+        // The coloured copy under the body box and under each script box follows its scrolling.
+        foreach (var (box, copy) in new (TextBox, RichTextBox)[] { (RawBodyBox, RawBodyColoured), (PreRequestScriptBox, PreRequestScriptColoured), (PostResponseScriptBox, PostResponseScriptColoured) })
+            box.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+            {
+                copy.ScrollToHorizontalOffset(e.HorizontalOffset);
+                copy.ScrollToVerticalOffset(e.VerticalOffset);
+            }));
         ThemeManager.Use(vm.Theme);
         ThemeManager.Attach(this);
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };
