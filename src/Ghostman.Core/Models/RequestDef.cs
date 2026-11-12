@@ -71,6 +71,19 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     public ObservableCollection<KeyValue> UrlEncodedFields { get; set; } = new();
     public ObservableCollection<FormField> FormDataFields { get; set; } = new();
     public AuthDef Auth { get; set; } = new();
+    string? preRequestScript, postResponseScript;
+
+    /// <summary>
+    /// JavaScript run before the request is sent (ADR 0035). Null when empty and then not stored, so requests without
+    /// scripts serialize and hash as before. Shared with the request.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PreRequestScript { get => preRequestScript; set => preRequestScript = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>JavaScript run after the response arrives (Postman's Tests tab). Stored like <see cref="PreRequestScript"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
+
     /// <summary>Responses kept with a stored request. Not part of the editable working copy (see <see cref="Clone"/>).</summary>
     public ObservableCollection<SavedResponse> SavedResponses { get; set; } = new();
 
@@ -118,6 +131,8 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         UrlEncodedFields = o.UrlEncodedFields;
         FormDataFields = o.FormDataFields;
         Auth = o.Auth;
+        PreRequestScript = o.PreRequestScript;
+        PostResponseScript = o.PostResponseScript;
         SavedResponses = o.SavedResponses;
         PropertyChanged?.Invoke(this, new(string.Empty)); // the tree shows Method too
     }

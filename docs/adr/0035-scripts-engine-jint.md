@@ -1,6 +1,6 @@
 # ADR 0035: Pre-request and post-response scripts run in a sandboxed Jint engine in Core
 
-Status: proposed
+Status: accepted (step 1 in Core)
 
 ## Context
 Postman runs a JavaScript **pre-request script** before a request is sent and a **post-response script** (the
@@ -164,9 +164,12 @@ managed code with a `net8.0` build. Together they add about 3 MB.
 
 ## Delivery
 One pull request per step, each with its tests:
-1. Core: the package, `ScriptRunner`, the sandbox and limits, variables, tests and console, the send-with-scripts
-   method; `RequestDef` fields; schema 6.
-2. Core: `pm.request`, `pm.response`, the `expect` chains, `CryptoJS`, `btoa`/`atob`.
+1. Core: the package, `ScriptRunner`, the sandbox and limits, variables (with `pm.variables.replaceIn`), tests and
+   console, `pm.response` and `pm.info` (so the headline use, a token from a login response, works end to end), the
+   send-with-scripts method (`ScriptedRequest.SendAsync`); `RequestDef` fields; schema 6.
+   Found while building it: Jint records stack frames for function calls only, so an unsupported `pm.x`, which fails
+   on the property read, is reported without a line. Its message names the member.
+2. Core: `pm.request` (on a copy of the request), the `expect` chains, `CryptoJS`, `btoa`/`atob`.
 3. Presentation and App: the Scripts tab, Test results and Console tabs; `SendAsync` uses the new method.
 4. Postman import and export of request scripts; the QA charter updated.
 
