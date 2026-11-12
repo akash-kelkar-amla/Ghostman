@@ -49,6 +49,24 @@ public class SettingsDialogTests
         Assert.Equal(8, vm.Settings.BeautifyIndent);
     });
 
+    // View-model side: ResponseViewerTests and RequestSettingsTests.
+    [Fact]
+    public void Picking_an_indent_size_reindents_the_response_shown_in_the_window() => UiHarness.InWindow((w, vm) =>
+    {
+        var dialog = new SettingsDialog(vm) { Left = -30000, ShowInTaskbar = false };
+        dialog.Show();
+        try
+        {
+            ((ComboBox)dialog.FindName("BeautifyIndentPicker")).SelectedItem = 4;
+            UiHarness.Pump(w);
+
+            var document = ((RichTextBox)w.FindName("ResponseBodyColoured")).Document;
+            var shown = new System.Windows.Documents.TextRange(document.ContentStart, document.ContentEnd).Text.Replace("\r\n", "\n").TrimEnd('\n');
+            Assert.Equal("{\n    \"a\": {\n        \"b\": 1\n    }\n}", shown);
+        }
+        finally { dialog.Close(); }
+    }, body: "{\"a\":{\"b\":1}}");
+
     [Fact]
     public void Theme_is_picked_under_Appearance() => InDialog((d, vm) =>
     {
