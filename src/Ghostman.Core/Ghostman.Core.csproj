@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- The only package in src (ADR 0035): pure managed JavaScript engine for request scripts. Pinned; upgrades keep ScriptSandboxTests green. -->
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.17.0" />
+  </ItemGroup>
+
 </Project>

@@ -1,6 +1,7 @@
 using System.IO;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Core.Scripting;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Core.Variables;
@@ -213,12 +214,15 @@ public class MainViewModel : ObservableObject
         if (report) ShowSaveError?.Invoke(error + "\nGhostman keeps your changes and will keep trying.");
     }
 
-    // Writes to the tab that sent the request, even if the user has switched tabs meanwhile.
+    // Writes to the tab that sent the request, even if the user has switched tabs meanwhile. The request's scripts run
+    // around it (ADR 0035); their variable writes land in the real lists, so autosave keeps them.
     async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
         tab.Response.Status = "Sending...";
-        tab.Response.Show(await executor.ExecuteAsync(request, ScopeOf(tab), data.Settings, ct));
+        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct);
+        tab.Response.Show(result.Response);
+        tab.Response.ShowScripts(result.PreRequest, result.PostResponse);
         Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
         History.Add(request.Clone());
     }

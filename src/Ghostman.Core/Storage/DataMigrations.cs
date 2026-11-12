@@ -18,10 +18,11 @@ public static class DataMigrations
         UseIds,   // 2 -> 3: tabs and the active environment refer to ids, not to positions and a name (ADR 0029)
         _ => { }, // 3 -> 4: secret values are encrypted when saved (ADR 0031); an older file's are plain text and load as they are
         _ => { }, // 4 -> 5: Settings.BeautifyIndent; an older file has none and gets the default of 2
+        _ => { }, // 5 -> 6: request scripts (ADR 0035); an older file has none
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 5;
+    public const int Current = 6;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active
