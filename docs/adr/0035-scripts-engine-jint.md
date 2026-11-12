@@ -150,6 +150,15 @@ managed code with a `net8.0` build. Together they add about 3 MB.
       Ctrl+Z still works. Variable names come from the inherited `VariablesViewModel` that the `{{` popup already
       uses.
 
+    **Amended 2026-11-12: the editors are coloured, and completion offers the script's own names.**
+    - `ScriptSyntax` (Core, beside `ScriptCompletion`) is a small scanner, not a parser. It gives the colour tokens
+      (comments, strings, numbers, keywords, the API objects, declared names) and the names a script declares:
+      `var`/`let`/`const` (a destructuring pattern too), function names and `function (...)` parameters.
+    - `ScriptCompletion` offers those names where it offers the top-level names, before them, except the name
+      being typed at the caret. There are no scopes: a name declared anywhere in the script is offered everywhere.
+    - The view colours the way the raw body does: the box turns transparent over a read-only coloured copy
+      (`ColouredTextBehavior`), scrolled in step. Scripts over 200,000 characters are not coloured.
+
 ## Options considered
 - **ClearScript (V8).** The fastest engine with full modern JavaScript, but it ships native V8 binaries per system
   (tens of MB) and its host-object bridge exposes .NET unless it is configured carefully. Rejected: native parts
@@ -178,7 +187,9 @@ managed code with a `net8.0` build. Together they add about 3 MB.
   encoders fail with a clear error.
 - Scripts can read every secret in scope. That is the same power a request has, and it is accepted (point 3).
 - A pull can change a script you run without a prompt. It is shown as an edit, like a URL change.
-- The editors have completion but no colouring in v1. Colouring can reuse the body highlighter later.
+- Colouring and declared names come from a scanner (amendment to point 11). It misses arrow-function and `catch`
+  parameters and second declarators (`let a, b`), and a quote inside a regex literal colours the rest of its line
+  as a string. A parser (Acornima is already referenced through Jint) is the step up if that starts to matter.
 - Completion understands member chains that start at a known name. It does not infer types: after
   `var r = pm.response.json(); r.` nothing is offered. That needs a JavaScript type model, which is not worth it for
   scripts this short.

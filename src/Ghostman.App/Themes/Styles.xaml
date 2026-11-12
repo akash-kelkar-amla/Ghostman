@@ -209,6 +209,16 @@
         <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
         <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
     </Style>
+    <!-- The read-only coloured copy shown under a script box (a MonoTextBox whose Tag is True): same insets, never focused, clicked or scrolled by hand. -->
+    <Style x:Key="ColouredCopy" TargetType="RichTextBox" BasedOn="{StaticResource {x:Type RichTextBox}}">
+        <Setter Property="IsReadOnly" Value="True"/>
+        <Setter Property="IsHitTestVisible" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="VerticalScrollBarVisibility" Value="Hidden"/>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Hidden"/>
+    </Style>
 
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{DynamicResource InputBackground}"/>

@@ -10,8 +10,9 @@ public record ScriptCompletionResult(int Start, IReadOnlyList<ScriptSuggestion> 
 
 /// <summary>
 /// Completion for the script editors (ADR 0035, point 11): members of the <c>gm</c> API after a dot, the top-level
-/// names, and variable names inside <c>gm.environment.get('…')</c> and friends. Offers exactly what
-/// <see cref="ScriptRunner"/> provides; ScriptCompletionTests runs every member through it.
+/// names with the names the script itself declares, and variable names inside <c>gm.environment.get('…')</c> and
+/// friends. Of the API it offers exactly what <see cref="ScriptRunner"/> provides; ScriptCompletionTests runs every
+/// member through it.
 /// </summary>
 public static partial class ScriptCompletion
 {
@@ -160,7 +161,10 @@ public static partial class ScriptCompletion
                         : null;
                 var word = Word().Match(before).Value;
                 if (word.Length == 0 && !invoked) return null;
-                return Result(caret - word.Length, word, Members[""].Where(i => Starts(i, word)));
+                // The script's own names first (not the one being typed at the caret), then the top-level names.
+                var own = ScriptSyntax.Declared(text).Where(d => d.Index != caret - word.Length)
+                    .Select(d => new ScriptSuggestion(d.Name, "declared in this script"));
+                return Result(caret - word.Length, word, own.Concat(Members[""]).Where(i => Starts(i, word)).DistinctBy(i => i.Text));
         }
     }
 

@@ -652,16 +652,27 @@
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                            Text="Runs before the request is sent; variables it sets are used by this request. A failing script stops the send. Ctrl+Space suggests."/>
-                                <views:ScriptTextBox x:Name="PreRequestScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
-                                                     Text="{Binding Editor.PreRequestScript, UpdateSourceTrigger=PropertyChanged}"/>
+                                <Grid>
+                                    <!-- Coloured like the raw body: the box turns transparent over a coloured copy of the script. -->
+                                    <RichTextBox x:Name="PreRequestScriptColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
+                                                 mvvm:ColouredTextBehavior.Source="{Binding Editor.PreRequestScriptColoured}"/>
+                                    <views:ScriptTextBox x:Name="PreRequestScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
+                                                         Text="{Binding Editor.PreRequestScript, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="{Binding Editor.PreRequestScriptColoured, Converter={StaticResource NotNull}}"/>
+                                </Grid>
                             </DockPanel>
                         </TabItem>
                         <TabItem x:Name="PostResponseScriptTab" Header="Post-response">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                            Text="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console. Ctrl+Space suggests."/>
-                                <views:ScriptTextBox x:Name="PostResponseScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
-                                                     Text="{Binding Editor.PostResponseScript, UpdateSourceTrigger=PropertyChanged}"/>
+                                <Grid>
+                                    <RichTextBox x:Name="PostResponseScriptColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
+                                                 mvvm:ColouredTextBehavior.Source="{Binding Editor.PostResponseScriptColoured}"/>
+                                    <views:ScriptTextBox x:Name="PostResponseScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
+                                                         Text="{Binding Editor.PostResponseScript, UpdateSourceTrigger=PropertyChanged}"
+                                                         Tag="{Binding Editor.PostResponseScriptColoured, Converter={StaticResource NotNull}}"/>
+                                </Grid>
                             </DockPanel>
                         </TabItem>
                     </TabControl>

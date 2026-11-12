@@ -149,6 +149,27 @@ public class ScriptsViewModelTests
     }
 
     [Fact]
+    public void Each_script_offers_its_coloured_text_and_follows_edits()
+    {
+        var editor = new RequestEditorViewModel();
+        var raised = new List<string?>();
+        editor.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        Assert.Null(editor.PreRequestScriptColoured);   // nothing to colour: the box shows its own text
+
+        editor.PreRequestScript = "var a = 1;";
+        editor.PostResponseScript = "gm.test('x');";
+
+        Assert.Equal("var a = 1;", editor.PreRequestScriptColoured!.Text);
+        Assert.Equal([JsonTokenKind.Literal, JsonTokenKind.Variable, JsonTokenKind.Number], editor.PreRequestScriptColoured.Tokens.Select(t => t.Kind));
+        Assert.Equal("gm.test('x');", editor.PostResponseScriptColoured!.Text);
+        Assert.Contains(nameof(RequestEditorViewModel.PreRequestScriptColoured), raised);
+        Assert.Contains(nameof(RequestEditorViewModel.PostResponseScriptColoured), raised);
+
+        editor.PreRequestScript = "x + y";
+        Assert.Null(editor.PreRequestScriptColoured);
+    }
+
+    [Fact]
     public void Script_completion_gets_the_names_of_each_scope()
     {
         var vm = Vm();
