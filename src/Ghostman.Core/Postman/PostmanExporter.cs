@@ -24,6 +24,7 @@ public static class PostmanExporter
             var layout = FolderTree.LayoutOf(collection);
             WriteLevel(w, layout, FolderTree.Root);
             w.WriteEndArray();
+            WriteAuth(w, collection.Auth);
             if (collection.Variables.Any(v => v.Key != ""))
             {
                 w.WriteStartArray("variable");
@@ -51,6 +52,7 @@ public static class PostmanExporter
             w.WriteStartArray("item");
             WriteLevel(w, layout, folder.Id);
             w.WriteEndArray();
+            WriteAuth(w, folder.Auth);
             w.WriteEndObject();
         }
         foreach (var request in layout.RequestsIn(parent)) WriteItem(w, request);
@@ -136,12 +138,16 @@ public static class PostmanExporter
         w.WriteEndObject();
     }
 
-    static void WriteAuth(Utf8JsonWriter w, AuthDef a)
+    // Postman reads an item without "auth" as inheriting from its parent (ADR 0036), so No Auth is written out.
+    static void WriteAuth(Utf8JsonWriter w, AuthDef? a)
     {
-        if (a.Type == AuthType.None) return;
+        if (a == null || a.Type == AuthType.Inherit) return;
         w.WriteStartObject("auth");
         switch (a.Type)
         {
+            case AuthType.None:
+                w.WriteString("type", "noauth");
+                break;
             case AuthType.Bearer:
                 w.WriteString("type", "bearer");
                 WriteAuthPairs(w, "bearer", ("token", a.Token));

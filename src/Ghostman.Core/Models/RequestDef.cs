@@ -70,7 +70,8 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>Fields sent when <see cref="BodyType"/> is UrlEncoded. Kept apart from <see cref="FormDataFields"/> so switching type loses nothing.</summary>
     public ObservableCollection<KeyValue> UrlEncodedFields { get; set; } = new();
     public ObservableCollection<FormField> FormDataFields { get; set; } = new();
-    public AuthDef Auth { get; set; } = new();
+    /// <summary>A new request inherits from its folder or collection, as in Postman (ADR 0036); a stored one keeps the type it was saved with.</summary>
+    public AuthDef Auth { get; set; } = new() { Type = AuthType.Inherit };
     string? preRequestScript, postResponseScript;
 
     /// <summary>

@@ -24,6 +24,7 @@ public class StableIdsTests : IDisposable
         Name = "get user",
         Method = "GET",
         Url = "https://example.test/users/1",
+        Auth = new(),   // No Auth, as a request stored before ADR 0036 has it; a new one starts as Inherit
         SavedResponses = { new SavedResponse { Name = "ok", Status = 200, Reason = "OK", Body = "{}", SavedAt = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc) } },
     };
 

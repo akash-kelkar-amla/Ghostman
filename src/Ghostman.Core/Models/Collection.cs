@@ -5,9 +5,21 @@ using System.Text.Json.Serialization;
 
 namespace Ghostman.Core.Models;
 
-public class Collection : INotifyPropertyChanged
+public class Collection : INotifyPropertyChanged, IRequestParent
 {
     string name = "";
+    string? preRequestScript, postResponseScript;
+
+    /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = none. Local, not shared, like <see cref="Variables"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AuthDef? Auth { get; set; }
+
+    /// <summary>Run before every request of the collection (ADR 0036). Null when empty and then not stored. Local, not shared.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PreRequestScript { get => preRequestScript; set => preRequestScript = string.IsNullOrEmpty(value) ? null : value; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -140,7 +152,7 @@ public class Collection : INotifyPropertyChanged
     public Folder DuplicateFolder(Folder folder, string name)
     {
         var originals = FolderTree.SelfAndDescendants(this, folder);
-        var map = originals.ToDictionary(f => f.Id, f => new Folder { Name = f.Name });
+        var map = originals.ToDictionary(f => f.Id, f => { var copy = f.Snapshot(); copy.ResetIdentity(); return copy; });   // auth and scripts too
         foreach (var f in originals)
             map[f.Id].ParentId = f == folder ? folder.ParentId : map[f.ParentId!].Id;
         map[folder.Id].Name = name;

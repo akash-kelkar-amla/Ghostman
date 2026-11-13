@@ -32,6 +32,9 @@ static class UiHarness
     /// <summary>Lets pending layout and bindings (and Loaded-priority work) run.</summary>
     public static void Pump(Window w) => w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
 
+    /// <summary>A named control of the window, or of the request's auth fields, which sit in their own control (ADR 0036).</summary>
+    public static object Find(Window w, string name) => w.FindName(name) ?? ((FrameworkElement)w.FindName("RequestAuth")).FindName(name);
+
     public static string BigJson(int users) =>
         "{\"users\":[" + string.Join(",", Enumerable.Range(1, users).Select(i => $"{{\"id\":{i},\"name\":\"user number {i}\",\"email\":\"user{i}@example.com\"}}")) + "]}";
 

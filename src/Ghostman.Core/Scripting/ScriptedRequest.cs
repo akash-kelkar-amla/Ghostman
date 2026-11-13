@@ -45,27 +45,56 @@ public record ScriptedResult(ResponseResult Response, ScriptReport? PreRequest, 
 /// <summary>
 /// Sends a request with its scripts (ADR 0035, point 5): the pre-request script, then the request resolved against
 /// the variables as the script left them, then the post-response script. Never throws, like <see cref="RequestExecutor"/>.
+/// With the collection the request is stored in (<c>owner</c>), it is sent with what it inherits (ADR 0036): the
+/// auth of its folder or collection, and their scripts, which run before its own, outermost first.
 /// </summary>
 public static class ScriptedRequest
 {
     public static async Task<ScriptedResult> SendAsync(RequestExecutor executor, RequestDef request, ScriptScopes scopes,
-        RequestSettings? settings = null, CancellationToken ct = default)
+        RequestSettings? settings = null, CancellationToken ct = default, Collection? owner = null)
     {
-        ScriptReport? pre = null, post = null;
+        var parents = RequestParents.Of(owner, request);
+        var pres = Scripts(parents.Select(p => (p.PreRequestScript, RequestParents.Label(p))), request.PreRequestScript);
+        var posts = Scripts(parents.Select(p => (p.PostResponseScript, RequestParents.Label(p))), request.PostResponseScript);
+
+        var sent = RequestParents.Resolve(owner, request);
         // gm.request changes this copy, never the tab's or the saved request (point 5).
-        if (!string.IsNullOrWhiteSpace(request.PreRequestScript) || !string.IsNullOrWhiteSpace(request.PostResponseScript)) request = request.Clone();
-        if (!string.IsNullOrWhiteSpace(request.PreRequestScript))
-        {
-            pre = await RunAsync(request.PreRequestScript, new("prerequest", request.Name, null, request), scopes, ct);
-            if (pre.Error != null)   // like Postman: nothing leaves the machine (point 8)
-                return new(new(0, "", 0, 0, "", "", ct.IsCancellationRequested
-                    ? "Request cancelled."
-                    : $"The pre-request script failed, so the request was not sent: {pre.Error}"), pre, null);
-        }
-        var response = await executor.ExecuteAsync(request, scopes.Merge(), settings, ct);
-        if (response.IsHttpResponse && !string.IsNullOrWhiteSpace(request.PostResponseScript))
-            post = await RunAsync(request.PostResponseScript, new("test", request.Name, response, request), scopes, ct);
+        if (ReferenceEquals(sent, request) && pres.Count + posts.Count > 0) sent = request.Clone();
+
+        var pre = await RunAllAsync(pres, () => new("prerequest", sent.Name, null, sent), scopes, ct);
+        if (pre?.Error != null)   // like Postman: nothing leaves the machine (point 8)
+            return new(new(0, "", 0, 0, "", "", ct.IsCancellationRequested
+                ? "Request cancelled."
+                : $"The pre-request script failed, so the request was not sent: {pre.Error}"), pre, null);
+
+        var response = await executor.ExecuteAsync(sent, scopes.Merge(), settings, ct);
+        var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent), scopes, ct) : null;
         return new(response, pre, post);
+    }
+
+    // The scripts that have text, in run order: each parent's (with where it lives, for errors), then the request's own.
+    static List<(string Script, string? Where)> Scripts(IEnumerable<(string? Script, string Where)> inherited, string? own) =>
+        [.. from s in inherited.Select(s => (s.Script, Where: (string?)s.Where)).Append((own, null))
+            where !string.IsNullOrWhiteSpace(s.Script)
+            select (s.Script!, s.Where)];
+
+    // One report for the phase (null when nothing ran). Each script sees the variables as the one before left them;
+    // an error stops the scripts after it and names the parent the script lives in.
+    static async Task<ScriptReport?> RunAllAsync(List<(string Script, string? Where)> scripts, Func<ScriptInput> input, ScriptScopes scopes, CancellationToken ct)
+    {
+        if (scripts.Count == 0) return null;
+        var all = new ScriptReport();
+        foreach (var (script, where) in scripts)
+        {
+            var report = await RunAsync(script, input(), scopes, ct);
+            all.Tests.AddRange(report.Tests);
+            all.Console.AddRange(report.Console);
+            all.Writes.AddRange(report.Writes);
+            if (report.Error == null) continue;
+            all.Error = where == null ? report.Error : $"{where}: {report.Error}";
+            break;
+        }
+        return all;
     }
 
     // The snapshot and the writes happen on the caller's thread (the UI thread in the app), so the model never changes

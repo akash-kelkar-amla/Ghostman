@@ -1,6 +1,10 @@
 <UserControl x:Class="Ghostman.Views.VariablesGrid"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mvvm="clr-namespace:Ghostman.Mvvm">
+    <UserControl.Resources>
+        <mvvm:InvertedBoolToVisibilityConverter x:Key="NotNewRow"/>
+    </UserControl.Resources>
     <!-- Edits one list of variables (an environment, a collection's, the globals); the DataContext is the list. ADR 0024. -->
     <DataGrid x:Name="Grid" ItemsSource="{Binding}" AutoGenerateColumns="False" CanUserAddRows="True">
         <DataGrid.Columns>
@@ -33,6 +37,15 @@
                 </DataGridTemplateColumn.CellEditingTemplate>
             </DataGridTemplateColumn>
             <DataGridCheckBoxColumn Header="Secret" Binding="{Binding Secret}"/>
+            <!-- Removes the row; the Delete key on a selected row does the same. Not shown on the empty row for a new variable. -->
+            <DataGridTemplateColumn Width="Auto" IsReadOnly="True">
+                <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                        <Button Content="&#xE74D;" Style="{DynamicResource IconButton}" ToolTip="Delete this variable" AutomationProperties.Name="Delete variable" Click="DeleteRow_Click" Focusable="False"
+                                Visibility="{Binding IsNewItem, RelativeSource={RelativeSource AncestorType=DataGridRow}, Converter={StaticResource NotNewRow}}"/>
+                    </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
         </DataGrid.Columns>
     </DataGrid>
 </UserControl>

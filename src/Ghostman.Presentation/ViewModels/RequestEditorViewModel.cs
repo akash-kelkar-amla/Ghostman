@@ -42,7 +42,7 @@ public class RequestEditorViewModel : ObservableObject
     public ColouredText? PreRequestScriptColoured => ScriptColoured(PreRequestScript);
     public ColouredText? PostResponseScriptColoured => ScriptColoured(PostResponseScript);
 
-    static ColouredText? ScriptColoured(string script) => ScriptSyntax.Tokenize(script) is { Count: > 0 } tokens ? new(script, tokens) : null;
+    internal static ColouredText? ScriptColoured(string script) => ScriptSyntax.Tokenize(script) is { Count: > 0 } tokens ? new(script, tokens) : null;
 
     /// <summary>The raw body with its colour tokens, for the coloured copy shown under the editor; null when the language has no colours.</summary>
     public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, VariableScanner.Flag(tokens, Body, IsKnownVariable ?? (_ => true))) : null;

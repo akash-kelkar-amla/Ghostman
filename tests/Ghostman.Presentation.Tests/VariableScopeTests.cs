@@ -126,18 +126,15 @@ public class VariableScopeTests
     }
 
     [Fact]
-    public void CollectionContextMenu_OpensItsVariables()
+    public void GlobalsCommand_OpensTheGlobals()   // a collection's variables are in its settings dialog now (ADR 0036)
     {
         var (vm, _, _) = Setup();
         (string Title, object List)? opened = null;
         vm.Variables.EditRequested += (title, list) => opened = (title, list);
 
-        vm.Collections.OnSelectionChanged(vm.Collections.Items[0]);
-        vm.Collections.VariablesCommand.Execute(null);
-        Assert.Equal(("Variables of \"Shop\"", (object)vm.Collections.Items[0].Variables), opened);
-
         vm.Environments.GlobalsCommand.Execute(null);
-        Assert.Equal("Global variables", opened!.Value.Title);
+
+        Assert.Equal(("Global variables", (object)vm.Variables.Globals), opened);
     }
 
     [Fact]

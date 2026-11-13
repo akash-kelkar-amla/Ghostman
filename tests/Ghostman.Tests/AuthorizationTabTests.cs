@@ -10,34 +10,42 @@ public class AuthorizationTabTests
     static readonly string[] Sections = ["BearerSection", "BasicSection", "ApiKeySection"];
 
     static string[] Visible(Window w) =>
-        [.. Sections.Where(n => ((FrameworkElement)w.FindName(n)).Visibility == Visibility.Visible)];
+        [.. Sections.Where(n => ((FrameworkElement)UiHarness.Find(w, n)).Visibility == Visibility.Visible)];
 
     [Fact]
     public void Tab_is_called_Authorization() => UiHarness.InWindow((w, _) =>
     {
-        var picker = (ComboBox)w.FindName("AuthTypePicker");
-        var tab = (TabItem)((FrameworkElement)picker.Parent).Parent;
+        var tab = (TabItem)((FrameworkElement)w.FindName("RequestAuth")).Parent;
         Assert.Equal("Authorization", tab.Header);
+    });
+
+    [Fact]
+    public void NewRequest_InheritsFromItsParent_AndSaysSo() => UiHarness.InWindow((w, _) =>
+    {
+        Assert.Equal(AuthType.Inherit, ((ComboBox)UiHarness.Find(w, "AuthTypePicker")).SelectedItem);
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)UiHarness.Find(w, "InheritNote")).Visibility);
+        Assert.Empty(Visible(w));
     });
 
     [Theory]
     [InlineData(AuthType.None, new string[0])]
+    [InlineData(AuthType.Inherit, new string[0])]
     [InlineData(AuthType.Bearer, new[] { "BearerSection" })]
     [InlineData(AuthType.Basic, new[] { "BasicSection" })]
     [InlineData(AuthType.ApiKey, new[] { "ApiKeySection" })]
     public void Only_the_selected_methods_fields_show(AuthType type, string[] expected) => UiHarness.InWindow((w, _) =>
     {
-        ((ComboBox)w.FindName("AuthTypePicker")).SelectedItem = type;
+        ((ComboBox)UiHarness.Find(w, "AuthTypePicker")).SelectedItem = type;
         UiHarness.Pump(w);
 
         Assert.Equal(expected, Visible(w));
-        Assert.Equal(type == AuthType.None ? Visibility.Visible : Visibility.Collapsed, ((FrameworkElement)w.FindName("NoAuthNote")).Visibility);
+        Assert.Equal(type == AuthType.None ? Visibility.Visible : Visibility.Collapsed, ((FrameworkElement)UiHarness.Find(w, "NoAuthNote")).Visibility);
     });
 
     [Fact]
     public void Switching_tabs_shows_that_requests_method_and_values_survive_switching_type() => UiHarness.InWindow((w, vm) =>
     {
-        var picker = (ComboBox)w.FindName("AuthTypePicker");
+        var picker = (ComboBox)UiHarness.Find(w, "AuthTypePicker");
         picker.SelectedItem = AuthType.Bearer;
         vm.Editor.Auth.Token = "t-1";
 

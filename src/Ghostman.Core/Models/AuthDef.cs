@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace Ghostman.Core.Models;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum AuthType { None, Bearer, Basic, ApiKey }
+/// <summary><c>Inherit</c> takes the auth of the nearest folder above, else the collection's (ADR 0036).</summary>
+public enum AuthType { None, Inherit, Bearer, Basic, ApiKey }
 
 public class AuthDef
 {
@@ -14,4 +15,6 @@ public class AuthDef
     public string KeyName { get; set; } = "X-API-Key";
     public string KeyValue { get; set; } = "";
     public bool InQuery { get; set; }
+
+    public AuthDef Clone() => (AuthDef)MemberwiseClone();
 }

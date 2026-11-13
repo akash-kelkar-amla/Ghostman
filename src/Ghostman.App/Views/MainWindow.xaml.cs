@@ -18,11 +18,7 @@ public partial class MainWindow : Window
         DataContext = this.vm = vm;
         // The coloured copy under the body box and under each script box follows its scrolling.
         foreach (var (box, copy) in new (TextBox, RichTextBox)[] { (RawBodyBox, RawBodyColoured), (PreRequestScriptBox, PreRequestScriptColoured), (PostResponseScriptBox, PostResponseScriptColoured) })
-            box.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
-            {
-                copy.ScrollToHorizontalOffset(e.HorizontalOffset);
-                copy.ScrollToVerticalOffset(e.VerticalOffset);
-            }));
+            ColouredTextBehavior.Follow(box, copy);
         ThemeManager.Use(vm.Theme);
         ThemeManager.Attach(this);
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };
@@ -40,6 +36,7 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
+        vm.ShowParentSettings = settings => new ParentSettingsDialog(settings) { Owner = this }.ShowDialog();
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
         vm.SettingsRequested += () => new SettingsDialog(vm) { Owner = this }.ShowDialog();
         vm.CodeRequested += code => new CodeDialog(code) { Owner = this }.ShowDialog();

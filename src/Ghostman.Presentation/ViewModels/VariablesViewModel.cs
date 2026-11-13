@@ -101,8 +101,6 @@ public class VariablesViewModel : ObservableObject
     /// <summary>Opens the variables dialog for a list (title, list); the view shows it.</summary>
     public event Action<string, ObservableCollection<Variable>>? EditRequested;
 
-    public void EditCollection(Collection c) => EditRequested?.Invoke($"Variables of \"{c.Name}\"", c.Variables);
-
     void Changed() => VariablesChanged?.Invoke();
 }
 

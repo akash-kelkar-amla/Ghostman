@@ -1,0 +1,63 @@
+<Window x:Class="Ghostman.Views.ParentSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
+        xmlns:views="clr-namespace:Ghostman.Views"
+        views:VariableTextBox.Source="{Binding Scope}"
+        Title="{Binding Title}" Height="520" Width="760" MinHeight="360" MinWidth="560" WindowStartupLocation="CenterOwner">
+    <!-- What the requests inside a collection or folder inherit (ADR 0036): auth and scripts, and a collection's variables.
+         The same controls as the request editor: AuthEditor, ScriptTextBox over its coloured copy, VariablesGrid. -->
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <mvvm:NotNullConverter x:Key="NotNull"/>
+    </Window.Resources>
+    <DockPanel Margin="8">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="Close" Width="75" IsCancel="True"/>
+            <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0"
+                       Text="Applies to every request inside. Changes are kept when you close this window."/>
+        </DockPanel>
+        <TabControl x:Name="SettingsTabs">
+            <TabItem x:Name="ParentAuthTab" Header="Authorization">
+                <StackPanel>
+                    <TextBlock Margin="8,8,8,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                               Text="Used by every request inside whose own Auth Type is &quot;Inherit auth from parent&quot;."/>
+                    <views:AuthEditor x:Name="ParentAuth" DataContext="{Binding Auth}" Types="{Binding DataContext.AuthTypes, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                </StackPanel>
+            </TabItem>
+            <TabItem x:Name="ParentPreRequestTab" Header="Pre-request script">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                               Text="Runs before every request inside, before the request's own script: the collection's first, then each folder's from the outside in. A failing script stops the send. Ctrl+Space suggests."/>
+                    <Grid>
+                        <RichTextBox x:Name="ParentPreRequestColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
+                                     mvvm:ColouredTextBehavior.Source="{Binding PreRequestScriptColoured}"/>
+                        <views:ScriptTextBox x:Name="ParentPreRequestBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
+                                             Text="{Binding PreRequestScript, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="{Binding PreRequestScriptColoured, Converter={StaticResource NotNull}}"/>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+            <TabItem x:Name="ParentPostResponseTab" Header="Post-response script">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                               Text="Runs after the response of every request inside, in the same order: gm.test(...) results show under Test Results, console.log(...) under Console."/>
+                    <Grid>
+                        <RichTextBox x:Name="ParentPostResponseColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
+                                     mvvm:ColouredTextBehavior.Source="{Binding PostResponseScriptColoured}"/>
+                        <views:ScriptTextBox x:Name="ParentPostResponseBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
+                                             Text="{Binding PostResponseScript, UpdateSourceTrigger=PropertyChanged}"
+                                             Tag="{Binding PostResponseScriptColoured, Converter={StaticResource NotNull}}"/>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+            <TabItem x:Name="ParentVariablesTab" Header="Variables" Visibility="{Binding IsCollection, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="2,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                               Text="Lookup order: the active environment, then the collection's variables, then the globals. Secrets are masked and left out of exports."/>
+                    <views:VariablesGrid x:Name="ParentVariables" DataContext="{Binding Variables}"/>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>
