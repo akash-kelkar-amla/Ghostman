@@ -127,6 +127,13 @@ public partial class MainWindow : Window
     // Preview, so a multi-line body box does not take Ctrl+Enter as a new line.
     void OnShortcut(object sender, KeyEventArgs e)
     {
+        // Ctrl+Alt+W force-closes the tab, discarding unsaved edits. (Alt makes WPF report the key as System.)
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && (e.Key == Key.W || e.SystemKey == Key.W))
+        {
+            vm.Tabs.ForceCloseCommand.Execute(vm.Tabs.Selected);
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.Modifiers is not (ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift))) return;
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         ICommand? command = (e.Key, shift) switch
