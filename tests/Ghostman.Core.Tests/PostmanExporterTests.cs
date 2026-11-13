@@ -132,4 +132,26 @@ public class PostmanExporterTests
         Assert.Equal(c.Name, back.Name);
         Assert.Equal(c.Requests[0].Body, back.Requests[0].Body);
     }
+
+    [Fact]
+    public void Export_writes_descriptions_when_present()
+    {
+        var req = new RequestDef { Name = "R", Url = "http://x.test/:id" };
+        req.Params.Add(new() { Key = "q", Value = "1", Description = "Query desc" });
+        req.Headers.Add(new() { Key = "H", Value = "2", Description = "Header desc" });
+        req.PathVariables.Add(new() { Key = "id", Value = "3", Description = "Path desc" });
+        var col = new Collection
+        {
+            Name = "C",
+            Variables = { new() { Key = "v", Value = "val", Description = "Var desc" } },
+            Requests = { req }
+        };
+
+        var root = Export(col);
+        var item = root.GetProperty("item")[0].GetProperty("request");
+        Assert.Equal("Query desc", item.GetProperty("url").GetProperty("query")[0].GetProperty("description").GetString());
+        Assert.Equal("Path desc", item.GetProperty("url").GetProperty("variable")[0].GetProperty("description").GetString());
+        Assert.Equal("Header desc", item.GetProperty("header")[0].GetProperty("description").GetString());
+        Assert.Equal("Var desc", root.GetProperty("variable")[0].GetProperty("description").GetString());
+    }
 }

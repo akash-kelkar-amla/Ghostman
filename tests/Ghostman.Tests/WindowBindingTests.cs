@@ -51,6 +51,18 @@ public class WindowBindingTests
         Assert.Same(crumbs.Parent, ((System.Windows.FrameworkElement)name.Parent).Parent);
         Assert.Equal("Request name", System.Windows.Automation.AutomationProperties.GetName(name));
     });
+
+    [Fact]
+    public void Grids_have_description_column() => UiHarness.InWindow((w, vm) =>
+    {
+        string[] gridNames = ["ParamsGrid", "PathParamsGrid", "HeadersGrid", "UrlEncodedGrid", "FormDataGrid"];
+        foreach (var name in gridNames)
+        {
+            var grid = (DataGrid)w.FindName(name);
+            Assert.NotNull(grid);
+            Assert.Contains(grid.Columns, c => (string)c.Header == "Description");
+        }
+    });
 }
 
 // View-model side: PostmanEnvironmentTests.
@@ -70,6 +82,7 @@ public class EnvironmentDialogTests
             var grid = (DataGrid)((Ghostman.Views.VariablesGrid)dialog.FindName("VarGrid")).FindName("Grid");
             Assert.Equal(1, grid.Items.OfType<object>().Count(i => i is Variable));
             Assert.Contains(grid.Columns, c => (string)c.Header == "Secret");
+            Assert.Contains(grid.Columns, c => (string)c.Header == "Description");
             var import = (Button)dialog.FindName("ImportEnvButton");
             var export = (Button)dialog.FindName("ExportEnvButton");
             Assert.True(import.IsEnabled && export.IsEnabled && import.ActualWidth > 0 && export.ActualWidth > 0);

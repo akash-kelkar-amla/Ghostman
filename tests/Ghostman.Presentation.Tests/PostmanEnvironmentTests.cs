@@ -63,6 +63,22 @@ public class PostmanEnvironmentTests : IDisposable
     }
 
     [Fact]
+    public void Environment_variable_descriptions_import_and_export()
+    {
+        var env = new EnvironmentSet
+        {
+            Name = "Dev",
+            Vars = { new Variable { Key = "k", Value = "v", Description = "My key description" } }
+        };
+
+        var exported = PostmanEnvironment.Export(env);
+        Assert.Contains("\"description\": \"My key description\"", exported);
+
+        var imported = PostmanEnvironment.Import(exported);
+        Assert.Equal("My key description", imported.Vars[0].Description);
+    }
+
+    [Fact]
     public void View_model_import_never_merges_with_an_existing_name_and_opens_it()
     {
         var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { new() { Name = "Staging" } }, "");

@@ -6,13 +6,14 @@ namespace Ghostman.Core.Models;
 /// <summary>A key/value row (param, header, form field). Notifies so a value set from code, e.g. a picked file path, shows in grids.</summary>
 public class KeyValue : INotifyPropertyChanged
 {
-    string key = "", value = "";
+    string key = "", value = "", description = "";
     bool enabled = true;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Key { get => key; set => Set(ref key, value); }
     public string Value { get => value; set => Set(ref this.value, value); }
+    public string Description { get => description; set => Set(ref description, value); }
     public bool Enabled { get => enabled; set => Set(ref enabled, value); }
 
     protected bool Set<T>(ref T field, T newValue, [CallerMemberName] string? name = null)

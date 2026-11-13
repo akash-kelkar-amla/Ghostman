@@ -8,7 +8,7 @@
     <!-- Edits one list of variables (an environment, a collection's, the globals); the DataContext is the list. ADR 0024. -->
     <DataGrid x:Name="Grid" ItemsSource="{Binding}" AutoGenerateColumns="False" CanUserAddRows="True">
         <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}"/>
+            <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
             <DataGridTextColumn Header="Variable" Binding="{Binding Key}" Width="*"/>
             <!-- A secret shows as dots; it is plain only while its cell is being edited. -->
             <DataGridTemplateColumn Header="Value" Width="2*">
@@ -37,6 +37,7 @@
                 </DataGridTemplateColumn.CellEditingTemplate>
             </DataGridTemplateColumn>
             <DataGridCheckBoxColumn Header="Secret" Binding="{Binding Secret}"/>
+            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
             <!-- Removes the row; the Delete key on a selected row does the same. Not shown on the empty row for a new variable. -->
             <DataGridTemplateColumn Width="Auto" IsReadOnly="True">
                 <DataGridTemplateColumn.CellTemplate>

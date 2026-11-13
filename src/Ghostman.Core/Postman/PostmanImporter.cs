@@ -28,7 +28,7 @@ public static class PostmanImporter
             if (Prop(root, "variable") is { ValueKind: JsonValueKind.Array } variables)
                 foreach (var v in variables.EnumerateArray())
                     if (Str(v, "key") is { Length: > 0 } key)
-                        collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
+                        collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Description = Description(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
 
             collection.Auth = ReadAuth(Prop(root, "auth"), skipped);
             Walk(items, null, collection, skipped);
@@ -79,7 +79,7 @@ public static class PostmanImporter
         if (Prop(request, "header") is { ValueKind: JsonValueKind.Array } headers)
             foreach (var h in headers.EnumerateArray())
                 if (Str(h, "key") is { Length: > 0 } key)
-                    def.Headers.Add(new KeyValue { Key = key, Value = Str(h, "value"), Enabled = !Bool(h, "disabled") });
+                    def.Headers.Add(new KeyValue { Key = key, Value = Str(h, "value"), Description = Description(h), Enabled = !Bool(h, "disabled") });
 
         ReadBody(Prop(request, "body"), def, skipped);
         if (ReadAuth(Prop(request, "auth"), skipped) is { } auth) def.Auth = auth;   // none of its own: Inherit, the default
@@ -102,7 +102,7 @@ public static class PostmanImporter
         {
             foreach (var p in query.EnumerateArray())
                 if (Str(p, "key") is { Length: > 0 } key)
-                    def.Params.Add(new KeyValue { Key = key, Value = Str(p, "value"), Enabled = !Bool(p, "disabled") });
+                    def.Params.Add(new KeyValue { Key = key, Value = Str(p, "value"), Description = Description(p), Enabled = !Bool(p, "disabled") });
         }
         else if (q >= 0) AddQueryString(raw[(q + 1)..], def);
 
@@ -110,7 +110,7 @@ public static class PostmanImporter
         if (Prop(u, "variable") is { ValueKind: JsonValueKind.Array } pathVariables)
             foreach (var v in pathVariables.EnumerateArray())
                 if (Str(v, "key") is { Length: > 0 } key)
-                    def.PathVariables.Add(new KeyValue { Key = key, Value = Str(v, "value") });
+                    def.PathVariables.Add(new KeyValue { Key = key, Value = Str(v, "value"), Description = Description(v) });
         Http.PathVariables.Sync(def.Url, def.PathVariables);
     }
 
@@ -161,7 +161,7 @@ public static class PostmanImporter
                 def.BodyType = BodyType.UrlEncoded;
                 foreach (var f in Items(b, "urlencoded"))
                     if (Str(f, "key") is { Length: > 0 } key)
-                        def.UrlEncodedFields.Add(new KeyValue { Key = key, Value = Str(f, "value"), Enabled = !Bool(f, "disabled") });
+                        def.UrlEncodedFields.Add(new KeyValue { Key = key, Value = Str(f, "value"), Description = Description(f), Enabled = !Bool(f, "disabled") });
                 break;
             case "formdata":
                 def.BodyType = BodyType.FormData;
@@ -169,9 +169,10 @@ public static class PostmanImporter
                     if (Str(f, "key") is { Length: > 0 } key)
                     {
                         var isFile = Str(f, "type") == "file";
+                        var desc = Description(f);
                         // Several files on one Postman field become one row each with the same key, which is how they are sent.
                         foreach (var value in isFile ? FilePaths(f) : [Str(f, "value")])
-                            def.FormDataFields.Add(new FormField { Key = key, IsFile = isFile, Enabled = !Bool(f, "disabled"), Value = value });
+                            def.FormDataFields.Add(new FormField { Key = key, IsFile = isFile, Enabled = !Bool(f, "disabled"), Value = value, Description = desc });
                     }
                 break;
             default:   // binary file, graphql
@@ -262,6 +263,14 @@ public static class PostmanImporter
         e is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null ? v : null;
 
     internal static string Str(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() ?? "" : "";
+
+    internal static string Description(JsonElement? e)
+    {
+        var p = Prop(e, "description");
+        if (p is { ValueKind: JsonValueKind.String } s) return s.GetString() ?? "";
+        if (p is { ValueKind: JsonValueKind.Object } obj && Prop(obj, "content") is { ValueKind: JsonValueKind.String } c) return c.GetString() ?? "";
+        return "";
+    }
 
     /// <summary>A variable's value: Postman writes it as "value", sometimes only as "currentValue"/"initialValue", and may store a number or true/false instead of text.</summary>
     internal static string VariableValue(JsonElement v)

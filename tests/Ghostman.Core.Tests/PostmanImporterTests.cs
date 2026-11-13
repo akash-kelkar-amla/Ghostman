@@ -226,4 +226,34 @@ public class PostmanImporterTests
         Assert.Equal(0, result.RequestCount);
         Assert.Empty(result.Warnings);
     }
+
+    [Fact]
+    public void Import_reads_descriptions_on_variables_params_headers_path_variables()
+    {
+        var json = """
+        {
+          "info": { "name": "API" },
+          "variable": [ { "key": "baseUrl", "value": "http://x", "description": "Base URL" } ],
+          "item": [ {
+            "name": "Get",
+            "request": {
+              "method": "GET",
+              "header": [ { "key": "H", "value": "1", "description": "Header D" } ],
+              "url": {
+                "raw": "http://x/:id?page=1",
+                "query": [ { "key": "page", "value": "1", "description": "Query D" } ],
+                "variable": [ { "key": "id", "value": "42", "description": { "content": "Path D", "type": "text/plain" } } ]
+              }
+            }
+          } ]
+        }
+        """;
+
+        var col = Import(json).Collection;
+        Assert.Equal("Base URL", col.Variables[0].Description);
+        var req = col.Requests[0];
+        Assert.Equal("Header D", req.Headers[0].Description);
+        Assert.Equal("Query D", req.Params[0].Description);
+        Assert.Equal("Path D", req.PathVariables[0].Description);
+    }
 }

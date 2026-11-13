@@ -28,6 +28,7 @@ public static class PostmanEnvironment
                     {
                         Key = key,
                         Value = PostmanImporter.VariableValue(v),
+                        Description = PostmanImporter.Description(v),
                         Enabled = PostmanImporter.Prop(v, "enabled") is not { ValueKind: JsonValueKind.False },
                         Secret = PostmanImporter.IsSecret(v),
                     });
@@ -63,5 +64,6 @@ public static class PostmanEnvironment
         w.WriteString("key", v.Key);
         w.WriteString("value", v.Secret ? "" : v.Value);
         w.WriteString("type", v.Secret ? "secret" : "default");
+        if (!string.IsNullOrEmpty(v.Description)) w.WriteString("description", v.Description);
     }
 }

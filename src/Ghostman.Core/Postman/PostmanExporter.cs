@@ -87,6 +87,7 @@ public static class PostmanExporter
             w.WriteString("key", h.Key);
             w.WriteString("value", h.Value);
             w.WriteString("type", "text");
+            if (!string.IsNullOrEmpty(h.Description)) w.WriteString("description", h.Description);
             if (!h.Enabled) w.WriteBoolean("disabled", true);
             w.WriteEndObject();
         }
@@ -134,6 +135,7 @@ public static class PostmanExporter
         w.WriteString("key", f.Key);
         w.WriteString(type == "file" ? "src" : "value", f.Value);
         w.WriteString("type", type);
+        if (!string.IsNullOrEmpty(f.Description)) w.WriteString("description", f.Description);
         if (!f.Enabled) w.WriteBoolean("disabled", true);
         w.WriteEndObject();
     }
@@ -192,6 +194,7 @@ public static class PostmanExporter
                 w.WriteStartObject();
                 w.WriteString("key", p.Key);
                 w.WriteString("value", p.Value);
+                if (!string.IsNullOrEmpty(p.Description)) w.WriteString("description", p.Description);
                 if (!p.Enabled) w.WriteBoolean("disabled", true);
                 w.WriteEndObject();
             }
@@ -205,6 +208,7 @@ public static class PostmanExporter
                 w.WriteStartObject();
                 w.WriteString("key", p.Key);
                 w.WriteString("value", p.Value);
+                if (!string.IsNullOrEmpty(p.Description)) w.WriteString("description", p.Description);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
