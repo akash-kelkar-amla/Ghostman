@@ -134,4 +134,24 @@ public class EnvironmentsViewModelTests
         Assert.Empty(vm.Items);
         Assert.Null(vm.Selected);
     }
+
+    [Fact]
+    public void Export_command_with_target_parameter_exports_target()
+    {
+        var vm = Vm();
+        var env2 = new EnvironmentSet { Name = "staging" };
+        vm.Items.Add(env2);
+        vm.Editing = vm.Items[0]; // editing 'local'
+
+        string? exportedFile = null;
+        vm.AskExportPath = suggested =>
+        {
+            exportedFile = suggested;
+            return null; // cancel write, but path was suggested for target
+        };
+
+        vm.ExportCommand.Execute(env2);
+
+        Assert.Equal("staging.postman_environment.json", exportedFile);
+    }
 }

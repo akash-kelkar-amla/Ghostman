@@ -77,7 +77,7 @@ public class WindowBindingTests
 public class EnvironmentDialogTests
 {
     [Fact]
-    public void Dialog_shows_variables_with_import_export_buttons_and_the_notice() => UiHarness.OnSta(() =>
+    public void Dialog_shows_variables_with_import_and_globals_in_single_line_and_the_notice() => UiHarness.OnSta(() =>
     {
         var env = new EnvironmentSet { Name = "e", Vars = { new() { Key = "k", Value = "v" } } };
         var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
@@ -92,14 +92,15 @@ public class EnvironmentDialogTests
             Assert.Contains(grid.Columns, c => (string)c.Header == "Secret");
             Assert.Contains(grid.Columns, c => (string)c.Header == "Description");
             var import = (Button)dialog.FindName("ImportEnvButton");
-            var export = (Button)dialog.FindName("ExportEnvButton");
-            Assert.True(import.IsEnabled && export.IsEnabled && import.ActualWidth > 0 && export.ActualWidth > 0);
+            var globals = (Button)dialog.FindName("GlobalsButton");
+            Assert.True(import.IsEnabled && globals.IsEnabled && import.ActualWidth > 0 && globals.ActualWidth > 0);
+            Assert.Same(import.Parent, globals.Parent);
         }
         finally { dialog.Close(); }
     });
 
     [Fact]
-    public void Dialog_has_no_bottom_add_or_delete_controls_and_import_export_are_under_environment_list() => UiHarness.OnSta(() =>
+    public void Dialog_has_no_bottom_add_or_delete_or_export_controls_and_import_is_under_environment_list() => UiHarness.OnSta(() =>
     {
         var env = new EnvironmentSet { Name = "e" };
         var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
@@ -109,11 +110,10 @@ public class EnvironmentDialogTests
         {
             UiHarness.Pump(dialog);
             Assert.Null(dialog.FindName("NameBox"));
+            Assert.Null(dialog.FindName("ExportEnvButton"));
             var import = (Button)dialog.FindName("ImportEnvButton");
-            var export = (Button)dialog.FindName("ExportEnvButton");
             Assert.NotNull(import);
-            Assert.NotNull(export);
-            // Verify import/export are in column 0 (the environments column)
+            // Verify import is in column 0 (the environments column)
             DependencyObject current = import;
             while (current != null && current != dialog && (VisualTreeHelper.GetParent(current) != null || LogicalTreeHelper.GetParent(current) != null))
             {
@@ -130,7 +130,7 @@ public class EnvironmentDialogTests
     });
 
     [Fact]
-    public void Environment_names_list_has_context_menu_with_rename_and_delete() => UiHarness.OnSta(() =>
+    public void Environment_names_list_has_context_menu_with_rename_export_and_delete() => UiHarness.OnSta(() =>
     {
         var env = new EnvironmentSet { Name = "e" };
         var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
@@ -146,6 +146,7 @@ public class EnvironmentDialogTests
             Assert.NotNull(menu);
             var headers = menu.Items.OfType<MenuItem>().Select(m => (string)m.Header).ToList();
             Assert.Contains("Rename...", headers);
+            Assert.Contains("Export...", headers);
             Assert.Contains("Delete", headers);
         }
         finally { dialog.Close(); }

@@ -6,11 +6,10 @@
     <Grid Margin="8">
         <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <DockPanel Margin="0,0,8,0">
-            <Button x:Name="GlobalsButton" DockPanel.Dock="Bottom" Content="Globals..." Margin="0,6,0,0" ToolTip="Variables every request can use" Command="{Binding GlobalsCommand}"/>
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-                <Button x:Name="ImportEnvButton" Style="{DynamicResource IconButton}" Content="&#xE8B5;" ToolTip="Import a Postman environment" Command="{Binding ImportCommand}"/>
-                <Button x:Name="ExportEnvButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" ToolTip="Export as a Postman environment" Margin="4,0,0,0" Command="{Binding ExportCommand}"/>
-            </StackPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Button x:Name="ImportEnvButton" DockPanel.Dock="Left" Style="{DynamicResource IconButton}" Content="&#xE8B5;" ToolTip="Import a Postman environment" Margin="0,0,4,0" Command="{Binding ImportCommand}"/>
+                <Button x:Name="GlobalsButton" Content="Globals..." ToolTip="Variables every request can use" Command="{Binding GlobalsCommand}"/>
+            </DockPanel>
             <TextBlock x:Name="EnvNoticeText" DockPanel.Dock="Bottom" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding Editing}"
                      PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
@@ -21,6 +20,7 @@
                             <Setter.Value>
                                 <ContextMenu>
                                     <MenuItem Header="Rename..." Command="{Binding PlacementTarget.Tag.RenameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <MenuItem Header="Export..." Command="{Binding PlacementTarget.Tag.ExportCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                     <Separator/>
                                     <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                 </ContextMenu>

@@ -25,7 +25,7 @@ public class EnvironmentsViewModel : ObservableObject
         EditCommand = new(() => EditRequested?.Invoke());
         GlobalsCommand = new(() => GlobalsRequested?.Invoke());
         ImportCommand = new(Import);
-        ExportCommand = new(Export);
+        ExportCommand = new(o => Export(o as EnvironmentSet));
         Items.CollectionChanged += (_, _) =>
         {
             if (Selected != null && !Items.Contains(Selected)) Selected = null;
@@ -148,9 +148,10 @@ public class EnvironmentsViewModel : ObservableObject
         }
     }
 
-    void Export()
+    void Export(EnvironmentSet? target = null)
     {
-        if (Editing is not { } env) { Notice = "Select an environment to export."; return; }
+        var env = target ?? Editing;
+        if (env == null) { Notice = "Select an environment to export."; return; }
         var safeName = CollectionsViewModel.SafeFileName(env.Name);
         var path = AskExportPath?.Invoke(safeName + ".postman_environment.json");
         if (path == null) return;

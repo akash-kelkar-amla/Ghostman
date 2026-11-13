@@ -77,7 +77,7 @@ and the menu binds through `PlacementTarget.Tag` (nested submenu items go via th
 | Structure | Core library + MVVM app + xUnit; ADR habit | #1 / 0001 |
 | Build fix | `.gitignore` had a macOS `*.app` rule that matched the `Ghostman.App` folder (git is case-insensitive on Windows) and silently ignored new files; rule removed | #2 |
 | Request builder | method, URL, query params, headers (each row on/off), auth: None / Bearer / Basic / API key (header or query), `{{variables}}` everywhere | initial |
-| Environments | edit dialog, active environment, unknown vars left as `{{name}}`; New > Environment in New dropdown; right-click context menu (Rename, Delete); import/export under env list | initial, ADR 0006/0012 |
+| Environments | edit dialog, active environment, unknown vars left as `{{name}}`; New > Environment in New dropdown; right-click context menu (Rename, Export, Delete); import beside Globals button in a single line | initial, ADR 0006/0012 |
 | Request tabs | many open requests, per-tab state, per-tab send, `+` / `×` | #3 / 0002 |
 | Save to collection | dialog (name, collection list, inline new collection), silent overwrite, `Save as…` | #4 / 0003 |
 | Saved responses | many per stored request, picker, rename, delete, opened request shows its latest; export body to a file | #5 / 0004 |
