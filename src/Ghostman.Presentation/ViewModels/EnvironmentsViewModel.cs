@@ -18,7 +18,10 @@ public class EnvironmentsViewModel : ObservableObject
         watcher = new(() => VariablesChanged?.Invoke());
         watcher.Watch(selected?.Vars);
         AddCommand = new(Add);
-        RemoveCommand = new(() => { if (Editing != null) Items.Remove(Editing); });
+        DeleteCommand = new(o => Delete(o as EnvironmentSet));
+        RemoveCommand = DeleteCommand;
+        RenameCommand = new(o => Rename(o as EnvironmentSet));
+        NewEnvironmentCommand = new(NewEnvironment);
         EditCommand = new(() => EditRequested?.Invoke());
         GlobalsCommand = new(() => GlobalsRequested?.Invoke());
         ImportCommand = new(Import);
@@ -57,6 +60,10 @@ public class EnvironmentsViewModel : ObservableObject
     public string NewName { get => newName; set => Set(ref newName, value); }
     public RelayCommand AddCommand { get; }
     public RelayCommand RemoveCommand { get; }
+    public RelayCommand DeleteCommand { get; }
+    public RelayCommand RenameCommand { get; }
+    /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
+    public RelayCommand NewEnvironmentCommand { get; }
     public RelayCommand EditCommand { get; }
     public RelayCommand ImportCommand { get; }
     public RelayCommand ExportCommand { get; }
@@ -68,8 +75,45 @@ public class EnvironmentsViewModel : ObservableObject
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the path or null.</summary>
     public Func<string, string?>? AskExportPath { get; set; }
 
+    /// <summary>Set by the view: asks for a new environment's name; null when cancelled.</summary>
+    public Func<string?>? AskEnvironmentName { get; set; }
+
+    /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
+    public Func<string, string?>? AskRename { get; set; }
+
     /// <summary>The view subscribes and shows the editor dialog.</summary>
     public event Action? EditRequested;
+
+    void NewEnvironment()
+    {
+        var name = AskEnvironmentName?.Invoke()?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        var env = new EnvironmentSet { Name = CollectionsViewModel.UniqueName(name, Items.Select(e => e.Name)) };
+        Items.Add(env);
+        Editing = env;
+        EditRequested?.Invoke();
+    }
+
+    void Rename(EnvironmentSet? target = null)
+    {
+        var env = target ?? Editing;
+        if (env == null) return;
+        var name = Ask(env.Name);
+        if (name == null) return;
+        env.Name = CollectionsViewModel.UniqueName(name, Items.Where(e => e != env).Select(e => e.Name));
+    }
+
+    string? Ask(string current)
+    {
+        var name = AskRename?.Invoke(current)?.Trim();
+        return string.IsNullOrEmpty(name) || name == current ? null : name;
+    }
+
+    void Delete(EnvironmentSet? target = null)
+    {
+        var env = target ?? Editing;
+        if (env != null) Items.Remove(env);
+    }
 
     void Add()
     {

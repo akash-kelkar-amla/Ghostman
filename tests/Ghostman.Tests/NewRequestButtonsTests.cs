@@ -47,11 +47,24 @@ public class NewRequestButtonsTests
             var row = ((TabControl)((Grid)button.Parent).Children[0]).Items.Cast<TabItem>().Select(t => (string)t.Header);
             Assert.Equal(["Collections", "History"], row);   // it sits on that tab row
             Assert.True(menu.IsOpen);
-            Assert.Equal(["Request", "Folder in", "Collection"], menu.Items.OfType<MenuItem>().Select(m => (string)m.Header));
+            Assert.Equal(["Request", "Folder in", "Collection", "Environment"], menu.Items.OfType<MenuItem>().Select(m => (string)m.Header));
             Assert.False(Item(menu, "Folder in").IsEnabled);   // no collection yet: nothing to add a folder to
 
             Item(menu, "Request").Command.Execute(null);
             Assert.Equal(2, vm.Tabs.Items.Count);
+        }
+        finally { menu.IsOpen = false; }
+    });
+
+    [Fact]
+    public void New_environment_asks_for_a_name_and_adds_the_environment() => UiHarness.InWindow((w, vm) =>
+    {
+        vm.Environments.AskEnvironmentName = () => "Production";
+        var (_, menu) = OpenNewMenu(w);
+        try
+        {
+            Item(menu, "Environment").Command.Execute(null);
+            Assert.Contains(vm.Environments.Items, e => e.Name == "Production");
         }
         finally { menu.IsOpen = false; }
     });

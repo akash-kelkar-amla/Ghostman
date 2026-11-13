@@ -35,4 +35,103 @@ public class EnvironmentsViewModelTests
         Assert.Null(vm.Selected);
         Assert.Empty(vm.Items);
     }
+
+    [Fact]
+    public void New_environment_asks_for_name_adds_and_opens_editor()
+    {
+        var vm = Vm();
+        var editRequested = false;
+        vm.EditRequested += () => editRequested = true;
+        vm.AskEnvironmentName = () => " staging ";
+
+        vm.NewEnvironmentCommand.Execute(null);
+
+        Assert.Equal("local", vm.Selected!.Name);
+        Assert.Equal("staging", vm.Editing!.Name);
+        Assert.Equal(2, vm.Items.Count);
+        Assert.True(editRequested);
+    }
+
+    [Fact]
+    public void New_environment_deduplicates_name_if_already_taken()
+    {
+        var vm = Vm();
+        vm.AskEnvironmentName = () => "local";
+
+        vm.NewEnvironmentCommand.Execute(null);
+
+        Assert.Equal("local (2)", vm.Editing!.Name);
+    }
+
+    [Fact]
+    public void New_environment_cancelled_or_blank_does_nothing()
+    {
+        var vm = Vm();
+        var editRequested = false;
+        vm.EditRequested += () => editRequested = true;
+        vm.AskEnvironmentName = () => "   ";
+
+        vm.NewEnvironmentCommand.Execute(null);
+
+        Assert.Single(vm.Items);
+        Assert.False(editRequested);
+    }
+
+    [Fact]
+    public void Rename_changes_environment_name_and_keeps_unique()
+    {
+        var vm = Vm();
+        var env2 = new EnvironmentSet { Name = "staging" };
+        vm.Items.Add(env2);
+        vm.Editing = env2;
+
+        vm.AskRename = current => "local";
+        vm.RenameCommand.Execute(null);
+
+        Assert.Equal("local (2)", env2.Name);
+    }
+
+    [Fact]
+    public void Rename_with_parameter_renames_target_environment()
+    {
+        var vm = Vm();
+        var target = vm.Items[0];
+        vm.Editing = null;
+
+        vm.AskRename = current => "dev";
+        vm.RenameCommand.Execute(target);
+
+        Assert.Equal("dev", target.Name);
+    }
+
+    [Fact]
+    public void Rename_cancelled_or_unchanged_leaves_name_intact()
+    {
+        var vm = Vm();
+        var env = vm.Items[0];
+        vm.Editing = env;
+
+        vm.AskRename = current => null;
+        vm.RenameCommand.Execute(null);
+
+        Assert.Equal("local", env.Name);
+    }
+
+    [Fact]
+    public void Delete_command_removes_editing_or_target_environment()
+    {
+        var vm = Vm();
+        var env2 = new EnvironmentSet { Name = "staging" };
+        vm.Items.Add(env2);
+        vm.Editing = env2;
+
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Single(vm.Items);
+        Assert.Null(vm.Editing);
+
+        vm.DeleteCommand.Execute(vm.Items[0]);
+        Assert.Empty(vm.Items);
+        Assert.Null(vm.Selected);
+    }
 }

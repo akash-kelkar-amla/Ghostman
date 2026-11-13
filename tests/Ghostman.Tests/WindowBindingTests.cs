@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Tests;
@@ -92,6 +94,59 @@ public class EnvironmentDialogTests
             var import = (Button)dialog.FindName("ImportEnvButton");
             var export = (Button)dialog.FindName("ExportEnvButton");
             Assert.True(import.IsEnabled && export.IsEnabled && import.ActualWidth > 0 && export.ActualWidth > 0);
+        }
+        finally { dialog.Close(); }
+    });
+
+    [Fact]
+    public void Dialog_has_no_bottom_add_or_delete_controls_and_import_export_are_under_environment_list() => UiHarness.OnSta(() =>
+    {
+        var env = new EnvironmentSet { Name = "e" };
+        var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
+        var dialog = new Ghostman.Views.EnvironmentDialog(vm) { WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -30000, ShowInTaskbar = false };
+        dialog.Show();
+        try
+        {
+            UiHarness.Pump(dialog);
+            Assert.Null(dialog.FindName("NameBox"));
+            var import = (Button)dialog.FindName("ImportEnvButton");
+            var export = (Button)dialog.FindName("ExportEnvButton");
+            Assert.NotNull(import);
+            Assert.NotNull(export);
+            // Verify import/export are in column 0 (the environments column)
+            DependencyObject current = import;
+            while (current != null && current != dialog && (VisualTreeHelper.GetParent(current) != null || LogicalTreeHelper.GetParent(current) != null))
+            {
+                var parent = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
+                if (parent is Grid)
+                {
+                    Assert.Equal(0, Grid.GetColumn((UIElement)current));
+                    break;
+                }
+                current = parent;
+            }
+        }
+        finally { dialog.Close(); }
+    });
+
+    [Fact]
+    public void Environment_names_list_has_context_menu_with_rename_and_delete() => UiHarness.OnSta(() =>
+    {
+        var env = new EnvironmentSet { Name = "e" };
+        var vm = new Ghostman.ViewModels.EnvironmentsViewModel(new() { env }, "") { Editing = env };
+        var dialog = new Ghostman.Views.EnvironmentDialog(vm) { WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -30000, ShowInTaskbar = false };
+        dialog.Show();
+        try
+        {
+            UiHarness.Pump(dialog);
+            var list = (ListBox)dialog.FindName("List");
+            var item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+            Assert.NotNull(item);
+            var menu = item.ContextMenu;
+            Assert.NotNull(menu);
+            var headers = menu.Items.OfType<MenuItem>().Select(m => (string)m.Header).ToList();
+            Assert.Contains("Rename...", headers);
+            Assert.Contains("Delete", headers);
         }
         finally { dialog.Close(); }
     });

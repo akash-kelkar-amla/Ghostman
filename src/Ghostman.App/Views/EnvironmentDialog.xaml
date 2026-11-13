@@ -7,22 +7,31 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <DockPanel Margin="0,0,8,0">
             <Button x:Name="GlobalsButton" DockPanel.Dock="Bottom" Content="Globals..." Margin="0,6,0,0" ToolTip="Variables every request can use" Command="{Binding GlobalsCommand}"/>
-            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete environment" Margin="4,0,0,0" Command="{Binding RemoveCommand}"/>
-                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="Add environment (name it in the box)" Margin="4,0,0,0" Command="{Binding AddCommand}"/>
-                <TextBox x:Name="NameBox" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"/>
-            </DockPanel>
-            <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding Editing}"/>
-        </DockPanel>
-        <DockPanel Grid.Column="1">
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-            <StackPanel Orientation="Horizontal">
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
                 <Button x:Name="ImportEnvButton" Style="{DynamicResource IconButton}" Content="&#xE8B5;" ToolTip="Import a Postman environment" Command="{Binding ImportCommand}"/>
                 <Button x:Name="ExportEnvButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" ToolTip="Export as a Postman environment" Margin="4,0,0,0" Command="{Binding ExportCommand}"/>
             </StackPanel>
-            <TextBlock x:Name="EnvNoticeText" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-        </StackPanel>
-        <views:VariablesGrid x:Name="VarGrid" DataContext="{Binding Editing.Vars}"/>
+            <TextBlock x:Name="EnvNoticeText" DockPanel.Dock="Bottom" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding Editing}"
+                     PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                        <Setter Property="ContextMenu">
+                            <Setter.Value>
+                                <ContextMenu>
+                                    <MenuItem Header="Rename..." Command="{Binding PlacementTarget.Tag.RenameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <Separator/>
+                                    <MenuItem Header="Delete" Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                </ContextMenu>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+        </DockPanel>
+        <DockPanel Grid.Column="1">
+            <views:VariablesGrid x:Name="VarGrid" DataContext="{Binding Editing.Vars}"/>
         </DockPanel>
     </Grid>
 </Window>

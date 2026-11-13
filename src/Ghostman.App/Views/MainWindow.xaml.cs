@@ -36,6 +36,8 @@ public partial class MainWindow : Window
             var picker = new SaveFileDialog { FileName = suggested, Filter = "Postman environment (*.json)|*.json|All files (*.*)|*.*" };
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
+        vm.Environments.AskEnvironmentName = () => TextPromptDialog.Ask(Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this, "New environment", "Name", "New environment");
+        vm.Environments.AskRename = current => TextPromptDialog.Ask(Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this, "Rename environment", "Name", current);
         vm.ShowParentSettings = settings => new ParentSettingsDialog(settings) { Owner = this }.ShowDialog();
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
         vm.SettingsRequested += () => new SettingsDialog(vm) { Owner = this }.ShowDialog();

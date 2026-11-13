@@ -2,11 +2,36 @@ using System.Windows.Input;
 
 namespace Ghostman.Mvvm;
 
-public class RelayCommand(Action execute, Func<bool>? canExecute = null) : ICommand
+public class RelayCommand : ICommand
 {
+    readonly Action? execute;
+    readonly Action<object?>? executeWithParam;
+    readonly Func<bool>? canExecute;
+    readonly Func<object?, bool>? canExecuteWithParam;
+
+    public RelayCommand(Action execute, Func<bool>? canExecute = null)
+    {
+        this.execute = execute;
+        this.canExecute = canExecute;
+    }
+
+    public RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
+    {
+        this.executeWithParam = execute;
+        this.canExecuteWithParam = canExecute;
+    }
+
     public event EventHandler? CanExecuteChanged;
-    public bool CanExecute(object? parameter) => canExecute?.Invoke() ?? true;
-    public void Execute(object? parameter) => execute();
+    public bool CanExecute(object? parameter)
+    {
+        if (canExecuteWithParam != null) return canExecuteWithParam(parameter);
+        return canExecute?.Invoke() ?? true;
+    }
+    public void Execute(object? parameter)
+    {
+        if (executeWithParam != null) executeWithParam(parameter);
+        else execute?.Invoke();
+    }
     public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 

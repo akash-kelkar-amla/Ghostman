@@ -243,9 +243,9 @@
                     </ListBox>
                 </TabItem>
             </TabControl>
-            <!-- New: a drop-down of what can be added - a request, a folder in an existing collection, a collection. -->
+            <!-- New: a drop-down of what can be added - a request, a folder in an existing collection, a collection, or an environment. -->
             <Button x:Name="SidebarNewButton" Style="{DynamicResource QuietButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,0,0" Padding="8,0"
-                    ToolTip="Create a request, folder or collection" AutomationProperties.Name="New" Click="DropDownButton_Click">
+                    ToolTip="Create a request, folder, collection or environment" AutomationProperties.Name="New" Click="DropDownButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,1,6,0"/>
                     <TextBlock Text="New" VerticalAlignment="Center"/>
@@ -266,6 +266,7 @@
                             </MenuItem.ItemContainerStyle>
                         </MenuItem>
                         <MenuItem x:Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
+                        <MenuItem x:Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}"/>
                     </ContextMenu>
                 </Button.ContextMenu>
             </Button>
