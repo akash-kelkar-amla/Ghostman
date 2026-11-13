@@ -119,4 +119,25 @@ public class TabStripTests
         }
         finally { menu.IsOpen = false; }
     });
+
+    [Fact]
+    public void Right_clicking_a_tab_offers_new_duplicate_and_close_commands_for_that_tab() => UiHarness.InWindow((w, vm) =>
+    {
+        var first = vm.Tabs.Selected;
+        vm.Tabs.Open();
+        UiHarness.Pump(w);
+        var menu = Container((TabControl)w.FindName("TabStrip"), first).ContextMenu;
+        menu.PlacementTarget = Container((TabControl)w.FindName("TabStrip"), first);
+        menu.IsOpen = true;
+        UiHarness.Pump(w);
+        var items = menu.Items.OfType<MenuItem>().ToDictionary(i => (string)i.Header);
+
+        Assert.Equal(new[] { "New Request", "Duplicate Tab", "Close Tab", "Force Close Tab", "Close Other Tabs", "Close All Tabs", "Force Close All Tabs" }, items.Keys);
+        Assert.All(items.Values, i => Assert.True(i.Command?.CanExecute(i.CommandParameter), $"{i.Header} is not wired"));
+
+        items["Close Other Tabs"].Command.Execute(items["Close Other Tabs"].CommandParameter);   // acts on the tab right-clicked, not the selected one
+        menu.IsOpen = false;
+
+        Assert.Equal(new[] { first }, vm.Tabs.Items);
+    });
 }

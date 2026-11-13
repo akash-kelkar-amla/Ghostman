@@ -420,6 +420,22 @@
     <Style x:Key="RequestTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
         <Setter Property="AutomationProperties.Name" Value="{Binding FullTitle}"/>
         <Setter Property="ToolTip" Value="{Binding FullTitle}"/>
+        <!-- Right-click a tab: its menu reaches TabsViewModel through the tab's Tag (a context menu is outside the visual tree). -->
+        <Setter Property="Tag" Value="{Binding DataContext.Tabs, RelativeSource={RelativeSource AncestorType=Window}}"/>
+        <Setter Property="ContextMenu">
+            <Setter.Value>
+                <ContextMenu>
+                    <MenuItem Header="New Request" InputGestureText="Ctrl+T" Command="{Binding PlacementTarget.Tag.NewCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <MenuItem Header="Duplicate Tab" CommandParameter="{Binding}" Command="{Binding PlacementTarget.Tag.DuplicateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <Separator/>
+                    <MenuItem Header="Close Tab" InputGestureText="Ctrl+W" Command="{Binding CloseCommand}"/>
+                    <MenuItem Header="Force Close Tab" InputGestureText="Alt+Ctrl+W" CommandParameter="{Binding}" Command="{Binding PlacementTarget.Tag.ForceCloseCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <MenuItem Header="Close Other Tabs" CommandParameter="{Binding}" Command="{Binding PlacementTarget.Tag.CloseOthersCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <MenuItem Header="Close All Tabs" Command="{Binding PlacementTarget.Tag.CloseAllCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <MenuItem Header="Force Close All Tabs" Command="{Binding PlacementTarget.Tag.ForceCloseAllCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                </ContextMenu>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- Tables -->
@@ -539,8 +555,11 @@
                     <Grid>
                         <Border x:Name="Box" Background="Transparent" CornerRadius="3" Padding="12,5">
                             <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <ContentPresenter x:Name="Head" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
-                                <Path x:Name="Arrow" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <!-- The shortcut (Ctrl+W), right-aligned and muted. -->
+                                <TextBlock x:Name="Gesture" Grid.Column="1" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource MutedBrush}" Margin="32,0,0,0" VerticalAlignment="Center"/>
+                                <Path x:Name="Arrow" Grid.Column="1" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
                             </Grid>
                         </Border>
                         <Popup x:Name="Sub" Placement="Right" IsOpen="{TemplateBinding IsSubmenuOpen}" AllowsTransparency="True" Focusable="False">
@@ -552,6 +571,7 @@
                     <ControlTemplate.Triggers>
                         <!-- A submenu item: show its arrow and keep the label clear of it. -->
                         <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/><Setter TargetName="Head" Property="Margin" Value="0,0,18,0"/></Trigger>
+                        <Trigger Property="InputGestureText" Value=""><Setter TargetName="Gesture" Property="Visibility" Value="Collapsed"/></Trigger>
                         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/></Trigger>
                     </ControlTemplate.Triggers>

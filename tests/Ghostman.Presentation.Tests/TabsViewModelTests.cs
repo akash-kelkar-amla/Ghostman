@@ -164,4 +164,84 @@ public class TabsViewModelTests
         Assert.True(b.SendCommand.CanExecute(null));
         gate.SetResult();
     }
+
+    [Fact]
+    public void Duplicate_opens_an_unsaved_copy_of_the_tab_in_a_new_tab()
+    {
+        var vm = Vm();
+        var saved = new RequestDef { Name = "a", Url = "u" };
+        var tab = vm.Open(saved, saved);
+        tab.Editor.Url = "edited";
+
+        vm.DuplicateCommand.Execute(tab);
+
+        Assert.Equal(3, vm.Items.Count);
+        Assert.Same(vm.Items[2], vm.Selected);
+        Assert.Equal("edited", vm.Selected.Editor.Url);
+        Assert.Null(vm.Selected.Origin);
+        vm.Selected.Editor.Url = "copy";
+        Assert.Equal("edited", tab.Editor.Url);
+    }
+
+    static TabsViewModel DirtyTabs(out RequestTabViewModel clean, out RequestTabViewModel dirty, List<RequestTabViewModel> asked)
+    {
+        var vm = Vm();
+        clean = vm.Items[0];
+        dirty = vm.Open();
+        dirty.Editor.Url = "edited";
+        vm.ConfirmClose = t => { asked.Add(t); return false; };   // the user keeps every dirty tab
+        return vm;
+    }
+
+    [Fact]
+    public void Close_others_closes_every_other_tab_and_still_asks_about_unsaved_edits()
+    {
+        var asked = new List<RequestTabViewModel>();
+        var vm = DirtyTabs(out var clean, out var dirty, asked);
+        var third = vm.Open();
+
+        vm.CloseOthersCommand.Execute(third);
+
+        Assert.Equal(new[] { dirty, third }, vm.Items);
+        Assert.Equal(new[] { dirty }, asked);
+    }
+
+    [Fact]
+    public void Force_close_discards_unsaved_edits_without_asking()
+    {
+        var asked = new List<RequestTabViewModel>();
+        var vm = DirtyTabs(out var clean, out var dirty, asked);
+
+        vm.ForceCloseCommand.Execute(dirty);
+
+        Assert.Equal(new[] { clean }, vm.Items);
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public void Close_all_keeps_the_tabs_the_user_keeps()
+    {
+        var asked = new List<RequestTabViewModel>();
+        var vm = DirtyTabs(out _, out var dirty, asked);
+
+        vm.CloseAllCommand.Execute(null);
+
+        Assert.Equal(new[] { dirty }, vm.Items);
+        Assert.Same(dirty, vm.Selected);
+    }
+
+    [Fact]
+    public void Force_close_all_leaves_one_fresh_tab()
+    {
+        var asked = new List<RequestTabViewModel>();
+        var vm = DirtyTabs(out var clean, out var dirty, asked);
+
+        vm.ForceCloseAllCommand.Execute(null);
+
+        var only = Assert.Single(vm.Items);
+        Assert.NotSame(clean, only);
+        Assert.NotSame(dirty, only);
+        Assert.Same(only, vm.Selected);
+        Assert.Empty(asked);
+    }
 }

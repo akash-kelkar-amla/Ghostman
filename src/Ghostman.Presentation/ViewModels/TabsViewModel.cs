@@ -14,6 +14,11 @@ public class TabsViewModel : ObservableObject
         this.send = send;
         NewCommand = new(() => Open());
         SelectCommand = new(tab => Selected = tab);
+        DuplicateCommand = new(tab => Selected = Add(tab.Editor.Request, null));
+        ForceCloseCommand = new(tab => Close(tab, force: true));
+        CloseOthersCommand = new(tab => { foreach (var t in Items.Where(t => t != tab).ToList()) Close(t); });
+        CloseAllCommand = new(() => { foreach (var t in Items.ToList()) Close(t); });
+        ForceCloseAllCommand = new(() => { foreach (var t in Items.ToList()) Close(t, force: true); });
         selected = Add(null, null);
     }
 
@@ -21,6 +26,14 @@ public class TabsViewModel : ObservableObject
     public RelayCommand NewCommand { get; }
     /// <summary>Switches to the given open tab (the open-tabs list).</summary>
     public RelayCommand<RequestTabViewModel> SelectCommand { get; }
+
+    // The tab context menu. Close asks about unsaved edits, Force close discards them; one fresh tab always stays.
+    /// <summary>Opens an unsaved copy of the tab's current request in a new tab.</summary>
+    public RelayCommand<RequestTabViewModel> DuplicateCommand { get; }
+    public RelayCommand<RequestTabViewModel> ForceCloseCommand { get; }
+    public RelayCommand<RequestTabViewModel> CloseOthersCommand { get; }
+    public RelayCommand CloseAllCommand { get; }
+    public RelayCommand ForceCloseAllCommand { get; }
 
     /// <summary>Set by the view: asked before closing a tab with unsaved edits; false keeps the tab open.</summary>
     public Func<RequestTabViewModel, bool>? ConfirmClose { get; set; }
@@ -64,9 +77,11 @@ public class TabsViewModel : ObservableObject
         return tab;
     }
 
-    void Close(RequestTabViewModel tab)
+    void Close(RequestTabViewModel tab) => Close(tab, force: false);
+
+    void Close(RequestTabViewModel tab, bool force)
     {
-        if (tab.IsDirty && ConfirmClose?.Invoke(tab) == false) return;
+        if (!force && tab.IsDirty && ConfirmClose?.Invoke(tab) == false) return;
         var index = Items.IndexOf(tab);
         if (Items.Count == 1) Open(); // always keep one tab
         // Move the selection first: a TabControl throws if its selected tab is removed from under it.
