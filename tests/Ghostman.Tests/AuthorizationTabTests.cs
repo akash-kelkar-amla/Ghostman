@@ -16,7 +16,7 @@ public class AuthorizationTabTests
     public void Tab_is_called_Authorization() => UiHarness.InWindow((w, _) =>
     {
         var tab = (TabItem)((FrameworkElement)w.FindName("RequestAuth")).Parent;
-        Assert.Equal("Authorization", tab.Header);
+        Assert.Equal("Authorization", System.Windows.Automation.AutomationProperties.GetName(tab));
     });
 
     [Fact]

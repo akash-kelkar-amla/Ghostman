@@ -15,8 +15,19 @@
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
         <!-- A request tab title, in the tab strip and in the open-tabs list: the method in its colour (as in the method picker), then the name.
              A method without a colour of its own, and "e.g." of an example tab, take the colour of the text around them. -->
+        <!-- A small accent dot: on a request tab it means unsaved changes; on Params, Headers, Authorization, Body and Scripts that the tab holds something. -->
+        <Style x:Key="MarkDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="Margin" Value="5,1,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+        </Style>
         <DataTemplate x:Key="TabTitle">
-            <TextBlock VerticalAlignment="Center"><Run Text="{Binding Badge, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Badge"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=TextBlock}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock VerticalAlignment="Center"><Run Text="{Binding Badge, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Badge"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=TextBlock}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
+                <Ellipse x:Name="UnsavedDot" Style="{StaticResource MarkDot}" ToolTip="Unsaved changes" Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}"/>
+            </StackPanel>
         </DataTemplate>
         <!-- Tree nodes: a context menu (reaches the view model through the item's Tag, as it is outside the visual tree). -->
         <Style x:Key="PlainNode" TargetType="TreeViewItem">
@@ -396,7 +407,13 @@
             </StackPanel>
 
             <TabControl Grid.Row="1">
-                <TabItem Header="Params">
+                <TabItem AutomationProperties.Name="Params">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Params"/>
+                            <Ellipse x:Name="ParamsDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasParams, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </TabItem.Header>
                     <!-- Query params, then (when the URL has /:name segments) their values under Path Params (ADR 0025). -->
                     <Grid>
                         <!-- Without path params the query grid fills the tab; with them it takes only the room its rows need
@@ -450,7 +467,13 @@
                         </DataGrid>
                     </Grid>
                 </TabItem>
-                <TabItem Header="Headers">
+                <TabItem AutomationProperties.Name="Headers">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Headers"/>
+                            <Ellipse x:Name="HeadersDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasHeaders, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </TabItem.Header>
                     <DataGrid x:Name="HeadersGrid" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
@@ -460,11 +483,23 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
-                <TabItem Header="Authorization">
+                <TabItem AutomationProperties.Name="Authorization">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Authorization"/>
+                            <Ellipse x:Name="AuthDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasAuth, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </TabItem.Header>
                     <!-- The same fields a collection or folder has in its settings dialog (ADR 0036). -->
                     <views:AuthEditor x:Name="RequestAuth" DataContext="{Binding Editor.Auth}"/>
                 </TabItem>
-                <TabItem Header="Body">
+                <TabItem AutomationProperties.Name="Body">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Body"/>
+                            <Ellipse x:Name="BodyDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasBody, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                    </TabItem.Header>
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,4">
                             <ComboBox x:Name="BodyTypePicker" Width="200"
@@ -542,7 +577,7 @@
                     <TabItem.Header>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Scripts"/>
-                            <Ellipse x:Name="ScriptsDot" Width="6" Height="6" Margin="5,1,0,0" VerticalAlignment="Center" Fill="{DynamicResource AccentBrush}"
+                            <Ellipse x:Name="ScriptsDot" Style="{StaticResource MarkDot}"
                                      Visibility="{Binding Editor.HasScripts, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </TabItem.Header>

@@ -19,6 +19,7 @@ public class RequestEditorViewModel : ObservableObject
     {
         BrowseFileCommand = new(BrowseFile);
         BeautifyCommand = new(Beautify);
+        Watch();
     }
 
     public RequestDef Request { get; private set; } = new();
@@ -26,7 +27,7 @@ public class RequestEditorViewModel : ObservableObject
     public string Name { get => Request.Name; set { Request.Name = value; Raise(); } }
     public string Method { get => Request.Method; set { Request.Method = value; Raise(); } }
     public string Url { get => Request.Url; set { Request.Url = value; Raise(); SyncPathVariables(); } }
-    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); RaiseBodyColoured(); } }
+    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); Raise(nameof(HasBody)); RaiseBodyColoured(); } }
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); RaiseBodyColoured(); } }
 
     /// <summary>JavaScript run before the request is sent (ADR 0035). The empty text means no script.</summary>
@@ -37,6 +38,43 @@ public class RequestEditorViewModel : ObservableObject
 
     /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
     public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
+
+    // The other request tabs mark themselves the same way when they hold something.
+    public bool HasParams => Params.Any(HasKey) || PathVariables.Count > 0;
+    public bool HasHeaders => Headers.Any(HasKey);
+    public bool HasAuth => Auth.Type is not (AuthType.None or AuthType.Inherit);
+    public bool HasBody => BodyType switch
+    {
+        BodyType.UrlEncoded => UrlEncodedFields.Any(HasKey),
+        BodyType.FormData => FormDataFields.Any(HasKey),
+        _ => !string.IsNullOrWhiteSpace(Body),
+    };
+    static bool HasKey(KeyValue row) => row.Key != "";
+
+    /// <summary>
+    /// Rows and auth fields are edited in place, without an editor property changing, so their changes are passed on
+    /// here: the tab marks update, and so does the request tab's unsaved mark (it listens to the editor).
+    /// </summary>
+    void Watch()
+    {
+        Watch(Params); Watch(PathVariables); Watch(Headers); Watch(UrlEncodedFields); Watch(FormDataFields);
+        Auth.PropertyChanged += (_, _) => RaiseContent();
+    }
+
+    void Watch<T>(ObservableCollection<T> rows) where T : KeyValue
+    {
+        foreach (var row in rows) row.PropertyChanged += (_, _) => RaiseContent();
+        rows.CollectionChanged += (_, e) =>
+        {
+            foreach (T row in e.NewItems ?? Array.Empty<T>()) row.PropertyChanged += (_, _) => RaiseContent();
+            RaiseContent();
+        };
+    }
+
+    void RaiseContent()
+    {
+        Raise(nameof(HasParams)); Raise(nameof(HasHeaders)); Raise(nameof(HasAuth)); Raise(nameof(HasBody));
+    }
 
     /// <summary>Each script with its colour tokens, for the coloured copy shown under its editor; null when there is nothing to colour.</summary>
     public ColouredText? PreRequestScriptColoured => ScriptColoured(PreRequestScript);
@@ -85,6 +123,7 @@ public class RequestEditorViewModel : ObservableObject
             Raise(nameof(IsRawBody));
             Raise(nameof(IsUrlEncodedBody));
             Raise(nameof(IsFormDataBody));
+            Raise(nameof(HasBody));
         }
     }
 
@@ -142,6 +181,7 @@ public class RequestEditorViewModel : ObservableObject
         Request.CopyFrom(parsed);
         (Request.Name, Request.FolderId) = (name, folder);
         Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);
+        Watch();
         BeautifyMessage = "";
         Raise(string.Empty);
         return true;
@@ -152,6 +192,7 @@ public class RequestEditorViewModel : ObservableObject
         BeautifyMessage = "";
         Request = request.Clone();
         Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);   // requests saved before path params existed
+        Watch();
         Raise(string.Empty); // refresh every binding
     }
 }
