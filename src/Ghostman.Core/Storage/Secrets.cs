@@ -61,7 +61,7 @@ public sealed class SecretCipher(byte[] key)
 
 /// <summary>
 /// The one list of what is secret in a data.json (ADR 0031, point 4): the value of a variable marked Secret, and
-/// the password, token and API key of every request, wherever a request or a variable is saved.
+/// the password, token and API key of every request, collection and folder, wherever one or a variable is saved.
 /// </summary>
 public static class Secrets
 {
@@ -85,6 +85,7 @@ public static class Secrets
                 if (variable["Secret"] is JsonValue secret && secret.TryGetValue<bool>(out var yes) && yes) Field(variable, "Value");
         }
 
+        // A request, or a collection or folder with an auth of its own (ADR 0036).
         void Request(JsonObject request)
         {
             if (request["Auth"] is not JsonObject auth) return;
@@ -94,6 +95,8 @@ public static class Secrets
         foreach (var collection in DataMigrations.Objects(root["Collections"]))
         {
             Variables(collection["Variables"]);
+            Request(collection);
+            foreach (var folder in DataMigrations.Objects(collection["Folders"])) Request(folder);
             foreach (var request in DataMigrations.Objects(collection["Requests"])) Request(request);
         }
         foreach (var env in DataMigrations.Objects(root["Envs"])) Variables(env["Vars"]);

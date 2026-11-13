@@ -86,9 +86,28 @@ public class PostmanImporterTests
     {
         var c = Import().Collection;
 
-        Assert.Equal(AuthType.Bearer, c.Requests[0].Auth.Type);
-        Assert.Equal("{{token}}", c.Requests[0].Auth.Token);
-        Assert.Equal(AuthType.Bearer, c.Requests[2].Auth.Type);   // two folders deep
+        // The auth stays on the collection (ADR 0036); a request without its own is set to Inherit and resolves to it.
+        Assert.Equal((AuthType.Bearer, "{{token}}"), (c.Auth!.Type, c.Auth.Token));
+        Assert.Equal(AuthType.Inherit, c.Requests[0].Auth.Type);
+        Assert.Equal(AuthType.Bearer, RequestParents.EffectiveAuth(c, c.Requests[0]).Type);
+        Assert.Equal(AuthType.Bearer, RequestParents.EffectiveAuth(c, c.Requests[2]).Type);   // two folders deep
+    }
+
+    [Fact]
+    public void Import_FolderAuthAndNoAuth_StayWhereTheyWere()
+    {
+        const string json = """
+        { "info": { "name": "C" }, "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "c" } ] },
+          "item": [ { "name": "F", "auth": { "type": "basic", "basic": [ { "key": "username", "value": "u" } ] },
+                      "item": [ { "name": "inherits", "request": { "method": "GET", "url": "http://x.test" } },
+                                { "name": "none", "request": { "method": "GET", "url": "http://x.test", "auth": { "type": "noauth" } } } ] } ] }
+        """;
+
+        var c = PostmanImporter.Import(json).Collection;
+
+        Assert.Equal(AuthType.Basic, c.Folders[0].Auth!.Type);
+        Assert.Equal(AuthType.Basic, RequestParents.EffectiveAuth(c, c.Requests[0]).Type);
+        Assert.Equal(AuthType.None, c.Requests[1].Auth.Type);
     }
 
     [Fact]

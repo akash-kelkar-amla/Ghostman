@@ -30,14 +30,14 @@ public class MainViewModel : ObservableObject
         Sharing = new(data.Collections, sharingClient, signIn);
         Cookies = new(executor.Cookies);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
-        CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(Editor.Request, ScopeOf(Tabs.Selected))));
+        CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(Tabs.Selected), Editor.Request), ScopeOf(Tabs.Selected))));
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         Collections.ExampleOpened += (r, example) => Tabs.OpenExample(r, example);
         Collections.ExampleDeleted += OnExampleDeleted;
         History.RequestOpened += r => Tabs.Open(r);
-        Collections.VariablesRequested += Variables.EditCollection;
+        Collections.SettingsRequested += EditParent;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += () => Raise(nameof(Breadcrumb));
         Collections.ShareRequested += Sharing.Open;
@@ -220,7 +220,7 @@ public class MainViewModel : ObservableObject
     {
         var request = tab.Editor.Request;
         tab.Response.Status = "Sending...";
-        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct);
+        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
         tab.Response.Show(result.Response);
         tab.Response.ShowScripts(result.PreRequest, result.PostResponse);
         Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
@@ -266,6 +266,20 @@ public class MainViewModel : ObservableObject
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
         return true;
+    }
+
+    /// <summary>Set by the view: shows the auth, scripts and variables dialog of a collection or folder and returns when it is closed.</summary>
+    public Action<ParentSettingsViewModel>? ShowParentSettings { get; set; }
+
+    // The dialog's {{variable}} and completion names are those of the collection being edited, not of the selected tab's.
+    // ponytail: a VariablesViewModel per opening stays subscribed to the environments; reuse one if that ever shows.
+    void EditParent(Collection owner, IRequestParent parent)
+    {
+        if (ShowParentSettings == null) return;
+        var settings = new ParentSettingsViewModel(parent, new VariablesViewModel(Environments, data.Globals) { Collection = owner });
+        ShowParentSettings(settings);
+        settings.Apply();
+        Sharing.SyncSoon();   // a folder's auth and scripts reach teammates right away
     }
 
     /// <summary>The collection that stores the tab's request; null for an unsaved or history tab.</summary>

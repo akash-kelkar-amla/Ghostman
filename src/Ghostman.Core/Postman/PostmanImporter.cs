@@ -30,7 +30,8 @@ public static class PostmanImporter
                     if (Str(v, "key") is { Length: > 0 } key)
                         collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
 
-            Walk(items, null, Prop(root, "auth"), collection, skipped);
+            collection.Auth = ReadAuth(Prop(root, "auth"), skipped);
+            Walk(items, null, collection, skipped);
             return new(collection, skipped.ToWarnings());
         }
     }
@@ -38,27 +39,31 @@ public static class PostmanImporter
     /// <summary>Postman marks a secret variable with "type": "secret".</summary>
     internal static bool IsSecret(JsonElement v) => Str(v, "type") == "secret";
 
-    static void Walk(JsonElement items, Folder? parent, JsonElement? inheritedAuth, Collection into, Skipped skipped)
+    // Auth stays where Postman has it (ADR 0036): on the collection, a folder or a request; without one of its own an item inherits.
+    static void Walk(JsonElement items, Folder? parent, Collection into, Skipped skipped)
     {
         foreach (var item in items.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) continue;
             var itemName = Str(item, "name");
-            var auth = Prop(item, "auth") ?? inheritedAuth;
             if (Prop(item, "event") is { ValueKind: JsonValueKind.Array } events && events.GetArrayLength() > 0) skipped.Scripts++;
 
             if (Prop(item, "item") is { ValueKind: JsonValueKind.Array } children)
-                Walk(children, into.AddFolder(itemName == "" ? "Folder" : itemName, parent), auth, into, skipped);
+            {
+                var folder = into.AddFolder(itemName == "" ? "Folder" : itemName, parent);
+                folder.Auth = ReadAuth(Prop(item, "auth"), skipped);
+                Walk(children, folder, into, skipped);
+            }
             else if (Prop(item, "request") is { } request)
             {
-                var def = ReadRequest(itemName, request, auth, item, skipped);
+                var def = ReadRequest(itemName, request, item, skipped);
                 def.FolderId = parent?.Id;
                 into.Requests.Add(def);
             }
         }
     }
 
-    static RequestDef ReadRequest(string name, JsonElement request, JsonElement? inheritedAuth, JsonElement item, Skipped skipped)
+    static RequestDef ReadRequest(string name, JsonElement request, JsonElement item, Skipped skipped)
     {
         var def = new RequestDef { Name = name };
 
@@ -77,7 +82,7 @@ public static class PostmanImporter
                     def.Headers.Add(new KeyValue { Key = key, Value = Str(h, "value"), Enabled = !Bool(h, "disabled") });
 
         ReadBody(Prop(request, "body"), def, skipped);
-        ReadAuth(Prop(request, "auth") ?? inheritedAuth, def, skipped);
+        if (ReadAuth(Prop(request, "auth"), skipped) is { } auth) def.Auth = auth;   // none of its own: Inherit, the default
         ReadResponses(Prop(item, "response"), def);
         return def;
     }
@@ -190,35 +195,33 @@ public static class PostmanImporter
         return paths.Count > 0 ? paths : [""];
     }
 
-    static void ReadAuth(JsonElement? auth, RequestDef def, Skipped skipped)
+    /// <summary>Null when the item has no auth of its own (it inherits). An auth Ghostman cannot send becomes No Auth, with a warning.</summary>
+    static AuthDef? ReadAuth(JsonElement? auth, Skipped skipped)
     {
-        if (auth is not { ValueKind: JsonValueKind.Object } a) return;
+        if (auth is not { ValueKind: JsonValueKind.Object } a) return null;
         var type = Str(a, "type");
         switch (type)
         {
             case "" or "noauth":
-                break;
+                return new AuthDef();
             case "bearer":
                 var bearer = Pairs(a, "bearer");
-                def.Auth = new AuthDef { Type = AuthType.Bearer, Token = bearer.GetValueOrDefault("token", "") };
-                break;
+                return new AuthDef { Type = AuthType.Bearer, Token = bearer.GetValueOrDefault("token", "") };
             case "basic":
                 var basic = Pairs(a, "basic");
-                def.Auth = new AuthDef { Type = AuthType.Basic, User = basic.GetValueOrDefault("username", ""), Pass = basic.GetValueOrDefault("password", "") };
-                break;
+                return new AuthDef { Type = AuthType.Basic, User = basic.GetValueOrDefault("username", ""), Pass = basic.GetValueOrDefault("password", "") };
             case "apikey":
                 var key = Pairs(a, "apikey");
-                def.Auth = new AuthDef
+                return new AuthDef
                 {
                     Type = AuthType.ApiKey,
                     KeyName = key.GetValueOrDefault("key", "X-API-Key"),
                     KeyValue = key.GetValueOrDefault("value", ""),
                     InQuery = key.GetValueOrDefault("in", "header") == "query",
                 };
-                break;
             default:
                 skipped.AuthTypes.Add(type);
-                break;
+                return new AuthDef();
         }
     }
 

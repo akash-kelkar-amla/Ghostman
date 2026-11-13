@@ -11,8 +11,21 @@ namespace Ghostman.Core.Models;
 /// A folder in a collection (ADR 0021). Requests point at it with <see cref="RequestDef.FolderId"/>; the flat lists on
 /// <see cref="Collection"/> stay the source of truth and <see cref="Children"/> is derived from them by <see cref="FolderTree"/>.
 /// </summary>
-public class Folder : INotifyPropertyChanged, ISyncItem
+public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
 {
+    string? preRequestScript, postResponseScript;
+
+    /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = this folder inherits too. Shared with the folder.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AuthDef? Auth { get; set; }
+
+    /// <summary>Run before every request inside (ADR 0036). Null when empty and then not stored, so a folder without scripts hashes as before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PreRequestScript { get => preRequestScript; set => preRequestScript = string.IsNullOrEmpty(value) ? null : value; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
+
     string name = "";
     string? parentId;
     bool isExpanded;
@@ -47,17 +60,22 @@ public class Folder : INotifyPropertyChanged, ISyncItem
     /// <summary>What the tree shows inside this folder (subfolders, then requests). Derived, not saved.</summary>
     [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 
-    public string ContentHash() =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId })));
+    // A folder without auth and scripts hashes as it did before it could have them, so shared folders do not look edited.
+    public string ContentHash() => Convert.ToHexString(SHA256.HashData(Auth == null && PreRequestScript == null && PostResponseScript == null
+        ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId })
+        : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth, PreRequestScript, PostResponseScript })));
 
     /// <summary>What is sent to the server: the shared fields only.</summary>
-    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId };
+    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript };
 
     /// <summary>Takes over the shared content of <paramref name="o"/> in place (identity, sync fields and expansion stay).</summary>
     public void CopyFrom(Folder o)
     {
         Name = o.Name;
         ParentId = o.ParentId;
+        Auth = o.Auth?.Clone();
+        PreRequestScript = o.PreRequestScript;
+        PostResponseScript = o.PostResponseScript;
     }
 
     public void ResetIdentity()

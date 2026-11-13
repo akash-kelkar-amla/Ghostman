@@ -30,7 +30,7 @@ public class CollectionsViewModel : ObservableObject
         NewCollectionCommand = new(NewCollection);
         SortCommand = new(SortRequests);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
-        VariablesCommand = new(() => { if (Selected is Collection c) VariablesRequested?.Invoke(c); });
+        SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, e) =>
         {
@@ -80,9 +80,9 @@ public class CollectionsViewModel : ObservableObject
     /// <summary>Raised when the user asks to share a collection (its context menu); the owner opens the Share dialog.</summary>
     public event Action<Collection>? ShareRequested;
 
-    /// <summary>Opens a collection's variables (its context menu, ADR 0024).</summary>
-    public RelayCommand VariablesCommand { get; }
-    public event Action<Collection>? VariablesRequested;
+    /// <summary>Opens the auth and scripts of the selected collection or folder, and a collection's variables (its context menu, ADR 0036): the collection it is in, and itself.</summary>
+    public RelayCommand SettingsCommand { get; }
+    public event Action<Collection, IRequestParent>? SettingsRequested;
 
     /// <summary>Case-insensitive text a request name must contain to be listed; empty shows everything.</summary>
     public string Filter
@@ -194,6 +194,7 @@ public class CollectionsViewModel : ObservableObject
     {
         RequestDef r => Items.FirstOrDefault(c => c.Requests.Contains(r)),
         Folder f => Items.FirstOrDefault(c => c.Folders.Contains(f)),
+        Collection c => Items.Contains(c) ? c : null,
         _ => null,
     };
 

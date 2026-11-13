@@ -10,7 +10,7 @@ namespace Ghostman.Tests;
 /// <summary>Hovering a {{variable}} shows its value and scope; the Params tab lists the URL's :name segments under Path Params.</summary>
 public class VariableHoverAndPathParamsUiTests
 {
-    static VariableTextBox Url(Window w) => (VariableTextBox)w.FindName("UrlBox");
+    static VariableTextBox Url(Window w) => (VariableTextBox)UiHarness.Find(w, "UrlBox");
 
     static string[] TipLines(object? tip) => ((StackPanel)tip!).Children.Cast<TextBlock>().Select(t => t.Text).ToArray();
 
@@ -54,8 +54,8 @@ public class VariableHoverAndPathParamsUiTests
     {
         vm.Editor.Url = "http://h/:id";
         UiHarness.Pump(w);
-        var query = (DataGrid)w.FindName("ParamsGrid");
-        var header = (TextBlock)w.FindName("PathParamsHeader");
+        var query = (DataGrid)UiHarness.Find(w, "ParamsGrid");
+        var header = (TextBlock)UiHarness.Find(w, "PathParamsHeader");
 
         var gap = header.TranslatePoint(new Point(0, 0), query).Y - query.ActualHeight;
 
@@ -65,7 +65,7 @@ public class VariableHoverAndPathParamsUiTests
     [Fact]
     public void Path_params_appear_for_colon_segments_and_follow_the_url() => UiHarness.InWindow((w, vm) =>
     {
-        var grid = (DataGrid)w.FindName("PathParamsGrid");
+        var grid = (DataGrid)UiHarness.Find(w, "PathParamsGrid");
         vm.Tabs.Selected.Editor.Url = "http://h/plain";
         UiHarness.Pump(w);
         Assert.Equal(Visibility.Collapsed, grid.Visibility);
@@ -97,7 +97,7 @@ public class VariableHoverAndPathParamsUiTests
     {
         vm.Variables.Globals.Add(new Variable { Key = "token", Value = "tok_123" });
         vm.Editor.Headers.Add(new Variable { Key = "Authorization", Value = "Bearer {{token}}" });
-        var grid = (DataGrid)w.FindName("HeadersGrid");
+        var grid = (DataGrid)UiHarness.Find(w, "HeadersGrid");
         ShowTab(grid);
         UiHarness.Pump(w);
         grid.UpdateLayout();
@@ -121,7 +121,7 @@ public class VariableHoverAndPathParamsUiTests
     public void Hover_over_undefined_variable_in_grid_cell_shows_missing_message() => UiHarness.InWindow((w, vm) =>
     {
         vm.Editor.Headers.Add(new Variable { Key = "X-Test", Value = "{{undefined_var}}" });
-        var grid = (DataGrid)w.FindName("HeadersGrid");
+        var grid = (DataGrid)UiHarness.Find(w, "HeadersGrid");
         ShowTab(grid);
         UiHarness.Pump(w);
         grid.UpdateLayout();
@@ -149,7 +149,7 @@ public class VariableHoverAndPathParamsUiTests
 
         vm.Editor.RawLanguage = RawLanguage.Json;
         vm.Editor.Body = "{\n  \"name\": \"{{my_var}}\"\n}";
-        var bodyBox = (VariableTextBox)w.FindName("RawBodyBox");
+        var bodyBox = (VariableTextBox)UiHarness.Find(w, "RawBodyBox");
         ShowTab(bodyBox);
         UiHarness.Pump(w);
         bodyBox.UpdateLayout();
@@ -171,8 +171,8 @@ public class VariableHoverAndPathParamsUiTests
     public void Hover_over_auth_field_shows_variable_value_and_scope() => UiHarness.InWindow((w, vm) =>
     {
         vm.Variables.Globals.Add(new Variable { Key = "auth_tok", Value = "secret123", Secret = true });
-        ((ComboBox)w.FindName("AuthTypePicker")).SelectedItem = AuthType.Bearer;
-        var tokenBox = (VariableTextBox)w.FindName("AuthTokenBox");
+        ((ComboBox)UiHarness.Find(w, "AuthTypePicker")).SelectedItem = AuthType.Bearer;
+        var tokenBox = (VariableTextBox)UiHarness.Find(w, "AuthTokenBox");
         ShowTab(tokenBox);
         tokenBox.Text = "{{auth_tok}}";
         UiHarness.Pump(w);
@@ -195,7 +195,7 @@ public class VariableHoverAndPathParamsUiTests
     {
         vm.Variables.Globals.Add(new Variable { Key = "search_term", Value = "gadgets" });
         vm.Editor.Params.Add(new Variable { Key = "q", Value = "{{search_term}}" });
-        var grid = (DataGrid)w.FindName("ParamsGrid");
+        var grid = (DataGrid)UiHarness.Find(w, "ParamsGrid");
         ShowTab(grid);
         UiHarness.Pump(w);
         grid.UpdateLayout();

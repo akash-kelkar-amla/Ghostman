@@ -20,7 +20,7 @@ public class AutomationIdTests
     [Fact]
     public void Every_control_the_QA_tools_rely_on_exists_with_its_name() => UiHarness.InWindow((window, _) =>
     {
-        var missing = Names.Where(n => window.FindName(n) is not FrameworkElement).ToList();
+        var missing = Names.Where(n => UiHarness.Find(window, n) is not FrameworkElement).ToList();
 
         Assert.True(missing.Count == 0, "missing: " + string.Join(", ", missing));
     });

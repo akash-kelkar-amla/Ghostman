@@ -26,6 +26,14 @@ public static class ColouredTextBehavior
     public static readonly DependencyProperty NoWrapProperty =
         DependencyProperty.RegisterAttached("NoWrap", typeof(bool), typeof(ColouredTextBehavior), new PropertyMetadata(false));
 
+    /// <summary>Keeps the coloured copy under an editable box scrolled in step with it.</summary>
+    public static void Follow(TextBox box, RichTextBox copy) =>
+        box.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            copy.ScrollToHorizontalOffset(e.HorizontalOffset);
+            copy.ScrollToVerticalOffset(e.VerticalOffset);
+        }));
+
     public static bool GetNoWrap(DependencyObject d) => (bool)d.GetValue(NoWrapProperty);
     public static void SetNoWrap(DependencyObject d, bool value) => d.SetValue(NoWrapProperty, value);
 
