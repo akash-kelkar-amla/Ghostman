@@ -125,12 +125,12 @@ Things that are easy to get wrong:
 - Line endings: indented JSON uses the platform newline (CRLF on Windows); UI tests normalise before comparing.
 - Source files must be **UTF-8** (an en dash saved as cp1252 once made `README.md` invalid UTF-8).
 - UI Automation (used for manual smoke checks) finds controls by `AutomationId` = `x:Name`: `SendButton`, `StatusText`,
-  `NoticeText`, `FilterBox`, `FilterSummary`, `ClearFilterButton`, `NewCollectionName`, `ImportButton`, `ExportButton`,
+  `NoticeText`, `FilterBox`, `FilterSummary`, `ClearFilterButton`, `ImportButton`, `ExportButton`,
   `CollectionsNotice`, `TabStrip`, `NewTabButton`, `SaveAsButton`, `BodyTypePicker`, `FormDataGrid`, `UrlEncodedGrid`,
   `RawBodyBox`, `ViewModePicker`, `CopyButton`, `SearchBox`, `SearchSummary`, `NextMatchButton`, `PreviousMatchButton`,
   `ExpandAllButton`, `CollapseAllButton`, `ResponseBodyColoured`, `ResponseBody`, `ResponseTree`, `SavedResponsePicker`,
   `RenameResponseButton`, `DeleteResponseButton`, `SaveResponseButton`, `ExportResponseButton`. The request URL box has
-  no id (it is the 4th `Edit` after the filter, collection-name and request-name boxes) – add one before relying on it.
+  no id (it is the 3rd `Edit` after the filter and request-name boxes) – add one before relying on it.
 - The Windows file dialogs are not practical to automate; their callers are tested through the delegates.
 
 ## 7. Working agreement (from `CLAUDE.md`)

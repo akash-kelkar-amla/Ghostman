@@ -63,6 +63,12 @@ public class WindowBindingTests
             Assert.Contains(grid.Columns, c => (string)c.Header == "Description");
         }
     });
+
+    [Fact]
+    public void Sidebar_does_not_contain_the_old_inline_collection_input_controls() => UiHarness.InWindow((w, _) =>
+    {
+        Assert.Null(w.FindName("NewCollectionName"));
+    });
 }
 
 // View-model side: PostmanEnvironmentTests.

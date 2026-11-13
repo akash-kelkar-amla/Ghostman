@@ -135,23 +135,6 @@
                     </TextBlock>
                 </Grid>
             </DockPanel>
-            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete the selected collection or request" Margin="4,0,0,0" Command="{Binding Collections.DeleteCommand}"/>
-                <Button DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE710;" ToolTip="Add collection (name it in the box)" Margin="4,0,0,0" Command="{Binding Collections.AddCommand}"/>
-                <Grid>
-                    <TextBox x:Name="NewCollectionName" Text="{Binding Collections.NewName, UpdateSourceTrigger=PropertyChanged}" ToolTip="New collection name"/>
-                    <TextBlock Text="New collection" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Text, ElementName=NewCollectionName}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
                 <Button x:Name="ImportButton" Style="{DynamicResource IconButton}" Content="&#xE8B5;" Command="{Binding Collections.ImportCommand}" ToolTip="Import a Postman collection (v2.0/v2.1 JSON)"/>
                 <Button x:Name="ExportButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" Margin="4,0,0,0" Command="{Binding Collections.ExportCommand}" ToolTip="Export the selected collection as a Postman collection"/>
