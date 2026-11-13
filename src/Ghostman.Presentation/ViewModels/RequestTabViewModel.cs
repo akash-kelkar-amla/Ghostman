@@ -37,6 +37,7 @@ public class RequestTabViewModel : ObservableObject
         Editor.PropertyChanged += (_, e) =>
         {
             RaiseTitle();
+            Raise(nameof(IsDirty));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
         };
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
@@ -56,7 +57,7 @@ public class RequestTabViewModel : ObservableObject
     public RequestDef? Origin
     {
         get => origin;
-        set { origin = value; seenPulls = value?.PullCount ?? 0; staleBefore = false; baseline = Snapshot(); Raise(); Raise(nameof(SavedResponses)); }
+        set { origin = value; seenPulls = value?.PullCount ?? 0; staleBefore = false; baseline = Snapshot(); Raise(); Raise(nameof(SavedResponses)); Raise(nameof(IsDirty)); }
     }
 
     /// <summary>True when a teammate's change was pulled into the stored request after this tab took it, so saving would replace that change.</summary>
@@ -65,7 +66,7 @@ public class RequestTabViewModel : ObservableObject
     /// <summary>Restores a tab that was stale when the app closed.</summary>
     public void MarkStale() => staleBefore = origin != null;
 
-    /// <summary>True when the editor differs from what was loaded or last saved.</summary>
+    /// <summary>True when the editor differs from what was loaded or last saved; the tab shows a dot.</summary>
     public bool IsDirty => Snapshot() != baseline;
 
     string Snapshot() => JsonSerializer.Serialize(Editor.Request);
