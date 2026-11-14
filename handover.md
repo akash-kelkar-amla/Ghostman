@@ -82,7 +82,7 @@ and the menu binds through `PlacementTarget.Tag` (nested submenu items go via th
 | Save to collection | dialog (name, collection list, inline new collection), silent overwrite, `Save as…` | #4 / 0003 |
 | Saved responses | many per stored request, picker, rename, delete, opened request shows its latest; export body to a file | #5 / 0004 |
 | Postman import/export | v2.0/v2.1 in, v2.1 out; folders flattened to `Folder / Request`; inherited auth; examples ↔ saved responses; warnings for what is skipped; import never merges (`Name (2)`) | #6 / 0005 |
-| Manage collections | right-click: Rename, Duplicate (deep, with saved responses), Move to, Delete; open tabs follow a rename | #7 / 0006 |
+| Manage collections | right-click: Rename, Duplicate (deep, with saved responses), Export (collection only), Move to, Delete; open tabs follow a rename | #7 / 0006 |
 | Sort + filter | collection menu: sort requests by name A–Z/Z–A or method (persisted order); filter box above the tree (name contains, case-insensitive, hides empty collections, expands matches, count) | #7 / 0006, 0007 |
 | Body types | Raw, x-www-form-urlencoded, multipart form-data with file rows (Browse…, streamed from disk, MIME by extension); old data loads as Raw | #8 / 0008 |
 | Response viewer | Pretty / Raw / Tree (expand/collapse all, 5000-node cap), Copy, find in body (next/prev, wrap, count), export what is shown; fixes for wheel scrolling | #9 / 0009 |
@@ -125,7 +125,7 @@ Things that are easy to get wrong:
 - Line endings: indented JSON uses the platform newline (CRLF on Windows); UI tests normalise before comparing.
 - Source files must be **UTF-8** (an en dash saved as cp1252 once made `README.md` invalid UTF-8).
 - UI Automation (used for manual smoke checks) finds controls by `AutomationId` = `x:Name`: `SendButton`, `StatusText`,
-  `NoticeText`, `FilterBox`, `FilterSummary`, `ClearFilterButton`, `ImportButton`, `ExportButton`,
+  `NoticeText`, `FilterBox`, `FilterSummary`, `ClearFilterButton`, `ImportButton`,
   `CollectionsNotice`, `TabStrip`, `NewTabButton`, `SaveAsButton`, `BodyTypePicker`, `FormDataGrid`, `UrlEncodedGrid`,
   `RawBodyBox`, `ViewModePicker`, `CopyButton`, `SearchBox`, `SearchSummary`, `NextMatchButton`, `PreviousMatchButton`,
   `ExpandAllButton`, `CollapseAllButton`, `ResponseBodyColoured`, `ResponseBody`, `ResponseTree`, `SavedResponsePicker`,

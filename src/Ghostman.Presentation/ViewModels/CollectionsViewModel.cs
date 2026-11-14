@@ -21,7 +21,7 @@ public class CollectionsViewModel : ObservableObject
         AddCommand = new(Add);
         DeleteCommand = new(Delete);
         ImportCommand = new(Import);
-        ExportCommand = new(Export);
+        ExportCommand = new(o => Export(o as Collection));
         RenameCommand = new(Rename);
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(MoveTo);
@@ -253,9 +253,10 @@ public class CollectionsViewModel : ObservableObject
         }
     }
 
-    void Export()
+    void Export(Collection? target = null)
     {
-        if (Current is not { } collection) { Notice = "Select a collection to export."; return; }
+        var collection = target ?? (Selected as Collection) ?? Current;
+        if (collection == null) { Notice = "Select a collection to export."; return; }
         var path = AskExportPath?.Invoke(FileNameFor(collection.Name));
         if (path == null) return;
         try

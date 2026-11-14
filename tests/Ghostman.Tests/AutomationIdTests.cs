@@ -8,7 +8,7 @@ public class AutomationIdTests
     static readonly string[] Names =
     [
         "UrlBox", "MethodPicker", "SendButton", "SaveButton", "SaveAsButton", "RequestNameBox", "NewTabButton", "TabStrip", "TabListButton",
-        "EnvironmentPicker", "EditEnvironmentButton", "HistoryList", "Tree", "FilterBox", "ImportButton", "ExportButton",
+        "EnvironmentPicker", "EditEnvironmentButton", "HistoryList", "Tree", "FilterBox", "ImportButton",
         "SignInButton", "SharingStatus", "ConflictList", "ParamsGrid", "HeadersGrid", "AuthTypePicker", "AuthTokenBox", "AuthUserBox", "AuthPassBox", "ApiKeyNameBox", "ApiKeyValueBox", "ApiKeyInQueryCheck",
         "BodyTypePicker", "RawLanguagePicker", "BeautifyButton", "RawBodyBox", "RawBodyColoured", "UrlEncodedGrid", "FormDataGrid",
         "StatusText", "NoticeText", "SaveResponseButton", "ExportResponseButton", "ViewModePicker", "CopyButton", "SearchBox",

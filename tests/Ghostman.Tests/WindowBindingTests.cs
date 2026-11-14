@@ -70,6 +70,16 @@ public class WindowBindingTests
     public void Sidebar_does_not_contain_the_old_inline_collection_input_controls() => UiHarness.InWindow((w, _) =>
     {
         Assert.Null(w.FindName("NewCollectionName"));
+        Assert.Null(w.FindName("ExportButton"));
+    });
+
+    [Fact]
+    public void Collection_tree_context_menu_has_export_and_window_has_no_export_collection_button() => UiHarness.InWindow((w, _) =>
+    {
+        Assert.Null(w.FindName("ExportButton"));
+        var menu = (ContextMenu)((Style)w.FindResource("PlainNode")).Setters.OfType<Setter>().Single(s => s.Property == FrameworkElement.ContextMenuProperty).Value;
+        var exportItem = menu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Export...");
+        Assert.NotNull(exportItem);
     });
 }
 

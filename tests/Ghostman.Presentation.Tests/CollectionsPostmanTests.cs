@@ -161,4 +161,23 @@ public class CollectionsPostmanTests : IDisposable
         Assert.Equal("src (2)", copy.Name);
         Assert.Equal(("PUT", "http://x/{{id}}", "{}"), (copy.Requests[0].Method, copy.Requests[0].Url, copy.Requests[0].Body));
     }
+
+    [Fact]
+    public void Export_command_with_target_parameter_exports_target()
+    {
+        var vm = Vm("a", "b");
+        var colB = vm.Items[1];
+        vm.OnSelectionChanged(vm.Items[0]);
+
+        string? suggested = null;
+        vm.AskExportPath = s =>
+        {
+            suggested = s;
+            return null;
+        };
+
+        vm.ExportCommand.Execute(colB);
+
+        Assert.Equal("b.postman_collection.json", suggested);
+    }
 }
