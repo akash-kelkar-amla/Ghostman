@@ -19,6 +19,8 @@ public class RequestEditorViewModel : ObservableObject
     {
         BrowseFileCommand = new(BrowseFile);
         BeautifyCommand = new(Beautify);
+        ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
+        ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
         Watch();
     }
 
@@ -99,6 +101,49 @@ public class RequestEditorViewModel : ObservableObject
     }
     public ObservableCollection<KeyValue> Params => Request.Params;
 
+    bool isParamsBulkEdit;
+    public bool IsParamsBulkEdit
+    {
+        get => isParamsBulkEdit;
+        set
+        {
+            if (Set(ref isParamsBulkEdit, value))
+                Raise(nameof(ParamsBulkButtonText));
+        }
+    }
+    public string ParamsBulkButtonText => IsParamsBulkEdit ? "Key-Value Edit" : "Bulk Edit";
+
+    string paramsBulkText = "";
+    public string ParamsBulkText
+    {
+        get => paramsBulkText;
+        set
+        {
+            if (Set(ref paramsBulkText, value ?? ""))
+            {
+                if (IsParamsBulkEdit)
+                {
+                    SyncCollection(Params, BulkEdit.Parse(paramsBulkText, Params));
+                    RaiseContent();
+                }
+            }
+        }
+    }
+
+    public RelayCommand ToggleParamsBulkEditCommand { get; }
+
+    void ToggleParamsBulkEdit()
+    {
+        IsParamsBulkEdit = !IsParamsBulkEdit;
+        if (IsParamsBulkEdit)
+            ParamsBulkText = BulkEdit.ToText(Params);
+        else
+        {
+            SyncCollection(Params, BulkEdit.Parse(ParamsBulkText, Params));
+            RaiseContent();
+        }
+    }
+
     /// <summary>One row per <c>/:name</c> segment of the URL (ADR 0025); the user fills in the values.</summary>
     public ObservableCollection<KeyValue> PathVariables => Request.PathVariables;
     public bool HasPathVariables => PathVariables.Count > 0;
@@ -110,6 +155,56 @@ public class RequestEditorViewModel : ObservableObject
         if (had != HasPathVariables) Raise(nameof(HasPathVariables));
     }
     public ObservableCollection<KeyValue> Headers => Request.Headers;
+
+    bool isHeadersBulkEdit;
+    public bool IsHeadersBulkEdit
+    {
+        get => isHeadersBulkEdit;
+        set
+        {
+            if (Set(ref isHeadersBulkEdit, value))
+                Raise(nameof(HeadersBulkButtonText));
+        }
+    }
+    public string HeadersBulkButtonText => IsHeadersBulkEdit ? "Key-Value Edit" : "Bulk Edit";
+
+    string headersBulkText = "";
+    public string HeadersBulkText
+    {
+        get => headersBulkText;
+        set
+        {
+            if (Set(ref headersBulkText, value ?? ""))
+            {
+                if (IsHeadersBulkEdit)
+                {
+                    SyncCollection(Headers, BulkEdit.Parse(headersBulkText, Headers));
+                    RaiseContent();
+                }
+            }
+        }
+    }
+
+    public RelayCommand ToggleHeadersBulkEditCommand { get; }
+
+    void ToggleHeadersBulkEdit()
+    {
+        IsHeadersBulkEdit = !IsHeadersBulkEdit;
+        if (IsHeadersBulkEdit)
+            HeadersBulkText = BulkEdit.ToText(Headers);
+        else
+        {
+            SyncCollection(Headers, BulkEdit.Parse(HeadersBulkText, Headers));
+            RaiseContent();
+        }
+    }
+
+    static void SyncCollection(ObservableCollection<KeyValue> collection, List<KeyValue> items)
+    {
+        collection.Clear();
+        foreach (var item in items)
+            collection.Add(item);
+    }
     public AuthDef Auth => Request.Auth;
 
     public BodyType BodyType
@@ -182,6 +277,8 @@ public class RequestEditorViewModel : ObservableObject
         (Request.Name, Request.FolderId) = (name, folder);
         Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);
         Watch();
+        if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
+        if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);
         BeautifyMessage = "";
         Raise(string.Empty);
         return true;
@@ -193,6 +290,8 @@ public class RequestEditorViewModel : ObservableObject
         Request = request.Clone();
         Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);   // requests saved before path params existed
         Watch();
+        if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
+        if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);
         Raise(string.Empty); // refresh every binding
     }
 }

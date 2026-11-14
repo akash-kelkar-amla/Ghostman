@@ -436,8 +436,11 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Query Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,4,0,4"/>
-                        <Border Grid.Row="1">
+                        <DockPanel Margin="2,4,0,4">
+                            <TextBlock Text="Query Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                            <Button x:Name="ParamsBulkEditButton" Style="{DynamicResource QuietButton}" Content="{Binding Editor.ParamsBulkButtonText}" Command="{Binding Editor.ToggleParamsBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2" FontSize="11" Margin="0,0,4,0"/>
+                        </DockPanel>
+                        <Border Grid.Row="1" Visibility="{Binding Editor.IsParamsBulkEdit, Converter={StaticResource InvertedBool}}">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Style.Triggers>
@@ -454,6 +457,10 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Border>
+                        <TextBox x:Name="ParamsBulkTextBox" Grid.Row="1" Style="{DynamicResource MonoTextBox}"
+                                 Text="{Binding Editor.ParamsBulkText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding Editor.IsParamsBulkEdit, Converter={StaticResource BoolToVisibility}}"
+                                 AcceptsReturn="True" AcceptsTab="True" Margin="0,2,0,0"/>
                         <TextBlock x:Name="PathParamsHeader" Grid.Row="2" Text="Path Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,10,0,4"
                                    ToolTip="Values for the :name segments in the URL; they replace those segments when the request is sent"
                                    Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}"/>
@@ -477,14 +484,29 @@
                             <Ellipse x:Name="HeadersDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasHeaders, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <DataGrid x:Name="HeadersGrid" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True">
-                        <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
-                            <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*" OffersHeaderNames="True"/>
-                            <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
-                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="2,4,0,4">
+                            <TextBlock Text="Headers" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                            <Button x:Name="HeadersBulkEditButton" Style="{DynamicResource QuietButton}" Content="{Binding Editor.HeadersBulkButtonText}" Command="{Binding Editor.ToggleHeadersBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2" FontSize="11" Margin="0,0,4,0"/>
+                        </DockPanel>
+                        <DataGrid x:Name="HeadersGrid" Grid.Row="1" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True"
+                                  Visibility="{Binding Editor.IsHeadersBulkEdit, Converter={StaticResource InvertedBool}}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
+                                <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*" OffersHeaderNames="True"/>
+                                <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBox x:Name="HeadersBulkTextBox" Grid.Row="1" Style="{DynamicResource MonoTextBox}"
+                                 Text="{Binding Editor.HeadersBulkText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding Editor.IsHeadersBulkEdit, Converter={StaticResource BoolToVisibility}}"
+                                 AcceptsReturn="True" AcceptsTab="True" Margin="0,2,0,0"/>
+                    </Grid>
                 </TabItem>
                 <TabItem AutomationProperties.Name="Authorization">
                     <TabItem.Header>

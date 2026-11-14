@@ -77,7 +77,7 @@ and the menu binds through `PlacementTarget.Tag` (nested submenu items go via th
 |---|---|---|
 | Structure | Core library + MVVM app + xUnit; ADR habit | #1 / 0001 |
 | Build fix | `.gitignore` had a macOS `*.app` rule that matched the `Ghostman.App` folder (git is case-insensitive on Windows) and silently ignored new files; rule removed | #2 |
-| Request builder | method, URL, query params, headers (each row on/off), auth: None / Bearer / Basic / API key (header or query), `{{variables}}` everywhere | initial |
+| Request builder | method, URL, query params, headers (each row on/off; bulk edit toggle ADR 0039), auth: None / Bearer / Basic / API key (header or query), `{{variables}}` everywhere | initial, ADR 0039 |
 | Environments | edit dialog, active environment, unknown vars left as `{{name}}`; New > Environment in New dropdown; right-click context menu (Rename, Export, Delete with confirmation popup); import beside Globals button in a single line | initial, ADR 0006/0012/0038 |
 | Request tabs | many open requests, per-tab state, per-tab send, `+` / `×` | #3 / 0002 |
 | Save to collection | dialog (name, collection list, inline new collection), silent overwrite, `Save as…` | #4 / 0003 |
@@ -88,6 +88,7 @@ and the menu binds through `PlacementTarget.Tag` (nested submenu items go via th
 | Body types | Raw, x-www-form-urlencoded, multipart form-data with file rows (Browse…, streamed from disk, MIME by extension); old data loads as Raw | #8 / 0008 |
 | Response viewer | Pretty / Raw / Tree (expand/collapse all, 5000-node cap), Copy, find in body (next/prev, wrap, count), export what is shown; fixes for wheel scrolling | #9 / 0009 |
 | Coloured JSON | Pretty is colour-coded in a RichTextBox; search match is a yellow background that scrolls into view; readable escapes; bodies > 200k chars fall back to a plain box | #10 / 0010 |
+| Bulk edit | Multi-line plain text editing (`key:value`) for Query Params and Headers; `//` comments disable rows; two-way sync with key-value grid; preserves descriptions | ADR 0039 |
 
 Everything above is also described for users in `README.md`.
 
@@ -203,5 +204,6 @@ Things that are easy to get wrong:
 | tabs and which request a tab saves to | `TabsViewModel.cs`, `RequestTabViewModel.cs`, `MainViewModel.Save*` |
 | collections tree (rename/move/sort/filter/import) | `CollectionsViewModel.cs` + the tree in `MainWindow.xaml` |
 | body type editors | `RequestEditorViewModel.cs`, Body tab in `MainWindow.xaml` |
+| bulk edit for params and headers | `Core/Http/BulkEdit.cs`, `Presentation/ViewModels/RequestEditorViewModel.cs` |
 | the one big layout | `Views/MainWindow.xaml` (sidebar left; request + response right) |
 | why something is the way it is | `docs/adr/` (one file per decision) |
