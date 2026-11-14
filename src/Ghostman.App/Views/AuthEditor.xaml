@@ -11,7 +11,8 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
     </UserControl.Resources>
-    <StackPanel Margin="8" Width="460" HorizontalAlignment="Left">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="8" Width="460" HorizontalAlignment="Left">
         <StackPanel.Resources>
             <Style x:Key="FieldLabel" TargetType="TextBlock">
                 <Setter Property="Margin" Value="0,8,0,3"/>
@@ -118,4 +119,5 @@
             <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send in the query string instead of a header" IsChecked="{Binding InQuery}" Margin="0,10,0,0"/>
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </UserControl>
