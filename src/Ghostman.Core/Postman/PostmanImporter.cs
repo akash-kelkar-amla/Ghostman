@@ -20,7 +20,7 @@ public static class PostmanImporter
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("item", out var items) || items.ValueKind != JsonValueKind.Array)
-                throw new PostmanFormatException("Not a Postman collection (no \"item\" list).");
+                throw new PostmanFormatException("Not a valid Ghostman collection (no \"item\" list).");
 
             var name = Str(Prop(root, "info"), "name");
             var collection = new Collection { Name = name == "" ? "Imported collection" : name };
