@@ -1,12 +1,15 @@
 namespace Ghostman.Core.Models;
 
-/// <summary>What the app restores on the next start: open tabs, the collection filter and the window position.</summary>
+/// <summary>What the app restores on the next start: open tabs, the collection filter, layout orientation and the window position.</summary>
 public class UiState
 {
     public List<TabState> Tabs { get; set; } = new();
     public int SelectedTab { get; set; }
     public string Filter { get; set; } = "";
     public WindowPlacement? Window { get; set; }
+    public string PaneLayout { get; set; } = Models.PaneLayout.Stacked;
+    public double? StackedSplitRatio { get; set; }
+    public double? SideBySideSplitRatio { get; set; }
 }
 
 /// <summary>An open tab: its working copy (with unsaved edits) and where its stored request sits, if it has one.</summary>

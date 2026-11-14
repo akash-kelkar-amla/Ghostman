@@ -21,7 +21,14 @@ public partial class MainWindow : Window
             ColouredTextBehavior.Follow(box, copy);
         ThemeManager.Use(vm.Theme);
         ThemeManager.Attach(this);
-        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };
+        ApplyPaneLayout(vm.IsSideBySide);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme);
+            if (e.PropertyName is nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide))
+                ApplyPaneLayout(vm.IsSideBySide);
+        };
+        ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
         vm.Environments.EditRequested = () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
         // Globals open from the Environments dialog, so the owner is whichever window is active.
         vm.Variables.EditRequested = (title, list) =>
@@ -109,6 +116,7 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             autoSave.Stop();
+            RecordSplitRatio();
             var b = RestoreBounds; // the normal bounds, even while maximised
             vm.Window = new() { Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height, Maximized = WindowState == WindowState.Maximized };
             if (vm.Persist() is not { } error) return;
@@ -138,6 +146,12 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && (e.Key == Key.W || e.SystemKey == Key.W))
         {
             vm.Tabs.ForceCloseCommand.Execute(vm.Tabs.Selected);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Alt && (e.Key == Key.L || e.SystemKey == Key.L))
+        {
+            vm.TogglePaneLayoutCommand.Execute(null);
             e.Handled = true;
             return;
         }
@@ -184,10 +198,98 @@ public partial class MainWindow : Window
     // Right-click selects the item under the mouse so the context menu acts on it (selecting a request also opens it).
     void Tree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        for (var node = e.OriginalSource as DependencyObject; node != null; node = Parent(node))
+        for (var node = e.OriginalSource as DependencyObject; node != null; node = FindParent(node))
             if (node is TreeViewItem item) { item.IsSelected = true; return; }
     }
 
-    static DependencyObject? Parent(DependencyObject node) =>
+    static DependencyObject? FindParent(DependencyObject node) =>
         node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+
+    void RecordSplitRatio()
+    {
+        if (vm.IsSideBySide)
+        {
+            var w0 = RequestPane.ActualWidth;
+            var w2 = ResponsePane.ActualWidth;
+            if (w0 > 0 && w2 > 0)
+                vm.SideBySideSplitRatio = Math.Clamp(w0 / (w0 + w2), 0.1, 0.9);
+        }
+        else
+        {
+            var h0 = RequestPane.ActualHeight;
+            var h2 = ResponsePane.ActualHeight;
+            if (h0 > 0 && h2 > 0)
+                vm.StackedSplitRatio = Math.Clamp(h0 / (h0 + h2), 0.1, 0.9);
+        }
+    }
+
+    void ApplyPaneLayout(bool isSideBySide)
+    {
+        if (WorkspaceGrid == null || ResponseSplitter == null || RequestPane == null || ResponsePane == null) return;
+
+        if (isSideBySide)
+        {
+            WorkspaceRow0.Height = new GridLength(1, GridUnitType.Star);
+            WorkspaceRow0.MinHeight = 0;
+            WorkspaceRow1.Height = new GridLength(0);
+            WorkspaceRow1.MinHeight = 0;
+            WorkspaceRow2.Height = new GridLength(0);
+            WorkspaceRow2.MinHeight = 0;
+
+            var ratio = vm.SideBySideSplitRatio ?? 0.5;
+            WorkspaceCol0.Width = new GridLength(ratio, GridUnitType.Star);
+            WorkspaceCol0.MinWidth = 360;
+            WorkspaceCol1.Width = GridLength.Auto;
+            WorkspaceCol1.MinWidth = 0;
+            WorkspaceCol2.Width = new GridLength(1 - ratio, GridUnitType.Star);
+            WorkspaceCol2.MinWidth = 360;
+
+            Grid.SetRow(RequestPane, 0);
+            Grid.SetColumn(RequestPane, 0);
+
+            Grid.SetRow(ResponseSplitter, 0);
+            Grid.SetColumn(ResponseSplitter, 1);
+            ResponseSplitter.Width = 8;
+            ResponseSplitter.Height = double.NaN;
+            ResponseSplitter.ResizeDirection = GridResizeDirection.Columns;
+            ResponseSplitter.Cursor = Cursors.SizeWE;
+            ResponseSplitter.HorizontalAlignment = HorizontalAlignment.Center;
+            ResponseSplitter.VerticalAlignment = VerticalAlignment.Stretch;
+
+            Grid.SetRow(ResponsePane, 0);
+            Grid.SetColumn(ResponsePane, 2);
+        }
+        else
+        {
+            WorkspaceCol0.Width = new GridLength(1, GridUnitType.Star);
+            WorkspaceCol0.MinWidth = 0;
+            WorkspaceCol1.Width = new GridLength(0);
+            WorkspaceCol1.MinWidth = 0;
+            WorkspaceCol2.Width = new GridLength(0);
+            WorkspaceCol2.MinWidth = 0;
+
+            var ratio = vm.StackedSplitRatio ?? 0.5;
+            WorkspaceRow0.Height = new GridLength(ratio, GridUnitType.Star);
+            WorkspaceRow0.MinHeight = 120;
+            WorkspaceRow1.Height = GridLength.Auto;
+            WorkspaceRow1.MinHeight = 0;
+            WorkspaceRow2.Height = new GridLength(1 - ratio, GridUnitType.Star);
+            WorkspaceRow2.MinHeight = 120;
+
+            Grid.SetRow(RequestPane, 0);
+            Grid.SetColumn(RequestPane, 0);
+
+            Grid.SetRow(ResponseSplitter, 1);
+            Grid.SetColumn(ResponseSplitter, 0);
+            ResponseSplitter.Height = 8;
+            ResponseSplitter.Width = double.NaN;
+            ResponseSplitter.ResizeDirection = GridResizeDirection.Rows;
+            ResponseSplitter.Cursor = Cursors.SizeNS;
+            ResponseSplitter.HorizontalAlignment = HorizontalAlignment.Stretch;
+            ResponseSplitter.VerticalAlignment = VerticalAlignment.Center;
+
+            Grid.SetRow(ResponsePane, 2);
+            Grid.SetColumn(ResponsePane, 0);
+        }
+    }
 }
