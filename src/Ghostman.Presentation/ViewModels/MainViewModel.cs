@@ -30,6 +30,7 @@ public class MainViewModel : ObservableObject
         Sharing = new(data.Collections, sharingClient, signIn);
         Cookies = new(executor.Cookies);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
+        TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
         CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(Tabs.Selected), Editor.Request), ScopeOf(Tabs.Selected))));
         RestoreUi();
 
@@ -93,6 +94,40 @@ public class MainViewModel : ObservableObject
     public RelayCommand SettingsCommand { get; }
     public event Action? SettingsRequested;
 
+    /// <summary>Choices for the pane layout picker in Settings.</summary>
+    public static readonly IReadOnlyList<string> PaneLayouts = ["Stacked", "Side-by-side"];
+
+    string paneLayout = Core.Models.PaneLayout.Stacked;
+    public string PaneLayout
+    {
+        get => paneLayout;
+        set
+        {
+            var normalized = NormalizeLayout(value);
+            if (paneLayout == normalized) return;
+            paneLayout = normalized;
+            Raise();
+            Raise(nameof(IsSideBySide));
+            Raise(nameof(PaneLayoutToggleTooltip));
+            Raise(nameof(PaneLayoutToggleGlyph));
+        }
+    }
+
+    public bool IsSideBySide => PaneLayout == Core.Models.PaneLayout.SideBySide;
+
+    public string PaneLayoutToggleTooltip => IsSideBySide
+        ? "Switch to stacked layout (Alt+L)"
+        : "Switch to side-by-side layout (Alt+L)";
+
+    public string PaneLayoutToggleGlyph => IsSideBySide ? "\uE799" : "\uE740";
+
+    public RelayCommand TogglePaneLayoutCommand { get; }
+
+    public static string NormalizeLayout(string? layout) => Core.Models.PaneLayout.Normalize(layout);
+
+    public double? StackedSplitRatio { get => data.Ui.StackedSplitRatio; set => data.Ui.StackedSplitRatio = value; }
+    public double? SideBySideSplitRatio { get => data.Ui.SideBySideSplitRatio; set => data.Ui.SideBySideSplitRatio = value; }
+
     /// <summary>Shows the selected request as code (cURL, PowerShell, ...) with the active environment's values filled in.</summary>
     public RelayCommand CodeCommand { get; }
     public event Action<CodeViewModel>? CodeRequested;
@@ -134,9 +169,10 @@ public class MainViewModel : ObservableObject
     /// <summary>Window position from the last session; the view applies it on start and updates it on close.</summary>
     public WindowPlacement? Window { get => data.Ui.Window; set => data.Ui.Window = value; }
 
-    void RestoreUi()
+    public void RestoreUiState()
     {
         var ui = data.Ui;
+        PaneLayout = ui.PaneLayout;
         Collections.Filter = ui.Filter;
         var stored = data.Collections.SelectMany(c => c.Requests).ToList();
         var tabs = ui.Tabs.Select(t => (t.Request, Origin: t.RequestId == null ? null : stored.FirstOrDefault(r => r.Id == t.RequestId))).ToList();
@@ -149,8 +185,13 @@ public class MainViewModel : ObservableObject
         }
     }
 
-    void CaptureUi() => data.Ui = new()
+    void RestoreUi() => RestoreUiState();
+
+    public void CaptureUiState() => data.Ui = new()
     {
+        PaneLayout = PaneLayout,
+        StackedSplitRatio = data.Ui.StackedSplitRatio,
+        SideBySideSplitRatio = data.Ui.SideBySideSplitRatio,
         Filter = Collections.Filter,
         SelectedTab = Tabs.Items.IndexOf(Tabs.Selected),
         Window = data.Ui.Window,
@@ -167,6 +208,8 @@ public class MainViewModel : ObservableObject
             };
         }).ToList(),
     };
+
+    void CaptureUi() => CaptureUiState();
 
     public static ThemeChoice[] Themes { get; } = Enum.GetValues<ThemeChoice>();
 

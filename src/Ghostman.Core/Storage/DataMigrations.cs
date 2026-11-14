@@ -21,10 +21,11 @@ public static class DataMigrations
         _ => { }, // 5 -> 6: request scripts (ADR 0035); an older file has none
         _ => { }, // 6 -> 7: auth and scripts on collections and folders, and the Inherit auth type (ADR 0036); an older file has none
         _ => { }, // 7 -> 8: description on KeyValue (params, headers, body fields, variables); an older file has none
+        _ => { }, // 8 -> 9: PaneLayout on UiState (ADR 0039); an older file has none and gets default Stacked
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 8;
+    public const int Current = 9;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

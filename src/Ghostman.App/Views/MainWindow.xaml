@@ -8,7 +8,11 @@
         views:VariableTextBox.Source="{Binding Variables}"
         views:VariableTextBox.HeaderNames="{Binding HeaderNames}"
         Title="Ghostman" Height="760" Width="1200" MinWidth="820" MinHeight="520">
+    <Window.InputBindings>
+        <KeyBinding Modifiers="Alt" Key="L" Command="{Binding TogglePaneLayoutCommand}"/>
+    </Window.InputBindings>
     <Window.Resources>
+        <mvvm:PaneLayoutConverter x:Key="PaneLayoutConverter"/>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <mvvm:NotNullConverter x:Key="NotNull"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
@@ -291,11 +295,29 @@
         <GridSplitter Grid.Column="1" Width="5" Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
 
         <!-- Request / response -->
-        <Grid Grid.Column="2" Margin="12">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="120"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="120"/></Grid.RowDefinitions>
-            <StackPanel>
-            <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
+        <Grid x:Name="WorkspaceGrid" Grid.Column="2" Margin="12">
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="WorkspaceRow0" Height="*" MinHeight="120"/>
+                <RowDefinition x:Name="WorkspaceRow1" Height="Auto"/>
+                <RowDefinition x:Name="WorkspaceRow2" Height="*" MinHeight="120"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="WorkspaceCol0" Width="*"/>
+                <ColumnDefinition x:Name="WorkspaceCol1" Width="Auto"/>
+                <ColumnDefinition x:Name="WorkspaceCol2" Width="0"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Request section: request line + tabs -->
+            <Grid x:Name="RequestPane" Grid.Row="0" Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0">
+                <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
+                    <Button DockPanel.Dock="Right" x:Name="ToggleLayoutButton" Style="{DynamicResource IconButton}" Margin="4,0,0,0" Command="{Binding TogglePaneLayoutCommand}"
+                            Content="{Binding PaneLayoutToggleGlyph}" ToolTip="{Binding PaneLayoutToggleTooltip}" AutomationProperties.Name="{Binding PaneLayoutToggleTooltip}"/>
                 <!-- Every open tab by name: the way to a tab that is scrolled out of the single-line strip. -->
                 <Button DockPanel.Dock="Right" x:Name="TabListButton" Style="{DynamicResource IconButton}" Content="&#xE70D;" Margin="4,0,0,0" ToolTip="Open tabs" AutomationProperties.Name="Open tabs" Click="DropDownButton_Click">
                     <Button.ContextMenu>
@@ -637,40 +659,61 @@
                     </TabControl>
                 </TabItem>
             </TabControl>
+            </Grid>
 
-            <!-- Response header: the status leads; saved-response tools sit on the right. -->
-            <DockPanel Grid.Row="2" Margin="0,14,0,4">
-                <Button DockPanel.Dock="Right" x:Name="ExportResponseButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" Margin="4,0,0,0"
-                        IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Export the response body to a file"/>
-                <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0"
-                        IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}" ToolTip="Save response (kept with the saved request)"/>
-                <!-- Saved responses (examples) are picked in the collection tree; these act on the one shown, if any. -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Response.SelectedSaved}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
-                    <Button x:Name="RenameResponseButton" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="4,0,0,0" Command="{Binding RenameResponseCommand}"/>
-                    <Button x:Name="DeleteResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="4,0,0,0" Command="{Binding DeleteResponseCommand}"/>
-                </StackPanel>
-                <TextBlock x:Name="StatusText" DockPanel.Dock="Left" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
-                    <TextBlock.Foreground>
-                        <MultiBinding Converter="{StaticResource StatusBrush}">
-                            <Binding Path="Response.Status"/>
-                            <Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                        </MultiBinding>
-                    </TextBlock.Foreground>
-                </TextBlock>
-                <TextBlock x:Name="NoticeText" Margin="12,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"/>
-            </DockPanel>
-            <!-- Drag the gap above the response header to trade height between request and response. -->
-            <GridSplitter x:Name="ResponseSplitter" Grid.Row="2" Height="10" VerticalAlignment="Top" HorizontalAlignment="Stretch"
-                          ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="Transparent" Cursor="SizeNS"
-                          ToolTip="Drag to resize the response pane"/>
-            <TabControl Grid.Row="3">
+            <!-- Drag the gap between request and response to trade height (or width) between them. -->
+            <GridSplitter x:Name="ResponseSplitter" Grid.Row="1" Grid.Column="0"
+                          Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                          Background="Transparent" Cursor="SizeNS"
+                          ToolTip="Drag to resize the response pane">
+                <GridSplitter.Style>
+                    <Style TargetType="GridSplitter">
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </GridSplitter.Style>
+            </GridSplitter>
+
+            <!-- Response section: status header + tabs -->
+            <Grid x:Name="ResponsePane" Grid.Row="2" Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <!-- Response header: the status leads; saved-response tools sit on the right. -->
+                <DockPanel Grid.Row="0" Margin="0,4,0,4">
+                    <Button DockPanel.Dock="Right" x:Name="ExportResponseButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" Margin="4,0,0,0"
+                            IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Export the response body to a file"/>
+                    <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0"
+                            IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}" ToolTip="Save response (kept with the saved request)"/>
+                    <!-- Saved responses (examples) are picked in the collection tree; these act on the one shown, if any. -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Response.SelectedSaved}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <Button x:Name="RenameResponseButton" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="4,0,0,0" Command="{Binding RenameResponseCommand}"/>
+                        <Button x:Name="DeleteResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="4,0,0,0" Command="{Binding DeleteResponseCommand}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="StatusText" DockPanel.Dock="Left" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
+                        <TextBlock.Foreground>
+                            <MultiBinding Converter="{StaticResource StatusBrush}">
+                                <Binding Path="Response.Status"/>
+                                <Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                            </MultiBinding>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                    <TextBlock x:Name="NoticeText" Margin="12,0" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"/>
+                </DockPanel>
+                <TabControl Grid.Row="1">
                 <TabItem Header="Body">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,4,0,4">
@@ -841,6 +884,7 @@
                     </Grid>
                 </TabItem>
             </TabControl>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

@@ -79,6 +79,26 @@ public class SettingsDialogTests
     });
 
     [Fact]
+    public void Pane_layout_is_picked_under_Appearance() => InDialog((d, vm) =>
+    {
+        ((TabControl)d.FindName("Categories")).SelectedItem = d.FindName("AppearanceCategory");
+        UiHarness.Pump(d);
+
+        var picker = (ComboBox)d.FindName("PaneLayoutPicker");
+        Assert.NotNull(picker);
+        Assert.Equal(["Stacked", "Side-by-side"], picker.ItemsSource.Cast<string>());
+        Assert.Equal("Stacked", picker.SelectedItem);
+
+        picker.SelectedItem = "Side-by-side";
+        Assert.Equal(PaneLayout.SideBySide, vm.PaneLayout);
+        Assert.True(vm.IsSideBySide);
+
+        picker.SelectedItem = "Stacked";
+        Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
+        Assert.False(vm.IsSideBySide);
+    });
+
+    [Fact]
     public void Cookies_are_a_response_tab_beside_body_and_headers() => UiHarness.InWindow((w, _) =>
     {
         var tab = (TabItem)w.FindName("ResponseCookiesTab");

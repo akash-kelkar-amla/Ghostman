@@ -537,4 +537,91 @@ public class MainViewModelTests
 
         Assert.Equal(2, copied.Count);
     }
+
+    [Fact]
+    public void TogglePaneLayoutCommand_flips_layout_state()
+    {
+        var vm = Vm();
+        var changes = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName != null) changes.Add(e.PropertyName); };
+
+        Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
+        Assert.False(vm.IsSideBySide);
+        Assert.Equal("\uE740", vm.PaneLayoutToggleGlyph);
+        Assert.Contains("side-by-side", vm.PaneLayoutToggleTooltip, StringComparison.OrdinalIgnoreCase);
+
+        vm.TogglePaneLayoutCommand.Execute(null);
+
+        Assert.Equal(PaneLayout.SideBySide, vm.PaneLayout);
+        Assert.True(vm.IsSideBySide);
+        Assert.Equal("\uE799", vm.PaneLayoutToggleGlyph);
+        Assert.Contains("stacked", vm.PaneLayoutToggleTooltip, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(nameof(vm.PaneLayout), changes);
+        Assert.Contains(nameof(vm.IsSideBySide), changes);
+        Assert.Contains(nameof(vm.PaneLayoutToggleGlyph), changes);
+        Assert.Contains(nameof(vm.PaneLayoutToggleTooltip), changes);
+
+        changes.Clear();
+        vm.TogglePaneLayoutCommand.Execute(null);
+
+        Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
+        Assert.False(vm.IsSideBySide);
+        Assert.Equal("\uE740", vm.PaneLayoutToggleGlyph);
+        Assert.Contains(nameof(vm.PaneLayout), changes);
+        Assert.Contains(nameof(vm.IsSideBySide), changes);
+    }
+
+    [Fact]
+    public void CaptureUiState_and_RestoreUiState_round_trip_PaneLayout()
+    {
+        var appData = new AppData();
+        var vm1 = Vm(appData);
+
+        vm1.PaneLayout = PaneLayout.SideBySide;
+        vm1.StackedSplitRatio = 0.42;
+        vm1.SideBySideSplitRatio = 0.58;
+        vm1.CaptureUiState();
+
+        Assert.Equal(PaneLayout.SideBySide, appData.Ui.PaneLayout);
+        Assert.Equal(0.42, appData.Ui.StackedSplitRatio);
+        Assert.Equal(0.58, appData.Ui.SideBySideSplitRatio);
+
+        var vm2 = Vm(appData);
+        vm2.RestoreUiState();
+
+        Assert.Equal(PaneLayout.SideBySide, vm2.PaneLayout);
+        Assert.True(vm2.IsSideBySide);
+        Assert.Equal(0.42, vm2.StackedSplitRatio);
+        Assert.Equal(0.58, vm2.SideBySideSplitRatio);
+    }
+
+    [Fact]
+    public void Empty_or_corrupted_UiState_defaults_safely_to_Stacked()
+    {
+        var appDataNull = new AppData { Ui = new UiState { PaneLayout = null! } };
+        var vmNull = Vm(appDataNull);
+        vmNull.RestoreUiState();
+        Assert.Equal(PaneLayout.Stacked, vmNull.PaneLayout);
+        Assert.False(vmNull.IsSideBySide);
+
+        var appDataEmpty = new AppData { Ui = new UiState { PaneLayout = "" } };
+        var vmEmpty = Vm(appDataEmpty);
+        vmEmpty.RestoreUiState();
+        Assert.Equal(PaneLayout.Stacked, vmEmpty.PaneLayout);
+        Assert.False(vmEmpty.IsSideBySide);
+
+        var appData = new AppData { Ui = new UiState { PaneLayout = "corrupted-value" } };
+        var vm = Vm(appData);
+        vm.RestoreUiState();
+
+        Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
+        Assert.False(vm.IsSideBySide);
+
+        vm.PaneLayout = "invalid-setting";
+        Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
+
+        vm.PaneLayout = "Side-by-side";
+        Assert.Equal(PaneLayout.SideBySide, vm.PaneLayout);
+        Assert.True(vm.IsSideBySide);
+    }
 }
