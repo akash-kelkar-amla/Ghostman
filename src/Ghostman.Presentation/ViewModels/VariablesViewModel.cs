@@ -98,8 +98,8 @@ public class VariablesViewModel : ObservableObject
     /// <summary>Raised when any variable the selected tab can see changes, is added or removed, or the scope moves.</summary>
     public event Action? VariablesChanged;
 
-    /// <summary>Opens the variables dialog for a list (title, list); the view shows it.</summary>
-    public event Action<string, ObservableCollection<Variable>>? EditRequested;
+    /// <summary>Set by the view to open the variables dialog for a list (title, list); null when tested headlessly.</summary>
+    public Action<string, ObservableCollection<Variable>>? EditRequested { get; set; }
 
     void Changed() => VariablesChanged?.Invoke();
 }

@@ -22,9 +22,9 @@ public partial class MainWindow : Window
         ThemeManager.Use(vm.Theme);
         ThemeManager.Attach(this);
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme); };
-        vm.Environments.EditRequested += () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
+        vm.Environments.EditRequested = () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
         // Globals open from the Environments dialog, so the owner is whichever window is active.
-        vm.Variables.EditRequested += (title, list) =>
+        vm.Variables.EditRequested = (title, list) =>
             new VariablesDialog(title, list) { Owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this }.ShowDialog();
         vm.Environments.AskImportPath = () =>
         {
@@ -38,6 +38,10 @@ public partial class MainWindow : Window
         };
         vm.Environments.AskEnvironmentName = () => TextPromptDialog.Ask(Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this, "New environment", "Name", "New environment");
         vm.Environments.AskRename = current => TextPromptDialog.Ask(Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this, "Rename environment", "Name", current);
+        vm.Environments.ConfirmDelete = env => MessageBox.Show(
+            Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this,
+            $"Delete the environment \"{env.Name}\"? This cannot be undone.", "Ghostman",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         vm.ShowParentSettings = settings => new ParentSettingsDialog(settings) { Owner = this }.ShowDialog();
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
         vm.SettingsRequested += () => new SettingsDialog(vm) { Owner = this }.ShowDialog();
@@ -70,6 +74,7 @@ public partial class MainWindow : Window
         vm.Collections.AskRename = current => TextPromptDialog.Ask(this, "Rename", "Name", current);
         vm.Collections.AskFolderName = () => TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
         vm.Collections.AskCollectionName = () => TextPromptDialog.Ask(this, "New collection", "Name", "New collection");
+        vm.Collections.ConfirmDeleteCollection = c => DeleteCollectionDialog.Ask(this, c.Name);
         vm.Collections.ConfirmDeleteFolder = (folder, count) => MessageBox.Show(this,
             $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;

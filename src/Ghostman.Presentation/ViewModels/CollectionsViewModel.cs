@@ -110,6 +110,16 @@ public class CollectionsViewModel : ObservableObject
     /// <summary>Set by the view: asked before deleting a folder that has requests or folders in it (the folder, how many items it holds); false keeps it.</summary>
     public Func<Folder, int, bool>? ConfirmDeleteFolder { get; set; }
 
+    /// <summary>Set by the view: asks user to type the collection name to confirm deletion; returns the entered text or null if cancelled.</summary>
+    public Func<Collection, string?>? ConfirmDeleteCollection { get; set; }
+
+    /// <summary>Alias for ConfirmDeleteCollection.</summary>
+    public Func<Collection, string?>? AskConfirmDeleteCollection
+    {
+        get => ConfirmDeleteCollection;
+        set => ConfirmDeleteCollection = value;
+    }
+
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, string?>? AskRename { get; set; }
 
@@ -497,7 +507,10 @@ public class CollectionsViewModel : ObservableObject
                 // Removing it here would only bring it back at the next sync; stopping or leaving is the Share dialog's job.
                 Notice = "This collection is shared. Right-click it, choose Share..., then stop sharing or leave first.";
                 return;
-            case Collection c: Items.Remove(c); break;
+            case Collection c:
+                if (ConfirmDeleteCollection != null && ConfirmDeleteCollection(c) != c.Name) return;
+                Items.Remove(c);
+                break;
             case RequestDef r: Items.First(c => c.Requests.Contains(r)).RemoveRequest(r); break;
             case SavedResponse s when OwnerOfExample(s) is { } owner:
                 owner.SavedResponses.Remove(s);

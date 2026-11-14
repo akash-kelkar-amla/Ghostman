@@ -64,7 +64,8 @@ otherwise the Save dialog asks for name + collection (or a new collection). `Sav
 
 **Dialogs and OS services reach view models as delegates** set by the window (`MainWindow.xaml.cs`), never as WPF
 calls inside a view model: `MainViewModel.AskSaveTarget / AskFilePath / AskExportPath / AskRename / SetClipboardText`,
-`CollectionsViewModel.AskImportPath / AskExportPath / AskRename`, `EnvironmentsViewModel.EditRequested` (an event).
+`CollectionsViewModel.AskImportPath / AskExportPath / AskRename / ConfirmDeleteFolder / ConfirmDeleteCollection`,
+`EnvironmentsViewModel.EditRequested / ConfirmDelete`.
 Tests assign fakes. Per-tab objects get them through `MainViewModel.Wire(tab)`.
 
 **Context menus** are outside the visual tree, so each `TreeViewItem` carries the collections view model in its `Tag`
@@ -77,12 +78,12 @@ and the menu binds through `PlacementTarget.Tag` (nested submenu items go via th
 | Structure | Core library + MVVM app + xUnit; ADR habit | #1 / 0001 |
 | Build fix | `.gitignore` had a macOS `*.app` rule that matched the `Ghostman.App` folder (git is case-insensitive on Windows) and silently ignored new files; rule removed | #2 |
 | Request builder | method, URL, query params, headers (each row on/off), auth: None / Bearer / Basic / API key (header or query), `{{variables}}` everywhere | initial |
-| Environments | edit dialog, active environment, unknown vars left as `{{name}}`; New > Environment in New dropdown; right-click context menu (Rename, Export, Delete); import beside Globals button in a single line | initial, ADR 0006/0012 |
+| Environments | edit dialog, active environment, unknown vars left as `{{name}}`; New > Environment in New dropdown; right-click context menu (Rename, Export, Delete with confirmation popup); import beside Globals button in a single line | initial, ADR 0006/0012/0038 |
 | Request tabs | many open requests, per-tab state, per-tab send, `+` / `×` | #3 / 0002 |
 | Save to collection | dialog (name, collection list, inline new collection), silent overwrite, `Save as…` | #4 / 0003 |
 | Saved responses | many per stored request, picker, rename, delete, opened request shows its latest; export body to a file | #5 / 0004 |
 | Postman import/export | v2.0/v2.1 in, v2.1 out; folders flattened to `Folder / Request`; inherited auth; examples ↔ saved responses; warnings for what is skipped; import never merges (`Name (2)`) | #6 / 0005 |
-| Manage collections | right-click: Rename, Duplicate (deep, with saved responses), Export (collection only), Move to, Delete; open tabs follow a rename | #7 / 0006 |
+| Manage collections | right-click: Rename, Duplicate (deep, with saved responses), Export (collection only), Move to, Delete (asks to type collection name to confirm); open tabs follow a rename | #7 / 0006, ADR 0038 |
 | Sort + filter | collection menu: sort requests by name A–Z/Z–A or method (persisted order); filter box above the tree (name contains, case-insensitive, hides empty collections, expands matches, count) | #7 / 0006, 0007 |
 | Body types | Raw, x-www-form-urlencoded, multipart form-data with file rows (Browse…, streamed from disk, MIME by extension); old data loads as Raw | #8 / 0008 |
 | Response viewer | Pretty / Raw / Tree (expand/collapse all, 5000-node cap), Copy, find in body (next/prev, wrap, count), export what is shown; fixes for wheel scrolling | #9 / 0009 |

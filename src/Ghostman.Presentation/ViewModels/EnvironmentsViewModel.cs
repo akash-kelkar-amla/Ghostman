@@ -81,8 +81,18 @@ public class EnvironmentsViewModel : ObservableObject
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, string?>? AskRename { get; set; }
 
-    /// <summary>The view subscribes and shows the editor dialog.</summary>
-    public event Action? EditRequested;
+    /// <summary>Set by the view: asked before deleting an environment; false keeps it.</summary>
+    public Func<EnvironmentSet, bool>? ConfirmDelete { get; set; }
+
+    /// <summary>Alias for ConfirmDelete.</summary>
+    public Func<EnvironmentSet, bool>? ConfirmDeleteEnvironment
+    {
+        get => ConfirmDelete;
+        set => ConfirmDelete = value;
+    }
+
+    /// <summary>Set by the view to show the editor dialog; null when tested headlessly.</summary>
+    public Action? EditRequested { get; set; }
 
     void NewEnvironment()
     {
@@ -112,7 +122,9 @@ public class EnvironmentsViewModel : ObservableObject
     void Delete(EnvironmentSet? target = null)
     {
         var env = target ?? Editing;
-        if (env != null) Items.Remove(env);
+        if (env == null) return;
+        if (ConfirmDelete?.Invoke(env) == false) return;
+        Items.Remove(env);
     }
 
     void Add()
