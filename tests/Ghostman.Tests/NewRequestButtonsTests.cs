@@ -59,12 +59,15 @@ public class NewRequestButtonsTests
     [Fact]
     public void New_environment_asks_for_a_name_and_adds_the_environment() => UiHarness.InWindow((w, vm) =>
     {
+        var editOpened = false;
+        vm.Environments.EditRequested = () => editOpened = true;
         vm.Environments.AskEnvironmentName = () => "Production";
         var (_, menu) = OpenNewMenu(w);
         try
         {
             Item(menu, "Environment").Command.Execute(null);
             Assert.Contains(vm.Environments.Items, e => e.Name == "Production");
+            Assert.True(editOpened);
         }
         finally { menu.IsOpen = false; }
     });

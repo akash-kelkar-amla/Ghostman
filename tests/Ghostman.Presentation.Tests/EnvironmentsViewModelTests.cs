@@ -136,6 +136,64 @@ public class EnvironmentsViewModelTests
     }
 
     [Fact]
+    public void Deleting_environment_cancelled_leaves_environment_intact()
+    {
+        var vm = Vm();
+        var env = vm.Items[0];
+        vm.Editing = env;
+        EnvironmentSet? prompted = null;
+        vm.ConfirmDelete = e => { prompted = e; return false; };
+
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Same(env, prompted);
+        Assert.Single(vm.Items);
+        Assert.Same(env, vm.Editing);
+    }
+
+    [Fact]
+    public void Deleting_environment_confirmed_removes_environment()
+    {
+        var vm = Vm();
+        var env = vm.Items[0];
+        vm.Editing = env;
+        vm.ConfirmDelete = _ => true;
+
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Empty(vm.Items);
+        Assert.Null(vm.Editing);
+    }
+
+    [Fact]
+    public void Deleting_environment_target_parameter_cancelled_leaves_target_intact()
+    {
+        var vm = Vm();
+        var env2 = new EnvironmentSet { Name = "staging" };
+        vm.Items.Add(env2);
+        vm.ConfirmDelete = _ => false;
+
+        vm.DeleteCommand.Execute(env2);
+
+        Assert.Equal(2, vm.Items.Count);
+        Assert.Contains(env2, vm.Items);
+    }
+
+    [Fact]
+    public void Deleting_environment_target_parameter_confirmed_removes_target()
+    {
+        var vm = Vm();
+        var env2 = new EnvironmentSet { Name = "staging" };
+        vm.Items.Add(env2);
+        vm.ConfirmDelete = _ => true;
+
+        vm.DeleteCommand.Execute(env2);
+
+        Assert.Single(vm.Items);
+        Assert.DoesNotContain(env2, vm.Items);
+    }
+
+    [Fact]
     public void Export_command_with_target_parameter_exports_target()
     {
         var vm = Vm();

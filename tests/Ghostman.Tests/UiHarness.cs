@@ -46,6 +46,9 @@ static class UiHarness
         {
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, Width = 1200, Height = 760, ShowInTaskbar = false,
         };
+        // Stub dialog delegates so tests run headlessly without blocking on modal dialogs.
+        vm.Environments.EditRequested = null;
+        vm.Variables.EditRequested = null;
         window.Show();
         try
         {
