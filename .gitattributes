@@ -1,2 +1,3 @@
 # Historical data files are kept byte for byte as the old versions wrote them.
 tests/Ghostman.Core.Tests/Corpus/*.json -text
+graphify-out/graph.json merge=graphify
