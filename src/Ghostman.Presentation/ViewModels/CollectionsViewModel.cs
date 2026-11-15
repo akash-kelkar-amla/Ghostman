@@ -200,7 +200,7 @@ public class CollectionsViewModel : ObservableObject
     RequestDef? OwnerOfExample(SavedResponse s) => Items.SelectMany(c => c.Requests).FirstOrDefault(r => r.SavedResponses.Contains(s));
 
     /// <summary>The collection that holds a request or folder.</summary>
-    Collection? OwnerOf(object item) => item switch
+    public Collection? OwnerOf(object item) => item switch
     {
         RequestDef r => Items.FirstOrDefault(c => c.Requests.Contains(r)),
         Folder f => Items.FirstOrDefault(c => c.Folders.Contains(f)),
@@ -429,38 +429,145 @@ public class CollectionsViewModel : ObservableObject
         collection.IsExpanded = true;
     }
 
-    // Moves the selected request or folder itself (not a copy), so tabs that have it open stay linked to it.
-    // This and the Collection operations it calls are what a drag-and-drop handler will use later.
-    // A folder only moves within its own collection (ADR 0021).
-    void MoveTo(MoveTarget target)
+    /// <summary>Checks whether <paramref name="source"/> can be dropped onto <paramref name="target"/>.</summary>
+    public bool CanDrop(object? source, object? target)
     {
-        if (!Items.Contains(target.Collection) || target.Folder != null && !target.Collection.Folders.Contains(target.Folder)) return;
-        switch (Selected)
+        if (source == null || target == null) return false;
+        if (ReferenceEquals(source, target)) return false;
+
+        switch (source)
         {
             case RequestDef r when OwnerOf(r) is { } from:
-                if (from == target.Collection)
+                return target switch
                 {
-                    if (!from.MoveRequest(r, target.Folder)) return;
+                    Collection c => Items.Contains(c),
+                    Folder f => OwnerOf(f) is { } targetC && Items.Contains(targetC),
+                    RequestDef targetR => !ReferenceEquals(r, targetR) && OwnerOf(targetR) is { } targetC && Items.Contains(targetC),
+                    _ => false,
+                };
+
+            case Folder f when OwnerOf(f) is { } from:
+                return target switch
+                {
+                    Collection c => c == from,
+                    Folder targetF => OwnerOf(targetF) == from && from.CanMoveFolder(f, targetF),
+                    _ => false,
+                };
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Attempts to drop <paramref name="source"/> onto <paramref name="target"/> according to the drag-and-drop validation rules.
+    /// Returns true if moved; false if disallowed or invalid.
+    /// </summary>
+    public bool TryDrop(object? source, object? target)
+    {
+        if (!CanDrop(source, target)) return false;
+
+        switch (source)
+        {
+            case RequestDef r when OwnerOf(r) is { } from:
+                Collection? targetCollection = null;
+                Folder? targetFolder = null;
+                RequestDef? targetRequest = null;
+
+                switch (target)
+                {
+                    case Collection c:
+                        targetCollection = c;
+                        targetFolder = null;
+                        break;
+                    case Folder f:
+                        targetCollection = OwnerOf(f);
+                        targetFolder = f;
+                        break;
+                    case RequestDef tr:
+                        targetCollection = OwnerOf(tr);
+                        targetFolder = tr.FolderId is { } fid ? targetCollection?.Folders.FirstOrDefault(x => x.Id == fid) : null;
+                        targetRequest = tr;
+                        break;
+                    default:
+                        return false;
+                }
+
+                if (targetCollection == null || !Items.Contains(targetCollection)) return false;
+
+                if (from == targetCollection)
+                {
+                    if (!from.MoveRequest(r, targetFolder)) return false;
+
+                    if (targetRequest != null)
+                    {
+                        var oldIndex = targetCollection.Requests.IndexOf(r);
+                        var newIndex = targetCollection.Requests.IndexOf(targetRequest);
+                        if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
+                        {
+                            targetCollection.Requests.Move(oldIndex, newIndex);
+                        }
+                    }
                 }
                 else
                 {
                     from.RemoveRequest(r);
-                    r.ResetIdentity(); // to the server it is a new request in the other collection
-                    r.FolderId = target.Folder?.Id;
-                    target.Collection.Requests.Add(r);
+                    r.ResetIdentity();
+                    r.FolderId = targetFolder?.Id;
+                    if (targetRequest != null)
+                    {
+                        var targetIndex = targetCollection.Requests.IndexOf(targetRequest);
+                        if (targetIndex >= 0)
+                            targetCollection.Requests.Insert(targetIndex, r);
+                        else
+                            targetCollection.Requests.Add(r);
+                    }
+                    else
+                    {
+                        targetCollection.Requests.Add(r);
+                    }
                 }
-                break;
-            case Folder f when OwnerOf(f) == target.Collection:
-                if (!target.Collection.MoveFolder(f, target.Folder)) return;
-                break;
+
+                if (targetFolder != null) targetFolder.IsExpanded = true;
+                targetCollection.IsExpanded = true;
+                current = targetCollection;
+                currentFolder = targetFolder;
+                Raise(nameof(MoveTargets));
+                Raise(nameof(CanMove));
+                return true;
+
+            case Folder f when OwnerOf(f) is { } from:
+                switch (target)
+                {
+                    case Collection c when c == from:
+                        if (!from.MoveFolder(f, null)) return false;
+                        break;
+                    case Folder targetF when OwnerOf(targetF) == from:
+                        if (!from.MoveFolder(f, targetF)) return false;
+                        targetF.IsExpanded = true;
+                        break;
+                    default:
+                        return false;
+                }
+
+                from.IsExpanded = true;
+                current = from;
+                currentFolder = target as Folder;
+                Raise(nameof(MoveTargets));
+                Raise(nameof(CanMove));
+                return true;
+
             default:
-                return;
+                return false;
         }
-        if (target.Folder != null) target.Folder.IsExpanded = true;   // so the moved item is visible
-        current = target.Collection;
-        currentFolder = target.Folder;
-        Raise(nameof(MoveTargets));
-        Raise(nameof(CanMove));
+    }
+
+    // Moves the selected request or folder itself (not a copy), so tabs that have it open stay linked to it.
+    // A folder only moves within its own collection (ADR 0021).
+    void MoveTo(MoveTarget target)
+    {
+        if (selected == null) return;
+        TryDrop(selected, (object?)target.Folder ?? target.Collection);
     }
 
     // Reorders the selected collection's requests in place (so the tree and open tabs keep their items).

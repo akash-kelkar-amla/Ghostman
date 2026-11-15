@@ -338,8 +338,8 @@ public class MainViewModel : ObservableObject
     }
 
     /// <summary>The collection that stores the tab's request; null for an unsaved or history tab.</summary>
-    Collection? CollectionOf(RequestTabViewModel tab) =>
-        tab.Origin is { } origin ? data.Collections.FirstOrDefault(c => c.Requests.Contains(origin)) : null;
+    Collection? CollectionOf(RequestTabViewModel? tab) =>
+        tab?.Origin is { } origin ? data.Collections.FirstOrDefault(c => c.Requests.Contains(origin)) : null;
 
     /// <summary>The variables a tab sends with: active environment, then its collection's, then globals.</summary>
     EnvironmentSet? ScopeOf(RequestTabViewModel tab) => Variables.ScopeFor(CollectionOf(tab));
@@ -347,6 +347,8 @@ public class MainViewModel : ObservableObject
     // Suggestions and colours in the shared editor panel, and the breadcrumb, follow the selected tab's collection.
     void FollowSelectedTab()
     {
+        if (Tabs.Selected?.Origin is { } origin)
+            Tabs.Selected.Editor.Request.FolderId = origin.FolderId;
         Variables.Collection = CollectionOf(Tabs.Selected);
         Raise(nameof(Breadcrumb));
     }

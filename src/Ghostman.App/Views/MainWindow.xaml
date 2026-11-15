@@ -219,6 +219,7 @@
                         <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.VisibleItems}" SelectedItemChanged="Tree_SelectedItemChanged"
                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
+                                  views:TreeDragDrop.IsEnabled="True"
                                   ItemContainerStyle="{StaticResource ExpandableNode}">
                             <TreeView.Resources>
                                 <!-- A collection or folder holds folders first, then requests (Children is derived from the flat lists). -->
