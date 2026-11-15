@@ -151,7 +151,8 @@ public class ScriptEditorTests
         Assert.Equal(5, colours.Distinct().Count());   // comment, keyword, declared name, string, API object: one colour each
         foreach (var i in new[] { 0, 13, 32, box.Text.Length - 3 })
         {
-            var a = box.TransformToAncestor(w).Transform(box.GetRectFromCharacterIndex(i).TopLeft);
+            var aRect = box.GetRectFromCharacterIndex(i);
+            var a = box.TransformToAncestor(w).Transform(aRect.TopLeft);
             var at = copy.Document.ContentStart;
             for (var left = i; left > 0;)
             {
@@ -163,7 +164,8 @@ public class ScriptEditorTests
                 }
                 else at = at.GetNextContextPosition(LogicalDirection.Forward);
             }
-            var b = copy.TransformToAncestor(w).Transform(at.GetCharacterRect(LogicalDirection.Forward).TopLeft);
+            var bRect = at.GetCharacterRect(LogicalDirection.Forward);
+            var b = copy.TransformToAncestor(w).Transform(bRect.TopLeft);
             Assert.True(Math.Abs(a.X - b.X) < 1 && Math.Abs(a.Y - b.Y) < 1, $"char {i}: box ({a.X:F1},{a.Y:F1}) vs coloured copy ({b.X:F1},{b.Y:F1})");
         }
     });
@@ -187,6 +189,116 @@ public class ScriptEditorTests
         Assert.True(box.VerticalOffset > 0 && box.HorizontalOffset > 0);
         Assert.Equal(box.VerticalOffset, copy.VerticalOffset, 1);
         Assert.Equal(box.HorizontalOffset, copy.HorizontalOffset, 1);
+    });
+
+    [Fact]
+    public void Scrollbar_compensation_and_pixel_perfect_alignment_at_bottom_of_long_document() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = Box(w, "PreRequestScriptBox");
+        var copy = (RichTextBox)w.FindName("PreRequestScriptColoured");
+        ShowTab(box);
+
+        // Long script with lines wider than the box: triggers horizontal scrollbar
+        box.Text = string.Join("\n", Enumerable.Range(1, 200).Select(i => $"const v{i} = '{new string('x', 300)}';"));
+        UiHarness.Pump(w);
+        w.UpdateLayout();
+
+        // Horizontal scrollbar should trigger compensation
+        Assert.True(box.ExtentWidth > box.ViewportWidth);
+        Assert.True(copy.Padding.Bottom >= 4.0 + SystemParameters.HorizontalScrollBarHeight - 0.5);
+
+        // Scroll to the bottom
+        box.ScrollToVerticalOffset(box.ExtentHeight);
+        UiHarness.Pump(w);
+        w.UpdateLayout();
+
+        Assert.Equal(box.VerticalOffset, copy.VerticalOffset, 1);
+
+        // Check alignment of a line in view near bottom
+        var charIdx = box.Text.Length - 10;
+        var a = box.TransformToAncestor(w).Transform(box.GetRectFromCharacterIndex(charIdx).TopLeft);
+        var at = copy.Document.ContentStart;
+        for (var left = charIdx; left > 0;)
+        {
+            if (at.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
+            {
+                var take = Math.Min(at.GetTextInRun(LogicalDirection.Forward).Length, left);
+                at = at.GetPositionAtOffset(take);
+                left -= take;
+            }
+            else at = at.GetNextContextPosition(LogicalDirection.Forward);
+        }
+        var b = copy.TransformToAncestor(w).Transform(at.GetCharacterRect(LogicalDirection.Forward).TopLeft);
+        Assert.True(Math.Abs(a.X - b.X) < 1 && Math.Abs(a.Y - b.Y) < 1, $"bottom char: box ({a.X:F1},{a.Y:F1}) vs coloured copy ({b.X:F1},{b.Y:F1})");
+
+        // Now change text so it doesn't exceed width (no horizontal scrollbar)
+        box.Text = string.Join("\n", Enumerable.Range(1, 200).Select(i => $"const v{i} = 1;"));
+        UiHarness.Pump(w);
+        w.UpdateLayout();
+
+        // Bottom padding compensation resets to base 4
+        Assert.Equal(4.0, copy.Padding.Bottom, 1);
+    });
+
+    [Fact]
+    public void Typing_at_the_end_of_long_scrolled_document_retains_scroll_offset_without_jumping_to_top() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = Box(w, "PreRequestScriptBox");
+        var copy = (RichTextBox)w.FindName("PreRequestScriptColoured");
+        ShowTab(box);
+
+        box.Text = string.Join("\n", Enumerable.Range(1, 150).Select(i => $"const x{i} = {i};"));
+        UiHarness.Pump(w);
+        w.UpdateLayout();
+
+        box.ScrollToVerticalOffset(box.ExtentHeight);
+        UiHarness.Pump(w);
+        w.UpdateLayout();
+
+        var scrolledOffset = box.VerticalOffset;
+        Assert.True(scrolledOffset > 500, "Document should be scrolled");
+        Assert.True(Math.Abs(scrolledOffset - copy.VerticalOffset) < 1.0, $"Expected copy offset close to {scrolledOffset}, but was {copy.VerticalOffset}");
+
+        // Append text at the end (as if typing a new line)
+        box.Text += "\nconst finalLine = true;";
+        UiHarness.Pump(w);
+
+        // Copy vertical offset must NOT reset to 0
+        Assert.True(copy.VerticalOffset > 500, $"Expected copy offset to stay scrolled (> 500), but was {copy.VerticalOffset}");
+        Assert.True(Math.Abs(box.VerticalOffset - copy.VerticalOffset) < 1.0, $"Expected copy offset close to {box.VerticalOffset}, but was {copy.VerticalOffset}");
+    });
+
+    [Fact]
+    public void Raw_body_editor_aligns_underlying_coloured_layer_and_compensates_bottom_margin() => UiHarness.InWindow((w, vm) =>
+    {
+        var box = (TextBox)w.FindName("RawBodyBox");
+        var copy = (RichTextBox)w.FindName("RawBodyColoured");
+        for (DependencyObject d = box; d != null; d = LogicalTreeHelper.GetParent(d))
+            if (d is TabItem tab) tab.IsSelected = true;
+
+        vm.Editor.RawLanguage = Core.Models.RawLanguage.Json;
+        box.Text = "{\n  \"message\": \"hello world\",\n  \"key\": \"value\"\n}";
+        UiHarness.Pump(w);
+        w.UpdateLayout();
+
+        Assert.Equal(Visibility.Visible, copy.Visibility);
+        Assert.Equal(Brushes.Transparent, box.Foreground);
+
+        // Check alignment on char 5
+        var a = box.TransformToAncestor(w).Transform(box.GetRectFromCharacterIndex(5).TopLeft);
+        var at = copy.Document.ContentStart;
+        for (var left = 5; left > 0;)
+        {
+            if (at.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
+            {
+                var take = Math.Min(at.GetTextInRun(LogicalDirection.Forward).Length, left);
+                at = at.GetPositionAtOffset(take);
+                left -= take;
+            }
+            else at = at.GetNextContextPosition(LogicalDirection.Forward);
+        }
+        var b = copy.TransformToAncestor(w).Transform(at.GetCharacterRect(LogicalDirection.Forward).TopLeft);
+        Assert.True(Math.Abs(a.X - b.X) < 1 && Math.Abs(a.Y - b.Y) < 1, $"raw body char 5: box ({a.X:F1},{a.Y:F1}) vs coloured copy ({b.X:F1},{b.Y:F1})");
     });
 
     [Fact]

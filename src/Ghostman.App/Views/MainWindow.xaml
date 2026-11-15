@@ -581,27 +581,10 @@
                         <Grid>
                             <!-- The body is a plain TextBox. When its language has colours the box turns transparent and a read-only coloured copy
                                  shows through from underneath (same font and insets, scrolled in step by the window code). -->
-                            <RichTextBox x:Name="RawBodyColoured" IsReadOnly="True" IsHitTestVisible="False" IsTabStop="False" Focusable="False"
-                                         FontFamily="{DynamicResource MonoFont}" Padding="3" BorderBrush="{DynamicResource BorderBrushX}"
+                            <RichTextBox x:Name="RawBodyColoured" Style="{DynamicResource RawBodyColouredCopy}"
                                          MinHeight="80"
-                                         VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden"
                                          mvvm:ColouredTextBehavior.NoWrap="True"
-                                         mvvm:ColouredTextBehavior.Source="{Binding Editor.BodyColoured}">
-                                <RichTextBox.Style>
-                                    <Style TargetType="RichTextBox">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding Editor.IsRawBody}" Value="True"/>
-                                                    <Condition Binding="{Binding Editor.UseColouredBody}" Value="True"/>
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </MultiDataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </RichTextBox.Style>
-                            </RichTextBox>
+                                         mvvm:ColouredTextBehavior.Source="{Binding Editor.BodyColoured}"/>
                             <views:VariableTextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
                                      MinHeight="80"
                                      Tag="{Binding Editor.UseColouredBody}" AcceptsTab="True"

@@ -26,13 +26,77 @@ public static class ColouredTextBehavior
     public static readonly DependencyProperty NoWrapProperty =
         DependencyProperty.RegisterAttached("NoWrap", typeof(bool), typeof(ColouredTextBehavior), new PropertyMetadata(false));
 
-    /// <summary>Keeps the coloured copy under an editable box scrolled in step with it.</summary>
-    public static void Follow(TextBox box, RichTextBox copy) =>
+    public static readonly DependencyProperty AssociatedTextBoxProperty =
+        DependencyProperty.RegisterAttached("AssociatedTextBox", typeof(TextBox), typeof(ColouredTextBehavior));
+
+    public static TextBox? GetAssociatedTextBox(DependencyObject d) => (TextBox?)d.GetValue(AssociatedTextBoxProperty);
+    public static void SetAssociatedTextBox(DependencyObject d, TextBox? value) => d.SetValue(AssociatedTextBoxProperty, value);
+
+    static readonly DependencyProperty BaseBottomPaddingProperty =
+        DependencyProperty.RegisterAttached("BaseBottomPadding", typeof(double?), typeof(ColouredTextBehavior), new PropertyMetadata(null));
+
+    static double GetBaseBottom(RichTextBox copy)
+    {
+        if (copy.GetValue(BaseBottomPaddingProperty) is double baseBottom)
+            return baseBottom;
+
+        var initial = copy.Padding.Bottom > 0 ? copy.Padding.Bottom : 4.0;
+        copy.SetValue(BaseBottomPaddingProperty, initial);
+        return initial;
+    }
+
+    /// <summary>Keeps the coloured copy under an editable box scrolled in step with it and compensates for horizontal scrollbars.</summary>
+    public static void Follow(TextBox box, RichTextBox copy)
+    {
+        SetAssociatedTextBox(copy, box);
+
+        void SyncOffsetsAndPadding()
+        {
+            if (copy.Document != null)
+            {
+                copy.Document.PagePadding = new Thickness(0);
+                if (GetNoWrap(copy)) copy.Document.PageWidth = 100_000;
+            }
+
+            var hasHorizontalScroll = box.ViewportWidth > 0 && box.ExtentWidth > box.ViewportWidth;
+            var baseBottom = GetBaseBottom(copy);
+            var targetBottom = baseBottom + (hasHorizontalScroll ? SystemParameters.HorizontalScrollBarHeight : 0);
+            if (Math.Abs(copy.Padding.Bottom - targetBottom) > 0.1)
+            {
+                copy.Padding = new Thickness(copy.Padding.Left, copy.Padding.Top, copy.Padding.Right, targetBottom);
+            }
+
+            copy.ScrollToHorizontalOffset(box.HorizontalOffset);
+            copy.ScrollToVerticalOffset(box.VerticalOffset);
+        }
+
+        copy.Loaded += (_, _) => SyncOffsetsAndPadding();
+        copy.IsVisibleChanged += (_, _) =>
+        {
+            if (copy.IsVisible)
+            {
+                SyncOffsetsAndPadding();
+                copy.UpdateLayout();
+                if (copy.Document != null) copy.Document.PagePadding = new Thickness(0);
+            }
+        };
+
         box.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
+            var hasHorizontalScroll = (e.OriginalSource is ScrollViewer sv && sv.ComputedHorizontalScrollBarVisibility == Visibility.Visible)
+                || (e.ViewportWidth > 0 && e.ExtentWidth > e.ViewportWidth);
+
+            var baseBottom = GetBaseBottom(copy);
+            var targetBottom = baseBottom + (hasHorizontalScroll ? SystemParameters.HorizontalScrollBarHeight : 0);
+            if (Math.Abs(copy.Padding.Bottom - targetBottom) > 0.1)
+            {
+                copy.Padding = new Thickness(copy.Padding.Left, copy.Padding.Top, copy.Padding.Right, targetBottom);
+            }
+
             copy.ScrollToHorizontalOffset(e.HorizontalOffset);
             copy.ScrollToVerticalOffset(e.VerticalOffset);
         }));
+    }
 
     public static bool GetNoWrap(DependencyObject d) => (bool)d.GetValue(NoWrapProperty);
     public static void SetNoWrap(DependencyObject d, bool value) => d.SetValue(NoWrapProperty, value);
@@ -81,8 +145,29 @@ public static class ColouredTextBehavior
 
     static void OnSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not RichTextBox box) return;
-        var paragraph = new Paragraph { Margin = new Thickness(0) };
+        if (d is not RichTextBox copy) return;
+
+        var associated = GetAssociatedTextBox(copy);
+        var hOffset = associated?.HorizontalOffset ?? copy.HorizontalOffset;
+        var vOffset = associated?.VerticalOffset ?? copy.VerticalOffset;
+
+        if (associated != null)
+        {
+            var hasHorizontalScroll = associated.ViewportWidth > 0 && associated.ExtentWidth > associated.ViewportWidth;
+            var baseBottom = GetBaseBottom(copy);
+            var targetBottom = baseBottom + (hasHorizontalScroll ? SystemParameters.HorizontalScrollBarHeight : 0);
+            if (Math.Abs(copy.Padding.Bottom - targetBottom) > 0.1)
+            {
+                copy.Padding = new Thickness(copy.Padding.Left, copy.Padding.Top, copy.Padding.Right, targetBottom);
+            }
+        }
+
+        var paragraph = new Paragraph
+        {
+            Margin = new Thickness(0),
+            LineHeight = 18,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight
+        };
         var segments = new List<Segment>();
 
         if (e.NewValue is ColouredText source)
@@ -106,10 +191,19 @@ public static class ColouredTextBehavior
             Add(at, source.Text.Length, null);
         }
 
-        box.Document = new FlowDocument(paragraph) { PagePadding = new Thickness(2) };
-        if (GetNoWrap(box)) box.Document.PageWidth = 100_000;
-        box.SetValue(StateProperty, new State(paragraph, segments));
-        Reapply(box);                                                              // the text changed under any current span
+        copy.Document = new FlowDocument(paragraph);
+        copy.Document.PagePadding = new Thickness(0);
+        if (GetNoWrap(copy)) copy.Document.PageWidth = 100_000;
+        copy.SetValue(StateProperty, new State(paragraph, segments));
+
+        copy.ScrollToHorizontalOffset(hOffset);
+        copy.ScrollToVerticalOffset(vOffset);
+        copy.UpdateLayout();
+        copy.Document.PagePadding = new Thickness(0);
+        copy.ScrollToHorizontalOffset(hOffset);
+        copy.ScrollToVerticalOffset(vOffset);
+
+        Reapply(copy);                                                              // the text changed under any current span
     }
 
     static void OnSpanChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
