@@ -66,7 +66,12 @@ public class TabsViewModel : ObservableObject
     {
         if (tabs.Count == 0) return;
         Items.Clear();
-        foreach (var (working, origin) in tabs) Add(origin, origin).Editor.Load(working);
+        foreach (var (working, origin) in tabs)
+        {
+            var tab = Add(origin, origin);
+            tab.Editor.Load(working);
+            if (origin != null) tab.Editor.Request.FolderId = origin.FolderId;
+        }
         Selected = Items[Math.Clamp(selected, 0, Items.Count - 1)];
     }
 
@@ -82,6 +87,7 @@ public class TabsViewModel : ObservableObject
     void Close(RequestTabViewModel tab, bool force)
     {
         if (!force && tab.IsDirty && ConfirmClose?.Invoke(tab) == false) return;
+        tab.Unhook();
         var index = Items.IndexOf(tab);
         if (Items.Count == 1) Open(); // always keep one tab
         // Move the selection first: a TabControl throws if its selected tab is removed from under it.
