@@ -14,7 +14,9 @@ public record ScriptScopes(EnvironmentSet? Environment, IList<Variable>? Collect
     public EnvironmentSet? Merge() => VariableScope.Merge(Environment, Collection, Globals);
 
     public VariableSnapshot Snapshot() =>
-        new(Environment == null ? null : VariableSnapshot.Of(Environment.Vars), VariableSnapshot.Of(Collection), VariableSnapshot.Of(Globals));
+        new(Environment == null ? null : VariableSnapshot.Of(Environment.Vars),
+            Collection == null ? null : VariableSnapshot.Of(Collection),
+            VariableSnapshot.Of(Globals));
 
     /// <summary>
     /// Applies a script's writes to the real lists. A set changes the first enabled variable of that name (else the

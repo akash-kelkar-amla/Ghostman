@@ -155,6 +155,29 @@ public class ScriptedRequestTests
 
         Assert.Equal("first", Scopes.Snapshot().Environment!["a"]);
         Assert.Null(new ScriptScopes(null, null, null).Snapshot().Environment);
+        Assert.Null(new ScriptScopes(null, null, null).Snapshot().Collection);
+    }
+
+    [Fact]
+    public async Task Setting_a_collection_variable_in_an_unsaved_request_warns_and_does_not_persist()
+    {
+        var request = new RequestDef
+        {
+            Url = "http://x.test",
+            PreRequestScript = "gm.collectionVariables.set('c', '2'); console.log('col get after set:', gm.collectionVariables.get('c'), gm.collectionVariables.has('c'));",
+            PostResponseScript = "console.log('post col:', gm.collectionVariables.get('c'));"
+        };
+        var unsavedScopes = new ScriptScopes(env, null, globals);
+
+        var result = await ScriptedRequest.SendAsync(Executor, request, unsavedScopes);
+
+        Assert.Null(result.PreRequest!.Error);
+        Assert.Null(result.PostResponse!.Error);
+        Assert.Contains(result.PreRequest.Console, l => l.Level == "warn" && l.Text == "gm.collectionVariables.set(\"c\") was ignored: this request is not saved in a collection.");
+        Assert.Contains(result.PreRequest.Console, l => l.Level == "log" && l.Text == "col get after set: undefined false");
+        Assert.Contains(result.PostResponse.Console, l => l.Level == "log" && l.Text == "post col: undefined");
+        Assert.Empty(result.PreRequest.Writes.Where(w => w.Scope == ScriptScope.Collection));
+        Assert.Empty(result.PostResponse.Writes.Where(w => w.Scope == ScriptScope.Collection));
     }
 
     [Fact]

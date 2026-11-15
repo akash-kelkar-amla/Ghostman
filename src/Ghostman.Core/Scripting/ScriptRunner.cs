@@ -39,9 +39,10 @@ public record ScriptInput(string EventName, string RequestName, ResponseResult? 
 
 /// <summary>
 /// The enabled variables of each scope (first enabled value per name), copied before the run so the script never
-/// touches the model. Environment is null when no environment is selected.
+/// touches the model. Environment is null when no environment is selected; Collection is null when the request is not
+/// saved in a collection.
 /// </summary>
-public record VariableSnapshot(Dictionary<string, string>? Environment, Dictionary<string, string> Collection, Dictionary<string, string> Globals)
+public record VariableSnapshot(Dictionary<string, string>? Environment, Dictionary<string, string>? Collection, Dictionary<string, string> Globals)
 {
     public static Dictionary<string, string> Of(IEnumerable<Variable>? list)
     {
@@ -66,7 +67,7 @@ public static class ScriptRunner
     public static ScriptReport Run(string script, ScriptInput input, VariableSnapshot variables, CancellationToken ct = default)
     {
         var report = new ScriptReport();
-        Dictionary<string, string>?[] scopes = [variables.Environment is { } e ? new(e) : null, new(variables.Collection), new(variables.Globals)];
+        Dictionary<string, string>?[] scopes = [variables.Environment is { } e ? new(e) : null, variables.Collection is { } c ? new(c) : null, new(variables.Globals)];
 
         string? Get(int s, string key) => scopes[s] is { } d && d.TryGetValue(key, out var v) ? v : null;
         bool Set(int s, string key, string value)
@@ -210,10 +211,10 @@ public static class ScriptRunner
             try { var j = JSON.stringify(v); return j === undefined ? String(v) : j; } catch (e) { return String(v); }
           }
           function value(v) { return v === undefined || v === null ? '' : typeof v === 'object' ? show(v) : String(v); }
-          function scope(i, name) {
+          function scope(i, name, reason) {
             return {
               get: function (k) { var v = get(i, String(k)); return v === null ? undefined : v; },
-              set: function (k, v) { if (!set(i, String(k), value(v))) log('warn', name + '.set("' + k + '") was ignored: no environment is selected.'); },
+              set: function (k, v) { if (!set(i, String(k), value(v))) log('warn', name + '.set("' + k + '") was ignored: ' + reason + '.'); },
               unset: function (k) { unset(i, String(k)); },
               has: function (k) { return get(i, String(k)) !== null; }
             };
@@ -224,7 +225,9 @@ public static class ScriptRunner
               throw new Error(prefix + k + ' is not supported by Ghostman yet.');
             } });
           }
-          var environment = scope(0, 'gm.environment'), collectionVariables = scope(1, 'gm.collectionVariables'), globals = scope(2, 'gm.globals');
+          var environment = scope(0, 'gm.environment', 'no environment is selected'),
+              collectionVariables = scope(1, 'gm.collectionVariables', 'this request is not saved in a collection'),
+              globals = scope(2, 'gm.globals', 'no globals');
           // gm.expect: the Chai chains of ADR 0035, point 6. Anything else on the chain throws "not supported".
           function kind(v) { return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v; }
           function eql(x, y) {
