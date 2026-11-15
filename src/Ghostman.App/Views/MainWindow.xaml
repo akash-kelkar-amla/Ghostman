@@ -17,6 +17,7 @@
         <mvvm:NotNullConverter x:Key="NotNull"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
         <mvvm:MethodBrushConverter x:Key="MethodBrush"/>
+        <CornerRadius x:Key="Radius">6</CornerRadius>
         <!-- A request tab title, in the tab strip and in the open-tabs list: the method in its colour (as in the method picker), then the name.
              A method without a colour of its own, and "e.g." of an example tab, take the colour of the text around them. -->
         <!-- A small accent dot: on a request tab it means unsaved changes; on Params, Headers, Authorization, Body and Scripts that the tab holds something. -->
@@ -113,6 +114,38 @@
             </Setter>
         </Style>
         <mvvm:StatusBrushConverter x:Key="StatusBrush"/>
+        <DataTemplate x:Key="QuickLookVariableRowTemplate">
+            <Border x:Name="RowBorder" Background="Transparent" CornerRadius="3" Padding="4,2" Margin="0,1">
+                <DockPanel LastChildFill="True">
+                    <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{DynamicResource IconButton}"
+                            Content="&#xE8C8;" FontSize="11" Width="20" Height="20" Margin="4,0,0,0" Padding="0"
+                            ToolTip="Copy value" Visibility="Hidden"
+                            AutomationProperties.Name="Copy variable value"
+                            Click="QuickLookCopyVariable_Click"/>
+                    <TextBlock Text="{Binding Key}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                               FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
+                               Width="110" TextTrimming="CharacterEllipsis" DockPanel.Dock="Left"
+                               VerticalAlignment="Center"/>
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock x:Name="NormalValue" Text="{Binding Value}" FontFamily="{DynamicResource MonoFont}"
+                                   FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="SecretValue" Text="••••••••" FontFamily="{DynamicResource MonoFont}"
+                                   FontSize="12" Foreground="{DynamicResource MutedBrush}" ToolTip="Secret masked"
+                                   Visibility="Collapsed"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <Trigger SourceName="RowBorder" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                    <Setter TargetName="CopyButton" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding Secret}" Value="True">
+                    <Setter TargetName="NormalValue" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="SecretValue" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="270"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -124,8 +157,80 @@
                  and an empty selection reads "No environment" instead of a blank box. -->
             <TextBlock DockPanel.Dock="Top" Text="ENVIRONMENT" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,0,0,4"/>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                <Button x:Name="EditEnvironmentButton" Style="{DynamicResource IconButton}" DockPanel.Dock="Right" Content="&#xE713;" Margin="4,0,0,0" Command="{Binding Environments.EditCommand}"
+                <Button x:Name="EditEnvironmentButton" Style="{DynamicResource IconButton}" DockPanel.Dock="Right" Content="&#xE713;" Margin="2,0,0,0" Command="{Binding Environments.EditCommand}"
                         ToolTip="Manage environments and globals: add, rename, import, export and edit their variables"/>
+                <Button x:Name="QuickLookButton" Style="{DynamicResource IconButton}"
+                        DockPanel.Dock="Right" Content="&#xE890;" Margin="2,0,0,0"
+                        ToolTip="Environment Quick Look: view active environment, collection and global variables"
+                        AutomationProperties.Name="Environment Quick Look"
+                        Click="QuickLookButton_Click"/>
+                <Popup x:Name="QuickLookPopup" PlacementTarget="{Binding ElementName=QuickLookButton}"
+                       Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
+                       PopupAnimation="Fade" VerticalOffset="4" HorizontalOffset="-280">
+                    <Border Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource BorderBrushX}"
+                            BorderThickness="1" CornerRadius="{StaticResource Radius}" Padding="12,10"
+                            Width="340" MaxHeight="460" Focusable="True" PreviewKeyDown="QuickLookPopup_PreviewKeyDown">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <!-- Section 1: Active Environment -->
+                                <DockPanel Margin="0,0,0,4">
+                                    <Button Style="{DynamicResource QuietButton}" Content="Edit" DockPanel.Dock="Right"
+                                            Padding="4,0" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                                            AutomationProperties.Name="Edit active environment"
+                                            Click="QuickLookEditEnvironment_Click"/>
+                                    <TextBlock Text="{Binding Variables.ActiveEnvironmentTitle}" FontWeight="SemiBold" FontSize="12"
+                                               Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock Text="No active environment selected." Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0"
+                                           Visibility="{Binding Variables.IsActiveEnvironmentNone, Converter={StaticResource BoolToVisibility}}"/>
+                                <TextBlock Text="No variables defined in this environment." Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0"
+                                           Visibility="{Binding Variables.IsActiveEnvironmentEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding Variables.ActiveEnvironmentVars}" Margin="0,2,0,0"
+                                              Visibility="{Binding Variables.HasActiveEnvironment, Converter={StaticResource BoolToVisibility}}"
+                                              ItemTemplate="{StaticResource QuickLookVariableRowTemplate}"/>
+
+                                <!-- Hairline Divider -->
+                                <Border Height="1" Background="{DynamicResource BorderBrushX}" Margin="0,10"/>
+
+                                <!-- Section 2: Collection Variables -->
+                                <DockPanel Margin="0,0,0,4">
+                                    <Button Style="{DynamicResource QuietButton}" Content="Edit" DockPanel.Dock="Right"
+                                            Padding="4,0" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                                            Visibility="{Binding Variables.Collection, Converter={StaticResource NotNull}}"
+                                            AutomationProperties.Name="Edit collection variables"
+                                            Click="QuickLookEditCollection_Click"/>
+                                    <TextBlock Text="{Binding Variables.CollectionScopeTitle}" FontWeight="SemiBold" FontSize="12"
+                                               Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock Text="Unsaved requests have no collection scope." Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0"
+                                           Visibility="{Binding Variables.IsCollectionScopeNone, Converter={StaticResource BoolToVisibility}}"/>
+                                <TextBlock Text="No collection variables." Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0"
+                                           Visibility="{Binding Variables.IsCollectionScopeEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding Variables.CollectionScopeVars}" Margin="0,2,0,0"
+                                              Visibility="{Binding Variables.HasCollectionScope, Converter={StaticResource BoolToVisibility}}"
+                                              ItemTemplate="{StaticResource QuickLookVariableRowTemplate}"/>
+
+                                <!-- Hairline Divider -->
+                                <Border Height="1" Background="{DynamicResource BorderBrushX}" Margin="0,10"/>
+
+                                <!-- Section 3: Global Variables -->
+                                <DockPanel Margin="0,0,0,4">
+                                    <Button Style="{DynamicResource QuietButton}" Content="Edit" DockPanel.Dock="Right"
+                                            Padding="4,0" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                                            AutomationProperties.Name="Edit global variables"
+                                            Click="QuickLookEditGlobals_Click"/>
+                                    <TextBlock Text="Globals" FontWeight="SemiBold" FontSize="12"
+                                               Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock Text="No global variables defined." Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,0"
+                                           Visibility="{Binding Variables.HasGlobals, Converter={StaticResource InvertedBool}}"/>
+                                <ItemsControl ItemsSource="{Binding Variables.GlobalVars}" Margin="0,2,0,0"
+                                              Visibility="{Binding Variables.HasGlobals, Converter={StaticResource BoolToVisibility}}"
+                                              ItemTemplate="{StaticResource QuickLookVariableRowTemplate}"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Popup>
                 <Grid>
                     <ComboBox x:Name="EnvironmentPicker" ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"
                               AutomationProperties.Name="Active environment"
