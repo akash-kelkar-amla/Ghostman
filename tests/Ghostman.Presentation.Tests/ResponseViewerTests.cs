@@ -101,6 +101,55 @@ public class ResponseViewerTests
         Assert.Equal(1, raised);
     }
 
+    [Fact]
+    public void Tree_nodes_have_parent_references_wired()
+    {
+        var root = JsonTreeBuilder.Build(Json)!;
+        Assert.Null(root.Parent);
+
+        var users = root.Children[0];
+        Assert.Same(root, users.Parent);
+
+        var user0 = users.Children[0];
+        Assert.Same(users, user0.Parent);
+
+        var id = user0.Children[0];
+        Assert.Same(user0, id.Parent);
+    }
+
+    [Fact]
+    public void Tree_nodes_notify_when_match_flags_change()
+    {
+        var node = new JsonTreeNode("key", JsonValueKind.String, "\"val\"");
+        var matchCount = 0;
+        var currentMatchCount = 0;
+        node.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(JsonTreeNode.IsMatch)) matchCount++;
+            if (e.PropertyName == nameof(JsonTreeNode.IsCurrentMatch)) currentMatchCount++;
+        };
+
+        node.IsMatch = true;
+        node.IsMatch = true;
+        Assert.Equal(1, matchCount);
+
+        node.IsCurrentMatch = true;
+        node.IsCurrentMatch = true;
+        Assert.Equal(1, currentMatchCount);
+    }
+
+    [Fact]
+    public void Tree_nodes_Matches_evaluates_key_and_value()
+    {
+        var node = new JsonTreeNode("userName", JsonValueKind.String, "\"JohnDoe\"");
+
+        Assert.True(node.Matches("username"));
+        Assert.True(node.Matches("johndoe"));
+        Assert.True(node.Matches("name"));
+        Assert.True(node.Matches("doe"));
+        Assert.False(node.Matches("xyz"));
+    }
+
     // ---- Pretty / Raw ----
 
     [Fact]
@@ -373,18 +422,108 @@ public class ResponseViewerTests
     }
 
     [Fact]
-    public void Search_is_off_in_tree_view_and_back_on_after_leaving_it()
+    public void Search_works_in_tree_view_and_navigates_matches()
     {
-        var vm = Shown("ab ab");
-        vm.SearchText = "ab";
+        var vm = Shown("{\"users\":[{\"name\":\"ann\"},{\"name\":\"bob\"}],\"count\":2}");
+        vm.ViewMode = ResponseView.Tree;
+
+        vm.SearchText = "name";
+        Assert.Equal(2, vm.MatchCount);
+        Assert.Equal("1 of 2", vm.SearchSummary);
+        Assert.Null(vm.HighlightSpan);
+        Assert.NotNull(vm.CurrentTreeMatch);
+        Assert.Equal("name", vm.CurrentTreeMatch!.Label);
+
+        var root = vm.JsonTree.Single();
+        var users = root.Children[0];
+        var annName = users.Children[0].Children[0];
+        var bobName = users.Children[1].Children[0];
+
+        Assert.True(annName.IsMatch);
+        Assert.True(annName.IsCurrentMatch);
+        Assert.True(bobName.IsMatch);
+        Assert.False(bobName.IsCurrentMatch);
+
+        // Next wraps and changes current match
+        vm.NextMatchCommand.Execute(null);
+        Assert.Equal("2 of 2", vm.SearchSummary);
+        Assert.False(annName.IsCurrentMatch);
+        Assert.True(bobName.IsCurrentMatch);
+
+        vm.NextMatchCommand.Execute(null);
+        Assert.Equal("1 of 2", vm.SearchSummary);
+        Assert.True(annName.IsCurrentMatch);
+
+        vm.PreviousMatchCommand.Execute(null);
+        Assert.Equal("2 of 2", vm.SearchSummary);
+        Assert.True(bobName.IsCurrentMatch);
+    }
+
+    [Fact]
+    public void Search_in_tree_view_auto_expands_collapsed_ancestors()
+    {
+        var vm = Shown("{\"level1\":{\"level2\":{\"level3\":{\"target\":\"found\"}}}}");
+        vm.ViewMode = ResponseView.Tree;
+
+        vm.CollapseAllCommand.Execute(null);
+        var root = vm.JsonTree.Single();
+        var l1 = root.Children[0];
+        var l2 = l1.Children[0];
+        var l3 = l2.Children[0];
+        var target = l3.Children[0];
+
+        Assert.False(l1.IsExpanded);
+        Assert.False(l2.IsExpanded);
+        Assert.False(l3.IsExpanded);
+
+        vm.SearchText = "found";
+        Assert.Equal(1, vm.MatchCount);
+        Assert.True(target.IsMatch);
+        Assert.True(target.IsCurrentMatch);
+
+        // Ancestors are now auto-expanded so the match is visible
+        Assert.True(root.IsExpanded);
+        Assert.True(l1.IsExpanded);
+        Assert.True(l2.IsExpanded);
+        Assert.True(l3.IsExpanded);
+    }
+
+    [Fact]
+    public void Search_switches_between_tree_and_text_views()
+    {
+        var vm = Shown("{\"key\":\"value\"}");
+        vm.SearchText = "value";
+
+        Assert.Equal(1, vm.MatchCount);
+        Assert.NotNull(vm.HighlightSpan);
 
         vm.ViewMode = ResponseView.Tree;
-        Assert.Equal(0, vm.MatchCount);
-        Assert.Equal("", vm.SearchSummary);
+        Assert.Equal(1, vm.MatchCount);
+        Assert.Equal("1 of 1", vm.SearchSummary);
         Assert.Null(vm.HighlightSpan);
+        Assert.NotNull(vm.CurrentTreeMatch);
+        Assert.True(vm.CurrentTreeMatch!.IsCurrentMatch);
+
+        vm.ViewMode = ResponseView.Pretty;
+        Assert.Equal(1, vm.MatchCount);
+        Assert.NotNull(vm.HighlightSpan);
+        Assert.Null(vm.CurrentTreeMatch);
+    }
+
+    [Fact]
+    public void Non_json_in_tree_view_shows_no_matches_when_searched()
+    {
+        var vm = Shown("ab ab");
+        vm.ViewMode = ResponseView.Tree;
+        vm.SearchText = "ab";
+
+        Assert.Equal(0, vm.MatchCount);
+        Assert.Equal("No matches", vm.SearchSummary);
+        Assert.Null(vm.CurrentTreeMatch);
 
         vm.ViewMode = ResponseView.Pretty;
         Assert.Equal(2, vm.MatchCount);
+        Assert.Equal("1 of 2", vm.SearchSummary);
     }
 
     [Fact]

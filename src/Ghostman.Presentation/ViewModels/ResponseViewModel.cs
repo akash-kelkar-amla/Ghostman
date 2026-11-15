@@ -22,6 +22,7 @@ public class ResponseViewModel : ObservableObject
     SavedResponse? selectedSaved;
     ResponseView viewMode = ResponseView.Pretty;
     readonly List<int> matches = new();
+    readonly List<JsonTreeNode> treeMatches = new();
     int currentMatch = -1;
     ColouredText? coloured;
 
@@ -144,38 +145,104 @@ public class ResponseViewModel : ObservableObject
         set { if (Set(ref searchText, value)) RecomputeMatches(); }
     }
 
-    public int MatchCount => matches.Count;
+    public int MatchCount => IsTextView ? matches.Count : treeMatches.Count;
 
     /// <summary>"3 of 12", "No matches", or blank when nothing is being searched.</summary>
     public string SearchSummary =>
-        searchText == "" || !IsTextView ? "" :
-        matches.Count == 0 ? "No matches" :
-        $"{currentMatch + 1} of {matches.Count}{(matches.Count >= MaxMatches ? "+" : "")}";
+        searchText == "" ? "" :
+        MatchCount == 0 ? "No matches" :
+        $"{currentMatch + 1} of {MatchCount}{(MatchCount >= MaxMatches ? "+" : "")}";
 
-    /// <summary>The current match, for the view to select and scroll to; null when there is none.</summary>
-    public TextSpan? HighlightSpan => currentMatch < 0 ? null : new TextSpan(matches[currentMatch], searchText.Length);
+    /// <summary>The current match, for the view to select and scroll to; null when there is none or in Tree view.</summary>
+    public TextSpan? HighlightSpan => IsTextView && currentMatch >= 0 && currentMatch < matches.Count ? new TextSpan(matches[currentMatch], searchText.Length) : null;
+
+    /// <summary>The current matching tree node in Tree view; null when none or not in Tree view.</summary>
+    public JsonTreeNode? CurrentTreeMatch => IsTreeView && currentMatch >= 0 && currentMatch < treeMatches.Count ? treeMatches[currentMatch] : null;
 
     public RelayCommand NextMatchCommand { get; }
     public RelayCommand PreviousMatchCommand { get; }
 
     void StepMatch(int direction)
     {
-        if (matches.Count == 0) return;
-        currentMatch = (currentMatch + direction + matches.Count) % matches.Count;
-        RaiseSearchState();
+        if (IsTextView)
+        {
+            if (matches.Count == 0) return;
+            currentMatch = (currentMatch + direction + matches.Count) % matches.Count;
+            RaiseSearchState();
+        }
+        else if (IsTreeView)
+        {
+            if (treeMatches.Count == 0) return;
+            treeMatches[currentMatch].IsCurrentMatch = false;
+            currentMatch = (currentMatch + direction + treeMatches.Count) % treeMatches.Count;
+            var next = treeMatches[currentMatch];
+            next.IsCurrentMatch = true;
+            EnsureAncestorsExpanded(next);
+            RaiseSearchState();
+        }
     }
 
     void RecomputeMatches()
     {
         matches.Clear();
+        ClearTreeMatches();
         currentMatch = -1;
-        if (searchText != "" && IsTextView)
+
+        if (searchText != "")
         {
-            for (var at = 0; matches.Count < MaxMatches && (at = body.IndexOf(searchText, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += searchText.Length)
-                matches.Add(at);
-            if (matches.Count > 0) currentMatch = 0;
+            if (IsTextView)
+            {
+                for (var at = 0; matches.Count < MaxMatches && (at = body.IndexOf(searchText, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += searchText.Length)
+                    matches.Add(at);
+                if (matches.Count > 0) currentMatch = 0;
+            }
+            else if (IsTreeView && JsonTree.Count > 0)
+            {
+                FindTreeMatches();
+                if (treeMatches.Count > 0)
+                {
+                    currentMatch = 0;
+                    treeMatches[0].IsCurrentMatch = true;
+                }
+            }
         }
+
         RaiseSearchState();
+    }
+
+    void ClearTreeMatches()
+    {
+        foreach (var node in treeMatches)
+        {
+            node.IsMatch = false;
+            node.IsCurrentMatch = false;
+        }
+        treeMatches.Clear();
+    }
+
+    void FindTreeMatches()
+    {
+        foreach (var root in JsonTree)
+            Traverse(root);
+
+        void Traverse(JsonTreeNode node)
+        {
+            if (treeMatches.Count >= MaxMatches) return;
+            if (node.Matches(searchText))
+            {
+                node.IsMatch = true;
+                treeMatches.Add(node);
+                EnsureAncestorsExpanded(node);
+            }
+            foreach (var child in node.Children)
+                Traverse(child);
+        }
+    }
+
+    static void EnsureAncestorsExpanded(JsonTreeNode node)
+    {
+        for (var p = node.Parent; p != null; p = p.Parent)
+            p.IsExpanded = true;
     }
 
     void RaiseSearchState()
@@ -183,6 +250,7 @@ public class ResponseViewModel : ObservableObject
         Raise(nameof(MatchCount));
         Raise(nameof(SearchSummary));
         Raise(nameof(HighlightSpan));
+        Raise(nameof(CurrentTreeMatch));
     }
 
     // ---- script results (ADR 0035): kept with the live response in memory, never saved ----
