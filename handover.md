@@ -89,6 +89,7 @@ and the menu binds through `PlacementTarget.Tag` (nested submenu items go via th
 | Response viewer | Pretty / Raw / Tree (expand/collapse all, 5000-node cap), Copy, find in body (next/prev, wrap, count), export what is shown; fixes for wheel scrolling | #9 / 0009 |
 | Coloured JSON | Pretty is colour-coded in a RichTextBox; search match is a yellow background that scrolls into view; readable escapes; bodies > 200k chars fall back to a plain box | #10 / 0010 |
 | Bulk edit | Multi-line plain text editing (`key:value`) for Query Params and Headers; `//` comments disable rows; two-way sync with key-value grid; preserves descriptions | ADR 0039 |
+| Vertical layout optimization | Eliminates editor cramping at 820x520; replaces script banners with info tooltips; conditional Query Params header; adaptive 2:1 empty response split; MinHeight="80" on script/body editors; ScrollViewer fallback | QA-045, ADR 0040 |
 
 Everything above is also described for users in `README.md`.
 
@@ -163,6 +164,11 @@ Things that are easy to get wrong:
 7. The upload file streams are owned by the request message: `RequestExecutor` disposes it (`using var message`) and
    `RequestBuilder` disposes a half-built form when a later file fails to open, so no file stays locked.
 8. A broad `git checkout -- .` once discarded uncommitted work; restore single files explicitly.
+9. **`ScrollViewer` measures children with infinite vertical height.** If an inner multi-line text editor or nested
+   tab control relies on default auto-sizing inside a `ScrollViewer`, it measures to all lines of text and removes its
+   internal scrollbars. Binding `Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"`
+   combined with `MinHeight="80"` (or `120`) ensures the control fits the available viewport and exercises its internal
+   scrolling at standard sizes, while enabling outer scrolling when the viewport drops below usable limits (ADR 0040).
 
 ## 9. Known limitations and deliberate omissions
 

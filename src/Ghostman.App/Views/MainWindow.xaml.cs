@@ -22,12 +22,16 @@ public partial class MainWindow : Window
         ThemeManager.Use(vm.Theme);
         ThemeManager.Attach(this);
         ApplyPaneLayout(vm.IsSideBySide);
+        OnResponseViewModelChanged();
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme);
             if (e.PropertyName is nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide))
                 ApplyPaneLayout(vm.IsSideBySide);
+            if (e.PropertyName == nameof(MainViewModel.Response))
+                OnResponseViewModelChanged();
         };
+        ResponseSplitter.DragDelta += (_, _) => RecordSplitRatio();
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
         vm.Environments.EditRequested = () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
         // Globals open from the Environments dialog, so the owner is whichever window is active.
@@ -223,6 +227,34 @@ public partial class MainWindow : Window
         }
     }
 
+    ResponseViewModel? activeResponseVm;
+
+    void OnResponseViewModelChanged()
+    {
+        if (activeResponseVm != null)
+            activeResponseVm.PropertyChanged -= OnResponsePropertyChanged;
+
+        activeResponseVm = vm.Response;
+        if (activeResponseVm != null)
+            activeResponseVm.PropertyChanged += OnResponsePropertyChanged;
+
+        UpdateSplitAllocation();
+    }
+
+    void OnResponsePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ResponseViewModel.HasResponse))
+            UpdateSplitAllocation();
+    }
+
+    void UpdateSplitAllocation()
+    {
+        if (vm.IsSideBySide || vm.StackedSplitRatio != null) return;
+        var reqRatio = vm.Response.HasResponse ? 1.0 : 2.0;
+        WorkspaceRow0.Height = new GridLength(reqRatio, GridUnitType.Star);
+        WorkspaceRow2.Height = new GridLength(1.0, GridUnitType.Star);
+    }
+
     void ApplyPaneLayout(bool isSideBySide)
     {
         if (WorkspaceGrid == null || ResponseSplitter == null || RequestPane == null || ResponsePane == null) return;
@@ -268,12 +300,20 @@ public partial class MainWindow : Window
             WorkspaceCol2.Width = new GridLength(0);
             WorkspaceCol2.MinWidth = 0;
 
-            var ratio = vm.StackedSplitRatio ?? 0.5;
-            WorkspaceRow0.Height = new GridLength(ratio, GridUnitType.Star);
+            if (vm.StackedSplitRatio is { } userRatio)
+            {
+                WorkspaceRow0.Height = new GridLength(userRatio, GridUnitType.Star);
+                WorkspaceRow2.Height = new GridLength(1 - userRatio, GridUnitType.Star);
+            }
+            else
+            {
+                var reqRatio = vm.Response.HasResponse ? 1.0 : 2.0;
+                WorkspaceRow0.Height = new GridLength(reqRatio, GridUnitType.Star);
+                WorkspaceRow2.Height = new GridLength(1.0, GridUnitType.Star);
+            }
             WorkspaceRow0.MinHeight = 120;
             WorkspaceRow1.Height = GridLength.Auto;
             WorkspaceRow1.MinHeight = 0;
-            WorkspaceRow2.Height = new GridLength(1 - ratio, GridUnitType.Star);
             WorkspaceRow2.MinHeight = 120;
 
             Grid.SetRow(RequestPane, 0);

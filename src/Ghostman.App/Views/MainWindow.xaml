@@ -297,7 +297,7 @@
         <!-- Request / response -->
         <Grid x:Name="WorkspaceGrid" Grid.Column="2" Margin="12">
             <Grid.RowDefinitions>
-                <RowDefinition x:Name="WorkspaceRow0" Height="*" MinHeight="120"/>
+                <RowDefinition x:Name="WorkspaceRow0" Height="2*" MinHeight="120"/>
                 <RowDefinition x:Name="WorkspaceRow1" Height="Auto"/>
                 <RowDefinition x:Name="WorkspaceRow2" Height="*" MinHeight="120"/>
             </Grid.RowDefinitions>
@@ -400,7 +400,7 @@
                 </Grid>
             </DockPanel>
             <!-- A grid, not a dock panel: in a narrow window the URL box keeps a usable minimum. -->
-            <Grid Margin="0,4,0,10" MinHeight="36">
+            <Grid Margin="0,3,0,6" MinHeight="36">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*" MinWidth="110"/>
@@ -440,64 +440,77 @@
                         </StackPanel>
                     </TabItem.Header>
                     <!-- Query params, then (when the URL has /:name segments) their values under Path Params (ADR 0025). -->
-                    <Grid>
-                        <!-- Without path params the query grid fills the tab; with them it takes only the room its rows need
-                             (up to a cap, then it scrolls), so Path Params sits right under it. -->
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition>
-                                <RowDefinition.Style>
-                                    <Style TargetType="RowDefinition">
-                                        <Setter Property="Height" Value="*"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True"><Setter Property="Height" Value="Auto"/></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </RowDefinition.Style>
-                            </RowDefinition>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Margin="2,4,0,4">
-                            <TextBlock Text="Query Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                            <Button x:Name="ParamsBulkEditButton" Style="{DynamicResource QuietButton}" Content="{Binding Editor.ParamsBulkButtonText}" Command="{Binding Editor.ToggleParamsBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2" FontSize="11" Margin="0,0,4,0"/>
-                        </DockPanel>
-                        <Border Grid.Row="1" Visibility="{Binding Editor.IsParamsBulkEdit, Converter={StaticResource InvertedBool}}">
-                            <Border.Style>
-                                <Style TargetType="Border">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="MinHeight" Value="120"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True"><Setter Property="MaxHeight" Value="230"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True">
+                                            <Setter Property="MinHeight" Value="240"/>
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Border.Style>
-                            <DataGrid x:Name="ParamsGrid" ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
+                            </Grid.Style>
+                            <!-- Without path params the query grid fills the tab; with them it takes only the room its rows need
+                                 (up to a cap, then it scrolls), so Path Params sits right under it. -->
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition>
+                                    <RowDefinition.Style>
+                                        <Style TargetType="RowDefinition">
+                                            <Setter Property="Height" Value="*"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True"><Setter Property="Height" Value="Auto"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </RowDefinition.Style>
+                                </RowDefinition>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="2,2,0,3">
+                                <TextBlock x:Name="QueryParamsHeader" Text="Query Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                           Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}"/>
+                                <Button x:Name="ParamsBulkEditButton" Style="{DynamicResource QuietButton}" Content="{Binding Editor.ParamsBulkButtonText}" Command="{Binding Editor.ToggleParamsBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2" FontSize="11" Margin="0,0,4,0"/>
+                            </DockPanel>
+                            <Border Grid.Row="1" Visibility="{Binding Editor.IsParamsBulkEdit, Converter={StaticResource InvertedBool}}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Editor.HasPathVariables}" Value="True"><Setter Property="MaxHeight" Value="230"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DataGrid x:Name="ParamsGrid" ItemsSource="{Binding Editor.Params}" AutoGenerateColumns="False" CanUserAddRows="True">
+                                    <DataGrid.Columns>
+                                        <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
+                                        <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                                        <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                                        <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Border>
+                            <TextBox x:Name="ParamsBulkTextBox" Grid.Row="1" Style="{DynamicResource MonoTextBox}"
+                                     Text="{Binding Editor.ParamsBulkText, UpdateSourceTrigger=PropertyChanged}"
+                                     Visibility="{Binding Editor.IsParamsBulkEdit, Converter={StaticResource BoolToVisibility}}"
+                                     AcceptsReturn="True" AcceptsTab="True" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="PathParamsHeader" Grid.Row="2" Text="Path Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,10,0,4"
+                                       ToolTip="Values for the :name segments in the URL; they replace those segments when the request is sent"
+                                       Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}"/>
+                            <DataGrid x:Name="PathParamsGrid" Grid.Row="3" MaxHeight="180" ItemsSource="{Binding Editor.PathVariables}" AutoGenerateColumns="False"
+                                      CanUserAddRows="False" CanUserDeleteRows="False"
+                                      Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
-                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
-                                    <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*"/>
+                                    <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*" IsReadOnly="True">
+                                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Margin" Value="6,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                     <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
                                     <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                        </Border>
-                        <TextBox x:Name="ParamsBulkTextBox" Grid.Row="1" Style="{DynamicResource MonoTextBox}"
-                                 Text="{Binding Editor.ParamsBulkText, UpdateSourceTrigger=PropertyChanged}"
-                                 Visibility="{Binding Editor.IsParamsBulkEdit, Converter={StaticResource BoolToVisibility}}"
-                                 AcceptsReturn="True" AcceptsTab="True" Margin="0,2,0,0"/>
-                        <TextBlock x:Name="PathParamsHeader" Grid.Row="2" Text="Path Params" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="2,10,0,4"
-                                   ToolTip="Values for the :name segments in the URL; they replace those segments when the request is sent"
-                                   Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}"/>
-                        <DataGrid x:Name="PathParamsGrid" Grid.Row="3" MaxHeight="180" ItemsSource="{Binding Editor.PathVariables}" AutoGenerateColumns="False"
-                                  CanUserAddRows="False" CanUserDeleteRows="False"
-                                  Visibility="{Binding Editor.HasPathVariables, Converter={StaticResource BoolToVisibility}}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="*" IsReadOnly="True">
-                                    <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Margin" Value="6,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style></DataGridTextColumn.ElementStyle>
-                                </DataGridTextColumn>
-                                <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
-                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                    </Grid>
+                        </Grid>
+                    </ScrollViewer>
                 </TabItem>
                 <TabItem AutomationProperties.Name="Headers">
                     <TabItem.Header>
@@ -506,29 +519,31 @@
                             <Ellipse x:Name="HeadersDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasHeaders, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Margin="2,4,0,4">
-                            <TextBlock Text="Headers" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                            <Button x:Name="HeadersBulkEditButton" Style="{DynamicResource QuietButton}" Content="{Binding Editor.HeadersBulkButtonText}" Command="{Binding Editor.ToggleHeadersBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2" FontSize="11" Margin="0,0,4,0"/>
-                        </DockPanel>
-                        <DataGrid x:Name="HeadersGrid" Grid.Row="1" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True"
-                                  Visibility="{Binding Editor.IsHeadersBulkEdit, Converter={StaticResource InvertedBool}}">
-                            <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
-                                <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*" OffersHeaderNames="True"/>
-                                <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
-                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                        <TextBox x:Name="HeadersBulkTextBox" Grid.Row="1" Style="{DynamicResource MonoTextBox}"
-                                 Text="{Binding Editor.HeadersBulkText, UpdateSourceTrigger=PropertyChanged}"
-                                 Visibility="{Binding Editor.IsHeadersBulkEdit, Converter={StaticResource BoolToVisibility}}"
-                                 AcceptsReturn="True" AcceptsTab="True" Margin="0,2,0,0"/>
-                    </Grid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid MinHeight="120" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="2,2,0,3">
+                                <TextBlock Text="Headers" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                                <Button x:Name="HeadersBulkEditButton" Style="{DynamicResource QuietButton}" Content="{Binding Editor.HeadersBulkButtonText}" Command="{Binding Editor.ToggleHeadersBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2" FontSize="11" Margin="0,0,4,0"/>
+                            </DockPanel>
+                            <DataGrid x:Name="HeadersGrid" Grid.Row="1" ItemsSource="{Binding Editor.Headers}" AutoGenerateColumns="False" CanUserAddRows="True"
+                                      Visibility="{Binding Editor.IsHeadersBulkEdit, Converter={StaticResource InvertedBool}}">
+                                <DataGrid.Columns>
+                                    <DataGridCheckBoxColumn Header="" Binding="{Binding Enabled}"/>
+                                    <views:VariableTextColumn Header="Key" Binding="{Binding Key}" Width="*" OffersHeaderNames="True"/>
+                                    <views:VariableTextColumn Header="Value" Binding="{Binding Value}" Width="2*"/>
+                                    <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBox x:Name="HeadersBulkTextBox" Grid.Row="1" Style="{DynamicResource MonoTextBox}"
+                                     Text="{Binding Editor.HeadersBulkText, UpdateSourceTrigger=PropertyChanged}"
+                                     Visibility="{Binding Editor.IsHeadersBulkEdit, Converter={StaticResource BoolToVisibility}}"
+                                     AcceptsReturn="True" AcceptsTab="True" Margin="0,2,0,0"/>
+                        </Grid>
+                    </ScrollViewer>
                 </TabItem>
                 <TabItem AutomationProperties.Name="Authorization">
                     <TabItem.Header>
@@ -547,26 +562,28 @@
                             <Ellipse x:Name="BodyDot" Style="{StaticResource MarkDot}" Visibility="{Binding Editor.HasBody, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,4">
-                            <ComboBox x:Name="BodyTypePicker" Width="200"
-                                      ItemsSource="{x:Static vm:RequestEditorViewModel.BodyTypes}" SelectedItem="{Binding Editor.BodyType}"
-                                      ToolTip="Raw text/JSON, x-www-form-urlencoded fields, or multipart form-data with files"/>
-                            <ComboBox x:Name="RawLanguagePicker" Width="120" Margin="6,0,0,0"
-                                      ItemsSource="{x:Static vm:RequestEditorViewModel.RawLanguages}" SelectedItem="{Binding Editor.RawLanguage}"
-                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
-                                      ToolTip="Language of the raw body; sets its Content-Type. Auto picks JSON or text from the content."/>
-                            <Button x:Name="BeautifyButton" Content="Beautify" Margin="6,0,0,0" Command="{Binding Editor.BeautifyCommand}"
-                                    Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Indent the body (JSON or XML). {{variables}} are kept."/>
-                            <TextBlock x:Name="BeautifyMessage" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
-                                       Text="{Binding Editor.BeautifyMessage}" Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
-                        </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <DockPanel MinHeight="120" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,3">
+                                <ComboBox x:Name="BodyTypePicker" Width="200"
+                                          ItemsSource="{x:Static vm:RequestEditorViewModel.BodyTypes}" SelectedItem="{Binding Editor.BodyType}"
+                                          ToolTip="Raw text/JSON, x-www-form-urlencoded fields, or multipart form-data with files"/>
+                                <ComboBox x:Name="RawLanguagePicker" Width="120" Margin="6,0,0,0"
+                                          ItemsSource="{x:Static vm:RequestEditorViewModel.RawLanguages}" SelectedItem="{Binding Editor.RawLanguage}"
+                                          Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
+                                          ToolTip="Language of the raw body; sets its Content-Type. Auto picks JSON or text from the content."/>
+                                <Button x:Name="BeautifyButton" Content="Beautify" Margin="6,0,0,0" Command="{Binding Editor.BeautifyCommand}"
+                                        Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Indent the body (JSON or XML). {{variables}} are kept."/>
+                                <TextBlock x:Name="BeautifyMessage" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                           Text="{Binding Editor.BeautifyMessage}" Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
+                            </StackPanel>
                         <Grid>
                             <!-- The body is a plain TextBox. When its language has colours the box turns transparent and a read-only coloured copy
                                  shows through from underneath (same font and insets, scrolled in step by the window code). -->
                             <RichTextBox x:Name="RawBodyColoured" IsReadOnly="True" IsHitTestVisible="False" IsTabStop="False" Focusable="False"
                                          FontFamily="{DynamicResource MonoFont}" Padding="3" BorderBrush="{DynamicResource BorderBrushX}"
+                                         MinHeight="80"
                                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Hidden"
                                          mvvm:ColouredTextBehavior.NoWrap="True"
                                          mvvm:ColouredTextBehavior.Source="{Binding Editor.BodyColoured}">
@@ -586,6 +603,7 @@
                                 </RichTextBox.Style>
                             </RichTextBox>
                             <views:VariableTextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
+                                     MinHeight="80"
                                      Tag="{Binding Editor.UseColouredBody}" AcceptsTab="True"
                                      Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                             <DataGrid x:Name="UrlEncodedGrid" ItemsSource="{Binding Editor.UrlEncodedFields}" AutoGenerateColumns="False" CanUserAddRows="True"
@@ -618,6 +636,7 @@
                             </DataGrid>
                         </Grid>
                     </DockPanel>
+                    </ScrollViewer>
                 </TabItem>
                 <!-- JavaScript run around the send (ADR 0035). The dot says a script is there; Ctrl+Space suggests gm members. -->
                 <TabItem x:Name="ScriptsTab" AutomationProperties.Name="Scripts">
@@ -628,35 +647,50 @@
                                      Visibility="{Binding Editor.HasScripts, Converter={StaticResource BoolToVisibility}}"/>
                         </StackPanel>
                     </TabItem.Header>
-                    <TabControl x:Name="ScriptKindTabs" Margin="0,4,0,0">
-                        <TabItem x:Name="PreRequestScriptTab" Header="Pre-request">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
-                                           Text="Runs before the request is sent; variables it sets are used by this request. A failing script stops the send. Ctrl+Space suggests."/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <TabControl x:Name="ScriptKindTabs" Margin="0,1,0,0" MinHeight="120" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                            <TabControl.Resources>
+                                <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+                                    <Setter Property="Padding" Value="8,3,8,3"/>
+                                </Style>
+                            </TabControl.Resources>
+                            <TabItem x:Name="PreRequestScriptTab">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Pre-request"/>
+                                        <TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="6,1,0,0" VerticalAlignment="Center"
+                                                   ToolTip="Runs before the request is sent; variables it sets are used by this request. A failing script stops the send. Ctrl+Space suggests."/>
+                                    </StackPanel>
+                                </TabItem.Header>
                                 <Grid>
                                     <!-- Coloured like the raw body: the box turns transparent over a coloured copy of the script. -->
                                     <RichTextBox x:Name="PreRequestScriptColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
                                                  mvvm:ColouredTextBehavior.Source="{Binding Editor.PreRequestScriptColoured}"/>
                                     <views:ScriptTextBox x:Name="PreRequestScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
+                                                         MinHeight="80"
                                                          Text="{Binding Editor.PreRequestScript, UpdateSourceTrigger=PropertyChanged}"
                                                          Tag="{Binding Editor.PreRequestScriptColoured, Converter={StaticResource NotNull}}"/>
                                 </Grid>
-                            </DockPanel>
-                        </TabItem>
-                        <TabItem x:Name="PostResponseScriptTab" Header="Post-response">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
-                                           Text="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console. Ctrl+Space suggests."/>
+                            </TabItem>
+                            <TabItem x:Name="PostResponseScriptTab">
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Post-response"/>
+                                        <TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="6,1,0,0" VerticalAlignment="Center"
+                                                   ToolTip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console. Ctrl+Space suggests."/>
+                                    </StackPanel>
+                                </TabItem.Header>
                                 <Grid>
                                     <RichTextBox x:Name="PostResponseScriptColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
                                                  mvvm:ColouredTextBehavior.Source="{Binding Editor.PostResponseScriptColoured}"/>
                                     <views:ScriptTextBox x:Name="PostResponseScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
+                                                         MinHeight="80"
                                                          Text="{Binding Editor.PostResponseScript, UpdateSourceTrigger=PropertyChanged}"
                                                          Tag="{Binding Editor.PostResponseScriptColoured, Converter={StaticResource NotNull}}"/>
                                 </Grid>
-                            </DockPanel>
-                        </TabItem>
-                    </TabControl>
+                            </TabItem>
+                        </TabControl>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
             </Grid>
@@ -667,16 +701,25 @@
                           ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                           Background="Transparent" Cursor="SizeNS"
                           ToolTip="Drag to resize the response pane">
-                <GridSplitter.Style>
-                    <Style TargetType="GridSplitter">
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Style.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border Background="Transparent">
+                            <Border x:Name="Line" Background="{DynamicResource BorderBrushX}"
+                                    Height="2" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="ResizeDirection" Value="Columns">
+                                <Setter TargetName="Line" Property="Height" Value="NaN"/>
+                                <Setter TargetName="Line" Property="Width" Value="2"/>
+                                <Setter TargetName="Line" Property="HorizontalAlignment" Value="Center"/>
+                                <Setter TargetName="Line" Property="VerticalAlignment" Value="Stretch"/>
                             </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </GridSplitter.Style>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </GridSplitter.Template>
             </GridSplitter>
 
             <!-- Response section: status header + tabs -->
@@ -686,7 +729,7 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <!-- Response header: the status leads; saved-response tools sit on the right. -->
-                <DockPanel Grid.Row="0" Margin="0,4,0,4">
+                <DockPanel Grid.Row="0" Margin="0,4,0,3">
                     <Button DockPanel.Dock="Right" x:Name="ExportResponseButton" Style="{DynamicResource IconButton}" Content="&#xEDE1;" Margin="4,0,0,0"
                             IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}" ToolTip="Export the response body to a file"/>
                     <Button DockPanel.Dock="Right" x:Name="SaveResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74E;" Margin="4,0,0,0"

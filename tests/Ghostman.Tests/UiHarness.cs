@@ -15,8 +15,10 @@ static class UiHarness
 {
     class MemoryStore : IAppDataStore
     {
-        public AppData Load() => new();
-        public void Save(AppData d) { }
+        private AppData _data;
+        public MemoryStore(AppData? initial = null) => _data = initial ?? new();
+        public AppData Load() => _data;
+        public void Save(AppData d) => _data = d;
     }
 
     public static void OnSta(Action action)
@@ -54,6 +56,27 @@ static class UiHarness
         {
             body ??= BigJson(300);
             vm.Response.Show(new ResponseResult(200, "OK", 1, body.Length, "", body, null));
+            Pump(window);
+            test(window, vm);
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>Shows the main window at 820 x 520 without a response (fresh launch) and runs the test.</summary>
+    public static void InCompactWindow(Action<Window, MainViewModel> test, ThemeChoice theme = ThemeChoice.Light) => OnSta(() =>
+    {
+        var appData = new AppData { Theme = theme };
+        var store = new MemoryStore(appData);
+        var vm = new MainViewModel(store, new RequestExecutor(new HttpClient()));
+        var window = new MainWindow(vm)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = 0, Width = 820, Height = 520, ShowInTaskbar = false,
+        };
+        vm.Environments.EditRequested = null;
+        vm.Variables.EditRequested = null;
+        window.Show();
+        try
+        {
             Pump(window);
             test(window, vm);
         }
