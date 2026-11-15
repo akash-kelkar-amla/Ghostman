@@ -24,7 +24,11 @@ public static class JsonTreeBuilder
             using var doc = JsonDocument.Parse(json);
             var budget = maxNodes;
             var root = Convert("root", doc.RootElement, 0, ref budget);
-            if (budget < 0) root.Children.Add(new JsonTreeNode("…", JsonValueKind.String, $"truncated after {maxNodes} nodes"));
+            if (budget < 0)
+            {
+                var trunc = new JsonTreeNode("…", JsonValueKind.String, $"truncated after {maxNodes} nodes") { Parent = root };
+                root.Children.Add(trunc);
+            }
             return root;
         }
         catch (JsonException) { return null; }
@@ -40,7 +44,9 @@ public static class JsonTreeBuilder
                 foreach (var p in e.EnumerateObject())
                 {
                     if (budget <= 0) { budget = -1; break; }
-                    obj.Children.Add(Convert(p.Name, p.Value, depth + 1, ref budget));
+                    var child = Convert(p.Name, p.Value, depth + 1, ref budget);
+                    child.Parent = obj;
+                    obj.Children.Add(child);
                 }
                 return obj;
             case JsonValueKind.Array:
@@ -49,7 +55,9 @@ public static class JsonTreeBuilder
                 foreach (var item in e.EnumerateArray())
                 {
                     if (budget <= 0) { budget = -1; break; }
-                    arr.Children.Add(Convert($"[{i++}]", item, depth + 1, ref budget));
+                    var child = Convert($"[{i++}]", item, depth + 1, ref budget);
+                    child.Parent = arr;
+                    arr.Children.Add(child);
                 }
                 return arr;
             case JsonValueKind.String:

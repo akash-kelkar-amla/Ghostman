@@ -922,15 +922,14 @@
                                 <Button x:Name="ExpandAllButton" Style="{DynamicResource QuietButton}" Content="Expand all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.ExpandAllCommand}"/>
                                 <Button x:Name="CollapseAllButton" Style="{DynamicResource QuietButton}" Content="Collapse all" Padding="8,0" Margin="0,0,4,0" Command="{Binding Response.CollapseAllCommand}"/>
                             </StackPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-                                        Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <TextBlock x:Name="SearchSummary" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" Text="{Binding Response.SearchSummary}"/>
                                 <Button x:Name="PreviousMatchButton" Style="{DynamicResource IconButton}" Content="&#xE70E;" Command="{Binding Response.PreviousMatchCommand}" ToolTip="Previous match (Shift+Enter)"/>
                                 <Button x:Name="NextMatchButton" Style="{DynamicResource IconButton}" Content="&#xE70D;" Margin="2,0,0,0" Command="{Binding Response.NextMatchCommand}" ToolTip="Next match (Enter)"/>
                             </StackPanel>
                             <Grid Margin="0,0,6,0">
                                 <TextBox x:Name="SearchBox" Text="{Binding Response.SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                         IsEnabled="{Binding Response.IsTextView}" ToolTip="Find in the body (Enter: next, Shift+Enter: previous)">
+                                         ToolTip="Find in the body (Enter: next, Shift+Enter: previous)">
                                     <TextBox.InputBindings>
                                         <KeyBinding Key="Return" Command="{Binding Response.NextMatchCommand}"/>
                                         <KeyBinding Key="Return" Modifiers="Shift" Command="{Binding Response.PreviousMatchCommand}"/>
@@ -962,7 +961,9 @@
                                      mvvm:TextBoxHighlight.Span="{Binding Response.HighlightSpan}"
                                      Visibility="{Binding Response.UsePlainBox, Converter={StaticResource BoolToVisibility}}"/>
                             <Grid Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
-                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="{DynamicResource MonoFont}" mvvm:ScrollBehavior.WheelScrolls="True">
+                                <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="{DynamicResource MonoFont}"
+                                          mvvm:ScrollBehavior.WheelScrolls="True"
+                                          mvvm:TreeHighlight.CurrentNode="{Binding Response.CurrentTreeMatch}">
                                     <TreeView.ItemContainerStyle>
                                         <Style TargetType="TreeViewItem">
                                             <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
@@ -971,7 +972,18 @@
                                     </TreeView.ItemContainerStyle>
                                     <TreeView.ItemTemplate>
                                         <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                                            <TextBlock Text="{Binding Display}"/>
+                                            <Border x:Name="NodeHighlight" CornerRadius="3" Padding="4,1" Background="Transparent">
+                                                <TextBlock x:Name="NodeText" Text="{Binding Display}"/>
+                                            </Border>
+                                            <HierarchicalDataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsMatch}" Value="True">
+                                                    <Setter TargetName="NodeHighlight" Property="Background" Value="{DynamicResource MatchBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsCurrentMatch}" Value="True">
+                                                    <Setter TargetName="NodeHighlight" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                                    <Setter TargetName="NodeText" Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                                                </DataTrigger>
+                                            </HierarchicalDataTemplate.Triggers>
                                         </HierarchicalDataTemplate>
                                     </TreeView.ItemTemplate>
                                 </TreeView>
