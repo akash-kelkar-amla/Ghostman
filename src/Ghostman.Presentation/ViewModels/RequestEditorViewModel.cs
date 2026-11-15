@@ -22,6 +22,7 @@ public class RequestEditorViewModel : ObservableObject
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
         ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
         Watch();
+        RefreshParentAuthSummary();
     }
 
     public RequestDef Request { get; private set; } = new();
@@ -60,7 +61,8 @@ public class RequestEditorViewModel : ObservableObject
     void Watch()
     {
         Watch(Params); Watch(PathVariables); Watch(Headers); Watch(UrlEncodedFields); Watch(FormDataFields);
-        Auth.PropertyChanged += (_, _) => RaiseContent();
+        Auth.PropertyChanged += (_, _) => { RaiseContent(); RefreshParentAuthSummary(); };
+        Request.PropertyChanged += (_, e) => { if (e?.PropertyName is nameof(RequestDef.FolderId) or "" or null) RefreshParentAuthSummary(); };
     }
 
     void Watch<T>(ObservableCollection<T> rows) where T : KeyValue
@@ -207,6 +209,89 @@ public class RequestEditorViewModel : ObservableObject
     }
     public AuthDef Auth => Request.Auth;
 
+    RequestDef? origin;
+    Collection? collection;
+    Func<Collection?>? getCollection;
+
+    /// <summary>The stored request this editor is editing (null if unsaved or history).</summary>
+    public RequestDef? Origin
+    {
+        get => origin;
+        set
+        {
+            if (origin == value) return;
+            origin = value;
+            Raise();
+            Raise(nameof(IsStoredInCollection));
+            RefreshParentAuthSummary();
+        }
+    }
+
+    /// <summary>The collection this request belongs to; may be set directly or resolved via GetCollection.</summary>
+    public Collection? Collection
+    {
+        get => collection ?? getCollection?.Invoke();
+        set
+        {
+            if (collection == value) return;
+            collection = value;
+            Raise();
+            Raise(nameof(IsStoredInCollection));
+            RefreshParentAuthSummary();
+        }
+    }
+
+    /// <summary>Callback to resolve the parent collection dynamically (e.g. from MainViewModel).</summary>
+    public Func<Collection?>? GetCollection
+    {
+        get => getCollection;
+        set
+        {
+            getCollection = value;
+            Raise(nameof(IsStoredInCollection));
+            RefreshParentAuthSummary();
+        }
+    }
+
+    /// <summary>True when the request is stored in a collection (QA-048).</summary>
+    public bool IsStoredInCollection => Origin != null || Collection != null;
+
+    /// <summary>Summary message describing inherited authorization (QA-048).</summary>
+    public string ParentAuthSummary => ComputeParentAuthSummary();
+
+    public void RefreshParentAuthSummary()
+    {
+        Auth.ParentAuthSummary = ParentAuthSummary;
+        Raise(nameof(ParentAuthSummary));
+    }
+
+    string ComputeParentAuthSummary()
+    {
+        var col = Collection;
+        if (!IsStoredInCollection || col == null)
+            return "This request is not saved in a collection yet. Inherited authorization will take effect once saved into a collection or folder.";
+
+        var parents = RequestParents.Of(col, Request);
+        var provider = parents.LastOrDefault(p => p.Auth != null && p.Auth.Type != AuthType.Inherit);
+        if (provider == null)
+            return "No parent auth configured.";
+
+        var kind = provider is Folder ? "folder" : "collection";
+        if (provider.Auth!.Type == AuthType.None)
+            return $"Parent {kind} '{provider.Name}' sets No Auth. No authorization header will be sent.";
+
+        return $"Inheriting {AuthTypeName(provider.Auth.Type)} from {kind} '{provider.Name}'.";
+    }
+
+    static string AuthTypeName(AuthType type) => type switch
+    {
+        AuthType.Bearer => "Bearer Token",
+        AuthType.Basic => "Basic Auth",
+        AuthType.ApiKey => "API Key",
+        AuthType.None => "No Auth",
+        _ => type.ToString(),
+    };
+
     public BodyType BodyType
     {
         get => Request.BodyType;
@@ -292,6 +377,7 @@ public class RequestEditorViewModel : ObservableObject
         Watch();
         if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
         if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);
+        RefreshParentAuthSummary();
         Raise(string.Empty); // refresh every binding
     }
 }

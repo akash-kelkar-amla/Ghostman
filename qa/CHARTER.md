@@ -31,6 +31,13 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 - **Authorization** tab: Auth Type picker (No Auth, Bearer Token, Basic Auth, API Key); only the selected type's fields show (No Auth: a one-line note, no fields), and each type keeps its values while hidden. API Key: header or query; all fields take `{{variables}}`.
 - Verify against `/auth/*` endpoints: Bearer sends `Authorization: Bearer <token>` (no double prefix if the user typed "Bearer "); Basic base64 of `user:pass` incl. unicode and `:` in the password; API key in header vs query, key name with spaces; switching type keeps the other types' fields but only the selected type is sent; empty token behaviour (Postman omits the header). Passwords are shown in clear text (Postman masks them) - record as deviation.
 - **Collection and folder auth (ADR 0036)**: right-click a collection (**Auth, scripts, variables...**) or a folder (**Auth and scripts...**). A request whose Auth Type is **Inherit auth from parent** (the default for a new request) uses the nearest folder above it that sets one, else the collection's. Verify: nearest folder wins; a folder set to No Auth stops inheritance; a collection does not offer Inherit; an unsaved tab or a history entry set to Inherit sends none; the Code dialog shows the inherited auth; secrets of a collection or folder auth are encrypted in data.json; moving a request to another folder changes what it inherits; duplicate of a folder or collection keeps its auth and scripts; folder auth and scripts reach a teammate, collection ones do not; Postman export then import keeps auth on each level and `noauth` on a request.
+- **Context-aware inherit messaging (QA-048)**: verify helper text updates dynamically based on the request's parent status:
+  - An unsaved tab (or history reload) set to Inherit displays: *"This request is not saved in a collection yet. Inherited authorization will take effect once saved into a collection or folder."*
+  - A request saved in a folder displays: *"Inheriting <AuthType> from folder '<FolderName>'."* (e.g. Basic Auth from folder 'Admin').
+  - A request saved in a collection root displays: *"Inheriting <AuthType> from collection '<CollectionName>'."* (e.g. Bearer Token from collection 'Shop').
+  - If nearest parent sets No Auth, displays: *"Parent <folder/collection> '<Name>' sets No Auth. No authorization header will be sent."*
+  - If no parent auth is configured: *"No parent auth configured."*
+  - Moving or saving a request into a folder/collection immediately updates the inherit note.
 
 ### 4. Body
 - Raw with language Auto/Text/JSON/XML/HTML/JavaScript (sets Content-Type; a user header wins; Auto = JSON if it starts with `{`/`[`), **Beautify** (JSON/XML, keeps `{{variables}}`, reports invalid input), **coloured editor** (JSON/XML/variables; a transparent TextBox over a coloured copy), x-www-form-urlencoded, form-data (text rows, file rows, **several files = several rows with the same key**), saved per type (switching type loses nothing).
@@ -99,7 +106,7 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
   - `gm.environment`, `gm.collectionVariables`, `gm.globals`: get, set, unset, has.
   - `gm.variables`: get, has, replaceIn.
   - `gm.response`: code, status, responseTime, headers.get, text(), json().
-  - `gm.info`, `gm.test`, `console.*`.
+  - `gm.info`, `gm.test`, `gm.expect`, `CryptoJS`, `console.*`.
 - `pm` is the same object as `gm`: a script written for Postman runs unchanged, and completion works after `pm.` too.
 - Anything else on `gm` or `postman`, and `require` and timers, fails with "... is not supported by Ghostman yet".
 - The response has **Test Results (passed/total)** and **Console (n)** tabs. A failing pre-request script stops the send.
@@ -120,4 +127,4 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
   - Accessibility: screen reader names of the two result tabs include their counts.
 
 ## Known gaps (from README/handover - confirm once, do not file individually)
-Cookies are not kept after the app closes and cannot be added by hand; no OAuth 1/2 or other auth types (Digest, AWS, NTLM, Hawk); no binary-file or GraphQL body; collection auth and scripts are not shared (folder ones are), folder and collection scripts are not imported from Postman, no `gm.sendRequest`/`gm.request`/`gm.expect`/`CryptoJS` yet, no chaining (`setNextRequest`), scripts are not imported from Postman yet; no collection runner, no mock server, no WebSocket/gRPC/SSE; no drag-and-drop in the tree, no initial-vs-current variable values, collection variables are not shared; no response Preview/Visualize tab, no proxy settings or per-request settings, no cloud sync/accounts; Windows only; two instances on one data file overwrite each other (autosave every few seconds, ADR 0022).
+Cookies are not kept after the app closes and cannot be added by hand; no OAuth 1/2 or other auth types (Digest, AWS, NTLM, Hawk); no binary-file or GraphQL body; collection auth and scripts are not shared (folder ones are), folder and collection scripts are not imported from Postman, no `gm.sendRequest` yet, no chaining (`setNextRequest`), scripts are not imported from Postman yet; no collection runner, no mock server, no WebSocket/gRPC/SSE; no drag-and-drop in the tree, no initial-vs-current variable values, collection variables are not shared; no response Preview/Visualize tab, no proxy settings or per-request settings, no cloud sync/accounts; Windows only; two instances on one data file overwrite each other (autosave every few seconds, ADR 0022).

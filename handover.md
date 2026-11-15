@@ -189,9 +189,9 @@ Things that are easy to get wrong:
   no search inside the tree; colours are a fixed light palette (no dark mode).
 - **UI state is not remembered** between sessions: open tabs, filter text, view mode, window size/position
   (the active environment *is* saved). Closing a tab with unsaved edits does not prompt.
-- **Collections:** no drag-and-drop (move/reorder via the menu), no permanent per-collection sort mode, no
-  duplicate-name checks on rename, no folders, right-clicking a request also opens it in a tab.
-- **Not started:** pre-request scripts / response tests / chained variables, cookies UI, OAuth2, GraphQL, WebSocket,
+- **Collections:** no permanent per-collection sort mode, no
+  duplicate-name checks on rename, right-clicking a request also opens it in a tab.
+- **Not started:** OAuth2, GraphQL, WebSocket,
   cloud sync, multipart streaming progress, request history search.
 - Windows only. `HttpClient` timeout is 60 s (set in `App.xaml.cs`).
 
@@ -201,7 +201,7 @@ Things that are easy to get wrong:
    removes the most visible rough edge.
 2. **Environments import/export + collection variables → environment** (finishes Postman parity).
 3. **Dark theme** (needs a second palette for `ColouredTextBehavior`, and styles).
-4. **Scripts / tests / chained variables** (largest; needs an ADR on the scripting engine first).
+4. **[Completed - ADR 0035] Scripts / tests / chained variables** (Pre-request and Post-response JavaScript powered by Jint, gm APIs, assertions, CryptoJS).
 5. Response extras: image/HTML preview, search in tree, size cap for saved responses.
 
 ## 11. Where to look for…

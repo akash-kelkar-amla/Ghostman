@@ -91,6 +91,10 @@ public partial class MainWindow : Window
             return picker.ShowDialog(this) == true ? picker.FileName : null;
         };
         vm.AskRename = current => TextPromptDialog.Ask(this, "Rename response", "Name", current);
+        vm.AskSaveLargeResponse = sizeMb => MessageBox.Show(this,
+            $"The response body is {sizeMb:F1} MB. Saving large responses will increase data.json file size and may impact startup performance. Save anyway?",
+            "Save Large Response",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         vm.Collections.AskRename = current => TextPromptDialog.Ask(this, "Rename", "Name", current);
         vm.Collections.AskFolderName = () => TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
         vm.Collections.AskCollectionName = () => TextPromptDialog.Ask(this, "New collection", "Name", "New collection");

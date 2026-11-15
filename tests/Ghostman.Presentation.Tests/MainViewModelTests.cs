@@ -624,4 +624,74 @@ public class MainViewModelTests
         Assert.Equal(PaneLayout.SideBySide, vm.PaneLayout);
         Assert.True(vm.IsSideBySide);
     }
+
+    [Fact]
+    public void Tab_InheritedAuthNote_UpdatesFromUnsavedToSavedInFolder()
+    {
+        var data = WithCollections("Shop");
+        var folder = data.Collections[0].AddFolder("Admin");
+        folder.Auth = new AuthDef { Type = AuthType.Basic, User = "root" };
+
+        var vm = Vm(data);
+        Assert.Equal("This request is not saved in a collection yet. Inherited authorization will take effect once saved into a collection or folder.", vm.Editor.ParentAuthSummary);
+
+        Confirm(vm, d => { d.Name = "req"; d.SelectedCollection = data.Collections[0]; d.SelectedFolder = d.FolderChoices.First(f => f.Folder == folder); });
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal("Inheriting Basic Auth from folder 'Admin'.", vm.Editor.ParentAuthSummary);
+    }
+
+    [Fact]
+    public void SaveResponse_Below2Mb_SavesWithoutPrompt()
+    {
+        var (vm, data) = Stored(out _);
+        var prompted = false;
+        vm.AskSaveLargeResponse = _ => { prompted = true; return true; };
+
+        // 500 KB response
+        var body = new string('a', 500 * 1024);
+        vm.Tabs.Selected.Response.Show(new ResponseResult(200, "OK", 1, body.Length, "", body, null));
+
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.False(prompted);
+        Assert.Single(data.Collections[0].Requests.Single().SavedResponses);
+        Assert.StartsWith("Saved as", vm.Response.Notice);
+    }
+
+    [Fact]
+    public void SaveResponse_Above2Mb_PromptsAndCancelsWhenRejected()
+    {
+        var (vm, data) = Stored(out _);
+        double promptedSize = 0;
+        vm.AskSaveLargeResponse = sizeMb => { promptedSize = sizeMb; return false; };
+
+        // 3 MB response
+        var body = new string('a', 3 * 1024 * 1024);
+        vm.Tabs.Selected.Response.Show(new ResponseResult(200, "OK", 1, body.Length, "", body, null));
+
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.True(promptedSize >= 2.0);
+        Assert.Empty(data.Collections[0].Requests.Single().SavedResponses);
+        Assert.Equal("Response not saved.", vm.Response.Notice);
+    }
+
+    [Fact]
+    public void SaveResponse_Above2Mb_PromptsAndSavesWhenAccepted()
+    {
+        var (vm, data) = Stored(out _);
+        double promptedSize = 0;
+        vm.AskSaveLargeResponse = sizeMb => { promptedSize = sizeMb; return true; };
+
+        // 3 MB response
+        var body = new string('a', 3 * 1024 * 1024);
+        vm.Tabs.Selected.Response.Show(new ResponseResult(200, "OK", 1, body.Length, "", body, null));
+
+        vm.SaveResponseCommand.Execute(null);
+
+        Assert.True(promptedSize >= 2.0);
+        Assert.Single(data.Collections[0].Requests.Single().SavedResponses);
+        Assert.StartsWith("Saved as", vm.Response.Notice);
+    }
 }

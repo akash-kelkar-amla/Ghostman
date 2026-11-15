@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -161,6 +162,11 @@ public class MainViewModel : ObservableObject
 
     /// <summary>Set by the view to ask for a new name; takes the current name, returns the new one or null.</summary>
     public Func<string, string?>? AskRename { get; set; }
+
+    public const int MaxSafeResponseBytes = 2 * 1024 * 1024; // 2 MB
+
+    /// <summary>Set by the view: asked when saving a response body exceeding 2 MB; returns true to save anyway, false to cancel.</summary>
+    public Func<double, bool>? AskSaveLargeResponse { get; set; }
 
     /// <summary>The selected tab's editor and response, so views bind to one shared panel.</summary>
     public RequestEditorViewModel Editor => Tabs.Selected.Editor;
@@ -335,6 +341,7 @@ public class MainViewModel : ObservableObject
         ShowParentSettings(settings);
         settings.Apply();
         Sharing.SyncSoon();   // a folder's auth and scripts reach teammates right away
+        foreach (var tab in Tabs.Items) tab.Editor.RefreshParentAuthSummary();
     }
 
     /// <summary>The collection that stores the tab's request; null for an unsaved or history tab.</summary>
@@ -350,6 +357,7 @@ public class MainViewModel : ObservableObject
         if (Tabs.Selected?.Origin is { } origin)
             Tabs.Selected.Editor.Request.FolderId = origin.FolderId;
         Variables.Collection = CollectionOf(Tabs.Selected);
+        Tabs.Selected?.Editor.RefreshParentAuthSummary();
         Raise(nameof(Breadcrumb));
     }
 
@@ -367,8 +375,20 @@ public class MainViewModel : ObservableObject
         tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
         tab.Editor.IsKnownVariable = name => VariableScope.IsKnown(ScopeOf(tab), name);
         tab.Editor.BeautifyIndent = () => Settings.BeautifyIndent;
+        tab.Editor.GetCollection = () => CollectionOf(tab);
+        tab.Editor.Origin = tab.Origin;
+        tab.Editor.RefreshParentAuthSummary();
         // Save, Save as or a restore can put the tab's request in another collection: the scope follows.
-        tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RequestTabViewModel.Origin)) { if (tab == Tabs.Selected) FollowSelectedTab(); tab.Editor.RefreshVariables(); } };
+        tab.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RequestTabViewModel.Origin))
+            {
+                tab.Editor.Origin = tab.Origin;
+                if (tab == Tabs.Selected) FollowSelectedTab();
+                tab.Editor.RefreshVariables();
+                tab.Editor.RefreshParentAuthSummary();
+            }
+        };
         tab.Response.IndentSize = () => Settings.BeautifyIndent;
         tab.Response.CopyToClipboard =text => SetClipboardText?.Invoke(text);
     }
@@ -388,6 +408,17 @@ public class MainViewModel : ObservableObject
         var response = tab.Response;
         if (!response.CanSave) return;
         var shown = response.Last!;
+
+        var bodyBytes = Encoding.UTF8.GetByteCount(tab.Response.Body ?? "");
+        if (bodyBytes >= MaxSafeResponseBytes)
+        {
+            var sizeMb = (double)bodyBytes / (1024 * 1024);
+            if (AskSaveLargeResponse != null && !AskSaveLargeResponse(sizeMb))
+            {
+                response.Notice = "Response not saved.";
+                return;
+            }
+        }
 
         if (!Collections.IsStored(tab.Origin) && !SaveAs())
         {

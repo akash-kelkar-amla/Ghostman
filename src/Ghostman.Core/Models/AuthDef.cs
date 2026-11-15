@@ -13,6 +13,7 @@ public class AuthDef : INotifyPropertyChanged
 {
     AuthType type = AuthType.None;
     string token = "", user = "", pass = "", keyName = "X-API-Key", keyValue = "";
+    string? parentAuthSummary;
     bool inQuery;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -24,6 +25,10 @@ public class AuthDef : INotifyPropertyChanged
     public string KeyName { get => keyName; set => Set(ref keyName, value); }
     public string KeyValue { get => keyValue; set => Set(ref keyValue, value); }
     public bool InQuery { get => inQuery; set => Set(ref inQuery, value); }
+
+    /// <summary>Summary of inherited auth when Type is Inherit (QA-048); not serialized.</summary>
+    [JsonIgnore]
+    public string? ParentAuthSummary { get => parentAuthSummary; set => Set(ref parentAuthSummary, value); }
 
     /// <summary>A copy that keeps none of this one's listeners.</summary>
     public AuthDef Clone()

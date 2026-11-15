@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Windows;
 using System.Windows.Controls;
+using Ghostman.Core.Models;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Views;
@@ -12,7 +13,23 @@ public partial class AuthEditor : UserControl
     public static readonly DependencyProperty TypesProperty = DependencyProperty.Register(
         nameof(Types), typeof(IEnumerable), typeof(AuthEditor), new PropertyMetadata(RequestEditorViewModel.AuthTypes));
 
-    public AuthEditor() => InitializeComponent();
+    public static readonly DependencyProperty ParentAuthSummaryProperty = DependencyProperty.Register(
+        nameof(ParentAuthSummary), typeof(string), typeof(AuthEditor), new PropertyMetadata(null, (d, e) =>
+        {
+            if (d is AuthEditor editor && editor.DataContext is AuthDef auth && e.NewValue is string s)
+                auth.ParentAuthSummary = s;
+        }));
+
+    public AuthEditor()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is AuthDef auth && ParentAuthSummary != null)
+                auth.ParentAuthSummary = ParentAuthSummary;
+        };
+    }
 
     public IEnumerable Types { get => (IEnumerable)GetValue(TypesProperty); set => SetValue(TypesProperty, value); }
+    public string? ParentAuthSummary { get => (string?)GetValue(ParentAuthSummaryProperty); set => SetValue(ParentAuthSummaryProperty, value); }
 }

@@ -42,17 +42,19 @@
             </ComboBox.ItemTemplate>
         </ComboBox>
 
-        <TextBlock x:Name="InheritNote" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0"
-                   Text="Uses the authorization of the folder it is in, or of the collection when no folder above sets one. Set those from their right-click menu.">
-            <TextBlock.Style>
-                <Style TargetType="TextBlock">
+        <StackPanel x:Name="InheritPanel" Margin="0,12,0,0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed"/>
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Inherit}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Type}" Value="{x:Static core:AuthType.Inherit}">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </TextBlock.Style>
-        </TextBlock>
+            </StackPanel.Style>
+            <TextBlock x:Name="InheritNote" Text="{Binding ParentAuthSummary}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+        </StackPanel>
 
         <TextBlock x:Name="NoAuthNote" Text="No authorization is sent." Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0">
             <TextBlock.Style>

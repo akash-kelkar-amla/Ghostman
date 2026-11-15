@@ -59,6 +59,7 @@ public class RequestTabViewModel : ObservableObject
         {
             if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
             origin = value;
+            Editor.Origin = value;
             if (origin != null)
             {
                 origin.PropertyChanged += OnOriginPropertyChanged;
@@ -76,7 +77,10 @@ public class RequestTabViewModel : ObservableObject
     void OnOriginPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
     {
         if (origin != null && e?.PropertyName is nameof(RequestDef.FolderId) or "" or null)
+        {
             Editor.Request.FolderId = origin.FolderId;
+            Editor.RefreshParentAuthSummary();
+        }
     }
 
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>

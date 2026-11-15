@@ -722,7 +722,7 @@
                         </StackPanel>
                     </TabItem.Header>
                     <!-- The same fields a collection or folder has in its settings dialog (ADR 0036). -->
-                    <views:AuthEditor x:Name="RequestAuth" DataContext="{Binding Editor.Auth}"/>
+                    <views:AuthEditor x:Name="RequestAuth" DataContext="{Binding Editor.Auth}" ParentAuthSummary="{Binding Editor.ParentAuthSummary}"/>
                 </TabItem>
                 <TabItem AutomationProperties.Name="Body">
                     <TabItem.Header>
