@@ -85,6 +85,24 @@ public class ScriptRunnerTests
     }
 
     [Fact]
+    public void Setting_a_collection_variable_without_a_collection_is_dropped_with_a_warning()
+    {
+        var report = Run("gm.collectionVariables.set('c', 'x');", new(new(), null, new()));
+
+        Assert.Empty(report.Writes);
+        Assert.Equal(new ConsoleLine("warn", "gm.collectionVariables.set(\"c\") was ignored: this request is not saved in a collection."), Assert.Single(report.Console));
+    }
+
+    [Fact]
+    public void Getting_a_collection_variable_without_a_collection_returns_undefined()
+    {
+        var report = Run("console.log(gm.collectionVariables.get('c'), gm.collectionVariables.has('c'));", new(new(), null, new()));
+
+        Assert.Empty(report.Writes);
+        Assert.Equal("undefined false", Assert.Single(report.Console).Text);
+    }
+
+    [Fact]
     public void ReplaceIn_resolves_variables_in_lookup_order()
     {
         var report = Run("console.log(gm.variables.replaceIn('{{host}}/{{v}}'));", new(new() { ["host"] = "h" }, new() { ["v"] = "1" }, new() { ["v"] = "2" }));

@@ -120,6 +120,18 @@ public class ScriptsViewModelTests
     }
 
     [Fact]
+    public void Setting_a_collection_variable_on_an_unsaved_tab_warns_in_console()
+    {
+        var vm = Vm();
+        vm.Editor.Url = "http://x.test";
+        vm.Editor.PreRequestScript = "gm.collectionVariables.set('c', '2');";
+
+        Send(vm);
+
+        Assert.Contains(vm.Response.ConsoleLines, l => l.Level == "warn" && l.Text == "gm.collectionVariables.set(\"c\") was ignored: this request is not saved in a collection.");
+    }
+
+    [Fact]
     public void Showing_another_response_clears_the_script_results()
     {
         var response = new ResponseViewModel();

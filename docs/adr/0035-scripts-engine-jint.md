@@ -117,6 +117,7 @@ managed code with a `net8.0` build. Together they add about 3 MB.
    - A write to a variable that exists keeps its `Secret` flag, so the value is still encrypted on save
      (ADR 0031). A new variable is enabled and not secret.
    - `pm.environment.set` with no active environment is dropped with a console warning.
+   - `pm.collectionVariables.set` for a request not saved in a collection is dropped with a console warning.
    - Writes made before an error still apply, as in Postman.
    - Scripts can read secret values. Signing needs them, and a request can already send them.
 8. **Failures:**
