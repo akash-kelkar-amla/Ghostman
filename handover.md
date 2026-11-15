@@ -71,6 +71,14 @@ Tests assign fakes. Per-tab objects get them through `MainViewModel.Wire(tab)`.
 **Context menus** are outside the visual tree, so each `TreeViewItem` carries the collections view model in its `Tag`
 and the menu binds through `PlacementTarget.Tag` (nested submenu items go via their parent `MenuItem.Tag`).
 
+**Empty states and onboarding hints.** Reusable zero-dependency empty state styles in `Themes/Styles.xaml` (`EmptyStatePanel`, `EmptyStateIcon`, `EmptyStateTitle`, `EmptyStateSubtitle`, `EmptyStateActions`) provide consistent onboarding placeholders:
+- Sidebar Collections (`CollectionsEmptyState` when count is 0 with "Create collection" and "Import..." buttons; `CollectionsFilterEmptyState` when filtering with 0 matches with "Clear filter" button).
+- Sidebar History (`HistoryEmptyState` with clock glyph and request history explanation).
+- Response Cookies (`CookiesEmptyState` with cookie/shield glyph and session lifecycle explanation).
+- Environments Dialog (`EnvironmentListEmptyHint` at the top of the environment list when empty; centered `EnvironmentEmptyState` when no environment is selected).
+- Variables Grid (`VariablesEmptyHint` watermark banner above the DataGrid explaining `{{variable_name}}` reference syntax when 0 variables exist).
+All placeholders layer over controls with `Visibility="Collapsed"` triggers (zero layout cost when populated), hit-test transparency for background passthrough, and native Windows glyph fonts (`Segoe Fluent Icons, Segoe MDL2 Assets`).
+
 ## 4. Feature inventory (what is built)
 
 | Area | What it does | PR / ADR |

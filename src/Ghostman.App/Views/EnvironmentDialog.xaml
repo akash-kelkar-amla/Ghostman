@@ -11,6 +11,20 @@
                 <Button x:Name="GlobalsButton" Content="Globals..." ToolTip="Variables every request can use" Command="{Binding GlobalsCommand}"/>
             </DockPanel>
             <TextBlock x:Name="EnvNoticeText" DockPanel.Dock="Bottom" Text="{Binding Notice}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="EnvironmentListEmptyHint" DockPanel.Dock="Top" Margin="2,0,0,6"
+                       Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11"
+                       Text="No environments yet. Click below to add or import.">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Items.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding Editing}"
                      PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown">
                 <ListBox.ItemContainerStyle>
@@ -30,8 +44,34 @@
                 </ListBox.ItemContainerStyle>
             </ListBox>
         </DockPanel>
-        <DockPanel Grid.Column="1">
-            <views:VariablesGrid x:Name="VarGrid" DataContext="{Binding Editing.Vars}"/>
-        </DockPanel>
+        <Grid Grid.Column="1">
+            <views:VariablesGrid x:Name="VarGrid" DataContext="{Binding Editing.Vars}">
+                <views:VariablesGrid.Style>
+                    <Style TargetType="views:VariablesGrid">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.Editing, RelativeSource={RelativeSource AncestorType=Window}}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </views:VariablesGrid.Style>
+            </views:VariablesGrid>
+            <StackPanel x:Name="EnvironmentEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Editing}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Style="{DynamicResource EmptyStateIcon}" Text="&#xE774;"/>
+                <TextBlock Style="{DynamicResource EmptyStateTitle}" Text="No environment selected"/>
+                <TextBlock Style="{DynamicResource EmptyStateSubtitle}" Text="Select an environment from the left to edit its variables, or create a new one from the sidebar."/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

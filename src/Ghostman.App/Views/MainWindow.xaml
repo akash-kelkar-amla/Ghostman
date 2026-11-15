@@ -214,51 +214,114 @@
                                Visibility="{Binding Collections.IsFiltering, Converter={StaticResource BoolToVisibility}}">
                         <Run Text="{Binding Collections.MatchCount, Mode=OneWay}"/> matching request(s)
                     </TextBlock>
-                    <!-- No sideways scrolling: selecting a deep or long-named item (an example) must not shift the whole tree left. -->
-                    <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.VisibleItems}" SelectedItemChanged="Tree_SelectedItemChanged"
-                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                              PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
-                              ItemContainerStyle="{StaticResource ExpandableNode}">
-                        <TreeView.Resources>
-                            <!-- A collection or folder holds folders first, then requests (Children is derived from the flat lists). -->
-                            <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Children}"
-                                                      ItemContainerStyleSelector="{StaticResource NodeStyles}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="shared" FontSize="11" Margin="6,2,0,0" Foreground="{DynamicResource AccentBrush}" ToolTip="Shared with other people"
-                                               Visibility="{Binding IsShared, Converter={StaticResource BoolToVisibility}}"/>
-                                </StackPanel>
-                            </HierarchicalDataTemplate>
-                            <HierarchicalDataTemplate DataType="{x:Type core:Folder}" ItemsSource="{Binding Children}"
-                                                      ItemContainerStyleSelector="{StaticResource NodeStyles}">
-                                <StackPanel Orientation="Horizontal" Margin="0,1">
-                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Margin="0,1,6,0"
-                                               Foreground="{DynamicResource MutedBrush}"/>
-                                    <TextBlock Text="{Binding Name}"/>
-                                </StackPanel>
-                            </HierarchicalDataTemplate>
-                            <!-- A request holds its saved responses (examples), like Postman; clicking one opens the request showing it. -->
-                            <HierarchicalDataTemplate DataType="{x:Type core:RequestDef}" ItemsSource="{Binding SavedResponses}" ItemContainerStyle="{StaticResource ExampleNode}">
-                                <TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock>
-                            </HierarchicalDataTemplate>
-                            <DataTemplate DataType="{x:Type core:SavedResponse}">
-                                <StackPanel Orientation="Horizontal" Margin="0,1" ToolTip="Saved response (example): click to open the request showing it">
-                                    <Border BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" CornerRadius="2" Padding="2,0" Margin="0,1,6,0" VerticalAlignment="Center">
-                                        <TextBlock Text="e.g." FontSize="9" Foreground="{DynamicResource MutedBrush}"/>
-                                    </Border>
-                                    <TextBlock Text="{Binding Name}"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </TreeView.Resources>
-                    </TreeView>
+                    <Grid>
+                        <!-- No sideways scrolling: selecting a deep or long-named item (an example) must not shift the whole tree left. -->
+                        <TreeView x:Name="Tree" BorderThickness="0" ItemsSource="{Binding Collections.VisibleItems}" SelectedItemChanged="Tree_SelectedItemChanged"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
+                                  ItemContainerStyle="{StaticResource ExpandableNode}">
+                            <TreeView.Resources>
+                                <!-- A collection or folder holds folders first, then requests (Children is derived from the flat lists). -->
+                                <HierarchicalDataTemplate DataType="{x:Type core:Collection}" ItemsSource="{Binding Children}"
+                                                          ItemContainerStyleSelector="{StaticResource NodeStyles}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="shared" FontSize="11" Margin="6,2,0,0" Foreground="{DynamicResource AccentBrush}" ToolTip="Shared with other people"
+                                                   Visibility="{Binding IsShared, Converter={StaticResource BoolToVisibility}}"/>
+                                    </StackPanel>
+                                </HierarchicalDataTemplate>
+                                <HierarchicalDataTemplate DataType="{x:Type core:Folder}" ItemsSource="{Binding Children}"
+                                                          ItemContainerStyleSelector="{StaticResource NodeStyles}">
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Margin="0,1,6,0"
+                                                   Foreground="{DynamicResource MutedBrush}"/>
+                                        <TextBlock Text="{Binding Name}"/>
+                                    </StackPanel>
+                                </HierarchicalDataTemplate>
+                                <!-- A request holds its saved responses (examples), like Postman; clicking one opens the request showing it. -->
+                                <HierarchicalDataTemplate DataType="{x:Type core:RequestDef}" ItemsSource="{Binding SavedResponses}" ItemContainerStyle="{StaticResource ExampleNode}">
+                                    <TextBlock Margin="0,2"><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Name, Mode=OneWay}"/></TextBlock>
+                                </HierarchicalDataTemplate>
+                                <DataTemplate DataType="{x:Type core:SavedResponse}">
+                                    <StackPanel Orientation="Horizontal" Margin="0,1" ToolTip="Saved response (example): click to open the request showing it">
+                                        <Border BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" CornerRadius="2" Padding="2,0" Margin="0,1,6,0" VerticalAlignment="Center">
+                                            <TextBlock Text="e.g." FontSize="9" Foreground="{DynamicResource MutedBrush}"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </TreeView.Resources>
+                        </TreeView>
+                        <StackPanel x:Name="CollectionsEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Collections.Items.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Style="{DynamicResource EmptyStateIcon}" Text="&#xE8F1;"/>
+                            <TextBlock Style="{DynamicResource EmptyStateTitle}" Text="No collections yet"/>
+                            <TextBlock Style="{DynamicResource EmptyStateSubtitle}" Text="Organize your requests into collections to save, share, and reuse them."/>
+                            <StackPanel Style="{DynamicResource EmptyStateActions}">
+                                <Button x:Name="EmptyCreateCollectionButton" Style="{DynamicResource AccentButton}" Content="Create collection" Command="{Binding Collections.NewCollectionCommand}" Padding="8,4" Margin="0,0,6,0"/>
+                                <Button x:Name="EmptyImportCollectionButton" Style="{DynamicResource QuietButton}" Content="Import..." Command="{Binding Collections.ImportCommand}" Padding="8,4"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="CollectionsFilterEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Collections.IsFiltering}" Value="True"/>
+                                                <Condition Binding="{Binding Collections.MatchCount}" Value="0"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </MultiDataTrigger>
+                                        <DataTrigger Binding="{Binding Collections.Items.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Style="{DynamicResource EmptyStateIcon}" Text="&#xE721;"/>
+                            <TextBlock Style="{DynamicResource EmptyStateTitle}" Text="No matching requests"/>
+                            <TextBlock Style="{DynamicResource EmptyStateSubtitle}" Text="No requests found matching your filter."/>
+                            <StackPanel Style="{DynamicResource EmptyStateActions}">
+                                <Button x:Name="EmptyClearFilterButton" Style="{DynamicResource QuietButton}" Content="Clear filter" Command="{Binding Collections.ClearFilterCommand}" Padding="8,4"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
                     </DockPanel>
                 </TabItem>
                 <TabItem Header="History">
-                    <ListBox x:Name="HistoryList" Background="Transparent" BorderThickness="0" ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate><TextBlock><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Url, Mode=OneWay}"/></TextBlock></DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <Grid>
+                        <ListBox x:Name="HistoryList" Background="Transparent" BorderThickness="0" ItemsSource="{Binding History.Items}" SelectedItem="{Binding History.Selected}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate><TextBlock><Run Text="{Binding Method, Mode=OneWay}" FontWeight="Bold" FontSize="11"><Run.Foreground><MultiBinding Converter="{StaticResource MethodBrush}"><Binding Path="Method"/><Binding Path="Foreground" RelativeSource="{RelativeSource AncestorType=Window}"/></MultiBinding></Run.Foreground></Run> <Run Text="{Binding Url, Mode=OneWay}"/></TextBlock></DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel x:Name="HistoryEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding History.Items.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Style="{DynamicResource EmptyStateIcon}" Text="&#xE81C;"/>
+                            <TextBlock Style="{DynamicResource EmptyStateTitle}" Text="No history yet"/>
+                            <TextBlock Style="{DynamicResource EmptyStateSubtitle}" Text="Requests you send will automatically be recorded here for quick reloading."/>
+                        </StackPanel>
+                    </Grid>
                 </TabItem>
             </TabControl>
             <!-- New: a drop-down of what can be added - a request, a folder in an existing collection, a collection, or an environment. -->
@@ -823,17 +886,34 @@
                             <TextBlock Text="Kept from responses and sent with later requests to the same site. Cleared when Ghostman closes."
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                         </DockPanel>
-                        <DataGrid x:Name="CookieGrid" ItemsSource="{Binding Cookies.Items}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain, Mode=OneWay}" Width="*"/>
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="*"/>
-                                <DataGridTextColumn Header="Value" Binding="{Binding Value, Mode=OneWay}" Width="2*"/>
-                                <DataGridTextColumn Header="Path" Binding="{Binding Path, Mode=OneWay}" Width="Auto"/>
-                                <DataGridTextColumn Header="Expires" Binding="{Binding Expires, Mode=OneWay}" Width="Auto"/>
-                                <DataGridCheckBoxColumn Header="Secure" Binding="{Binding Secure, Mode=OneWay}" Width="Auto"/>
-                                <DataGridCheckBoxColumn Header="HttpOnly" Binding="{Binding HttpOnly, Mode=OneWay}" Width="Auto"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <Grid>
+                            <DataGrid x:Name="CookieGrid" ItemsSource="{Binding Cookies.Items}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Domain" Binding="{Binding Domain, Mode=OneWay}" Width="*"/>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding Name, Mode=OneWay}" Width="*"/>
+                                    <DataGridTextColumn Header="Value" Binding="{Binding Value, Mode=OneWay}" Width="2*"/>
+                                    <DataGridTextColumn Header="Path" Binding="{Binding Path, Mode=OneWay}" Width="Auto"/>
+                                    <DataGridTextColumn Header="Expires" Binding="{Binding Expires, Mode=OneWay}" Width="Auto"/>
+                                    <DataGridCheckBoxColumn Header="Secure" Binding="{Binding Secure, Mode=OneWay}" Width="Auto"/>
+                                    <DataGridCheckBoxColumn Header="HttpOnly" Binding="{Binding HttpOnly, Mode=OneWay}" Width="Auto"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <StackPanel x:Name="CookiesEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Cookies.Items.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Style="{DynamicResource EmptyStateIcon}" Text="&#xE72E;"/>
+                                <TextBlock Style="{DynamicResource EmptyStateTitle}" Text="No cookies for this session"/>
+                                <TextBlock Style="{DynamicResource EmptyStateSubtitle}" Text="Cookies returned by the server (Set-Cookie) will be kept and sent with subsequent requests."/>
+                            </StackPanel>
+                        </Grid>
                     </DockPanel>
                 </TabItem>
                 <!-- What the scripts of the last send produced (ADR 0035); in memory only, cleared by the next response. -->
