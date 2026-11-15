@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Ghostman.Core.Models;
 using Ghostman.Mvvm;
 using Ghostman.ViewModels;
 
@@ -62,9 +63,17 @@ public partial class MainWindow : Window
         {
             if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is string text && vm.Editor.ImportCurl(text)) e.CancelCommand();
         });
+        QuickLookPopup.Closed += (_, _) => quickLookLastClosed = DateTime.UtcNow;
         PreviewKeyDown += OnShortcut;
         KeyDown += (_, e) =>   // bubbling, so the filter box and the {{ list handle their own Esc first
         {
+            if (e.Key == Key.Escape && QuickLookPopup.IsOpen)
+            {
+                QuickLookPopup.IsOpen = false;
+                QuickLookButton.Focus();
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape && vm.Tabs.Selected.IsSending) { vm.Tabs.Selected.CancelCommand.Execute(null); e.Handled = true; }
         };
         if (vm.Sharing.IsConfigured)
@@ -188,6 +197,69 @@ public partial class MainWindow : Window
         menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
+    }
+
+    DateTime quickLookLastClosed = DateTime.MinValue;
+
+    void QuickLookButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((DateTime.UtcNow - quickLookLastClosed).TotalMilliseconds < 200) return;
+        QuickLookPopup.IsOpen = !QuickLookPopup.IsOpen;
+    }
+
+    void QuickLookPopup_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            QuickLookPopup.IsOpen = false;
+            QuickLookButton.Focus();
+            e.Handled = true;
+        }
+    }
+
+    void QuickLookEditEnvironment_Click(object sender, RoutedEventArgs e)
+    {
+        QuickLookPopup.IsOpen = false;
+        vm.Environments.EditCommand.Execute(null);
+    }
+
+    void QuickLookEditCollection_Click(object sender, RoutedEventArgs e)
+    {
+        QuickLookPopup.IsOpen = false;
+        if (vm.Variables.Collection is { } col)
+            vm.Variables.EditRequested?.Invoke($"{col.Name} variables", col.Variables);
+    }
+
+    void QuickLookEditGlobals_Click(object sender, RoutedEventArgs e)
+    {
+        QuickLookPopup.IsOpen = false;
+        vm.Environments.GlobalsCommand.Execute(null);
+    }
+
+    void QuickLookCopyVariable_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is Variable v)
+        {
+            try
+            {
+                Clipboard.SetText(v.Value ?? "");
+            }
+            catch
+            {
+                try { Clipboard.SetDataObject(v.Value ?? ""); } catch { }
+            }
+
+            var tip = new ToolTip { Content = "Copied!", IsOpen = true };
+            btn.ToolTip = tip;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                tip.IsOpen = false;
+                btn.ToolTip = "Copy value";
+            };
+            timer.Start();
+        }
     }
 
     // The tab strip is one scrolling line: bring the selected tab into view when the selection or the strip's width changes
