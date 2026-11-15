@@ -193,4 +193,138 @@ public class ParentSettingsViewModelTests
 
         Assert.Contains("Authorization: Bearer abc", shown!.Code);
     }
+
+    [Fact]
+    public async Task Send_AfterMovingRequestToAnotherFolder_InheritsAuthAndScriptsFromNewFolder_QA042()
+    {
+        var openFolder = collection.AddFolder("Open");
+        openFolder.Auth = new AuthDef { Type = AuthType.None };
+        folder.Auth = new AuthDef { Type = AuthType.Basic, User = "admin", Pass = "CANARY-folderpass" };
+        folder.PreRequestScript = "gm.request.headers.add({ key: 'X-Folder', value: 'admin' });";
+
+        stored.FolderId = openFolder.Id;
+        stored.Auth = new AuthDef { Type = AuthType.Inherit };
+
+        vm.Tabs.Open(stored, stored);
+        var tab = vm.Tabs.Selected;
+        tab.SendCommand.Execute(null);
+        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+
+        Assert.Null(http.Sent.Last().Headers.Authorization);
+        Assert.False(http.Sent.Last().Headers.Contains("X-Folder"));
+
+        // Move to Admin
+        collection.MoveRequest(stored, folder);
+
+        Assert.Equal(folder.Id, tab.Editor.Request.FolderId);
+        Assert.False(tab.IsDirty);
+
+        tab.SendCommand.Execute(null);
+        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+
+        var last = http.Sent.Last();
+        Assert.NotNull(last.Headers.Authorization);
+        Assert.Equal("Basic", last.Headers.Authorization!.Scheme);
+        Assert.True(last.Headers.Contains("X-Folder"));
+
+        CodeViewModel? shown = null;
+        vm.CodeRequested += c => shown = c;
+        vm.CodeCommand.Execute(null);
+        Assert.Contains("Authorization: Basic", shown!.Code);
+    }
+
+    [Fact]
+    public async Task Send_AfterMovingRequestToNoAuthFolder_StopsSendingOldFolderAuth_QA042()
+    {
+        var openFolder = collection.AddFolder("Open");
+        openFolder.Auth = new AuthDef { Type = AuthType.None };
+        folder.Auth = new AuthDef { Type = AuthType.ApiKey, KeyName = "X-API-Key", KeyValue = "CANARY-key" };
+
+        stored.FolderId = folder.Id;
+        stored.Auth = new AuthDef { Type = AuthType.Inherit };
+
+        vm.Tabs.Open(stored, stored);
+        var tab = vm.Tabs.Selected;
+        tab.SendCommand.Execute(null);
+        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+
+        Assert.True(http.Sent.Last().Headers.Contains("X-API-Key"));
+
+        // Move to Open (No Auth)
+        collection.MoveRequest(stored, openFolder);
+        Assert.Equal(openFolder.Id, tab.Editor.Request.FolderId);
+
+        tab.SendCommand.Execute(null);
+        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+
+        Assert.False(http.Sent.Last().Headers.Contains("X-API-Key"));
+        Assert.Null(http.Sent.Last().Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task Send_AfterSaveAsIntoFolder_InheritsAuthAndScriptsFromFolder_QA042()
+    {
+        folder.Auth = new AuthDef { Type = AuthType.Basic, User = "admin", Pass = "pass" };
+        folder.PreRequestScript = "gm.request.headers.add({ key: 'X-Folder', value: 'admin' });";
+
+        vm.Tabs.NewCommand.Execute(null);
+        var tab = vm.Tabs.Selected;
+        tab.Editor.Url = "http://shop.test/saveas";
+        tab.Editor.Auth.Type = AuthType.Inherit;
+
+        vm.AskSaveTarget = d =>
+        {
+            d.Name = "saveas";
+            d.SelectedCollection = collection;
+            d.SelectedFolder = d.FolderChoices.FirstOrDefault(fc => fc.Folder == folder);
+            return true;
+        };
+        vm.SaveAsCommand.Execute(null);
+
+        Assert.NotNull(tab.Origin);
+        Assert.Equal(folder.Id, tab.Editor.Request.FolderId);
+        Assert.Equal(folder.Id, tab.Origin.FolderId);
+
+        tab.SendCommand.Execute(null);
+        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+
+        var sent = http.Sent.Last();
+        Assert.NotNull(sent.Headers.Authorization);
+        Assert.Equal("Basic", sent.Headers.Authorization!.Scheme);
+        Assert.True(sent.Headers.Contains("X-Folder"));
+    }
+
+    [Fact]
+    public async Task RestoreUiState_RestoredTab_InheritsFromCurrentFolderOfStoredRequest_QA042()
+    {
+        folder.Auth = new AuthDef { Type = AuthType.Basic, User = "admin", Pass = "pass" };
+        var openFolder = collection.AddFolder("Open");
+        openFolder.Auth = new AuthDef { Type = AuthType.None };
+
+        stored.FolderId = folder.Id;
+        stored.Auth = new AuthDef { Type = AuthType.Inherit };
+
+        var data = new AppData();
+        data.Collections.Add(collection);
+        data.Ui.Tabs =
+        [
+            new TabState
+            {
+                RequestId = stored.Id,
+                Request = new RequestDef { Name = stored.Name, Url = stored.Url, FolderId = openFolder.Id, Auth = new AuthDef { Type = AuthType.Inherit } }
+            }
+        ];
+
+        var restoredVm = new MainViewModel(new Store(data), new RequestExecutor(new HttpClient(http)));
+        var tab = restoredVm.Tabs.Selected;
+
+        Assert.Equal(folder.Id, tab.Editor.Request.FolderId);
+
+        tab.SendCommand.Execute(null);
+        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+
+        var sent = http.Sent.Last();
+        Assert.NotNull(sent.Headers.Authorization);
+        Assert.Equal("Basic", sent.Headers.Authorization!.Scheme);
+    }
 }

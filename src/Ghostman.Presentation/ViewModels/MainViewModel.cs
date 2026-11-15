@@ -31,7 +31,12 @@ public class MainViewModel : ObservableObject
         Cookies = new(executor.Cookies);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
-        CodeCommand = new(() => CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(Tabs.Selected), Editor.Request), ScopeOf(Tabs.Selected))));
+        CodeCommand = new(() =>
+        {
+            var tab = Tabs.Selected;
+            if (tab.Origin != null) tab.Editor.Request.FolderId = tab.Origin.FolderId;
+            CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab)));
+        });
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
@@ -40,7 +45,7 @@ public class MainViewModel : ObservableObject
         History.RequestOpened += r => Tabs.Open(r);
         Collections.SettingsRequested += EditParent;
         Collections.RequestRenamed += OnRequestRenamed;
-        Collections.TreeChanged += () => Raise(nameof(Breadcrumb));
+        Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
@@ -198,6 +203,7 @@ public class MainViewModel : ObservableObject
         Tabs = Tabs.Items.Select(t =>
         {
             var stored = t.Origin != null && data.Collections.Any(c => c.Requests.Contains(t.Origin)); // not a request that was deleted under the tab
+            if (stored) t.Editor.Request.FolderId = t.Origin!.FolderId;
             return new TabState
             {
                 Request = t.Editor.Request,
@@ -262,6 +268,7 @@ public class MainViewModel : ObservableObject
     async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
+        if (tab.Origin != null) request.FolderId = tab.Origin.FolderId;
         tab.Response.Status = "Sending...";
         var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
         tab.Response.Show(result.Response);
@@ -281,7 +288,11 @@ public class MainViewModel : ObservableObject
             return;
         }
         var saved = Collections.Overwrite(tab.Editor.Request.Clone(), tab.Origin);
-        if (saved != null) tab.Origin = saved;
+        if (saved != null)
+        {
+            tab.Origin = saved;
+            tab.Editor.Request.FolderId = saved.FolderId;
+        }
         else SaveAs();
         Sharing.SyncSoon(); // a saved change reaches teammates right away
     }
@@ -308,6 +319,7 @@ public class MainViewModel : ObservableObject
         var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection!;
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
+        editor.Request.FolderId = tab.Origin.FolderId;
         return true;
     }
 

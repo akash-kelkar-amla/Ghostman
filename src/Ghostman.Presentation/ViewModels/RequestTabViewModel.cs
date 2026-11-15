@@ -11,7 +11,7 @@ public class RequestTabViewModel : ObservableObject
     const int MaxTitleLength = 28;
 
     RequestDef? origin;
-    string baseline;
+    string baseline = "";
     int seenPulls; // origin.PullCount when this tab last took the stored request as its starting point
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
@@ -20,8 +20,6 @@ public class RequestTabViewModel : ObservableObject
     {
         Editor = new();
         if (request != null) Editor.Load(request);
-        this.origin = origin;
-        seenPulls = origin?.PullCount ?? 0;
         Response = new();
         SendCommand = new(async () =>
         {
@@ -33,13 +31,13 @@ public class RequestTabViewModel : ObservableObject
         });
         CancelCommand = new(() => sending?.Cancel());
         CloseCommand = new(() => close(this));
-        baseline = Snapshot();
         Editor.PropertyChanged += (_, e) =>
         {
             RaiseTitle();
             Raise(nameof(IsDirty));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
         };
+        Origin = origin;
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
     }
 
@@ -57,7 +55,35 @@ public class RequestTabViewModel : ObservableObject
     public RequestDef? Origin
     {
         get => origin;
-        set { origin = value; seenPulls = value?.PullCount ?? 0; staleBefore = false; baseline = Snapshot(); Raise(); Raise(nameof(SavedResponses)); Raise(nameof(IsDirty)); }
+        set
+        {
+            if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
+            origin = value;
+            if (origin != null)
+            {
+                origin.PropertyChanged += OnOriginPropertyChanged;
+                Editor.Request.FolderId = origin.FolderId;
+            }
+            seenPulls = value?.PullCount ?? 0;
+            staleBefore = false;
+            baseline = Snapshot();
+            Raise();
+            Raise(nameof(SavedResponses));
+            Raise(nameof(IsDirty));
+        }
+    }
+
+    void OnOriginPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
+    {
+        if (origin != null && e?.PropertyName is nameof(RequestDef.FolderId) or "" or null)
+            Editor.Request.FolderId = origin.FolderId;
+    }
+
+    /// <summary>Unsubscribes from external models when the tab is closed.</summary>
+    public void Unhook()
+    {
+        if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
+        if (example != null) example.PropertyChanged -= OnExampleRenamed;
     }
 
     /// <summary>True when a teammate's change was pulled into the stored request after this tab took it, so saving would replace that change.</summary>
@@ -69,7 +95,12 @@ public class RequestTabViewModel : ObservableObject
     /// <summary>True when the editor differs from what was loaded or last saved; the tab shows a dot.</summary>
     public bool IsDirty => Snapshot() != baseline;
 
-    string Snapshot() => JsonSerializer.Serialize(Editor.Request);
+    string Snapshot()
+    {
+        var copy = Editor.Request.Clone();
+        copy.FolderId = null;
+        return JsonSerializer.Serialize(copy);
+    }
 
     /// <summary>Responses saved with the stored request; empty while the request is not stored.</summary>
     public ObservableCollection<SavedResponse> SavedResponses => origin?.SavedResponses ?? NoResponses;
