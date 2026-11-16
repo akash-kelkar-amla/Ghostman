@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ghostman.Core.Models;
@@ -12,7 +11,6 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
 {
     const int BackupsKept = 5;
     const int SecretsEncryptedFrom = 4; // from this data version on, a non-empty secret value in the file is always cipher text (ADR 0031)
-    static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     string? lastSaved;   // the data last written, before its secrets were encrypted, so an unchanged autosave does no I/O
     /// <summary>The file must not be overwritten: unreadable and not set aside, newer than this build, or not backed up. <see cref="Warning"/> says which.</summary>
@@ -144,7 +142,6 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
         var plain = root.ToJsonString(); // compared before encrypting: cipher text differs on every save
         if (plain == lastSaved) return;
         Secrets.Transform(root, value => Cipher()?.Protect(value) ?? "");
-        var json = root.ToJsonString(Options);
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
@@ -152,7 +149,11 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
         {
             using (var file = new FileStream(tmp, FileMode.Create, FileAccess.Write))
             {
-                file.Write(Encoding.UTF8.GetBytes(json));
+                using (var writer = new Utf8JsonWriter(file, new JsonWriterOptions { Indented = true }))
+                {
+                    root.WriteTo(writer);
+                    writer.Flush();
+                }
                 file.Flush(flushToDisk: true);
             }
             File.Move(tmp, path, overwrite: true);
