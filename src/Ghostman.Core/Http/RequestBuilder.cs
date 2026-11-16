@@ -1,37 +1,67 @@
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.RegularExpressions;
 using Ghostman.Core.Models;
 using static Ghostman.Core.Variables.VariableResolver;
 
 namespace Ghostman.Core.Http;
 
 /// <summary>Turns a RequestDef into an HttpRequestMessage: variables, params, headers, auth, body.</summary>
-public static class RequestBuilder
+public static partial class RequestBuilder
 {
+    [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9+.-]*://")]
+    private static partial Regex SchemeRegex();
+
     public static HttpRequestMessage Build(RequestDef r, EnvironmentSet? env)
     {
         var auth = r.Auth;
-        var query = r.Params.Where(p => p.Enabled && p.Key != "")
-            .Select(p => (Resolve(p.Key, env), Resolve(p.Value, env))).ToList();
-        if (auth.Type == AuthType.ApiKey && auth.InQuery)
-            query.Add((Resolve(auth.KeyName, env), Resolve(auth.KeyValue, env)));
-
         var url = PathVariables.Apply(Resolve(r.Url, env), r.PathVariables, v => Resolve(v, env));
         // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.
         if (string.IsNullOrWhiteSpace(url)) throw new FormatException("Enter a request URL.");
         url = url.Trim();
         // Like Postman, a URL without a protocol (localhost:3000/api) is sent over http.
-        if (!System.Text.RegularExpressions.Regex.IsMatch(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://")) url = "http://" + url;
+        if (!SchemeRegex().IsMatch(url)) url = "http://" + url;
         else if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             throw new FormatException($"Only http:// and https:// URLs can be sent: {url}");
-        if (query.Count > 0)
-            url += (url.Contains('?') ? "&" : "?") + string.Join("&", query.Select(q => $"{Uri.EscapeDataString(q.Item1)}={Uri.EscapeDataString(q.Item2)}"));
+
+        StringBuilder? sb = null;
+        bool hasQuery = url.Contains('?');
+
+        foreach (var p in r.Params)
+        {
+            if (p.Enabled && p.Key.Length > 0)
+            {
+                sb ??= new StringBuilder(url);
+                sb.Append(hasQuery ? '&' : '?');
+                hasQuery = true;
+                sb.Append(Uri.EscapeDataString(Resolve(p.Key, env)))
+                  .Append('=')
+                  .Append(Uri.EscapeDataString(Resolve(p.Value, env)));
+            }
+        }
+
+        if (auth.Type == AuthType.ApiKey && auth.InQuery)
+        {
+            sb ??= new StringBuilder(url);
+            sb.Append(hasQuery ? '&' : '?');
+            hasQuery = true;
+            sb.Append(Uri.EscapeDataString(Resolve(auth.KeyName, env)))
+              .Append('=')
+              .Append(Uri.EscapeDataString(Resolve(auth.KeyValue, env)));
+        }
+
+        if (sb != null)
+            url = sb.ToString();
 
         var req = new HttpRequestMessage(new HttpMethod(r.Method), url);
         ApplyBody(req, r, env);   // first, so content headers (Content-Language, ...) have somewhere to go
         // Content-Type is applied by the body itself.
-        foreach (var h in r.Headers.Where(h => h.Enabled && h.Key != "" && !h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)))
+        foreach (var h in r.Headers)
+        {
+            if (!h.Enabled || h.Key.Length == 0 || h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                continue;
             AddHeader(req, Resolve(h.Key, env), Resolve(h.Value, env));
+        }
 
         ApplyAuth(req, auth, env);
         return req;
@@ -45,18 +75,31 @@ public static class RequestBuilder
     {
         Check(name, value);
         if (req.Headers.TryAddWithoutValidation(name, value) || req.Content?.Headers.TryAddWithoutValidation(name, value) == true) return;
-        throw new FormatException(name.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c))
+        throw new FormatException(IsValidHeaderName(name)
             ? $"Header \"{name}\" can only be sent with a body."
             : $"\"{name}\" is not a valid header name. Remove spaces and characters like ( ) , / : ; = from it.");
     }
 
+    static bool IsValidHeaderName(string name)
+    {
+        for (int i = 0; i < name.Length; i++)
+            if (!IsValidHeaderTokenChar(name[i])) return false;
+        return true;
+    }
+
+    static bool IsValidHeaderTokenChar(char c) =>
+        char.IsAsciiLetterOrDigit(c) || c is '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~';
+
     static string Check(string name, string value)
     {
-        if (value.Any(c => c is '\r' or '\n'))
-            throw new FormatException($"Header \"{name}\" has a line break in its value. Remove it and send again.");
-        // ponytail: ASCII only, as the default handler sends; UTF-8 would need a RequestHeaderEncodingSelector on the handler.
-        if (value.Any(c => c > '\x7f'))
-            throw new FormatException($"Header \"{name}\" has non-ASCII characters in its value. Percent-encode them (é is %C3%A9) and send again.");
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c is '\r' or '\n')
+                throw new FormatException($"Header \"{name}\" has a line break in its value. Remove it and send again.");
+            if (c > '\x7f')
+                throw new FormatException($"Header \"{name}\" has non-ASCII characters in its value. Percent-encode them (é is %C3%A9) and send again.");
+        }
         return value;
     }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Text;
 using Ghostman.Core.Models;
 
@@ -52,7 +53,7 @@ public class RequestExecutor
             using var res = await clientFor(settings).SendAsync(message, limit.Token);
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
             // One line per value: joining would garble values that contain commas (Set-Cookie expiry dates).
-            var headers = string.Join("\n", res.Headers.Concat(res.Content.Headers).SelectMany(h => h.Value.Select(v => $"{h.Key}: {v}")));
+            var headers = FormatHeaders(res.Headers, res.Content.Headers);
             return new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, headers,
                 Decode(bytes, res.Content.Headers.ContentType?.CharSet), null);
         }
@@ -69,13 +70,43 @@ public class RequestExecutor
         }
     }
 
+    static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders)
+    {
+        var sb = new StringBuilder();
+        Append(responseHeaders, sb);
+        Append(contentHeaders, sb);
+        return sb.ToString();
+
+        static void Append(HttpHeaders headers, StringBuilder sb)
+        {
+            foreach (var h in headers)
+            {
+                foreach (var v in h.Value)
+                {
+                    if (sb.Length > 0) sb.Append('\n');
+                    sb.Append(h.Key).Append(": ").Append(v);
+                }
+            }
+        }
+    }
+
     static RequestExecutor() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);   // windows-1252 and friends
 
     /// <summary>Decodes with the Content-Type charset (UTF-8 when missing or unknown); a byte order mark wins and is dropped.</summary>
     public static string Decode(byte[] bytes, string? charset)
     {
+        var trimmed = charset?.Trim('"', ' ');
+        if (string.IsNullOrEmpty(trimmed) ||
+            trimmed.Equals("utf-8", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("utf8", StringComparison.OrdinalIgnoreCase))
+        {
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+            return Encoding.UTF8.GetString(bytes);
+        }
+
         var encoding = Encoding.UTF8;
-        try { if (!string.IsNullOrWhiteSpace(charset)) encoding = Encoding.GetEncoding(charset.Trim('"', ' ')); }
+        try { encoding = Encoding.GetEncoding(trimmed); }
         catch (ArgumentException) { }
         using var reader = new StreamReader(new MemoryStream(bytes), encoding, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
