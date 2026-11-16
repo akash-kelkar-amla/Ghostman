@@ -94,17 +94,62 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// </summary>
     public RequestDef Clone()
     {
-        var copy = JsonSerializer.Deserialize<RequestDef>(JsonSerializer.Serialize(this))!;
-        copy.SavedResponses = new();
+        var copy = new RequestDef
+        {
+            Name = Name,
+            Id = Id,
+            Revision = Revision,
+            SyncedHash = SyncedHash,
+            FolderId = FolderId,
+            Method = Method,
+            Url = Url,
+            Body = Body,
+            BodyType = BodyType,
+            RawLanguage = RawLanguage,
+            PreRequestScript = PreRequestScript,
+            PostResponseScript = PostResponseScript,
+            Auth = Auth?.Clone() ?? new() { Type = AuthType.Inherit },
+            SavedResponses = new(),
+        };
+
+        foreach (var p in Params)
+            copy.Params.Add(new KeyValue { Key = p.Key, Value = p.Value, Enabled = p.Enabled, Description = p.Description });
+
+        foreach (var p in PathVariables)
+            copy.PathVariables.Add(new KeyValue { Key = p.Key, Value = p.Value, Enabled = p.Enabled, Description = p.Description });
+
+        foreach (var h in Headers)
+            copy.Headers.Add(new KeyValue { Key = h.Key, Value = h.Value, Enabled = h.Enabled, Description = h.Description });
+
+        foreach (var u in UrlEncodedFields)
+            copy.UrlEncodedFields.Add(new KeyValue { Key = u.Key, Value = u.Value, Enabled = u.Enabled, Description = u.Description });
+
+        foreach (var f in FormDataFields)
+            copy.FormDataFields.Add(new FormField { Key = f.Key, Value = f.Value, Enabled = f.Enabled, IsFile = f.IsFile, Description = f.Description });
+
         return copy;
     }
 
     /// <summary>Independent deep copy including saved responses (unlike <see cref="Clone"/>, which is the editable working copy).</summary>
     public RequestDef Duplicate()
     {
-        var copy = JsonSerializer.Deserialize<RequestDef>(JsonSerializer.Serialize(this))!;
+        var copy = Clone();
         copy.ResetIdentity();
-        foreach (var s in copy.SavedResponses) s.Id = Guid.NewGuid().ToString("N");
+        foreach (var s in SavedResponses)
+        {
+            copy.SavedResponses.Add(new SavedResponse
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = s.Name,
+                Status = s.Status,
+                Reason = s.Reason,
+                ElapsedMs = s.ElapsedMs,
+                SizeBytes = s.SizeBytes,
+                Headers = s.Headers,
+                Body = s.Body,
+                SavedAt = s.SavedAt,
+            });
+        }
         return copy;
     }
 
@@ -139,14 +184,8 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     }
 
     /// <summary>Hash of everything that is shared (sync bookkeeping excluded).</summary>
-    public string ContentHash()
-    {
-        var copy = Clone();
-        copy.Revision = 0;
-        copy.SyncedHash = "";
-        copy.SavedResponses = SavedResponses;
-        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(copy, HashedShape)));
-    }
+    public string ContentHash() =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this, HashedShape)));
 
     /// <summary>
     /// What <see cref="ContentHash"/> covers: everything but the id of a saved response. Counting that id would make
@@ -161,9 +200,19 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             {
                 type =>
                 {
-                    if (type.Type != typeof(SavedResponse)) return;
-                    for (var i = type.Properties.Count - 1; i >= 0; i--)
-                        if (type.Properties[i].Name == nameof(SavedResponse.Id)) type.Properties.RemoveAt(i);
+                    if (type.Type == typeof(SavedResponse))
+                    {
+                        for (var i = type.Properties.Count - 1; i >= 0; i--)
+                            if (type.Properties[i].Name == nameof(SavedResponse.Id)) type.Properties.RemoveAt(i);
+                    }
+                    else if (type.Type == typeof(RequestDef))
+                    {
+                        foreach (var prop in type.Properties)
+                        {
+                            if (prop.Name == nameof(Revision)) prop.Get = _ => 0L;
+                            else if (prop.Name == nameof(SyncedHash)) prop.Get = _ => string.Empty;
+                        }
+                    }
                 },
             },
         },
