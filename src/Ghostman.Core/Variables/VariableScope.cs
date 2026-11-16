@@ -19,6 +19,17 @@ public static class VariableScope
     public static bool IsKnown(EnvironmentSet? scope, string name) => scope?.Vars.Any(v => v.Enabled && v.Key == name) == true;
 
     /// <summary>Enabled names starting with <paramref name="prefix"/> (any case), each once, sorted.</summary>
-    public static IReadOnlyList<string> Names(EnvironmentSet? scope, string prefix) =>
-        [.. (scope?.Vars ?? []).Where(v => v.Enabled && v.Key != "" && v.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Select(v => v.Key).Distinct().Order()];
+    public static IReadOnlyList<string> Names(EnvironmentSet? scope, string prefix)
+    {
+        if (scope == null || scope.Vars.Count == 0) return [];
+        var set = new SortedSet<string>();
+        var vars = scope.Vars;
+        for (var i = 0; i < vars.Count; i++)
+        {
+            var v = vars[i];
+            if (v.Enabled && !string.IsNullOrEmpty(v.Key) && v.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                set.Add(v.Key);
+        }
+        return set.Count == 0 ? [] : [.. set];
+    }
 }

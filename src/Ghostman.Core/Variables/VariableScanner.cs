@@ -7,15 +7,45 @@ namespace Ghostman.Core.Variables;
 public static partial class VariableScanner
 {
     /// <summary>Every {{...}} in <paramref name="text"/> as a Variable token.</summary>
-    public static IReadOnlyList<JsonToken> Find(string text) =>
-        text.Length == 0 ? [] : [.. Braces().Matches(text).Select(m => new JsonToken(m.Index, m.Length, JsonTokenKind.Variable))];
+    public static IReadOnlyList<JsonToken> Find(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{{")) return [];
+        var matches = Braces().Matches(text);
+        if (matches.Count == 0) return [];
+        var tokens = new List<JsonToken>(matches.Count);
+        foreach (Match m in matches)
+            tokens.Add(new JsonToken(m.Index, m.Length, JsonTokenKind.Variable));
+        return tokens;
+    }
 
     /// <summary>The name inside a {{token}}, without braces or surrounding blanks.</summary>
-    public static string NameOf(string token) => token.Trim('{', '}', ' ', '\t');
+    public static string NameOf(string token) => NameOf(token.AsSpan());
+
+    /// <summary>The name inside a {{token}} span, without braces or surrounding blanks.</summary>
+    public static string NameOf(ReadOnlySpan<char> span) =>
+        span.Trim(['{', '}', ' ', '\t']).ToString();
 
     /// <summary>The tokens with each Variable that <paramref name="isKnown"/> rejects turned into a MissingVariable.</summary>
-    public static IReadOnlyList<JsonToken> Flag(IReadOnlyList<JsonToken> tokens, string text, Func<string, bool> isKnown) =>
-        [.. tokens.Select(t => t.Kind == JsonTokenKind.Variable && !isKnown(NameOf(text.Substring(t.Start, t.Length))) ? t with { Kind = JsonTokenKind.MissingVariable } : t)];
+    public static IReadOnlyList<JsonToken> Flag(IReadOnlyList<JsonToken> tokens, string text, Func<string, bool> isKnown)
+    {
+        if (tokens.Count == 0) return [];
+        var result = new List<JsonToken>(tokens.Count);
+        var textSpan = text.AsSpan();
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var t = tokens[i];
+            if (t.Kind == JsonTokenKind.Variable)
+            {
+                var name = NameOf(textSpan.Slice(t.Start, t.Length));
+                result.Add(!isKnown(name) ? t with { Kind = JsonTokenKind.MissingVariable } : t);
+            }
+            else
+            {
+                result.Add(t);
+            }
+        }
+        return result;
+    }
 
     /// <summary>When the caret sits inside an unfinished "{{na", where the name starts and what has been typed of it; otherwise null.</summary>
     public static (int Start, string Prefix)? Completing(string text, int caret)
