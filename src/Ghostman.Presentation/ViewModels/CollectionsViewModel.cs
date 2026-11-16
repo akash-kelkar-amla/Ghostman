@@ -13,6 +13,7 @@ public class CollectionsViewModel : ObservableObject
     Collection? current;         // collection that Save writes into
     Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
     object? selected;
+    IReadOnlyList<MoveTarget> moveTargets = [];
     string newName = "", notice = "", filter = "";
 
     public CollectionsViewModel(ObservableCollection<Collection> items)
@@ -34,6 +35,8 @@ public class CollectionsViewModel : ObservableObject
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, e) =>
         {
+            moveTargets = ComputeMoveTargets();
+            Raise(nameof(CanMove));
             Raise(nameof(MoveTargets));
             if (e.NewItems != null) foreach (Collection c in e.NewItems) Track(c);
             RefreshFilter();
@@ -143,20 +146,29 @@ public class CollectionsViewModel : ObservableObject
         get => selected;
         set
         {
+            if (ReferenceEquals(selected, value)) return;
             selected = value;
+            moveTargets = ComputeMoveTargets();
             Raise();
-            foreach (var p in new[] { nameof(CanMove), nameof(MoveTargets), nameof(IsCollectionSelected), nameof(IsFolderSelected), nameof(IsRequestSelected), nameof(CanCreateFolder) }) Raise(p);
+            Raise(nameof(CanMove));
+            Raise(nameof(MoveTargets));
+            Raise(nameof(IsCollectionSelected));
+            Raise(nameof(IsFolderSelected));
+            Raise(nameof(IsRequestSelected));
+            Raise(nameof(CanCreateFolder));
         }
     }
 
     /// <summary>True when the selected request or folder could go somewhere else.</summary>
-    public bool CanMove => MoveTargets.Count > 0;
+    public bool CanMove => moveTargets.Count > 0;
 
     /// <summary>
     /// Where the selected item can go. A request: the root and every folder of every collection except where it is now.
     /// A folder: the root and every folder of its own collection except itself, what is inside it, and where it is now.
     /// </summary>
-    public IReadOnlyList<MoveTarget> MoveTargets => selected switch
+    public IReadOnlyList<MoveTarget> MoveTargets => moveTargets;
+
+    IReadOnlyList<MoveTarget> ComputeMoveTargets() => selected switch
     {
         RequestDef r when OwnerOf(r) is { } home =>
             Items.SelectMany(c => Targets(c)).Where(t => !(t.Collection == home && t.Folder?.Id == r.FolderId)).ToList(),
@@ -166,9 +178,14 @@ public class CollectionsViewModel : ObservableObject
     };
 
     // The collection's root, then each of its folders by path.
-    static IEnumerable<MoveTarget> Targets(Collection c) =>
-        new[] { new MoveTarget(c, null, c.Name) }
-            .Concat(c.Folders.Select(f => new MoveTarget(c, f, $"{c.Name} / {FolderTree.PathOf(c, f)}")));
+    static IEnumerable<MoveTarget> Targets(Collection c)
+    {
+        var paths = FolderTree.FolderPathsOf(c);
+        yield return new MoveTarget(c, null, c.Name);
+        foreach (var f in c.Folders)
+            if (paths.TryGetValue(f.Id, out var path))
+                yield return new MoveTarget(c, f, $"{c.Name} / {path}");
+    }
 
     public void OnSelectionChanged(object? node)
     {
@@ -533,6 +550,7 @@ public class CollectionsViewModel : ObservableObject
                 targetCollection.IsExpanded = true;
                 current = targetCollection;
                 currentFolder = targetFolder;
+                moveTargets = ComputeMoveTargets();
                 Raise(nameof(MoveTargets));
                 Raise(nameof(CanMove));
                 return true;
@@ -554,6 +572,7 @@ public class CollectionsViewModel : ObservableObject
                 from.IsExpanded = true;
                 current = from;
                 currentFolder = target as Folder;
+                moveTargets = ComputeMoveTargets();
                 Raise(nameof(MoveTargets));
                 Raise(nameof(CanMove));
                 return true;
