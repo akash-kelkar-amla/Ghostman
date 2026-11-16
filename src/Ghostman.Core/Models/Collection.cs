@@ -174,15 +174,27 @@ public class Collection : INotifyPropertyChanged, IRequestParent
         copy.SharedId = null;
         copy.SyncRevision = 0;
         copy.PendingDeletes = new();
+
         var folderIds = new Dictionary<string, string>();
-        foreach (var f in copy.Folders) { var old = f.Id; f.ResetIdentity(); folderIds[old] = f.Id; }
-        foreach (var f in copy.Folders) f.ParentId = f.ParentId is { } p && folderIds.TryGetValue(p, out var np) ? np : null;
-        for (int i = 0; i < copy.Requests.Count; i++)
+        foreach (var f in copy.Folders)
         {
-            var r = copy.Requests[i].Duplicate();
-            r.FolderId = r.FolderId is { } id && folderIds.TryGetValue(id, out var nf) ? nf : null;
-            copy.Requests[i] = r;
+            var old = f.Id;
+            f.ResetIdentity();
+            folderIds[old] = f.Id;
         }
+        foreach (var f in copy.Folders)
+        {
+            f.ParentId = f.ParentId is { } p && folderIds.TryGetValue(p, out var np) ? np : null;
+        }
+
+        foreach (var r in copy.Requests)
+        {
+            r.ResetIdentity();
+            r.FolderId = r.FolderId is { } id && folderIds.TryGetValue(id, out var nf) ? nf : null;
+            foreach (var s in r.SavedResponses)
+                s.Id = Guid.NewGuid().ToString("N");
+        }
+
         return copy;
     }
 
