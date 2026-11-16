@@ -271,7 +271,8 @@ public class CollectionsViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            File.WriteAllText(path, PostmanExporter.Export(collection));
+            using var file = File.Create(path);
+            PostmanExporter.Export(collection, file);
             Notice = $"Exported \"{collection.Name}\" to {path}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

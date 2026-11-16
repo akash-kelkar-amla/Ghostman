@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Ghostman.Core.Models;
 using Ghostman.Core.Postman;
@@ -21,6 +22,19 @@ public class PostmanExporterTests
     }
 
     static JsonElement Export(Collection c) => JsonDocument.Parse(PostmanExporter.Export(c)).RootElement;
+
+    [Fact]
+    public void Export_to_stream_writes_identical_json_as_export_to_string()
+    {
+        var sample = Sample();
+        var asString = PostmanExporter.Export(sample);
+
+        using var ms = new MemoryStream();
+        PostmanExporter.Export(sample, ms);
+        var asStream = Encoding.UTF8.GetString(ms.ToArray());
+
+        Assert.Equal(asString, asStream);
+    }
 
     [Fact]
     public void Writes_v21_info_and_one_item_per_request()

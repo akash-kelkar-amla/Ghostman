@@ -12,34 +12,43 @@ public static class PostmanExporter
     public static string Export(Collection collection)
     {
         using var stream = new MemoryStream();
-        using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-        {
-            w.WriteStartObject();
-            w.WriteStartObject("info");
-            w.WriteString("name", collection.Name);
-            w.WriteString("schema", SchemaUrl);
-            w.WriteEndObject();
+        Export(collection, stream);
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+    }
 
-            w.WriteStartArray("item");
-            var layout = FolderTree.LayoutOf(collection);
-            WriteLevel(w, layout, FolderTree.Root);
-            w.WriteEndArray();
-            WriteAuth(w, collection.Auth);
-            if (collection.Variables.Any(v => v.Key != ""))
+    public static void Export(Collection collection, Stream stream)
+    {
+        using var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+        WriteCollection(w, collection);
+        w.Flush();
+    }
+
+    static void WriteCollection(Utf8JsonWriter w, Collection collection)
+    {
+        w.WriteStartObject();
+        w.WriteStartObject("info");
+        w.WriteString("name", collection.Name);
+        w.WriteString("schema", SchemaUrl);
+        w.WriteEndObject();
+
+        w.WriteStartArray("item");
+        var layout = FolderTree.LayoutOf(collection);
+        WriteLevel(w, layout, FolderTree.Root);
+        w.WriteEndArray();
+        WriteAuth(w, collection.Auth);
+        if (collection.Variables.Any(v => v.Key != ""))
+        {
+            w.WriteStartArray("variable");
+            foreach (var v in collection.Variables.Where(v => v.Key != ""))
             {
-                w.WriteStartArray("variable");
-                foreach (var v in collection.Variables.Where(v => v.Key != ""))
-                {
-                    w.WriteStartObject();
-                    PostmanEnvironment.WriteVariable(w, v);
-                    if (!v.Enabled) w.WriteBoolean("disabled", true);
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
+                w.WriteStartObject();
+                PostmanEnvironment.WriteVariable(w, v);
+                if (!v.Enabled) w.WriteBoolean("disabled", true);
+                w.WriteEndObject();
             }
-            w.WriteEndObject();
+            w.WriteEndArray();
         }
-        return Encoding.UTF8.GetString(stream.ToArray());
+        w.WriteEndObject();
     }
 
     // Folders first (in list order), then the requests directly in this level.
