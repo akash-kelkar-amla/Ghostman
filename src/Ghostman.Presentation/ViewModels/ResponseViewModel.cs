@@ -312,8 +312,11 @@ public class ResponseViewModel : ObservableObject
         SetSelectedSaved(null);
         ClearScripts();
         Display(r, Describe(r));
-        Notice = "";
+        Notice = r.ViaBrowser ? ViaBrowserNotice : "";
     }
+
+    /// <summary>Says why a response came through the browser engine (ADR 0043): its timing and headers differ from a direct send.</summary>
+    public const string ViaBrowserNotice = "Sent through the Edge engine because this host has a bot check. Hosts are listed in Settings > General > Bot checks.";
 
     public void ShowSaved(SavedResponse saved)
     {
@@ -390,5 +393,5 @@ public class ResponseViewModel : ObservableObject
 
     static string Describe(ResponseResult r) => r.Error != null
         ? $"Error: {r.Error}  ({r.ElapsedMs} ms)"
-        : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B";
+        : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B{(r.ViaBrowser ? "   via Edge" : "")}";
 }

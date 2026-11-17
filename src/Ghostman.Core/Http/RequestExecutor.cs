@@ -41,6 +41,21 @@ public class RequestExecutor
     /// <summary>Cookies kept from responses and sent with later requests. In memory only.</summary>
     public System.Net.CookieContainer Cookies { get; } = new();
 
+    /// <summary>
+    /// Sends requests through a browser engine when a bot check blocks the direct send (ADR 0043); null sends everything
+    /// directly. It reads <see cref="SettingsOption"/> from each message for the redirect and TLS settings.
+    /// </summary>
+    public HttpMessageHandler? Browser
+    {
+        get => browser;
+        set { browser = value; browserClient = value == null ? null : new HttpClient(value, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan }; }
+    }
+    HttpMessageHandler? browser;
+    HttpClient? browserClient;
+
+    /// <summary>The settings a request is sent with, attached to each message for <see cref="Browser"/>.</summary>
+    public static readonly HttpRequestOptionsKey<RequestSettings> SettingsOption = new("Ghostman.RequestSettings");
+
     public async Task<ResponseResult> ExecuteAsync(RequestDef request, EnvironmentSet? env, RequestSettings? settings = null, CancellationToken ct = default)
     {
         settings ??= new();
@@ -50,12 +65,20 @@ public class RequestExecutor
         try
         {
             using var message = RequestBuilder.Build(request, env);   // disposing it also releases any uploaded file streams
-            using var res = await clientFor(settings).SendAsync(message, limit.Token);
+            var host = message.RequestUri!.Host;
+            var browserOn = browserClient != null && settings.BrowserFallback;
+            var viaBrowser = browserOn && IsBrowserHost(settings, host);
+            using var res = await Send(message, viaBrowser);
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
-            // One line per value: joining would garble values that contain commas (Set-Cookie expiry dates).
-            var headers = FormatHeaders(res.Headers, res.Content.Headers);
-            return new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, headers,
-                Decode(bytes, res.Content.Headers.ContentType?.CharSet), null);
+            if (!browserOn || viaBrowser || !BotCheck.IsChallenge(res, bytes)) return Result(res, bytes, viaBrowser);
+
+            // Blocked at the edge, so the API never saw it: resending is safe for any method. The first message's
+            // content is spent, so the request is built again.
+            var hosts = settings.BrowserHosts;
+            lock (hosts) if (!hosts.Contains(host, StringComparer.OrdinalIgnoreCase)) hosts.Add(host);
+            using var again = RequestBuilder.Build(request, env);
+            using var retried = await Send(again, true);
+            return Result(retried, await retried.Content.ReadAsByteArrayAsync(limit.Token), true);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
@@ -68,6 +91,23 @@ public class RequestExecutor
         {
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
         }
+
+        Task<HttpResponseMessage> Send(HttpRequestMessage message, bool viaBrowser)
+        {
+            if (!viaBrowser) return clientFor(settings).SendAsync(message, limit.Token);
+            message.Options.Set(SettingsOption, settings);
+            return browserClient!.SendAsync(message, limit.Token);
+        }
+
+        // One line per header value: joining would garble values that contain commas (Set-Cookie expiry dates).
+        ResponseResult Result(HttpResponseMessage res, byte[] bytes, bool viaBrowser) =>
+            new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, FormatHeaders(res.Headers, res.Content.Headers),
+                Decode(bytes, res.Content.Headers.ContentType?.CharSet), null, viaBrowser);
+    }
+
+    static bool IsBrowserHost(RequestSettings settings, string host)
+    {
+        lock (settings.BrowserHosts) return settings.BrowserHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
     }
 
     static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders)

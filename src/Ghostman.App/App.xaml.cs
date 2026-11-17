@@ -32,7 +32,11 @@ public partial class App : Application
             return;
         }
 
-        var executor = new RequestExecutor();
+        // Hosts behind a bot check are sent through Edge's engine (ADR 0043); it keeps its profile next to the data.
+        var executor = new RequestExecutor
+        {
+            Browser = new Ghostman.Http.BrowserEngineHandler(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "WebView2"), Dispatcher),
+        };
 
         // Sharing is optional: without a valid sharing.json the app stays purely local.
         ISharingClient? sharing = null;

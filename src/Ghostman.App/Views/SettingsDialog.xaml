@@ -137,6 +137,32 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+
+                <!-- ADR 0043: hosts behind a bot check (Cloudflare) are sent through Edge's engine. -->
+                <TextBlock Text="Bot checks" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="BrowserFallbackCheck" DockPanel.Dock="Right" Style="{DynamicResource Switch}" AutomationProperties.Name="Send through the Edge engine when a bot check blocks a request"
+                                  IsChecked="{Binding Settings.BrowserFallback}"/>
+                        <StackPanel>
+                            <TextBlock Text="Send through the Edge engine" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="When a bot check such as Cloudflare's blocks a request, send it again through Microsoft Edge's engine, which can pass the check. The host is added to the list below. Off sends every request directly."
+                                       Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <StackPanel Margin="0,12,0,0">
+                        <TextBlock Text="Hosts sent through the Edge engine" Style="{StaticResource RowName}"/>
+                        <TextBlock Text="One host per line, e.g. api.example.com. Requests to these hosts skip the direct attempt. Add a host before its first request to save that attempt; remove one to send it directly again."
+                                   Style="{StaticResource RowHelp}"/>
+                        <TextBox x:Name="BrowserHostsBox" Margin="0,8,0,0" MinHeight="72" MaxHeight="160" AcceptsReturn="True" TextWrapping="NoWrap" VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas"
+                                 AutomationProperties.Name="Hosts sent through the Edge engine"
+                                 IsEnabled="{Binding Settings.BrowserFallback}"
+                                 Text="{Binding BrowserHostsText}"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </TabItem>
 

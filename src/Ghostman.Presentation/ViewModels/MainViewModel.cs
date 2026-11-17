@@ -97,6 +97,22 @@ public class MainViewModel : ObservableObject
             foreach (var tab in Tabs.Items) tab.Response.RefreshIndent();
         }
     }
+    /// <summary>
+    /// The hosts sent through the browser engine (ADR 0043), one per line, for Settings. A pasted URL keeps only its
+    /// host; blank lines and repeats are dropped.
+    /// </summary>
+    public string BrowserHostsText
+    {
+        get { lock (Settings.BrowserHosts) return string.Join(Environment.NewLine, Settings.BrowserHosts); }
+        set
+        {
+            Settings.BrowserHosts = [.. value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(h => Uri.TryCreate(h, UriKind.Absolute, out var u) && u.Host.Length > 0 ? u.Host : h)
+                .Distinct(StringComparer.OrdinalIgnoreCase)];
+            Raise();
+        }
+    }
+
     public RelayCommand SettingsCommand { get; }
     public event Action? SettingsRequested;
 
