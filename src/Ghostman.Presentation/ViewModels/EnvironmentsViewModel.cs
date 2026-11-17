@@ -1,15 +1,27 @@
 using System.Collections.ObjectModel;
 using System.IO;
-using Ghostman.Core.Postman;
-using Ghostman.Mvvm;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
+using Ghostman.Core.Postman;
 
 namespace Ghostman.ViewModels;
 
-public class EnvironmentsViewModel : ObservableObject
+public partial class EnvironmentsViewModel : ObservableObject
 {
-    string newName = "", notice = "";
-    EnvironmentSet? selected, editing;
+    [ObservableProperty]
+    string newName = "";
+
+    [ObservableProperty]
+    string notice = "";
+
+    [ObservableProperty]
+    EnvironmentSet? editing;
+
+    [ObservableProperty]
+    EnvironmentSet? selected;
+
+    readonly VariableListWatcher watcher;
 
     public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId)
     {
@@ -34,19 +46,12 @@ public class EnvironmentsViewModel : ObservableObject
     }
 
     public ObservableCollection<EnvironmentSet> Items { get; }
-    /// <summary>The active environment used when sending.</summary>
-    public EnvironmentSet? Selected
-    {
-        get => selected;
-        set
-        {
-            if (!Set(ref selected, value)) return;
-            watcher.Watch(value?.Vars);
-            VariablesChanged?.Invoke();
-        }
-    }
 
-    readonly VariableListWatcher watcher;
+    partial void OnSelectedChanged(EnvironmentSet? value)
+    {
+        watcher.Watch(value?.Vars);
+        VariablesChanged?.Invoke();
+    }
 
     /// <summary>Raised when the active environment, or one of its variables, changes - what counts as a known variable has moved.</summary>
     public event Action? VariablesChanged;
@@ -55,19 +60,15 @@ public class EnvironmentsViewModel : ObservableObject
     public RelayCommand GlobalsCommand { get; }
     public event Action? GlobalsRequested;
 
-    /// <summary>The environment being edited in the dialog; independent of the active one.</summary>
-    public EnvironmentSet? Editing { get => editing; set => Set(ref editing, value); }
-    public string NewName { get => newName; set => Set(ref newName, value); }
     public RelayCommand AddCommand { get; }
-    public RelayCommand RemoveCommand { get; }
-    public RelayCommand DeleteCommand { get; }
-    public RelayCommand RenameCommand { get; }
+    public RelayCommand<object?> RemoveCommand { get; }
+    public RelayCommand<object?> DeleteCommand { get; }
+    public RelayCommand<object?> RenameCommand { get; }
     /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
     public RelayCommand NewEnvironmentCommand { get; }
     public RelayCommand EditCommand { get; }
     public RelayCommand ImportCommand { get; }
-    public RelayCommand ExportCommand { get; }
-    public string Notice { get => notice; private set => Set(ref notice, value); }
+    public RelayCommand<object?> ExportCommand { get; }
 
     /// <summary>Set by the view to pick a Postman environment file; null when cancelled.</summary>
     public Func<string?>? AskImportPath { get; set; }

@@ -1,12 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
 /// <summary>One open request: its editor, its last response, and the saved request it came from.</summary>
-public class RequestTabViewModel : ObservableObject
+public partial class RequestTabViewModel : ObservableObject
 {
     const int MaxTitleLength = 28;
 
@@ -25,17 +26,17 @@ public class RequestTabViewModel : ObservableObject
         {
             using var cts = new CancellationTokenSource();
             sending = cts;
-            Raise(nameof(IsSending));
+            OnPropertyChanged(nameof(IsSending));
             try { await send(this, cts.Token); }
-            finally { sending = null; Raise(nameof(IsSending)); }
+            finally { sending = null; OnPropertyChanged(nameof(IsSending)); }
         });
         CancelCommand = new(() => sending?.Cancel());
         CloseCommand = new(() => close(this));
         Editor.PropertyChanged += (_, e) =>
         {
             RaiseTitle();
-            Raise(nameof(IsDirty));
-            if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) Raise(nameof(Name));
+            OnPropertyChanged(nameof(IsDirty));
+            if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) OnPropertyChanged(nameof(Name));
         };
         Origin = origin;
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
@@ -68,9 +69,9 @@ public class RequestTabViewModel : ObservableObject
             seenPulls = value?.PullCount ?? 0;
             staleBefore = false;
             baseline = Snapshot();
-            Raise();
-            Raise(nameof(SavedResponses));
-            Raise(nameof(IsDirty));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SavedResponses));
+            OnPropertyChanged(nameof(IsDirty));
         }
     }
 
@@ -124,21 +125,26 @@ public class RequestTabViewModel : ObservableObject
         example = saved;
         example.PropertyChanged += OnExampleRenamed;
         Response.ShowSaved(saved);
-        Raise(nameof(Example));
+        OnPropertyChanged(nameof(Example));
         OnExampleRenamed(null, null);
     }
 
     void OnExampleRenamed(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
     {
         RaiseTitle();
-        Raise(nameof(Name));
+        OnPropertyChanged(nameof(Name));
     }
 
     /// <summary>What the name box edits: the example's name in an example tab, otherwise the request's.</summary>
     public string Name
     {
         get => example?.Name ?? Editor.Name;
-        set { if (example != null) example.Name = value; else Editor.Name = value; Raise(); }
+        set
+        {
+            if (example != null) example.Name = value;
+            else Editor.Name = value;
+            OnPropertyChanged();
+        }
     }
 
     static readonly ObservableCollection<SavedResponse> NoResponses = new();
@@ -164,6 +170,9 @@ public class RequestTabViewModel : ObservableObject
 
     void RaiseTitle()
     {
-        Raise(nameof(Title)); Raise(nameof(FullTitle)); Raise(nameof(Badge)); Raise(nameof(Label));
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(FullTitle));
+        OnPropertyChanged(nameof(Badge));
+        OnPropertyChanged(nameof(Label));
     }
 }

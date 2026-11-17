@@ -28,7 +28,10 @@ $script:Scope = [System.Windows.Automation.TreeScope]
 function Start-Ghostman {
     # Starts the built app (build first: dotnet build) with its own data file; returns the process.
     param([string] $DataFile, [string] $Repo = (Get-Location).Path)
-    $exe = Join-Path $Repo 'src/Ghostman.App/bin/Debug/net8.0-windows/Ghostman.exe'
+    $exe = Join-Path $Repo 'src/Ghostman.App/bin/Debug/net10.0-windows/Ghostman.exe'
+    if (-not (Test-Path $exe)) {
+        $exe = Join-Path $Repo 'src/Ghostman.App/bin/Debug/net8.0-windows/Ghostman.exe'
+    }
     if (-not (Test-Path $exe)) { throw "Build the app first (dotnet build): $exe not found" }
     $env:GHOSTMAN_DATA = $DataFile
     $script:GhostmanProc = Start-Process $exe -PassThru
@@ -110,7 +113,12 @@ function Send-Keys {
     # Real keystrokes to the focused control (SendKeys syntax: ^ = Ctrl, + = Shift, % = Alt, {ENTER}, {TAB}; braces typed as {{} and {}}).
     param([string] $Keys)
     [QaWin]::SetForegroundWindow($script:GhostmanProc.MainWindowHandle) | Out-Null
-    [System.Windows.Forms.SendKeys]::SendWait($Keys); Start-Sleep -Milliseconds 150
+    try {
+        [System.Windows.Forms.SendKeys]::SendWait($Keys)
+    } catch {
+        try { [System.Windows.Forms.SendKeys]::Send($Keys) } catch { }
+    }
+    Start-Sleep -Milliseconds 150
 }
 
 function Save-Screenshot {

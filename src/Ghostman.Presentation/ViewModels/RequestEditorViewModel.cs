@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Http;
-using Ghostman.Mvvm;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 using Ghostman.Core.Variables;
@@ -8,7 +9,7 @@ using Ghostman.Core.Variables;
 namespace Ghostman.ViewModels;
 
 /// <summary>Edits a working copy of a request; loading a request never touches the original.</summary>
-public class RequestEditorViewModel : ObservableObject
+public partial class RequestEditorViewModel : ObservableObject
 {
     public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
     public static AuthType[] AuthTypes { get; } = Enum.GetValues<AuthType>();
@@ -17,7 +18,7 @@ public class RequestEditorViewModel : ObservableObject
 
     public RequestEditorViewModel()
     {
-        BrowseFileCommand = new(BrowseFile);
+        BrowseFileCommand = new(o => { if (o is FormField field) BrowseFile(field); }, o => o is FormField);
         BeautifyCommand = new(Beautify);
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
         ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
@@ -27,17 +28,17 @@ public class RequestEditorViewModel : ObservableObject
 
     public RequestDef Request { get; private set; } = new();
 
-    public string Name { get => Request.Name; set { Request.Name = value; Raise(); } }
-    public string Method { get => Request.Method; set { Request.Method = value; Raise(); } }
-    public string Url { get => Request.Url; set { Request.Url = value; Raise(); SyncPathVariables(); } }
-    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; Raise(); Raise(nameof(HasBody)); RaiseBodyColoured(); } }
-    public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; Raise(); RaiseBodyColoured(); } }
+    public string Name { get => Request.Name; set { Request.Name = value; OnPropertyChanged(); } }
+    public string Method { get => Request.Method; set { Request.Method = value; OnPropertyChanged(); } }
+    public string Url { get => Request.Url; set { Request.Url = value; OnPropertyChanged(); SyncPathVariables(); } }
+    public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; OnPropertyChanged(); OnPropertyChanged(nameof(HasBody)); RaiseBodyColoured(); } }
+    public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; OnPropertyChanged(); RaiseBodyColoured(); } }
 
     /// <summary>JavaScript run before the request is sent (ADR 0035). The empty text means no script.</summary>
-    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; Raise(); Raise(nameof(HasScripts)); Raise(nameof(PreRequestScriptColoured)); } }
+    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PreRequestScriptColoured)); } }
 
     /// <summary>JavaScript run after the response arrives (Postman's Tests).</summary>
-    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; Raise(); Raise(nameof(HasScripts)); Raise(nameof(PostResponseScriptColoured)); } }
+    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PostResponseScriptColoured)); } }
 
     /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
     public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
@@ -77,7 +78,7 @@ public class RequestEditorViewModel : ObservableObject
 
     void RaiseContent()
     {
-        Raise(nameof(HasParams)); Raise(nameof(HasHeaders)); Raise(nameof(HasAuth)); Raise(nameof(HasBody));
+        OnPropertyChanged(nameof(HasParams)); OnPropertyChanged(nameof(HasHeaders)); OnPropertyChanged(nameof(HasAuth)); OnPropertyChanged(nameof(HasBody));
     }
 
     /// <summary>Each script with its colour tokens, for the coloured copy shown under its editor; null when there is nothing to colour.</summary>
@@ -98,21 +99,15 @@ public class RequestEditorViewModel : ObservableObject
 
     void RaiseBodyColoured()
     {
-        Raise(nameof(BodyColoured));
-        Raise(nameof(UseColouredBody));
+        OnPropertyChanged(nameof(BodyColoured));
+        OnPropertyChanged(nameof(UseColouredBody));
     }
     public ObservableCollection<KeyValue> Params => Request.Params;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ParamsBulkButtonText))]
     bool isParamsBulkEdit;
-    public bool IsParamsBulkEdit
-    {
-        get => isParamsBulkEdit;
-        set
-        {
-            if (Set(ref isParamsBulkEdit, value))
-                Raise(nameof(ParamsBulkButtonText));
-        }
-    }
+
     public string ParamsBulkButtonText => IsParamsBulkEdit ? "Key-Value Edit" : "Bulk Edit";
 
     string paramsBulkText = "";
@@ -121,7 +116,7 @@ public class RequestEditorViewModel : ObservableObject
         get => paramsBulkText;
         set
         {
-            if (Set(ref paramsBulkText, value ?? ""))
+            if (SetProperty(ref paramsBulkText, value ?? ""))
             {
                 if (IsParamsBulkEdit)
                 {
@@ -154,20 +149,14 @@ public class RequestEditorViewModel : ObservableObject
     {
         var had = HasPathVariables;
         Core.Http.PathVariables.Sync(Url, PathVariables);
-        if (had != HasPathVariables) Raise(nameof(HasPathVariables));
+        if (had != HasPathVariables) OnPropertyChanged(nameof(HasPathVariables));
     }
     public ObservableCollection<KeyValue> Headers => Request.Headers;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HeadersBulkButtonText))]
     bool isHeadersBulkEdit;
-    public bool IsHeadersBulkEdit
-    {
-        get => isHeadersBulkEdit;
-        set
-        {
-            if (Set(ref isHeadersBulkEdit, value))
-                Raise(nameof(HeadersBulkButtonText));
-        }
-    }
+
     public string HeadersBulkButtonText => IsHeadersBulkEdit ? "Key-Value Edit" : "Bulk Edit";
 
     string headersBulkText = "";
@@ -176,7 +165,7 @@ public class RequestEditorViewModel : ObservableObject
         get => headersBulkText;
         set
         {
-            if (Set(ref headersBulkText, value ?? ""))
+            if (SetProperty(ref headersBulkText, value ?? ""))
             {
                 if (IsHeadersBulkEdit)
                 {
@@ -221,8 +210,8 @@ public class RequestEditorViewModel : ObservableObject
         {
             if (origin == value) return;
             origin = value;
-            Raise();
-            Raise(nameof(IsStoredInCollection));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsStoredInCollection));
             RefreshParentAuthSummary();
         }
     }
@@ -235,8 +224,8 @@ public class RequestEditorViewModel : ObservableObject
         {
             if (collection == value) return;
             collection = value;
-            Raise();
-            Raise(nameof(IsStoredInCollection));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsStoredInCollection));
             RefreshParentAuthSummary();
         }
     }
@@ -248,7 +237,7 @@ public class RequestEditorViewModel : ObservableObject
         set
         {
             getCollection = value;
-            Raise(nameof(IsStoredInCollection));
+            OnPropertyChanged(nameof(IsStoredInCollection));
             RefreshParentAuthSummary();
         }
     }
@@ -262,7 +251,7 @@ public class RequestEditorViewModel : ObservableObject
     public void RefreshParentAuthSummary()
     {
         Auth.ParentAuthSummary = ParentAuthSummary;
-        Raise(nameof(ParentAuthSummary));
+        OnPropertyChanged(nameof(ParentAuthSummary));
     }
 
     string ComputeParentAuthSummary()
@@ -299,11 +288,11 @@ public class RequestEditorViewModel : ObservableObject
         {
             if (Request.BodyType == value) return;
             Request.BodyType = value;
-            Raise();
-            Raise(nameof(IsRawBody));
-            Raise(nameof(IsUrlEncodedBody));
-            Raise(nameof(IsFormDataBody));
-            Raise(nameof(HasBody));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsRawBody));
+            OnPropertyChanged(nameof(IsUrlEncodedBody));
+            OnPropertyChanged(nameof(IsFormDataBody));
+            OnPropertyChanged(nameof(HasBody));
         }
     }
 
@@ -322,7 +311,7 @@ public class RequestEditorViewModel : ObservableObject
     /// Picks files for a form-data row and marks it as a file field. The first file goes in the row; each further
     /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
     /// </summary>
-    public RelayCommand<FormField> BrowseFileCommand { get; }
+    public RelayCommand<object?> BrowseFileCommand { get; }
 
     void BrowseFile(FormField field)
     {
@@ -337,8 +326,8 @@ public class RequestEditorViewModel : ObservableObject
     /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>
     public RelayCommand BeautifyCommand { get; }
 
+    [ObservableProperty]
     string beautifyMessage = "";
-    public string BeautifyMessage { get => beautifyMessage; private set => Set(ref beautifyMessage, value); }
 
     /// <summary>Spaces per indent level for Beautify, read from Settings each time; set by the app. Until set, 2.</summary>
     public Func<int>? BeautifyIndent { get; set; }
@@ -365,7 +354,7 @@ public class RequestEditorViewModel : ObservableObject
         if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
         if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);
         BeautifyMessage = "";
-        Raise(string.Empty);
+        OnPropertyChanged(string.Empty);
         return true;
     }
 
@@ -378,6 +367,6 @@ public class RequestEditorViewModel : ObservableObject
         if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
         if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);
         RefreshParentAuthSummary();
-        Raise(string.Empty); // refresh every binding
+        OnPropertyChanged(string.Empty); // refresh every binding
     }
 }

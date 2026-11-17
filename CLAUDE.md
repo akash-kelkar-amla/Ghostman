@@ -19,7 +19,7 @@ A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 
 ## Structure (see ADR 0001)
 - `src/Ghostman.Core` – UI-free logic, reusable by any front end: `Models`, `Variables`, `Http` (request building and execution), `Storage`. No WPF references.
-- `src/Ghostman.Presentation` – UI logic for any front end (ADR 0032): `ViewModels` (all UI logic, one per feature) and `Mvvm` (`ObservableObject`, `RelayCommand`). Plain net10.0: a WPF type here does not compile. Dialogs, file pickers and the clipboard are reached through delegates the view sets.
+- `src/Ghostman.Presentation` – UI logic for any front end (ADR 0032): `ViewModels` (all UI logic, one per feature) powered by `CommunityToolkit.Mvvm` (ADR 0045). Plain net10.0: a WPF type here does not compile. Dialogs, file pickers and the clipboard are reached through delegates the view sets.
 - `src/Ghostman.App` – WPF only: `Views` (XAML, no logic beyond view wiring), `Mvvm` (converters, behaviours, `ThemeManager`), `Sharing` and `Storage` (Windows-specific services), composition root in `App.xaml.cs`.
 - `tests/Ghostman.Core.Tests` – xUnit, net10.0. Core and Server tests; no WPF, so CI runs them on Windows, Linux and macOS. New Core/Server tests go here.
 - `tests/Ghostman.Presentation.Tests` – xUnit, net10.0. View-model tests; no WPF, so CI runs them on Windows, Linux and macOS. New view-model tests go here.
@@ -28,5 +28,5 @@ A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 Adding a feature: logic goes in Core (or a ViewModel in Presentation if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
 
 ## Stack notes
-- Windows-only WPF; no NuGet packages in src (xUnit only in tests). Add one only with an ADR.
+- Windows-only WPF; packages in src are strictly controlled by ADR (CommunityToolkit.Mvvm in Presentation per ADR 0045; AvalonEdit and WebView2 in App per ADRs). No NuGet packages in Core.
 - Data lives in `%APPDATA%\Ghostman\data.json`.

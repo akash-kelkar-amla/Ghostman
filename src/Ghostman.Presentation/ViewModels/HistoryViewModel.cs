@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
-using Ghostman.Mvvm;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public class HistoryViewModel : ObservableObject
+public partial class HistoryViewModel : ObservableObject
 {
     public const int MaxItems = 100;
 
@@ -13,11 +13,12 @@ public class HistoryViewModel : ObservableObject
     public ObservableCollection<RequestDef> Items { get; }
     public event Action<RequestDef>? RequestOpened;
 
+    [ObservableProperty]
     RequestDef? selected;
-    public RequestDef? Selected
+
+    partial void OnSelectedChanged(RequestDef? value)
     {
-        get => selected;
-        set { if (Set(ref selected, value) && value != null) RequestOpened?.Invoke(value); }
+        if (value != null) RequestOpened?.Invoke(value);
     }
 
     public void Add(RequestDef request)

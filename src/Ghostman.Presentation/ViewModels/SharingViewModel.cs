@@ -1,9 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Net;
 using System.Net.Http;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
@@ -20,7 +21,7 @@ public record ConflictItem(Collection Collection, SyncConflict Conflict)
 /// Sharing (ADR 0020): signs in, shares collections, manages who can edit them and keeps shared collections in sync.
 /// <paramref name="client"/> and <paramref name="signIn"/> are null when sharing is not configured.
 /// </summary>
-public class SharingViewModel : ObservableObject
+public partial class SharingViewModel : ObservableObject
 {
     readonly ObservableCollection<Collection> items;
     readonly ISharingClient? client;
@@ -29,7 +30,18 @@ public class SharingViewModel : ObservableObject
     readonly HashSet<string> lostAccess = new(); // shared collections the signed-in account cannot see right now
     readonly List<string> tooLarge = new();      // why the server refused a collection's push in the last sync (#68)
     bool syncing;
-    string status = "", dialogMessage = "", newInvite = "";
+
+    [ObservableProperty]
+    string status = "";
+
+    [ObservableProperty]
+    string dialogMessage = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(InviteCommand))]
+    string newInvite = "";
+
+    [ObservableProperty]
     Collection? target;
 
     public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn)
@@ -41,30 +53,29 @@ public class SharingViewModel : ObservableObject
         SignInCommand = new(SignIn, () => IsConfigured && !IsSignedIn);
         ShareCommand = new(() => Run(ShareTarget), () => IsConfigured && Target is { IsShared: false });
         InviteCommand = new(() => Run(Invite), () => Target is { IsShared: true } && IsOwner && NewInvite.Trim() != "");
-        RemoveMemberCommand = new(m => _ = Run(() => RemoveMember(m)));
+        RemoveMemberCommand = new(o => { if (o is Member m) _ = Run(() => RemoveMember(m)); }, o => o is Member);
         StopSharingCommand = new(() => Run(StopSharing), () => Target is { IsShared: true } && IsOwner);
         LeaveCommand = new(() => Run(Leave), () => CanLeave);
         DisconnectCommand = new(Disconnect, () => HasLostAccess);
-        KeepMineCommand = new(c => Resolve(c, keepMine: true));
-        TakeTheirsCommand = new(c => Resolve(c, keepMine: false));
+        KeepMineCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: true); }, o => o is ConflictItem);
+        TakeTheirsCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: false); }, o => o is ConflictItem);
     }
 
     public bool IsConfigured => client != null;
     public bool IsSignedIn => signIn?.Account != null;
     public string? Account => signIn?.Account;
-    public string Status { get => status; private set => Set(ref status, value); }
     public ObservableCollection<ConflictItem> Conflicts { get; } = new();
     public ObservableCollection<Member> Members { get; } = new();
 
     public AsyncRelayCommand SignInCommand { get; }
     public AsyncRelayCommand ShareCommand { get; }
     public AsyncRelayCommand InviteCommand { get; }
-    public RelayCommand<Member> RemoveMemberCommand { get; }
+    public RelayCommand<object?> RemoveMemberCommand { get; }
     public AsyncRelayCommand StopSharingCommand { get; }
     public AsyncRelayCommand LeaveCommand { get; }
     public RelayCommand DisconnectCommand { get; }
-    public RelayCommand<ConflictItem> KeepMineCommand { get; }
-    public RelayCommand<ConflictItem> TakeTheirsCommand { get; }
+    public RelayCommand<object?> KeepMineCommand { get; }
+    public RelayCommand<object?> TakeTheirsCommand { get; }
 
     /// <summary>Raised when the Share dialog should open for <see cref="Target"/>; the view shows it.</summary>
     public event Action? DialogRequested;
@@ -72,15 +83,16 @@ public class SharingViewModel : ObservableObject
     /// <summary>Raised after a sync with the requests whose server revision moved, so open tabs can refresh.</summary>
     public event Action<IReadOnlyList<RequestDef>>? RequestsUpdated;
 
-    /// <summary>The collection the Share dialog is about.</summary>
-    public Collection? Target { get => target; private set { if (Set(ref target, value)) RaiseTarget(); } }
+    partial void OnTargetChanged(Collection? value)
+    {
+        RaiseTarget();
+    }
+
     public bool IsOwner => Target?.SharedId is { } id && roles.GetValueOrDefault(id) == "owner";
     /// <summary>A member who is not the owner (the role is only known once signed in), so Leave applies.</summary>
     public bool CanLeave => Target?.SharedId is { } id && roles.TryGetValue(id, out var role) && role != "owner";
     /// <summary>The collection is still linked to the server but this account cannot see it (removed, owner stopped sharing, or the wrong account is signed in).</summary>
     public bool HasLostAccess => Target?.SharedId is { } id && lostAccess.Contains(id);
-    public string DialogMessage { get => dialogMessage; private set => Set(ref dialogMessage, value); }
-    public string NewInvite { get => newInvite; set { if (Set(ref newInvite, value)) InviteCommand.RaiseCanExecuteChanged(); } }
 
     /// <summary>Opens the Share dialog for a collection (called from its context menu).</summary>
     public void Open(Collection collection)
@@ -126,7 +138,14 @@ public class SharingViewModel : ObservableObject
             Status = SyncStatus();
         }
         catch (Exception e) { Status = Describe(e); }
-        finally { syncing = false; Raise(nameof(Account)); Raise(nameof(IsSignedIn)); SignInCommand.RaiseCanExecuteChanged(); RaiseTarget(); }
+        finally
+        {
+            syncing = false;
+            OnPropertyChanged(nameof(Account));
+            OnPropertyChanged(nameof(IsSignedIn));
+            SignInCommand.NotifyCanExecuteChanged();
+            RaiseTarget();
+        }
     }
 
     string SyncStatus()
@@ -208,8 +227,8 @@ public class SharingViewModel : ObservableObject
     {
         if (IsSignedIn) return true;
         await signIn!.SignInAsync();
-        Raise(nameof(IsSignedIn));
-        Raise(nameof(Account));
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(Account));
         return IsSignedIn;
     }
 
@@ -224,11 +243,11 @@ public class SharingViewModel : ObservableObject
 
     void RaiseTarget()
     {
-        Raise(nameof(IsOwner));
-        Raise(nameof(CanLeave));
-        Raise(nameof(HasLostAccess));
-        DisconnectCommand.RaiseCanExecuteChanged();
-        foreach (var c in new[] { ShareCommand, InviteCommand, StopSharingCommand, LeaveCommand }) c.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(IsOwner));
+        OnPropertyChanged(nameof(CanLeave));
+        OnPropertyChanged(nameof(HasLostAccess));
+        DisconnectCommand.NotifyCanExecuteChanged();
+        foreach (var c in new[] { ShareCommand, InviteCommand, StopSharingCommand, LeaveCommand }) c.NotifyCanExecuteChanged();
     }
 
     void SetConflicts(Collection c, IReadOnlyList<SyncConflict> found)
