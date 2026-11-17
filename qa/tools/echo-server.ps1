@@ -23,6 +23,7 @@
     /auth/basic                   200 only for Authorization: Basic base64(user:pass), else 401
     /auth/bearer                  200 only for Authorization: Bearer secret, else 401
     /auth/apikey                  200 only with header X-API-Key: k3y or query ?api_key=k3y, else 401
+    /botcheck/...                 echoes for a browser (User-Agent with "Mozilla"), else a 403 Cloudflare-style challenge (ADR 0043)
   Stop with Ctrl+C (or stop the process).
 #>
 param(
@@ -86,6 +87,10 @@ $handler = {
                     default  { $false }
                 }
                 if ($ok) { Send 200 $json ($echo | ConvertTo-Json -Depth 5) } else { Send 401 $json '{"error":"unauthorized"}' @{ 'WWW-Authenticate' = 'Basic realm="qa"' } }
+            }
+            'botcheck' {   # ADR 0043: challenges clients that are not a browser, like Cloudflare's managed challenge
+                if ("$($req.UserAgent)" -match 'Mozilla') { Send 200 $json ($echo | ConvertTo-Json -Depth 5) }
+                else { Send 403 'text/html; charset=UTF-8' '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={cType:"managed"};</script></body></html>' @{ 'cf-mitigated' = 'challenge'; 'Server' = 'cloudflare' } }
             }
             default       { Send 200 $json ($echo | ConvertTo-Json -Depth 5) }
         }

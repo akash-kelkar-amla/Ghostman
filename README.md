@@ -52,6 +52,7 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 - History: last 100 sent requests, click to reload.
 - Cancel (ADR 0023): while a request is in flight, **Send** turns into **Cancel** (or press Esc); only that tab's request stops.
 - Settings (ADR 0023): **Settings** next to the theme picker sets the request timeout (default 60 s, 0 = none), whether redirects are followed, and whether server certificates are checked (turn off only for trusted development servers). Saved with your data.
+- Bot checks (ADR 0043): when a host behind Cloudflare answers with a "Just a moment..." challenge, Ghostman sends the request again through Microsoft Edge's engine (WebView2, part of Windows) and remembers the host in Settings > General > Bot checks, so later requests to it go through Edge directly. The status line then ends with **via Edge**. A check that needs a person opens in a window for you to complete.
 - Cookies (ADR 0023): cookies from responses are kept and sent with later requests to the same site, as in a browser. **Cookies** lists them and deletes one or all. They are kept for the session only, never written to disk.
 - Code: **</>** shows the request as cURL, PowerShell, C# HttpClient or JavaScript fetch, with the selected environment's values filled in; **Copy** puts it on the clipboard.
 - Paste a curl command (bash quoting, e.g. a browser's "Copy as cURL (bash)") into the URL box to fill in method, URL, headers, auth and body.

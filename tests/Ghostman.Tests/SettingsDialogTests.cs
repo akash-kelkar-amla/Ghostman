@@ -38,6 +38,23 @@ public class SettingsDialogTests
     });
 
     [Fact]
+    public void Bot_check_switch_and_host_list_edit_the_live_settings() => InDialog((d, vm) =>   // ADR 0043
+    {
+        var hosts = (TextBox)d.FindName("BrowserHostsBox");
+        hosts.Text = "api.one.test\nhttps://api.two.test/token";
+        hosts.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();   // what leaving the box does
+
+        Assert.Equal(["api.one.test", "api.two.test"], vm.Settings.BrowserHosts);
+        Assert.True(hosts.IsEnabled);
+
+        ((CheckBox)d.FindName("BrowserFallbackCheck")).IsChecked = false;
+        UiHarness.Pump(d);
+
+        Assert.False(vm.Settings.BrowserFallback);
+        Assert.False(hosts.IsEnabled);
+    });
+
+    [Fact]
     public void Beautify_indent_size_offers_2_to_10_and_edits_the_live_settings() => InDialog((d, vm) =>
     {
         var picker = (ComboBox)d.FindName("BeautifyIndentPicker");
