@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -12,14 +13,38 @@ namespace Ghostman.Tests;
 public class ThemeTests
 {
     [Theory]
-    [InlineData(ThemeChoice.Light, true, false)]
-    [InlineData(ThemeChoice.Light, false, false)]
-    [InlineData(ThemeChoice.Dark, false, true)]
-    [InlineData(ThemeChoice.Dark, true, true)]
-    [InlineData(ThemeChoice.System, true, true)]
-    [InlineData(ThemeChoice.System, false, false)]
-    public void Resolve_follows_the_choice_and_only_asks_Windows_for_System(ThemeChoice choice, bool windowsIsDark, bool expected) =>
+    [InlineData(ThemeChoice.Light, true, ThemeChoice.Light)]
+    [InlineData(ThemeChoice.Dark, false, ThemeChoice.Dark)]
+    [InlineData(ThemeChoice.Midnight, false, ThemeChoice.Midnight)]
+    [InlineData(ThemeChoice.Paper, true, ThemeChoice.Paper)]
+    [InlineData(ThemeChoice.System, true, ThemeChoice.Dark)]
+    [InlineData(ThemeChoice.System, false, ThemeChoice.Light)]
+    public void Resolve_follows_the_choice_and_only_asks_Windows_for_System(ThemeChoice choice, bool windowsIsDark, ThemeChoice expected) =>
         Assert.Equal(expected, ThemeManager.Resolve(choice, windowsIsDark));
+
+    public static IEnumerable<object[]> Palettes =>
+        Enum.GetValues<ThemeChoice>().Where(c => c != ThemeChoice.System).Select(c => new object[] { c });
+
+    static ResourceDictionary Load(ThemeChoice palette) =>
+        new() { Source = new Uri($"/Ghostman;component/Themes/{palette}.xaml", UriKind.Relative) };
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Every_palette_defines_the_same_keys_as_Light(ThemeChoice palette) => UiHarness.OnSta(() =>
+    {
+        static string[] Keys(ResourceDictionary d) => d.Keys.Cast<object>().Select(k => k.ToString()!).Order().ToArray();
+        Assert.Equal(Keys(Load(ThemeChoice.Light)), Keys(Load(palette)));
+    });
+
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Picking_a_palette_restyles_the_open_window(ThemeChoice palette) => UiHarness.InWindow((window, vm) =>
+    {
+        vm.Theme = palette;
+        UiHarness.Pump(window);
+
+        Assert.Equal(Colour(Load(palette)["WindowBackground"]), Colour(window.Background));
+    });
 
     [Fact]
     public void The_choice_is_saved_by_name_and_old_data_defaults_to_System()
