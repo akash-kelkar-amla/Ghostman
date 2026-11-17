@@ -13,6 +13,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ghostman.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Ghostman.Core\Ghostman.Core.csproj" />
     <ProjectReference Include="..\Ghostman.Presentation\Ghostman.Presentation.csproj" />
   </ItemGroup>

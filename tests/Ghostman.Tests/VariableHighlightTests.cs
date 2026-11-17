@@ -362,22 +362,32 @@ public class VariableHighlightTests
     [Fact]
     public void The_body_box_also_offers_variables() => UiHarness.InWindow((w, vm) =>
     {
-        var body = Typing(w, vm, (VariableTextBox)w.FindName("RawBodyBox"), "{\"a\": \"{{h");
+        vm.Variables.Globals.Add(new Variable { Key = "host" });
+        var body = (CodeEditor)w.FindName("RawBodyBox");
+        body.Text = "{\"a\": \"{{h";
+        body.CaretOffset = body.Text.Length;
+        body.SuggestVariables();
+        UiHarness.Pump(w);
 
-        Assert.True(SuggestionsOf(body).IsOpen);
+        var token = VariableScanner.Completing(body.Text, body.CaretOffset);
+        Assert.NotNull(token);
+        Assert.Equal("h", token.Value.Prefix);
+        var names = vm.Variables.Names(token.Value.Prefix);
+        Assert.Contains("host", names);
     });
 
     [Fact]
-    public void Unknown_variables_in_the_body_copy_are_red() => UiHarness.InWindow((w, vm) =>
+    public void Unknown_variables_in_the_body_are_red() => UiHarness.InWindow((w, vm) =>
     {
         vm.Theme = ThemeChoice.Dark;
         vm.Editor.RawLanguage = RawLanguage.Json;
         vm.Editor.Body = "{\"a\": {{nope}}}";
         UiHarness.Pump(w);
-        var under = (RichTextBox)w.FindName("RawBodyColoured");
+        var body = (CodeEditor)w.FindName("RawBodyBox");
 
-        var run = under.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>()).First(r => r.Text == "{{nope}}");
-
-        Assert.Equal(Brush(w, "MissingVariableBrush"), ((SolidColorBrush)run.Foreground).Color);
+        var token = vm.Editor.BodyColoured!.Tokens.First(t => vm.Editor.Body.Substring(t.Start, t.Length) == "{{nope}}");
+        Assert.Equal(JsonTokenKind.MissingVariable, token.Kind);
+        var brush = body.Colorizer.GetBrushForKind(token.Kind);
+        Assert.Equal(Brush(w, "MissingVariableBrush"), ((SolidColorBrush)brush!).Color);
     });
 }

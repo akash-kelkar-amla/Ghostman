@@ -60,8 +60,7 @@ public class SettingsDialogTests
             ((ComboBox)dialog.FindName("BeautifyIndentPicker")).SelectedItem = 4;
             UiHarness.Pump(w);
 
-            var document = ((RichTextBox)w.FindName("ResponseBodyColoured")).Document;
-            var shown = new System.Windows.Documents.TextRange(document.ContentStart, document.ContentEnd).Text.Replace("\r\n", "\n").TrimEnd('\n');
+            var shown = ((CodeEditor)w.FindName("ResponseBody")).Text.Replace("\r\n", "\n").TrimEnd('\n');
             Assert.Equal("{\n    \"a\": {\n        \"b\": 1\n    }\n}", shown);
         }
         finally { dialog.Close(); }

@@ -748,16 +748,13 @@
                                            Text="{Binding Editor.BeautifyMessage}" Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                             </StackPanel>
                         <Grid>
-                            <!-- The body is a plain TextBox. When its language has colours the box turns transparent and a read-only coloured copy
-                                 shows through from underneath (same font and insets, scrolled in step by the window code). -->
-                            <RichTextBox x:Name="RawBodyColoured" Style="{DynamicResource RawBodyColouredCopy}"
-                                         MinHeight="80"
-                                         mvvm:ColouredTextBehavior.NoWrap="True"
-                                         mvvm:ColouredTextBehavior.Source="{Binding Editor.BodyColoured}"/>
-                            <views:VariableTextBox x:Name="RawBodyBox" Style="{DynamicResource MonoTextBox}" Text="{Binding Editor.Body, UpdateSourceTrigger=PropertyChanged}"
-                                     MinHeight="80"
-                                     Tag="{Binding Editor.UseColouredBody}" AcceptsTab="True"
-                                     Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
+                            <views:CodeEditor x:Name="RawBodyBox"
+                                              MinHeight="80"
+                                              EnableVariableCompletion="True"
+                                              AutomationProperties.Name="Raw body"
+                                              mvvm:AvalonEditBehavior.Text="{Binding Editor.Body}"
+                                              mvvm:AvalonEditBehavior.ColouredText="{Binding Editor.BodyColoured}"
+                                              Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
                             <DataGrid x:Name="UrlEncodedGrid" ItemsSource="{Binding Editor.UrlEncodedFields}" AutoGenerateColumns="False" CanUserAddRows="True"
                                       Visibility="{Binding Editor.IsUrlEncodedBody, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
@@ -815,13 +812,11 @@
                                     </StackPanel>
                                 </TabItem.Header>
                                 <Grid>
-                                    <!-- Coloured like the raw body: the box turns transparent over a coloured copy of the script. -->
-                                    <RichTextBox x:Name="PreRequestScriptColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
-                                                 mvvm:ColouredTextBehavior.Source="{Binding Editor.PreRequestScriptColoured}"/>
-                                    <views:ScriptTextBox x:Name="PreRequestScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
+                                    <views:ScriptTextBox x:Name="PreRequestScriptBox"
                                                          MinHeight="80"
-                                                         Text="{Binding Editor.PreRequestScript, UpdateSourceTrigger=PropertyChanged}"
-                                                         Tag="{Binding Editor.PreRequestScriptColoured, Converter={StaticResource NotNull}}"/>
+                                                         AutomationProperties.Name="Pre-request script"
+                                                         mvvm:AvalonEditBehavior.Text="{Binding Editor.PreRequestScript}"
+                                                         mvvm:AvalonEditBehavior.ColouredText="{Binding Editor.PreRequestScriptColoured}"/>
                                 </Grid>
                             </TabItem>
                             <TabItem x:Name="PostResponseScriptTab">
@@ -833,12 +828,11 @@
                                     </StackPanel>
                                 </TabItem.Header>
                                 <Grid>
-                                    <RichTextBox x:Name="PostResponseScriptColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
-                                                 mvvm:ColouredTextBehavior.Source="{Binding Editor.PostResponseScriptColoured}"/>
-                                    <views:ScriptTextBox x:Name="PostResponseScriptBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
+                                    <views:ScriptTextBox x:Name="PostResponseScriptBox"
                                                          MinHeight="80"
-                                                         Text="{Binding Editor.PostResponseScript, UpdateSourceTrigger=PropertyChanged}"
-                                                         Tag="{Binding Editor.PostResponseScriptColoured, Converter={StaticResource NotNull}}"/>
+                                                         AutomationProperties.Name="Post-response script"
+                                                         mvvm:AvalonEditBehavior.Text="{Binding Editor.PostResponseScript}"
+                                                         mvvm:AvalonEditBehavior.ColouredText="{Binding Editor.PostResponseScriptColoured}"/>
                                 </Grid>
                             </TabItem>
                         </TabControl>
@@ -950,16 +944,14 @@
                             </Grid>
                         </DockPanel>
                         <Grid>
-                            <!-- Text views (Pretty is coloured, Raw is plain) with the current search match marked; bodies over 200k characters use the plain text box below. -->
-                            <RichTextBox x:Name="ResponseBodyColoured" IsReadOnly="True" FontFamily="{DynamicResource MonoFont}"
-                                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                         mvvm:ColouredTextBehavior.Source="{Binding Response.Coloured}"
-                                         mvvm:ColouredTextBehavior.Span="{Binding Response.HighlightSpan}"
-                                         Visibility="{Binding Response.UseRichView, Converter={StaticResource BoolToVisibility}}"/>
-                            <TextBox x:Name="ResponseBody" Style="{DynamicResource MonoTextBox}" IsReadOnly="True" Text="{Binding Response.Body, Mode=OneWay}"
-                                     TextWrapping="Wrap" HorizontalScrollBarVisibility="Disabled"
-                                     mvvm:TextBoxHighlight.Span="{Binding Response.HighlightSpan}"
-                                     Visibility="{Binding Response.UsePlainBox, Converter={StaticResource BoolToVisibility}}"/>
+                            <views:CodeEditor x:Name="ResponseBody"
+                                              IsReadOnly="True"
+                                              WordWrap="True"
+                                              AutomationProperties.Name="Response body"
+                                              mvvm:AvalonEditBehavior.Text="{Binding Response.Body, Mode=OneWay}"
+                                              mvvm:AvalonEditBehavior.ColouredText="{Binding Response.Coloured}"
+                                              mvvm:AvalonEditBehavior.HighlightSpan="{Binding Response.HighlightSpan}"
+                                              Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}"/>
                             <Grid Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
                                 <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="{DynamicResource MonoFont}"
                                           mvvm:ScrollBehavior.WheelScrolls="True"

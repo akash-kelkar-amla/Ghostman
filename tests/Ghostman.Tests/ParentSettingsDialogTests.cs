@@ -84,11 +84,12 @@ public class ParentSettingsDialogTests
             ((TextBox)Auth(d).FindName("AuthTokenBox")).Text = "t-1";
             ((TabItem)d.FindName("ParentPreRequestTab")).IsSelected = true;
             UiHarness.Pump(d);
-            ((TextBox)d.FindName("ParentPreRequestBox")).Text = "var a = 1;";
+            var preBox = (CodeEditor)d.FindName("ParentPreRequestBox");
+            preBox.Text = "var a = 1;";
             UiHarness.Pump(d);
 
             Assert.Equal(Visibility.Visible, ((FrameworkElement)Auth(d).FindName("BearerSection")).Visibility);
-            Assert.NotEmpty(((RichTextBox)d.FindName("ParentPreRequestColoured")).Document.Blocks);   // coloured like the request's script box
+            Assert.NotNull(preBox.ColouredText);
             vm.Apply();
         });
 

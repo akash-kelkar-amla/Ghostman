@@ -85,8 +85,8 @@ public class ResponseScrollTests
     // the tree. Hit-test the whole area of each view to prove nothing sits on top of the body.
     [Theory]
     [InlineData(ResponseView.Tree, "ResponseTree")]
-    [InlineData(ResponseView.Pretty, "ResponseBodyColoured")]
-    [InlineData(ResponseView.Raw, "ResponseBodyColoured")]
+    [InlineData(ResponseView.Pretty, "ResponseBody")]
+    [InlineData(ResponseView.Raw, "ResponseBody")]
     public void Nothing_overlays_the_response_body_so_the_mouse_always_reaches_it(ResponseView mode, string name) => InWindow((window, vm) =>
     {
         vm.Response.ViewMode = mode;
@@ -107,7 +107,7 @@ public class ResponseScrollTests
     {
         vm.Response.ViewMode = mode;
         Pump(window);
-        var box = (RichTextBox)window.FindName("ResponseBodyColoured");
+        var box = (CodeEditor)window.FindName("ResponseBody");
         var scroller = ScrollerOf(box);
         Assert.True(scroller.ScrollableHeight > 0, $"{mode}: there must be something to scroll vertically");
 
@@ -120,29 +120,28 @@ public class ResponseScrollTests
         }
     });
 
-    // Bodies over the rich-view limit use the plain text box; it must be reachable and scroll too.
+    // Bodies over the rich-view limit disable syntax colorizing; the editor must be reachable and scroll too.
     [Fact]
-    public void A_body_too_large_for_the_rich_view_uses_the_plain_box_which_scrolls_and_is_not_overlaid() => InWindow((window, vm) =>
+    public void A_body_too_large_for_the_rich_view_uses_the_editor_without_colours_which_scrolls_and_is_not_overlaid() => InWindow((window, vm) =>
     {
         var huge = "{\"text\":\"" + new string('x', ResponseViewModel.MaxRichChars) + "\",\"n\":[" + string.Join(",", Enumerable.Range(0, 2000)) + "]}";
         vm.Response.Show(new ResponseResult(200, "OK", 1, huge.Length, "", huge, null));
         vm.Response.ViewMode = ResponseView.Raw;
         Pump(window);
-        var plain = (TextBox)window.FindName("ResponseBody");
-        var rich = (RichTextBox)window.FindName("ResponseBodyColoured");
-        var scroller = ScrollerOf(plain);
+        var editor = (CodeEditor)window.FindName("ResponseBody");
+        var scroller = ScrollerOf(editor);
 
-        Assert.True(plain.IsVisible);
-        Assert.False(rich.IsVisible);
+        Assert.True(editor.IsVisible);
+        Assert.Null(vm.Response.Coloured);
         Assert.True(scroller.ScrollableHeight > 0);
         foreach (var (fx, fy) in Grid())
         {
-            var hit = HitAt(window, plain, fx, fy);
-            Assert.True(IsInside(hit, plain), $"at ({fx:0.##},{fy:0.##}) the mouse hits {Describe(hit, window)}");
+            var hit = HitAt(window, editor, fx, fy);
+            Assert.True(IsInside(hit, editor), $"at ({fx:0.##},{fy:0.##}) the mouse hits {Describe(hit, window)}");
             scroller.ScrollToVerticalOffset(0);
             Pump(window);
             Wheel(window, (IInputElement)hit!, 3);
-            Assert.True(scroller.VerticalOffset > 0, $"wheel at ({fx:0.##},{fy:0.##}) did not scroll the plain box");
+            Assert.True(scroller.VerticalOffset > 0, $"wheel at ({fx:0.##},{fy:0.##}) did not scroll the editor");
         }
     });
 

@@ -13,8 +13,6 @@ public partial class ParentSettingsDialog : Window
         InitializeComponent();
         ThemeManager.Attach(this);
         DataContext = vm;
-        ColouredTextBehavior.Follow(ParentPreRequestBox, ParentPreRequestColoured);
-        ColouredTextBehavior.Follow(ParentPostResponseBox, ParentPostResponseColoured);
     }
 
     protected override void OnClosing(CancelEventArgs e) { ParentVariables.CommitEdit(); base.OnClosing(e); }

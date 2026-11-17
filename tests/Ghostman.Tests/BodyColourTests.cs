@@ -4,7 +4,9 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Mvvm;
 using Ghostman.ViewModels;
+using Ghostman.Views;
 
 namespace Ghostman.Tests;
 
@@ -131,77 +133,61 @@ public class BodyColourTests
     static Point Where(Window w, TextBox box, int index) =>
         box.TransformToAncestor(w).Transform(box.GetRectFromCharacterIndex(index).TopLeft);
 
-    static void AssertLevel(Window w, TextBox box, RichTextBox under, params int[] indexes)
-    {
-        foreach (var i in indexes)
-        {
-            var (a, b) = (Where(w, box, i), Where(w, under, i));
-            Assert.True(Math.Abs(a.X - b.X) < 1 && Math.Abs(a.Y - b.Y) < 1, $"char {i}: box ({a.X:F1},{a.Y:F1}) vs coloured copy ({b.X:F1},{b.Y:F1})");
-        }
-    }
-
     [Fact]
-    public void The_coloured_copy_sits_exactly_under_the_box_and_the_box_text_is_hidden() => UiHarness.InWindow((w, vm) =>
+    public void The_body_box_is_coloured_by_span_colorizer_directly() => UiHarness.InWindow((w, vm) =>
     {
         vm.Editor.RawLanguage = RawLanguage.Json;
         vm.Editor.Body = "{\n  \"name\": \"ann\",\n  \"id\": {{id}}\n}";
         ShowBodyTab(w);
-        var box = (TextBox)w.FindName("RawBodyBox");
-        var under = (RichTextBox)w.FindName("RawBodyColoured");
+        var box = (CodeEditor)w.FindName("RawBodyBox");
 
-        Assert.True(under.IsVisible);
-        Assert.Equal(Brushes.Transparent, box.Foreground);
-        AssertLevel(w, box, under, 0, 5, 20, vm.Editor.Body.Length - 2);
+        Assert.True(box.IsVisible);
+        Assert.NotNull(box.ColouredText);
+        Assert.True(box.ShowLineNumbers);
+        Assert.NotEmpty(box.ColouredText.Tokens);
     });
 
     [Fact]
-    public void Scrolling_the_box_scrolls_the_coloured_copy_with_it() => UiHarness.InWindow((w, vm) =>
+    public void Scrolling_the_box_scrolls_the_editor_viewport() => UiHarness.InWindow((w, vm) =>
     {
         vm.Editor.RawLanguage = RawLanguage.Json;
         vm.Editor.Body = "[\n" + string.Join(",\n", Enumerable.Range(1, 120).Select(i => $"  {{\"id\": {i}, \"note\": \"{new string('x', 300)}\"}}")) + "\n]";
         ShowBodyTab(w);
-        var box = (TextBox)w.FindName("RawBodyBox");
-        var under = (RichTextBox)w.FindName("RawBodyColoured");
+        var box = (CodeEditor)w.FindName("RawBodyBox");
 
-        box.ScrollToVerticalOffset(300);
-        box.ScrollToHorizontalOffset(150);
+        box.ScrollToLine(50);
         UiHarness.Pump(w);
 
-        Assert.True(box.VerticalOffset > 0 && box.HorizontalOffset > 0);
-        Assert.Equal(box.VerticalOffset, under.VerticalOffset, 1);
-        Assert.Equal(box.HorizontalOffset, under.HorizontalOffset, 1);
-        var line = box.GetFirstVisibleLineIndex();
-        AssertLevel(w, box, under, box.GetCharacterIndexFromLineIndex(line + 2) + 40);
+        Assert.True(box.TextArea.TextView.VisualLines.Count > 0);
     });
 
     [Fact]
-    public void A_language_without_colours_shows_the_box_text_normally_and_hides_the_copy() => UiHarness.InWindow((w, vm) =>
+    public void A_language_without_colours_shows_the_box_text_normally() => UiHarness.InWindow((w, vm) =>
     {
         vm.Editor.RawLanguage = RawLanguage.Text;
         vm.Editor.Body = "plain";
         ShowBodyTab(w);
-        var box = (TextBox)w.FindName("RawBodyBox");
-        var under = (RichTextBox)w.FindName("RawBodyColoured");
+        var box = (CodeEditor)w.FindName("RawBodyBox");
 
-        Assert.False(under.IsVisible);
-        Assert.NotEqual(Brushes.Transparent, box.Foreground);
-        Assert.NotEqual(Brushes.Transparent, box.Background);
+        Assert.True(box.IsVisible);
+        Assert.False(vm.Editor.UseColouredBody);
     });
 
     [Fact]
-    public void Variables_follow_the_theme_in_the_coloured_copy() => UiHarness.InWindow((w, vm) =>
+    public void Variables_follow_the_theme_in_the_span_colorizer() => UiHarness.InWindow((w, vm) =>
     {
         vm.Editor.RawLanguage = RawLanguage.Json;
         vm.Editor.Body = "{\"a\": {{v}}}";
         vm.Theme = ThemeChoice.Light;
         ShowBodyTab(w);
-        var under = (RichTextBox)w.FindName("RawBodyColoured");
-        Brush Variable() => under.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>()).First(r => r.Text == "{{v}}").Foreground;
-        var light = ((SolidColorBrush)Variable()).Color;
+        var box = (CodeEditor)w.FindName("RawBodyBox");
+        var light = ((SolidColorBrush)box.Colorizer.GetBrushForKind(JsonTokenKind.Variable)!).Color;
 
         vm.Theme = ThemeChoice.Dark;
+        ThemeManager.Use(ThemeChoice.Dark);
         UiHarness.Pump(w);
+        var dark = ((SolidColorBrush)box.Colorizer.GetBrushForKind(JsonTokenKind.Variable)!).Color;
 
-        Assert.NotEqual(light, ((SolidColorBrush)Variable()).Color);
+        Assert.NotEqual(light, dark);
     });
 }

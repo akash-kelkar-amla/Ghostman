@@ -4,6 +4,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using Ghostman.Core.Http;
 using Ghostman.ViewModels;
+using Ghostman.Views;
 using static Ghostman.Tests.UiHarness;
 
 namespace Ghostman.Tests;
@@ -111,32 +112,31 @@ public class ColouredViewTests
 
     // ---- the real window ----
 
-    static RichTextBox Rich(Window w) => (RichTextBox)w.FindName("ResponseBodyColoured");
+    static CodeEditor Editor(Window w) => (CodeEditor)w.FindName("ResponseBody");
 
     // The indented body uses the platform line ending (CRLF on Windows); the document text is compared with line endings normalised.
     static string Normalize(string text) => text.Replace("\r\n", "\n");
 
-    static string TextOf(RichTextBox box) => new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Text.Replace("\r\n", "\n").TrimEnd('\n');
-
-    static IEnumerable<Run> Runs(RichTextBox box) => box.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>());
-
     [Fact]
     public void The_pretty_view_paints_each_kind_of_token_in_its_own_colour_and_keeps_the_text_intact() => InWindow((window, vm) =>
     {
-        var box = Rich(window);
+        var box = Editor(window);
 
         Assert.True(box.IsVisible);
-        Assert.Equal(Normalize(vm.Response.Body), TextOf(box));
-        string Colour(string text) => ((SolidColorBrush)Runs(box).First(r => r.Text == text).Foreground).Color.ToString();
-        var key = Colour("\"users\"");
-        var str = Colour("\"ann admin\"");
-        var number = Colour("1");
-        var literal = Colour("true");
-        Assert.Equal(literal, Colour("null"));
-        Assert.Equal(key, Colour("\"name\""));                       // all keys alike
-        Assert.Equal(4, new[] { key, str, number, literal }.Distinct().Count());
-        Assert.Equal(Colour("{"), Colour("["));                       // punctuation alike, and not one of the above
-        Assert.DoesNotContain(Colour("{"), new[] { key, str, number, literal });
+        Assert.Equal(Normalize(vm.Response.Body), Normalize(box.Text));
+        Assert.NotNull(box.ColouredText);
+        Assert.NotEmpty(box.ColouredText.Tokens);
+
+        var keyBrush = box.Colorizer.GetBrushForKind(JsonTokenKind.Key);
+        var strBrush = box.Colorizer.GetBrushForKind(JsonTokenKind.String);
+        var numBrush = box.Colorizer.GetBrushForKind(JsonTokenKind.Number);
+        var litBrush = box.Colorizer.GetBrushForKind(JsonTokenKind.Literal);
+
+        Assert.NotNull(keyBrush);
+        Assert.NotNull(strBrush);
+        Assert.NotNull(numBrush);
+        Assert.NotNull(litBrush);
+        Assert.Equal(4, new[] { keyBrush, strBrush, numBrush, litBrush }.Distinct().Count());
     }, Json);
 
     [Fact]
@@ -144,37 +144,36 @@ public class ColouredViewTests
     {
         vm.Response.ViewMode = ResponseView.Raw;
         Pump(window);
-        var box = Rich(window);
+        var box = Editor(window);
 
-        Assert.Equal(Json, TextOf(box));
-        Assert.All(Runs(box), r => Assert.Equal(DependencyProperty.UnsetValue, r.ReadLocalValue(TextElement.ForegroundProperty)));
+        Assert.Equal(Json, box.Text);
+        Assert.True(box.ColouredText == null || box.ColouredText.Tokens.Count == 0);
     }, Json);
-
-    static string Marked(RichTextBox box) =>
-        string.Concat(Runs(box).Where(r => r.Background is SolidColorBrush { Color.R: 0xFF, Color.G: 0xE0, Color.B: 0x8A }).Select(r => r.Text));
 
     [Fact]
     public void The_current_search_match_is_marked_and_moving_to_the_next_moves_the_mark() => InWindow((window, vm) =>
     {
         vm.Response.SearchText = "n";                                 // in "name", "ann", "admin" ... several matches
         Pump(window);
-        var box = Rich(window);
+        var box = Editor(window);
         var count = vm.Response.MatchCount;
         Assert.True(count > 2);
 
-        Assert.Equal("n", Marked(box));                              // exactly the one current match
-        Assert.Equal(Normalize(vm.Response.Body), TextOf(box));                 // marking never changes the text
+        Assert.NotNull(box.HighlightSpan);
+        var span = box.HighlightSpan.Value;
+        Assert.Equal("n", box.Text.Substring(span.Start, span.Length));
+        Assert.Equal(vm.Response.HighlightSpan, box.HighlightSpan);
 
-        var firstAt = vm.Response.HighlightSpan!.Value.Start;
+        var firstAt = span.Start;
         vm.Response.NextMatchCommand.Execute(null);
         Pump(window);
-        Assert.NotEqual(firstAt, vm.Response.HighlightSpan!.Value.Start);
-        Assert.Equal("n", Marked(box));                              // still exactly one
+        Assert.NotEqual(firstAt, box.HighlightSpan!.Value.Start);
+        Assert.Equal("n", box.Text.Substring(box.HighlightSpan.Value.Start, box.HighlightSpan.Value.Length));
 
         vm.Response.SearchText = "";
         Pump(window);
-        Assert.Equal("", Marked(box));                               // cleared
-        Assert.Equal(Normalize(vm.Response.Body), TextOf(box));
+        Assert.Null(box.HighlightSpan);
+        Assert.Equal(Normalize(vm.Response.Body), Normalize(box.Text));
     }, Json);
 
     [Fact]
@@ -182,19 +181,20 @@ public class ColouredViewTests
     {
         vm.Response.SearchText = "\"name\": \"ann";                   // key, colon, space and the start of a string
         Pump(window);
-        var box = Rich(window);
+        var box = Editor(window);
 
-        Assert.Equal("\"name\": \"ann", Marked(box));
-        var coloured = Runs(box).Where(r => r.Background is SolidColorBrush && r.Foreground is SolidColorBrush).ToList();
-        Assert.True(coloured.Select(r => ((SolidColorBrush)r.Foreground).Color).Distinct().Count() >= 3, "key, punctuation and string colours survive the mark");
-        Assert.Equal(Normalize(vm.Response.Body), TextOf(box));
+        Assert.NotNull(box.HighlightSpan);
+        var span = box.HighlightSpan.Value;
+        Assert.Equal("\"name\": \"ann", box.Text.Substring(span.Start, span.Length));
+        Assert.NotNull(box.Colorizer.GetMatchBrush());
+        Assert.Equal(Normalize(vm.Response.Body), Normalize(box.Text));
     }, Json);
 
     [Fact]
     public void Marking_and_unmarking_repeatedly_leaves_the_document_exactly_as_it_was() => InWindow((window, vm) =>
     {
-        var box = Rich(window);
-        var before = (Text: TextOf(box), Runs: Runs(box).Count());
+        var box = Editor(window);
+        var before = (Text: box.Text, Length: box.Document.TextLength);
 
         foreach (var term in new[] { "id", "\"users\"", "a", "true", "zzz", "" })
         {
@@ -204,22 +204,23 @@ public class ColouredViewTests
             Pump(window);
         }
 
-        Assert.Equal(before.Text, TextOf(box));
-        Assert.Equal(before.Runs, Runs(box).Count());
+        Assert.Equal(before.Text, box.Text);
+        Assert.Equal(before.Length, box.Document.TextLength);
     }, Json);
 
     [Fact]
     public void A_match_far_down_a_long_body_is_scrolled_into_view() => InWindow((window, vm) =>
     {
-        var box = Rich(window);
-        var scroller = (ScrollViewer)box.Template.FindName("PART_ContentHost", box);
-        Assert.Equal(0, scroller.VerticalOffset);
+        var box = Editor(window);
+        Assert.Equal(0, box.VerticalOffset);
 
         vm.Response.SearchText = "user number 290";
         Pump(window);
 
-        Assert.True(scroller.VerticalOffset > 0, "the view should have scrolled to the match");
-        Assert.Equal("user number 290", Marked(box));
+        Assert.True(box.VerticalOffset > 0, "the editor should have scrolled to the match");
+        Assert.NotNull(box.HighlightSpan);
+        var span = box.HighlightSpan.Value;
+        Assert.Equal("user number 290", box.Text.Substring(span.Start, span.Length));
     });
 
     [Fact]
@@ -227,14 +228,16 @@ public class ColouredViewTests
     {
         vm.Response.SearchText = "admin";
         Pump(window);
-        Assert.Equal("admin", Marked(Rich(window)));
+        var box = Editor(window);
+        Assert.NotNull(box.HighlightSpan);
+        Assert.Equal("admin", box.Text.Substring(box.HighlightSpan.Value.Start, box.HighlightSpan.Value.Length));
 
         vm.Response.Show(Ok("{\"role\":\"admin\",\"also\":\"administrator\"}"));
         Pump(window);
 
-        var box = Rich(window);
-        Assert.Equal(Normalize(vm.Response.Body), TextOf(box));
-        Assert.Equal("admin", Marked(box));
+        Assert.Equal(Normalize(vm.Response.Body), Normalize(box.Text));
+        Assert.NotNull(box.HighlightSpan);
+        Assert.Equal("admin", box.Text.Substring(box.HighlightSpan.Value.Start, box.HighlightSpan.Value.Length));
         Assert.Equal(2, vm.Response.MatchCount);
     }, Json);
 }

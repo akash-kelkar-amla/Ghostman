@@ -10,11 +10,11 @@ public class AutomationIdTests
         "UrlBox", "MethodPicker", "SendButton", "SaveButton", "SaveAsButton", "RequestNameBox", "NewTabButton", "TabStrip", "TabListButton",
         "EnvironmentPicker", "EditEnvironmentButton", "HistoryList", "Tree", "FilterBox", "ImportButton",
         "SignInButton", "SharingStatus", "ConflictList", "ParamsGrid", "HeadersGrid", "AuthTypePicker", "AuthTokenBox", "AuthUserBox", "AuthPassBox", "ApiKeyNameBox", "ApiKeyValueBox", "ApiKeyInQueryCheck",
-        "BodyTypePicker", "RawLanguagePicker", "BeautifyButton", "RawBodyBox", "RawBodyColoured", "UrlEncodedGrid", "FormDataGrid",
+        "BodyTypePicker", "RawLanguagePicker", "BeautifyButton", "RawBodyBox", "UrlEncodedGrid", "FormDataGrid",
         "StatusText", "NoticeText", "SaveResponseButton", "ExportResponseButton", "ViewModePicker", "CopyButton", "SearchBox",
-        "ResponseBodyColoured", "ResponseBody", "ResponseTree", "ResponseHeadersBox",
+        "ResponseBody", "ResponseTree", "ResponseHeadersBox",
         "CancelSendButton", "CodeButton", "PathParamsGrid", "SidebarNewButton", "Breadcrumb", "CookieGrid", "ResponseCookiesTab", "DeleteCookieButton", "ClearCookiesButton", "SettingsButton", "AuthPassMasked", "ShowPasswordCheck",
-        "ScriptsTab", "PreRequestScriptTab", "PostResponseScriptTab", "PreRequestScriptBox", "PostResponseScriptBox", "PreRequestScriptColoured", "PostResponseScriptColoured", "TestResultsTab", "TestResultsList", "ConsoleTab", "ConsoleList",
+        "ScriptsTab", "PreRequestScriptTab", "PostResponseScriptTab", "PreRequestScriptBox", "PostResponseScriptBox", "TestResultsTab", "TestResultsList", "ConsoleTab", "ConsoleList",
     ];
 
     [Fact]

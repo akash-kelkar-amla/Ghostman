@@ -56,7 +56,7 @@ public class CompactWindowLayoutTests
     public void At_minimum_size_raw_body_box_has_usable_height() =>
         UiHarness.InCompactWindow((w, _) =>
         {
-            var rawBox = (VariableTextBox)w.FindName("RawBodyBox");
+            var rawBox = (FrameworkElement)w.FindName("RawBodyBox");
             SelectTab(rawBox);
             UiHarness.Pump(w);
 

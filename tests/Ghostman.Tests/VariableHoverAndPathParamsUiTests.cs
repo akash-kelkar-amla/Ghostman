@@ -149,7 +149,7 @@ public class VariableHoverAndPathParamsUiTests
 
         vm.Editor.RawLanguage = RawLanguage.Json;
         vm.Editor.Body = "{\n  \"name\": \"{{my_var}}\"\n}";
-        var bodyBox = (VariableTextBox)UiHarness.Find(w, "RawBodyBox");
+        var bodyBox = (CodeEditor)UiHarness.Find(w, "RawBodyBox");
         ShowTab(bodyBox);
         UiHarness.Pump(w);
         bodyBox.UpdateLayout();

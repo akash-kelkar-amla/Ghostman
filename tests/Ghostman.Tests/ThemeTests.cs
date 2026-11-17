@@ -59,18 +59,17 @@ public class ThemeTests
     [Fact]
     public void Switching_theme_restyles_the_open_window_including_the_coloured_response() => UiHarness.InWindow((window, vm) =>
     {
-        var box = (RichTextBox)window.FindName("ResponseBodyColoured");
-        Run Key() => box.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>()).First(r => r.Text == "\"users\"");
+        var box = (Ghostman.Views.CodeEditor)window.FindName("ResponseBody");
         vm.Theme = ThemeChoice.Light;
         UiHarness.Pump(window);
         var lightBackground = Colour(window.Background);
-        var lightKey = Colour(Key().Foreground);
+        var lightKey = Colour(box.Colorizer.GetBrushForKind(Ghostman.Core.Http.JsonTokenKind.Key));
 
         vm.Theme = ThemeChoice.Dark;
         UiHarness.Pump(window);
 
         Assert.NotEqual(lightBackground, Colour(window.Background));
-        Assert.NotEqual(lightKey, Colour(Key().Foreground));
+        Assert.NotEqual(lightKey, Colour(box.Colorizer.GetBrushForKind(Ghostman.Core.Http.JsonTokenKind.Key)));
         Assert.Equal("#FF1C1D21", Colour(window.Background));
     });
 

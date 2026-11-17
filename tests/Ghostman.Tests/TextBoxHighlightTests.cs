@@ -111,22 +111,18 @@ public class TextBoxHighlightTests
     });
 
     [Fact]
-    public void Find_in_body_in_MainWindow_with_collapsed_ResponseBody_does_not_crash() => InWindow((window, vm) =>
+    public void Find_in_body_in_MainWindow_updates_HighlightSpan_and_does_not_crash() => InWindow((window, vm) =>
     {
-        // Response is shown in rich view by default, so ResponseBody is collapsed
-        var plainBox = (TextBox)Find(window, "ResponseBody");
-        var richBox = (RichTextBox)Find(window, "ResponseBodyColoured");
+        var box = (Ghostman.Views.CodeEditor)Find(window, "ResponseBody");
 
-        Assert.Equal(Visibility.Collapsed, plainBox.Visibility);
-        Assert.Equal(Visibility.Visible, richBox.Visibility);
+        Assert.Equal(Visibility.Visible, box.Visibility);
 
-        // Search text updates HighlightSpan, which binds to both ResponseBodyColoured and ResponseBody
+        // Search text updates HighlightSpan, which binds to ResponseBody
         vm.Response.SearchText = "user number 50";
         Pump(window);
 
         Assert.True(vm.Response.MatchCount > 0);
         Assert.NotNull(vm.Response.HighlightSpan);
-        Assert.Equal(vm.Response.HighlightSpan!.Value.Start, plainBox.SelectionStart);
-        Assert.Equal(vm.Response.HighlightSpan!.Value.Length, plainBox.SelectionLength);
+        Assert.Equal(vm.Response.HighlightSpan, box.HighlightSpan);
     });
 }

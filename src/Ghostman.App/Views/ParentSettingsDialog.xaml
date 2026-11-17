@@ -30,11 +30,9 @@
                     <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                Text="Runs before every request inside, before the request's own script: the collection's first, then each folder's from the outside in. A failing script stops the send. Ctrl+Space suggests."/>
                     <Grid>
-                        <RichTextBox x:Name="ParentPreRequestColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
-                                     mvvm:ColouredTextBehavior.Source="{Binding PreRequestScriptColoured}"/>
-                        <views:ScriptTextBox x:Name="ParentPreRequestBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Pre-request script"
-                                             Text="{Binding PreRequestScript, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="{Binding PreRequestScriptColoured, Converter={StaticResource NotNull}}"/>
+                        <views:ScriptTextBox x:Name="ParentPreRequestBox" AutomationProperties.Name="Pre-request script"
+                                             mvvm:AvalonEditBehavior.Text="{Binding PreRequestScript}"
+                                             mvvm:AvalonEditBehavior.ColouredText="{Binding PreRequestScriptColoured}"/>
                     </Grid>
                 </DockPanel>
             </TabItem>
@@ -43,11 +41,9 @@
                     <TextBlock DockPanel.Dock="Top" Margin="2,6,0,6" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                Text="Runs after the response of every request inside, in the same order: gm.test(...) results show under Test Results, console.log(...) under Console."/>
                     <Grid>
-                        <RichTextBox x:Name="ParentPostResponseColoured" Style="{DynamicResource ColouredCopy}" mvvm:ColouredTextBehavior.NoWrap="True"
-                                     mvvm:ColouredTextBehavior.Source="{Binding PostResponseScriptColoured}"/>
-                        <views:ScriptTextBox x:Name="ParentPostResponseBox" Style="{DynamicResource MonoTextBox}" AutomationProperties.Name="Post-response script"
-                                             Text="{Binding PostResponseScript, UpdateSourceTrigger=PropertyChanged}"
-                                             Tag="{Binding PostResponseScriptColoured, Converter={StaticResource NotNull}}"/>
+                        <views:ScriptTextBox x:Name="ParentPostResponseBox" AutomationProperties.Name="Post-response script"
+                                             mvvm:AvalonEditBehavior.Text="{Binding PostResponseScript}"
+                                             mvvm:AvalonEditBehavior.ColouredText="{Binding PostResponseScriptColoured}"/>
                     </Grid>
                 </DockPanel>
             </TabItem>
