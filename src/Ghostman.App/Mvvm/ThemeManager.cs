@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace Ghostman.Mvvm;
 
 /// <summary>
-/// Applies the light or dark palette (Themes/*.xaml) and the shared control styles to every attached window.
+/// Applies the picked palette (Themes/&lt;ThemeChoice&gt;.xaml) and the shared control styles to every attached window.
 /// Windows carry their own copy of the dictionaries (merged at index 0 = palette, 1 = styles) rather than the
 /// Application, so a window works the same with or without an Application object (tests build windows without one).
 /// </summary>
@@ -17,19 +17,25 @@ public static class ThemeManager
     // WPF objects belong to the thread that made them, so the theme state is per UI thread (the app has one;
     // tests run windows on several).
     [ThreadStatic] static List<WeakReference<Window>>? windows;
-    [ThreadStatic] static bool isDark;
+    [ThreadStatic] static ThemeChoice picked; // System (the default) until Use is called on this thread
 
     static List<WeakReference<Window>> Windows => windows ??= new();
 
-    public static bool IsDark => isDark;
+    static ThemeChoice Palette => picked == ThemeChoice.System ? ThemeChoice.Light : picked;
 
-    /// <summary>Dark when picked, or when the choice is System and Windows is in dark app mode.</summary>
-    public static bool Resolve(ThemeChoice choice, bool systemIsDark) => choice == ThemeChoice.Dark || (choice == ThemeChoice.System && systemIsDark);
+    public static bool IsDark => IsDarkPalette(Palette);
+
+    /// <summary>The palette to show: the one picked, or for System, Light or Dark after the Windows app mode.</summary>
+    public static ThemeChoice Resolve(ThemeChoice choice, bool systemIsDark) =>
+        choice != ThemeChoice.System ? choice : systemIsDark ? ThemeChoice.Dark : ThemeChoice.Light;
+
+    /// <summary>Dark palettes get the dark Windows title bar.</summary>
+    public static bool IsDarkPalette(ThemeChoice palette) => palette is ThemeChoice.Dark or ThemeChoice.Midnight or ThemeChoice.Mocha;
 
     /// <summary>Switches every attached window to the theme for <paramref name="choice"/>.</summary>
     public static void Use(ThemeChoice choice)
     {
-        isDark = Resolve(choice, SystemIsDark());
+        picked = Resolve(choice, SystemIsDark());
         Windows.RemoveAll(w => !w.TryGetTarget(out _));
         foreach (var reference in Windows.ToList())
             if (reference.TryGetTarget(out var window)) Apply(window, replace: true);
@@ -47,19 +53,19 @@ public static class ThemeManager
 
     static void Apply(Window window, bool replace)
     {
-        var palette = new ResourceDictionary { Source = Uri(isDark ? "Dark" : "Light") };
+        var colours = new ResourceDictionary { Source = Uri(Palette.ToString()) };
         var merged = window.Resources.MergedDictionaries;
-        if (replace) merged[0] = palette;
+        if (replace) merged[0] = colours;
         else
         {
-            merged.Insert(0, palette);
+            merged.Insert(0, colours);
             merged.Insert(1, new ResourceDictionary { Source = Uri("Styles") });
             window.SetResourceReference(Window.BackgroundProperty, "WindowBackground");
             window.SetResourceReference(Window.ForegroundProperty, "TextBrush");
             window.FontFamily = UiFont;
             window.FontSize = 13;
         }
-        SetDarkTitleBar(window, isDark);
+        SetDarkTitleBar(window, IsDark);
     }
 
     // Segoe UI Variable ships with Windows 11; older Windows falls back to Segoe UI.
