@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
@@ -116,4 +117,139 @@ public class RealWindowChecks(ITestOutputHelper output)
         Assert.True(loadTimeMs < 2000, $"Expected 5MB load < 2000ms, actual: {loadTimeMs}ms");
         Assert.True(scrollTimeMs < 1000, $"Expected 5MB scroll < 1000ms, actual: {scrollTimeMs}ms");
     });
+
+    class MockHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"status\":\"ok\"}", System.Text.Encoding.UTF8, "application/json")
+            };
+            return Task.FromResult(response);
+        }
+    }
+
+    [Fact]
+    public void Real_app_chai_assertions_and_collection_import()
+    {
+        var scratchFile = Path.Combine(Path.GetTempPath(), $"ghostman-test-{Guid.NewGuid():N}.json");
+        var oldGhostmanData = Environment.GetEnvironmentVariable("GHOSTMAN_DATA");
+        Environment.SetEnvironmentVariable("GHOSTMAN_DATA", scratchFile);
+
+        try
+        {
+            OnSta(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                var store = new JsonAppDataStore(scratchFile, TestKeys.Fixed);
+                var executor = new RequestExecutor(new HttpClient(new MockHandler()));
+                var vm = new MainViewModel(store, executor);
+                var window = new MainWindow(vm)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -30000, Top = 0, Width = 1200, Height = 760, ShowInTaskbar = false,
+                };
+                vm.Environments.EditRequested = null;
+                vm.Variables.EditRequested = null;
+                window.Show();
+
+                void SendAndWait()
+                {
+                    var before = vm.History.Items.Count;
+                    vm.Tabs.Selected.SendCommand.Execute(null);
+                    var timeout = DateTime.UtcNow.AddSeconds(10);
+                    while (vm.History.Items.Count == before && DateTime.UtcNow < timeout)
+                    {
+                        var frame = new DispatcherFrame();
+                        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                        Dispatcher.PushFrame(frame);
+                    }
+                    Assert.True(vm.History.Items.Count > before, "Request execution timed out.");
+                    Pump(window);
+                }
+
+                try
+                {
+                    // 1. Postman-style assertions in Tests script: passing, failing, typo, response check
+                    vm.Editor.Url = "http://test.local/api";
+                    vm.Editor.PostResponseScript = """
+                        pm.test("passing test", function () {
+                            pm.expect(1).to.equal(1);
+                        });
+                        pm.test("failing test", function () {
+                            pm.expect(1).to.equal(2);
+                        });
+                        pm.test("typo test", function () {
+                            pm.expect(1).to.be.tru;
+                        });
+                        pm.test("response check", function () {
+                            pm.response.to.have.status(200);
+                        });
+                        """;
+
+                    // Send the request
+                    SendAndWait();
+
+                    // Check Test Results pane
+                    var response = vm.Tabs.Selected.Response;
+                    var tests = response.Tests;
+                    Assert.Equal(4, tests.Count);
+                    Assert.Equal("Test Results (2/4)", response.TestsHeader);
+
+                    Assert.True(tests[0].Passed);
+                    Assert.Equal("passing test", tests[0].Name);
+
+                    Assert.False(tests[1].Passed);
+                    Assert.Equal("failing test", tests[1].Name);
+                    Assert.Contains("expected 1 to equal 2", tests[1].Error);
+
+                    Assert.False(tests[2].Passed);
+                    Assert.Equal("typo test", tests[2].Name);
+                    Assert.Contains("Invalid Chai property: tru. Did you mean \"true\"?", tests[2].Error);
+
+                    Assert.True(tests[3].Passed);
+                    Assert.Equal("response check", tests[3].Name);
+
+                    // 2. Uncaught error outside pm.test reports line in user script
+                    vm.Editor.PostResponseScript = "var a = 1;\npm.response.to.not.be.ok;";
+                    SendAndWait();
+
+                    Assert.True(response.HasScriptError);
+                    Assert.Contains("expected response not to have status code 200 but got 200 (line 2)", response.ScriptError);
+
+                    // 3. Import a Postman collection whose tests use deep / oneOf: verify no 'not supported' notice
+                    var postmanCollectionJson = """
+                        {
+                          "info": { "name": "Chai Collection", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+                          "item": [
+                            {
+                              "name": "Item 1",
+                              "event": [
+                                {
+                                  "listen": "test",
+                                  "script": { "exec": [ "pm.test('deep check', function () { pm.expect({ a: 1 }).to.deep.equal({ a: 1 }); pm.expect(2).to.be.oneOf([1, 2]); });" ] }
+                                }
+                              ],
+                              "request": { "method": "GET", "url": "http://test.local" }
+                            }
+                          ]
+                        }
+                        """;
+                    var importResult = Ghostman.Core.Postman.PostmanImporter.Import(postmanCollectionJson);
+                    Assert.NotNull(importResult.Collection);
+                    Assert.DoesNotContain(importResult.Warnings, w => w.Contains("not supported"));
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GHOSTMAN_DATA", oldGhostmanData);
+            if (File.Exists(scratchFile)) File.Delete(scratchFile);
+        }
+    }
 }

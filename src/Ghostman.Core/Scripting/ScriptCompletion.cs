@@ -9,10 +9,10 @@ public record ScriptSuggestion(string Text, string Detail);
 public record ScriptCompletionResult(int Start, IReadOnlyList<ScriptSuggestion> Items);
 
 /// <summary>
-/// Completion for the script editors (ADR 0035, point 11): members of the <c>gm</c> API after a dot, the top-level
-/// names with the names the script itself declares, and variable names inside <c>gm.environment.get('…')</c> and
-/// friends. Of the API it offers exactly what <see cref="ScriptRunner"/> provides; ScriptCompletionTests runs every
-/// member through it.
+/// Completion for the script editors (ADR 0035, point 11, amended by ADR 0047): members of the <c>gm</c> API after a
+/// dot, Chai assertion words along assertion chains, the top-level names with the names the script itself declares,
+/// and variable names inside <c>gm.environment.get('…')</c> and friends. Of the API it offers exactly what
+/// <see cref="ScriptRunner"/> provides; ScriptCompletionTests runs every member through it.
 /// </summary>
 public static partial class ScriptCompletion
 {
@@ -22,6 +22,95 @@ public static partial class ScriptCompletion
         new("set", $"set(name, value): set a {what} variable (saved after the script)"),
         new("unset", $"unset(name): remove a {what} variable"),
         new("has", $"has(name): true when the {what} variable exists"),
+    ];
+
+    /// <summary>Common Chai assertion words offered on expect() and assertion chains (ADR 0047).</summary>
+    public static IReadOnlyList<ScriptSuggestion> ChaiWords { get; } =
+    [
+        // Language chains
+        new("to", "to: language chain"),
+        new("be", "be: language chain or type/value check"),
+        new("been", "been: language chain"),
+        new("is", "is: language chain"),
+        new("that", "that: language chain"),
+        new("which", "which: language chain"),
+        new("and", "and: language chain"),
+        new("has", "has: language chain"),
+        new("have", "have: language chain"),
+        new("with", "with: language chain"),
+        new("at", "at: language chain"),
+        new("of", "of: language chain"),
+        new("same", "same: language chain"),
+        new("but", "but: language chain"),
+        new("does", "does: language chain"),
+        new("still", "still: language chain"),
+        new("also", "also: language chain"),
+
+        // Flags & Modifiers
+        new("not", "not: negates the assertion"),
+        new("deep", "deep: deep equality or inclusion"),
+        new("nested", "nested: enables dot-and-bracket notation for properties"),
+        new("own", "own: own properties only"),
+        new("ordered", "ordered: requires elements to be in the same order"),
+        new("any", "any: any of the keys must be present"),
+        new("all", "all: all keys must be present"),
+
+        // Assertions & methods
+        new("a", "a(type): asserts value's type"),
+        new("an", "an(type): asserts value's type"),
+        new("include", "include(val): asserts inclusion"),
+        new("includes", "includes(val): asserts inclusion"),
+        new("contain", "contain(val): asserts inclusion"),
+        new("contains", "contains(val): asserts inclusion"),
+        new("ok", "ok: truthy"),
+        new("true", "true: asserts value is true"),
+        new("false", "false: asserts value is false"),
+        new("null", "null: asserts value is null"),
+        new("undefined", "undefined: asserts value is undefined"),
+        new("NaN", "NaN: asserts value is NaN"),
+        new("exist", "exist: asserts value is not null or undefined"),
+        new("empty", "empty: asserts length or size is 0"),
+        new("arguments", "arguments: asserts value is an Arguments object"),
+        new("Arguments", "Arguments: asserts value is an Arguments object"),
+        new("equal", "equal(val): strict equality (===)"),
+        new("equals", "equals(val): strict equality (===)"),
+        new("eq", "eq(val): strict equality (===)"),
+        new("eql", "eql(val): deep equality"),
+        new("eqls", "eqls(val): deep equality"),
+        new("above", "above(n): greater than (>)"),
+        new("least", "least(n): greater than or equal (>=)"),
+        new("below", "below(n): less than (<)"),
+        new("most", "most(n): less than or equal (<=)"),
+        new("within", "within(start, finish): within range [start, finish]"),
+        new("instanceof", "instanceof(constructor): instanceof check"),
+        new("instanceOf", "instanceOf(constructor): instanceof check"),
+        new("property", "property(name[, val]): property presence and optional value"),
+        new("lengthOf", "lengthOf(n): asserts length or size"),
+        new("match", "match(regex): matches regular expression"),
+        new("matches", "matches(regex): matches regular expression"),
+        new("string", "string(substr): substring check"),
+        new("keys", "keys(key1[, ...]): asserts object keys"),
+        new("key", "key(name): asserts object key"),
+        new("throw", "throw([errorLike]): asserts function throws"),
+        new("throws", "throws([errorLike]): asserts function throws"),
+        new("respondTo", "respondTo(method): responds to a method"),
+        new("respondsTo", "respondsTo(method): responds to a method"),
+        new("itself", "itself: forces method to be read from constructor itself"),
+        new("satisfy", "satisfy(fn): passes target to testing function"),
+        new("satisfies", "satisfies(fn): passes target to testing function"),
+        new("closeTo", "closeTo(expected, delta): within delta of expected"),
+        new("members", "members(set): members subset or set equality"),
+        new("oneOf", "oneOf(list): target is a member of list"),
+        new("change", "change(fn): asserts function changes value"),
+        new("changes", "changes(fn): asserts function changes value"),
+        new("increase", "increase(fn): asserts function increases value"),
+        new("increases", "increases(fn): asserts function increases value"),
+        new("decrease", "decrease(fn): asserts function decreases value"),
+        new("decreases", "decreases(fn): asserts function decreases value"),
+        new("by", "by(delta): delta for change/increase/decrease"),
+        new("sealed", "sealed: asserts object is sealed"),
+        new("frozen", "frozen: asserts object is frozen"),
+        new("finite", "finite: asserts value is a finite number"),
     ];
 
     /// <summary>The members offered after each object path; "" holds the top-level names.</summary>
@@ -155,6 +244,11 @@ public static partial class ScriptCompletion
                     .Distinct().Order(StringComparer.OrdinalIgnoreCase).Select(n => new ScriptSuggestion(n, $"{scope} variable"));
                 return Result(quote + 1, prefix, names);
             default:
+                if (ExpectChain().Match(before) is { Success: true } expectMatch)
+                {
+                    var chainPrefix = expectMatch.Groups[1].Value;
+                    return Result(caret - chainPrefix.Length, chainPrefix, ChaiWords.Where(i => Starts(i, chainPrefix)));
+                }
                 if (MemberAccess().Match(before) is { Success: true } member)
                     return Members.TryGetValue(Canonical(Regex.Replace(member.Groups[1].Value, @"\s", "")), out var items)
                         ? Result(caret - member.Groups[2].Length, member.Groups[2].Value, items.Where(i => Starts(i, member.Groups[2].Value)))
@@ -216,6 +310,10 @@ public static partial class ScriptCompletion
         }
         return (where, quote);
     }
+
+    // After expect(…) and along assertion chains: expect(1). / pm.expect(1).to. / etc.
+    [GeneratedRegex(@"(?<![\w$.])(?:(?:gm|pm)\.)?expect\s*\((?:[^()]|\([^()]*\))*\)(?:\s*\.\s*[A-Za-z_$][\w$]*(?:\s*\((?:[^()]|\([^()]*\))*\))?)*\s*\.\s*([\w$]*)$")]
+    private static partial Regex ExpectChain();
 
     // gm.environment.get(   gm.globals.set (   ... right before the opening quote.
     [GeneratedRegex(@"((?:gm|pm)\.(?:environment|collectionVariables|globals|variables))\s*\.\s*(get|set|unset|has)\s*\(\s*$")]

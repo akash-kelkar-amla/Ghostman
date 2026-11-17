@@ -317,7 +317,7 @@ public partial class MainWindow : Window
     void OnResponsePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ResponseViewModel.HasResponse))
-            UpdateSplitAllocation();
+            Dispatcher.Invoke(UpdateSplitAllocation);
     }
 
     void UpdateSplitAllocation()

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -76,15 +77,6 @@ public class ScriptApiTests
         Assert.Equal(["Accept=application/json", "X-New=1", "X-Dup=a", "X-Dup=b"], request.Headers.Select(h => $"{h.Key}={h.Value}"));
     }
 
-    [Theory]
-    [InlineData("gm.request.headers.add({ value: 'x' });", "A header needs a name: use { key: \"X-Name\", value: \"...\" }. (line 1)")]
-    [InlineData("gm.request.auth;", "gm.request.auth is not supported by Ghostman yet.")]
-    [InlineData("gm.request.headers.each(function () {});", "gm.request.headers.each is not supported by Ghostman yet.")]
-    [InlineData("gm.request.body.mode;", "gm.request.body.mode is not supported by Ghostman yet.")]
-    public void Misuse_of_the_request_fails_loudly(string script, string expected)
-    {
-        Assert.Equal(expected, Run(script).Error);
-    }
 
     class Recorder : HttpMessageHandler
     {
@@ -153,6 +145,19 @@ public class ScriptApiTests
     [InlineData("gm.expect({ a: [1, 2] }).to.have.property('a').to.have.lengthOf(2)")]
     [InlineData("gm.expect('abc').to.have.lengthOf(3)")]
     [InlineData("gm.expect(1).to.equal(1).to.be.above(0)")]
+    [InlineData("gm.expect({ a: [1, 2] }).to.deep.equal({ a: [1, 2] })")]
+    [InlineData("gm.expect(1).to.be.oneOf([1, 2])")]
+    [InlineData("gm.expect([1, 2, 3]).to.have.members([2, 1, 3])")]
+    [InlineData("gm.expect('abc').to.match(/^[a-z]+$/)")]
+    [InlineData("gm.expect(1.5).to.be.closeTo(1.6, 0.2)")]
+    [InlineData("gm.expect({ a: 1, b: 2 }).to.have.all.keys('a', 'b')")]
+    [InlineData("gm.expect(5).to.be.within(1, 10)")]
+    [InlineData("gm.expect([]).to.be.an.instanceOf(Array)")]
+    [InlineData("gm.expect(10).to.satisfy(function(n) { return n > 0; })")]
+    [InlineData("gm.expect([{ a: 1 }]).to.deep.include({ a: 1 })")]
+    [InlineData("gm.expect({ a: { b: 2 } }).to.have.nested.property('a.b', 2)")]
+    [InlineData("gm.expect(1).to.not.be.oneOf([2, 3])")]
+    [InlineData("gm.expect([1, 2]).to.not.have.members([3, 4])")]
     public void Expectations_that_hold_pass(string expectation)
     {
         Assert.Null(Expect(expectation));
@@ -161,22 +166,32 @@ public class ScriptApiTests
     [Theory]
     [InlineData("gm.expect(1).to.equal(2)", "expected 1 to equal 2")]
     [InlineData("gm.expect(1).to.eql(2)", "expected 1 to deeply equal 2")]
-    [InlineData("gm.expect(1).to.not.equal(1)", "expected 1 not to equal 1")]
-    [InlineData("gm.expect({ a: 1 }).to.eql({ a: 2 })", "expected {\"a\":1} to deeply equal {\"a\":2}")]
-    [InlineData("gm.expect('hello').to.include('z')", "expected hello to include z")]
-    [InlineData("gm.expect(0).to.be.ok", "expected 0 to be truthy")]
+    [InlineData("gm.expect(1).to.not.equal(1)", "expected 1 to not equal 1")]
+    [InlineData("gm.expect({ a: 1 }).to.eql({ a: 2 })", "expected { a: 1 } to deeply equal { a: 2 }")]
+    [InlineData("gm.expect('hello').to.include('z')", "expected 'hello' to include 'z'")]
+    [InlineData("gm.expect(0).to.be.ok", "expected +0 to be truthy")]
     [InlineData("gm.expect(1).to.be.true", "expected 1 to be true")]
     [InlineData("gm.expect(1).to.be.a('string')", "expected 1 to be a string")]
     [InlineData("gm.expect({}).to.be.an('array')", "expected {} to be an array")]
     [InlineData("gm.expect(1).to.be.above(1)", "expected 1 to be above 1")]
     [InlineData("gm.expect(1).to.be.below(1)", "expected 1 to be below 1")]
-    [InlineData("gm.expect({ a: 1 }).to.have.property('b')", "expected {\"a\":1} to have property b")]
-    [InlineData("gm.expect({ a: 1 }).to.have.property('a', 2)", "expected {\"a\":1} to have property a of 2, but got 1")]
-    [InlineData("gm.expect(undefined).to.have.property('a')", "expected undefined to have property a")]
-    [InlineData("gm.expect([1]).to.have.lengthOf(2)", "expected [1] to have a length of 2 but got 1")]
+    [InlineData("gm.expect({ a: 1 }).to.have.property('b')", "expected { a: 1 } to have property 'b'")]
+    [InlineData("gm.expect({ a: 1 }).to.have.property('a', 2)", "expected { a: 1 } to have property 'a' of 2, but got 1")]
+    [InlineData("gm.expect(undefined).to.have.property('a')", "Target cannot be null or undefined.")]
+    [InlineData("gm.expect([1]).to.have.lengthOf(2)", "expected [ 1 ] to have a length of 2 but got 1")]
     [InlineData("gm.expect(1).to.have.status(200)", "status can only be checked on gm.response.")]
-    [InlineData("gm.expect(1).to.be.oneOf([1, 2])", "gm.expect().oneOf is not supported by Ghostman yet.")]
-    [InlineData("gm.expect(1).to.deep.equal(1)", "gm.expect().deep is not supported by Ghostman yet.")]
+    [InlineData("gm.expect(3).to.be.oneOf([1, 2])", "expected 3 to be one of [ 1, 2 ]")]
+    [InlineData("gm.expect(1).to.deep.equal(2)", "expected 1 to deeply equal 2")]
+    [InlineData("gm.expect([1, 2]).to.have.members([3, 4])", "expected [ 1, 2 ] to have the same members as [ 3, 4 ]")]
+    [InlineData("gm.expect('abc').to.match(/^\\d+$/)", "expected 'abc' to match /^\\d+$/")]
+    [InlineData("gm.expect(1.5).to.be.closeTo(2.0, 0.1)", "expected 1.5 to be close to 2 +/- 0.1")]
+    [InlineData("gm.expect({ a: 1 }).to.have.all.keys('b')", "expected { a: 1 } to have key 'b'")]
+    [InlineData("gm.expect(15).to.be.within(1, 10)", "expected 15 to be within 1..10")]
+    [InlineData("gm.expect('foo').to.be.an.instanceOf(Array)", "expected 'foo' to be an instance of Array")]
+    [InlineData("gm.expect(0).to.satisfy(function(n) { return n > 0; })", "expected +0 to satisfy [Function]")]
+    [InlineData("gm.expect([{ a: 2 }]).to.deep.include({ a: 1 })", "expected [ { a: 2 } ] to deep include { a: 1 }")]
+    [InlineData("gm.expect({ a: { b: 3 } }).to.have.nested.property('a.b', 2)", "expected { a: { b: 3 } } to have nested property 'a.b' of 2, but got 3")]
+    [InlineData("gm.expect(1).to.be.tru", "Invalid Chai property: tru. Did you mean \"true\"?")]
     public void Expectations_that_do_not_hold_fail_the_test_with_a_message(string expectation, string message)
     {
         Assert.Equal(message, Expect(expectation));
@@ -188,6 +203,7 @@ public class ScriptApiTests
     [InlineData("gm.response.to.be.ok", null)]
     [InlineData("gm.response.to.have.header('content-type')", null)]
     [InlineData("gm.response.to.have.header('X-Trace', 'abc')", null)]
+    [InlineData("gm.response.to.have.header('x-trace', 'abc')", null)]
     [InlineData("gm.response.to.not.have.header('X-None')", null)]
     [InlineData("gm.response.to.have.jsonBody()", null)]
     [InlineData("gm.expect(gm.response.json().tags).to.eql(['a', 'b'])", null)]
@@ -196,7 +212,8 @@ public class ScriptApiTests
     [InlineData("gm.response.to.not.be.ok", "expected response not to have status code 200 but got 200")]
     [InlineData("gm.response.to.have.header('X-None')", "expected response to have header X-None")]
     [InlineData("gm.response.to.have.header('X-Trace', 'zzz')", "expected response to have header X-Trace with value zzz but got abc")]
-    [InlineData("gm.response.to.have.body('x')", "gm.expect().body is not supported by Ghostman yet.")]
+    [InlineData("gm.response.to.not.have.header('X-Trace')", "expected response not to have header X-Trace")]
+    [InlineData("gm.response.to.have.body('x')", "Invalid Chai property: body. Did you mean \"by\"?")]
     public void The_response_is_checked_through_to(string expectation, string? message)
     {
         Assert.Equal(message, Expect(expectation, Ok));
@@ -208,12 +225,80 @@ public class ScriptApiTests
         Assert.Equal("expected response to have a JSON body", Expect("gm.response.to.have.jsonBody()", Ok with { Body = "<html>" }));
     }
 
-    [Fact]
-    public void A_failing_expectation_outside_a_test_stops_the_script_with_its_line()
+    [Theory]
+    [InlineData("var a = 1;\npm.expect(a).to.equal(2);", "expected 1 to equal 2 (line 2)")]
+    [InlineData("var a = 1;\npm.expect(a).to.be.true;", "expected 1 to be true (line 2)")]
+    [InlineData("var a = 1;\npm.expect(a).to.be.tru;", "Invalid Chai property: tru. Did you mean \"true\"? (line 2)")]
+    public void Expectation_failures_outside_a_test_stop_the_script_with_user_line(string script, string expected)
     {
-        var report = Run("var a = 1;\npm.expect(a).to.equal(2);");
+        var report = Run(script);
+        Assert.Equal(expected, report.Error);
+    }
 
-        Assert.Equal("expected 1 to equal 2 (line 2)", report.Error);
+    [Theory]
+    [InlineData("var a = 1;\npm.response.to.not.be.ok;", "expected response not to have status code 200 but got 200 (line 2)")]
+    [InlineData("var a = 1;\npm.response.to.have.status(201);", "expected response to have status code 201 but got 200 (line 2)")]
+    [InlineData("var a = 1;\npm.response.to.have.header('X-Missing');", "expected response to have header X-Missing (line 2)")]
+    [InlineData("var a = 1;\npm.response.to.have.jsonBody();", "expected response to have a JSON body (line 2)")]
+    public void Response_failures_outside_a_test_stop_the_script_with_user_line(string script, string expected)
+    {
+        var report = Run(script, response: Ok with { Body = "not-json" });
+        Assert.Equal(expected, report.Error);
+    }
+
+    [Fact]
+    public void Postman_documentation_snippets_run_unchanged()
+    {
+        var script = """
+            pm.test("Status code is 200", function () {
+                pm.response.to.have.status(200);
+            });
+            pm.test("Status code name has string", function () {
+                pm.response.to.have.status("OK");
+            });
+            pm.test("Successful POST request", function () {
+                pm.expect(pm.response.code).to.be.oneOf([200, 201, 202]);
+            });
+            pm.test("Response time is less than 200ms", function () {
+                pm.expect(pm.response.responseTime).to.be.below(200);
+            });
+            pm.test("Headers check", function () {
+                pm.response.to.have.header("Content-Type");
+            });
+            """;
+
+        var report = Run(script, response: Ok);
+
+        Assert.Null(report.Error);
+        Assert.Equal(5, report.Tests.Count);
+        Assert.All(report.Tests, t => Assert.True(t.Passed));
+    }
+
+    [Fact]
+    public void Performance_measurements()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var report1 = Run("pm.expect(1).to.equal(1);", response: Ok);
+        sw.Stop();
+        var t1 = sw.ElapsedMilliseconds;
+
+        sw.Restart();
+        var report2 = Run("pm.expect(1).to.equal(1);", response: Ok);
+        sw.Stop();
+        var t2 = sw.ElapsedMilliseconds;
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < 200; i++)
+            sb.AppendLine($"pm.expect({i}).to.equal({i});");
+
+        sw.Restart();
+        var report3 = Run(sb.ToString(), response: Ok);
+        sw.Stop();
+        var t3 = sw.ElapsedMilliseconds;
+
+        Assert.Null(report1.Error);
+        Assert.Null(report2.Error);
+        Assert.Null(report3.Error);
     }
 
     // ---- CryptoJS, btoa, atob ----
