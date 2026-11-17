@@ -176,4 +176,42 @@ public class ScriptCompletionTests
         Assert.Equal(paths.Count, report.Console.Count);
         Assert.All(report.Console, line => Assert.DoesNotContain("undefined", line.Text));
     }
+
+    [Theory]
+    [InlineData("expect(x).|", new[] { "to", "be", "have", "not", "equal" })]
+    [InlineData("expect(x).t|", new[] { "to", "true", "throw", "throws" })]
+    [InlineData("expect(x).to.|", new[] { "be", "have", "not", "equal", "deep" })]
+    [InlineData("expect(x).to.b|", new[] { "be", "been", "below", "by" })]
+    [InlineData("expect(x).to.be.|", new[] { "ok", "true", "false", "a", "an", "oneOf" })]
+    [InlineData("pm.expect(x).to.deep.e|", new[] { "equal", "equals", "eq", "eql", "eqls" })]
+    [InlineData("gm.expect(a.b).to.have.|", new[] { "property", "lengthOf", "members", "keys" })]
+    [InlineData("expect(fn()).to.have.property('a').|", new[] { "to", "be", "have", "equal" })]
+    public void Chai_words_are_offered_on_expect_chains(string marked, string[] expectedSubset)
+    {
+        var offered = Offered(marked);
+        foreach (var expected in expectedSubset)
+            Assert.Contains(expected, offered);
+    }
+
+    /// <summary>Every word in ScriptCompletion.ChaiWords actually exists on Chai's Assertion prototype (ADR 0047).</summary>
+    [Fact]
+    public void Every_chai_completion_word_exists_on_chai_assertion()
+    {
+        var chaiWords = ScriptCompletion.ChaiWords.Select(w => w.Text).Distinct().ToList();
+        var wordsJson = System.Text.Json.JsonSerializer.Serialize(chaiWords);
+        var script = $$"""
+            var a = gm.expect(1);
+            var missing = [];
+            var words = {{wordsJson}};
+            for (var i = 0; i < words.length; i++) {
+                var w = words[i];
+                if (!(w in a)) missing.push(w);
+            }
+            if (missing.length > 0) throw new Error('Missing from Chai: ' + missing.join(', '));
+            """;
+
+        var report = ScriptRunner.Run(script, new("test", "r", null), new(new(), new(), new()));
+
+        Assert.Null(report.Error);
+    }
 }

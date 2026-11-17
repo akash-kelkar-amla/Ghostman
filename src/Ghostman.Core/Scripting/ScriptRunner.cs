@@ -6,6 +6,7 @@ using Ghostman.Core.Models;
 using Ghostman.Core.Variables;
 using Jint;
 using Jint.Runtime;
+using Jint.Runtime.Modules;
 
 namespace Ghostman.Core.Scripting;
 
@@ -53,9 +54,9 @@ public record VariableSnapshot(Dictionary<string, string>? Environment, Dictiona
 }
 
 /// <summary>
-/// Runs one pre-request or post-response script in a sandboxed Jint engine (ADR 0035). Never throws: every failure,
-/// a limit or a cancel ends up in <see cref="ScriptReport.Error"/>. No .NET object is handed to the script, only
-/// functions that take and return strings, numbers and booleans.
+/// Runs one pre-request or post-response script in a sandboxed Jint engine (ADR 0035, ADR 0047). Never throws: every
+/// failure, a limit or a cancel ends up in <see cref="ScriptReport.Error"/>. No .NET object is handed to the script,
+/// only functions that take and return strings, numbers and booleans.
 /// </summary>
 public static class ScriptRunner
 {
@@ -63,6 +64,15 @@ public static class ScriptRunner
     public const long MemoryLimitBytes = 64_000_000;
     public const int DepthLimit = 256;
     public const int ConsoleLimit = 1000;
+
+    /// <summary>Chai 5.3.3 module AST prepared once per process (ADR 0047).</summary>
+    private static readonly Lazy<Prepared<Acornima.Ast.Module>> PreparedChai = new(() =>
+    {
+        using var stream = typeof(ScriptRunner).Assembly.GetManifestResourceStream("Ghostman.Core.Scripting.Vendor.chai.js")
+            ?? throw new InvalidOperationException("Embedded resource 'Ghostman.Core.Scripting.Vendor.chai.js' not found.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return Engine.PrepareModule(reader.ReadToEnd(), "chai.js");
+    });
 
     public static ScriptReport Run(string script, ScriptInput input, VariableSnapshot variables, CancellationToken ct = default)
     {
@@ -115,15 +125,40 @@ public static class ScriptRunner
             }
         }
 
+        int? lastLine = null;
+        void SetLastLine(int line) => lastLine = line;
+
+        var responseLines = new List<int>();
+        var scriptLines = script.Split('\n');
+        for (var i = 0; i < scriptLines.Length; i++)
+        {
+            if (Regex.IsMatch(scriptLines[i], @"\bresponse\s*\.\s*to\b"))
+                responseLines.Add(i + 1);
+        }
+        var responseIndex = 0;
+        void OnResponseTo()
+        {
+            if (responseIndex < responseLines.Count)
+                lastLine = responseLines[responseIndex++];
+        }
+
+        Engine? engine = null;
         try
         {
-            var engine = new Engine(o => o
+            engine = new Engine(o => o
                 .TimeoutInterval(TimeLimit)
                 .LimitMemory(MemoryLimitBytes)
                 .LimitRecursion(DepthLimit)
                 .CancellationToken(ct));   // AllowClr is never called: scripts cannot reach .NET types (ADR 0035, point 2)
+
+            engine.Modules.Add("chai", builder => builder.AddModule(PreparedChai.Value));
+            var chai = engine.Modules.Import("chai");
+            var chaiExpect = chai.Get("expect");
+            var chaiUse = chai.Get("use");
+
             var r = input.Response;
             engine.Invoke(engine.Evaluate(Prelude, "ghostman"),
+                chaiExpect, chaiUse, (Action<int>)SetLastLine, (Action)OnResponseTo,
                 (Func<int, string, string?>)Get, (Func<int, string, string, bool>)Set, (Action<int, string>)Unset,
                 (Action<string, string>)Log, (Action<string, bool, string?>)((n, ok, err) => report.Tests.Add(new(n, ok, err))),
                 (Func<string, string>)ReplaceIn, (Func<string, string?, string?, string?>)Request, (Func<string, string, string, string?>)Convert,
@@ -134,7 +169,8 @@ public static class ScriptRunner
         }
         catch (JavaScriptException j)
         {
-            report.Error = Position.Replace(j.Message, "") + (LineOf(j) is { } line ? $" (line {line})" : "");
+            var line = LineOf(j, lastLine);
+            report.Error = Position.Replace(j.Message, "") + (line is { } l ? $" (line {l})" : "");
         }
         catch (TimeoutException) { report.Error = $"Script stopped: it ran longer than {TimeLimit.TotalSeconds:0} s."; }
         catch (MemoryLimitExceededException) { report.Error = $"Script stopped: it used more than {MemoryLimitBytes / 1_000_000} MB."; }
@@ -188,21 +224,22 @@ public static class ScriptRunner
     static readonly Regex ScriptFrame = new($@"\b{Source}:(\d+):\d+");
 
     /// <summary>
-    /// The line in the user's script. An error thrown by a gm function points into the prelude, so the innermost
-    /// frame of the user's script is taken from the stack instead. Jint records frames for calls only, so an
-    /// unsupported <c>gm.x</c> (failing on the property read) has no line; its message names the member.
+    /// The line in the user's script. An error thrown by a gm function points into the prelude or vendor library,
+    /// so the innermost frame of the user's script is taken from the stack or tracked caller line (ADR 0047).
     /// </summary>
-    static int? LineOf(JavaScriptException j) =>
+    static int? LineOf(JavaScriptException j, int? fallbackLine) =>
         j.Location.SourceFile == Source ? j.Location.Start.Line
-        : ScriptFrame.Match(j.JavaScriptStackTrace ?? "") is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
+        : ScriptFrame.Match(j.JavaScriptStackTrace ?? "") is { Success: true } m ? int.Parse(m.Groups[1].Value)
+        : (j.Error.IsObject() && (j.Error.AsObject().Get("name").ToString() == "AssertionError" || j.Message.StartsWith("Invalid Chai property"))) ? fallbackLine
+        : null;
 
     /// <summary>
     /// Builds <c>gm</c>, <c>console</c> and the stubs from the host functions it is called with. Anything on
     /// <c>gm</c> or <c>postman</c> Ghostman does not provide throws "... is not supported by Ghostman yet" instead
-    /// of being silently undefined (ADR 0035, point 6).
+    /// of being silently undefined (ADR 0035, point 6, amended by ADR 0047).
     /// </summary>
     const string Prelude = """
-        (function (get, set, unset, log, test, replaceIn, request, convert, hash, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName) {
+        (function (chaiExpect, chaiUse, setLastLine, onResponseTo, get, set, unset, log, test, replaceIn, request, convert, hash, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName) {
           'use strict';
           var g = globalThis;
           function show(v) {
@@ -228,66 +265,83 @@ public static class ScriptRunner
           var environment = scope(0, 'gm.environment', 'no environment is selected'),
               collectionVariables = scope(1, 'gm.collectionVariables', 'this request is not saved in a collection'),
               globals = scope(2, 'gm.globals', 'no globals');
-          // gm.expect: the Chai chains of ADR 0035, point 6. Anything else on the chain throws "not supported".
-          function kind(v) { return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v; }
-          function eql(x, y) {
-            if (x === y) return true;
-            if (!x || !y || typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x) !== Array.isArray(y)) return x !== x && y !== y;
-            var kx = Object.keys(x);
-            return kx.length === Object.keys(y).length && kx.every(function (k) { return Object.prototype.hasOwnProperty.call(y, k) && eql(x[k], y[k]); });
-          }
-          function includes(v, x) {
-            if (typeof v === 'string' || Array.isArray(v)) return v.indexOf(x) >= 0;
-            return !!v && !!x && typeof x === 'object' && Object.keys(x).every(function (k) { return v[k] === x[k]; });
-          }
-          function expect(v, res) {
-            var not = false, name = res ? 'response' : show(v), a = {}, chain;
-            // A check is never the last call of a function ("return check(...)"): Jint then loses the caller's stack
-            // frame, and with it the line in the user's script.
-            function check(ok, what) { if (ok === not) throw new Error('expected ' + name + (not ? ' not ' : ' ') + what); }
-            function word(n, fn) { Object.defineProperty(a, n, { enumerable: true, get: function () { if (fn) fn(); return chain; } }); }
-            function does(n, fn, onlyResponse) {
-              a[n] = function () {
-                if (onlyResponse && !res) throw new Error(n + ' can only be checked on gm.response.');
-                fn.apply(null, arguments);
-                return chain;
+
+          chaiUse(function (chai, utils) {
+            var Assertion = chai.Assertion;
+            Assertion.overwriteProperty('ok', function (_super) {
+              return function () {
+                var obj = this._obj;
+                if (obj && obj._isResponse) {
+                  this.assert(
+                    obj.code === 200,
+                    'expected response to have status code 200 but got ' + obj.code,
+                    'expected response not to have status code 200 but got ' + obj.code
+                  );
+                } else {
+                  _super.call(this);
+                }
               };
-            }
-            ['to', 'be', 'have'].forEach(function (n) { word(n); });
-            word('not', function () { not = !not; });
-            word('ok', function () { if (res) check(v.code === 200, 'to have status code 200 but got ' + v.code); else check(!!v, 'to be truthy'); });
-            word('true', function () { check(v === true, 'to be true'); });
-            word('false', function () { check(v === false, 'to be false'); });
-            does('equal', function (x) { check(v === x, 'to equal ' + show(x)); });
-            does('eql', function (x) { check(eql(v, x), 'to deeply equal ' + show(x)); });
-            does('include', function (x) { check(includes(v, x), 'to include ' + show(x)); });
-            does('a', function (t) { check(kind(v) === String(t).toLowerCase(), 'to be ' + (/^[aeiou]/i.test(t) ? 'an ' : 'a ') + t); });
-            a.an = a.a;
-            does('above', function (n) { check(v > n, 'to be above ' + show(n)); });
-            does('below', function (n) { check(v < n, 'to be below ' + show(n)); });
-            does('lengthOf', function (n) { check(v != null && v.length === n, 'to have a length of ' + show(n) + ' but got ' + show(v == null ? undefined : v.length)); });
-            does('property', function (k, x) {
-              var has = v != null && k in Object(v);
-              if (arguments.length > 1) check(has && v[k] === x, 'to have property ' + show(k) + ' of ' + show(x) + (has ? ', but got ' + show(v[k]) : ''));
-              else check(has, 'to have property ' + show(k));
-              if (has) { v = v[k]; name = show(v); }   // as in Chai, the chain goes on with the property's value
             });
-            does('status', function (x) {
-              if (typeof x === 'number') check(v.code === x, 'to have status code ' + x + ' but got ' + v.code);
-              else check(v.status === x, 'to have status ' + show(x) + ' but got ' + show(v.status));
-            }, true);
-            does('header', function (k, x) {
-              var h = v.headers.get(k);
-              if (arguments.length > 1) check(h === x, 'to have header ' + show(k) + ' with value ' + show(x) + ' but got ' + show(h));
-              else check(h !== undefined, 'to have header ' + show(k));
-            }, true);
-            does('jsonBody', function () {
+            Assertion.addMethod('status', function (x) {
+              var obj = this._obj;
+              if (!obj || !obj._isResponse) throw new Error('status can only be checked on gm.response.');
+              if (typeof x === 'number') {
+                this.assert(
+                  obj.code === x,
+                  'expected response to have status code ' + x + ' but got ' + obj.code,
+                  'expected response not to have status code ' + x + ' but got ' + obj.code
+                );
+              } else {
+                this.assert(
+                  obj.status === x,
+                  'expected response to have status ' + show(x) + ' but got ' + show(obj.status),
+                  'expected response not to have status ' + show(x) + ' but got ' + show(obj.status)
+                );
+              }
+            });
+            Assertion.addMethod('header', function (k, x) {
+              var obj = this._obj;
+              if (!obj || !obj._isResponse) throw new Error('header can only be checked on gm.response.');
+              var h = obj.headers.get(k);
+              if (arguments.length > 1) {
+                this.assert(
+                  h === x,
+                  'expected response to have header ' + show(k) + ' with value ' + show(x) + ' but got ' + show(h),
+                  'expected response not to have header ' + show(k) + ' with value ' + show(x) + ' but got ' + show(h)
+                );
+              } else {
+                this.assert(
+                  h !== undefined,
+                  'expected response to have header ' + show(k),
+                  'expected response not to have header ' + show(k)
+                );
+              }
+            });
+            Assertion.addMethod('jsonBody', function () {
+              var obj = this._obj;
+              if (!obj || !obj._isResponse) throw new Error('jsonBody can only be checked on gm.response.');
               var ok = true;
-              try { v.json(); } catch (e) { ok = false; }
-              check(ok, 'to have a JSON body');
-            }, true);
-            return chain = unsupported('gm.expect().', a);
+              try { obj.json(); } catch (e) { ok = false; }
+              this.assert(
+                ok,
+                'expected response to have a JSON body',
+                'expected response not to have a JSON body'
+              );
+            });
+          });
+
+          function markLine() {
+            try { throw new Error(); } catch (e) {
+              var m = /\bscript:(\d+):\d+/.exec(e.stack || '');
+              if (m) setLastLine(Number(m[1]));
+            }
           }
+          function wrapExpect(v) {
+            markLine();
+            return chaiExpect(v);
+          }
+          g.expect = wrapExpect;
+
           function pair(h, v) {
             if (h && typeof h === 'object') { v = h.value; h = h.key; }
             if (h === undefined || h === null || h === '') throw new Error('A header needs a name: use { key: "X-Name", value: "..." }.');
@@ -308,6 +362,7 @@ public static class ScriptRunner
             })
           });
           var response = !hasResponse ? undefined : {
+            _isResponse: true,
             code: code, status: reason, responseTime: time,
             headers: { get: function (n) {
               n = String(n).toLowerCase();
@@ -320,7 +375,7 @@ public static class ScriptRunner
             } },
             text: function () { return body; },
             json: function () { return JSON.parse(body); },
-            get to() { return expect(response, true); }
+            get to() { onResponseTo(); return chaiExpect(response).to; }
           };
           // gm is Ghostman's name; pm is the same object, so Postman scripts run unchanged (ADR 0035, point 6).
           g.pm = g.gm = unsupported('gm.', {
@@ -337,7 +392,7 @@ public static class ScriptRunner
             },
             request: requestApi,
             response: response,
-            expect: function (v) { return expect(v, false); },
+            expect: wrapExpect,
             info: { eventName: eventName, requestName: requestName },
             test: function (name, fn) {
               try { if (typeof fn === 'function') fn(); test(String(name), true, null); }
@@ -372,7 +427,7 @@ public static class ScriptRunner
           g.atob = function (s) {
             s = String(s).replace(/\s/g, '');
             while (s.length % 4) s += '=';
-            var text = must(convert('base64', 'latin1', s), 'Base64');   // not "return must(...)": see check() above
+            var text = must(convert('base64', 'latin1', s), 'Base64');
             return text;
           };
           function out(level) { return function () { log(level, Array.prototype.map.call(arguments, show).join(' ')); }; }

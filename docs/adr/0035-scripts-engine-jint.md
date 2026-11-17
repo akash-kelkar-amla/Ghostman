@@ -110,6 +110,8 @@ managed code with a `net8.0` build. Together they add about 3 MB.
    and docs say `gm`. `pm` stays as a second name for the same object (`pm === gm`), and completion follows it
    too, so the promise above holds: a Postman script runs unchanged. The rest of this ADR still writes `pm`; read
    it as `gm`.
+
+   **Amended 2026-11-17 by ADR 0047:** `gm.expect` and `pm.expect` use real `chai.js` (MIT) in Jint; response assertions are provided by a Chai plugin. See [ADR 0047](0047-real-chai-assertions-in-jint.md).
 7. **Variable writes go to the scope the script names, are applied when the script ends, and are saved like hand
    edits.**
    - A script works on copies of the three lists. When it ends, its writes are applied to the real lists on the

@@ -79,4 +79,18 @@ public class ScriptSandboxTests
 
         Assert.Equal("undefined", Assert.Single(report.Console).Text);
     }
+
+    [Fact]
+    public void Chai_module_defines_no_host_or_node_globals()
+    {
+        var engine = new Jint.Engine();
+        using var stream = typeof(ScriptRunner).Assembly.GetManifestResourceStream("Ghostman.Core.Scripting.Vendor.chai.js")!;
+        using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8);
+        var prepared = Jint.Engine.PrepareModule(reader.ReadToEnd(), "chai.js");
+        engine.Modules.Add("chai", b => b.AddModule(prepared));
+        engine.Modules.Import("chai");
+
+        var result = engine.Evaluate("'' + typeof require + ' ' + typeof process + ' ' + typeof globalThis.fetch + ' ' + typeof setTimeout").ToString();
+        Assert.Equal("undefined undefined undefined undefined", result);
+    }
 }
