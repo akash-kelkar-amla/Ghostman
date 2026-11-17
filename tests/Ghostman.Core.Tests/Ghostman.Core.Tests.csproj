@@ -2,7 +2,7 @@
 
   <!-- Portable tests: Core and Server only, no WPF, so they run on Windows, Linux and macOS. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
