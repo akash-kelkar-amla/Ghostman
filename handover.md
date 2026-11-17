@@ -3,14 +3,14 @@
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is
 deliberately not done yet. Written 2026-10-08 against `main` at `a9e0102` (PR #10 merged).
 
-Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 8** with **no NuGet packages in
+Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10** with **no NuGet packages in
 the app** (xUnit only in tests). 10 pull requests, 10 ADRs, 264 tests, ~2,600 lines of C# source and ~3,800 of tests.
 
 ---
 
 ## 1. Run, build, test
 
-Requirements: Windows 10/11, **.NET 8 SDK** (`global.json` pins SDK 8 even though SDK 10 is installed).
+Requirements: Windows 10/11, **.NET 10 SDK** (`global.json` pins SDK 10).
 
 ```bash
 dotnet run --project src/Ghostman.App     # run the app
@@ -27,15 +27,15 @@ dotnet test                               # 264 tests, ~15 s
 
 ```
 Ghostman.sln
-src/Ghostman.Core   net8.0          UI-free logic, reusable by any front end (no WPF reference)
+src/Ghostman.Core   net10.0         UI-free logic, reusable by any front end (no WPF reference)
   Models/           POCOs + the few that notify (see 4)      Http/        building, sending, formatting, JSON tree/colour tokens
   Variables/        {{var}} resolution                       Postman/     collection import/export (v2.0/v2.1)
   Storage/          IAppDataStore, JsonAppDataStore
-src/Ghostman.App    net8.0-windows WPF app, assembly "Ghostman"
+src/Ghostman.App    net10.0-windows WPF app, assembly "Ghostman"
   Views/            XAML + view-only wiring                  ViewModels/  all UI logic, one per feature
   Mvvm/             ObservableObject, RelayCommand(<T>), AsyncRelayCommand, attached behaviours, converter
   App.xaml.cs       composition root (the only place that knows concrete types)
-tests/Ghostman.Tests  net8.0-windows xUnit (references both projects)
+tests/Ghostman.Tests  net10.0-windows xUnit (references both projects)
 docs/adr/           0001..0010 architecture decision records
 CLAUDE.md           working agreement (git rules, workflow)     README.md   user-facing feature list
 ```

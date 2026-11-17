@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- UI logic for any front end (ADR 0032): view models and their base classes. Plain net8.0, so a WPF type here does not compile. -->
+  <!-- UI logic for any front end (ADR 0032): view models and their base classes. Plain net10.0, so a WPF type here does not compile. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Ghostman</RootNamespace>
