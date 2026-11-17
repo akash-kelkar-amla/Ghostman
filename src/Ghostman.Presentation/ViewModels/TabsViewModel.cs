@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
-public class TabsViewModel : ObservableObject
+public partial class TabsViewModel : ObservableObject
 {
     readonly Func<RequestTabViewModel, CancellationToken, Task> send;
     RequestTabViewModel selected;
@@ -13,10 +14,10 @@ public class TabsViewModel : ObservableObject
     {
         this.send = send;
         NewCommand = new(() => Open());
-        SelectCommand = new(tab => Selected = tab);
-        DuplicateCommand = new(tab => Selected = Add(tab.Editor.Request, null));
-        ForceCloseCommand = new(tab => Close(tab, force: true));
-        CloseOthersCommand = new(tab => { foreach (var t in Items.Where(t => t != tab).ToList()) Close(t); });
+        SelectCommand = new(o => { if (o is RequestTabViewModel tab) Selected = tab; }, o => o is RequestTabViewModel);
+        DuplicateCommand = new(o => { if (o is RequestTabViewModel tab) Selected = Add(tab.Editor.Request, null); }, o => o is RequestTabViewModel);
+        ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) Close(tab, force: true); }, o => o is RequestTabViewModel);
+        CloseOthersCommand = new(o => { if (o is RequestTabViewModel tab) foreach (var t in Items.Where(t => t != tab).ToList()) Close(t); }, o => o is RequestTabViewModel);
         CloseAllCommand = new(() => { foreach (var t in Items.ToList()) Close(t); });
         ForceCloseAllCommand = new(() => { foreach (var t in Items.ToList()) Close(t, force: true); });
         selected = Add(null, null);
@@ -25,13 +26,13 @@ public class TabsViewModel : ObservableObject
     public ObservableCollection<RequestTabViewModel> Items { get; } = new();
     public RelayCommand NewCommand { get; }
     /// <summary>Switches to the given open tab (the open-tabs list).</summary>
-    public RelayCommand<RequestTabViewModel> SelectCommand { get; }
+    public RelayCommand<object?> SelectCommand { get; }
 
     // The tab context menu. Close asks about unsaved edits, Force close discards them; one fresh tab always stays.
     /// <summary>Opens an unsaved copy of the tab's current request in a new tab.</summary>
-    public RelayCommand<RequestTabViewModel> DuplicateCommand { get; }
-    public RelayCommand<RequestTabViewModel> ForceCloseCommand { get; }
-    public RelayCommand<RequestTabViewModel> CloseOthersCommand { get; }
+    public RelayCommand<object?> DuplicateCommand { get; }
+    public RelayCommand<object?> ForceCloseCommand { get; }
+    public RelayCommand<object?> CloseOthersCommand { get; }
     public RelayCommand CloseAllCommand { get; }
     public RelayCommand ForceCloseAllCommand { get; }
 
@@ -42,7 +43,7 @@ public class TabsViewModel : ObservableObject
     public RequestTabViewModel Selected
     {
         get => selected;
-        set { if (value != null) Set(ref selected, value); }
+        set { if (value != null) SetProperty(ref selected, value); }
     }
 
     /// <summary>Opens a request in a new tab, or selects the tab that already has this saved request open (not one of its example tabs).</summary>

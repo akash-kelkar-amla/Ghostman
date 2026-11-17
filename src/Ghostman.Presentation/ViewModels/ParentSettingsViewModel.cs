@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Ghostman.Core.Models;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
@@ -9,10 +9,17 @@ namespace Ghostman.ViewModels;
 /// collection its variables. Auth and scripts are a working copy, written back by <see cref="Apply"/> when the
 /// dialog closes; variables are edited in place, as before (ADR 0024).
 /// </summary>
-public class ParentSettingsViewModel : ObservableObject
+public partial class ParentSettingsViewModel : ObservableObject
 {
     readonly IRequestParent target;
-    string preRequestScript, postResponseScript;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreRequestScriptColoured))]
+    string preRequestScript;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PostResponseScriptColoured))]
+    string postResponseScript;
 
     /// <param name="scope">Gives the {{variable}} and script-completion names of the collection the target is in.</param>
     public ParentSettingsViewModel(IRequestParent target, VariablesViewModel scope)
@@ -36,10 +43,8 @@ public class ParentSettingsViewModel : ObservableObject
 
     public AuthDef Auth { get; }
 
-    public string PreRequestScript { get => preRequestScript; set { if (Set(ref preRequestScript, value)) Raise(nameof(PreRequestScriptColoured)); } }
-    public string PostResponseScript { get => postResponseScript; set { if (Set(ref postResponseScript, value)) Raise(nameof(PostResponseScriptColoured)); } }
-    public ColouredText? PreRequestScriptColoured => RequestEditorViewModel.ScriptColoured(preRequestScript);
-    public ColouredText? PostResponseScriptColoured => RequestEditorViewModel.ScriptColoured(postResponseScript);
+    public ColouredText? PreRequestScriptColoured => RequestEditorViewModel.ScriptColoured(PreRequestScript);
+    public ColouredText? PostResponseScriptColoured => RequestEditorViewModel.ScriptColoured(PostResponseScript);
 
     // What "not set" reads as: a collection sends none, a folder inherits.
     AuthType NotSet => IsCollection ? AuthType.None : AuthType.Inherit;
@@ -48,7 +53,7 @@ public class ParentSettingsViewModel : ObservableObject
     public void Apply()
     {
         target.Auth = Auth.Type == NotSet ? null : Auth.Clone();
-        target.PreRequestScript = preRequestScript;
-        target.PostResponseScript = postResponseScript;
+        target.PreRequestScript = PreRequestScript;
+        target.PostResponseScript = PostResponseScript;
     }
 }

@@ -1,17 +1,18 @@
 using System.IO;
 using System.Text;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Core.Variables;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
 /// <summary>Wires the feature view models together; holds no feature logic itself.</summary>
-public class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject
 {
     readonly AppData data;
     readonly IAppDataStore store;
@@ -57,7 +58,7 @@ public class MainViewModel : ObservableObject
         {
             if (e.NewItems != null) foreach (RequestTabViewModel tab in e.NewItems) Wire(tab);
         };
-        Tabs.PropertyChanged += (_, _) => { Raise(nameof(Editor)); Raise(nameof(Response)); FollowSelectedTab(); };
+        Tabs.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(Editor)); OnPropertyChanged(nameof(Response)); FollowSelectedTab(); };
         FollowSelectedTab();
 
         SaveCommand = new(Save);
@@ -93,7 +94,7 @@ public class MainViewModel : ObservableObject
         {
             if (Settings.BeautifyIndent == value) return;
             Settings.BeautifyIndent = value;
-            Raise();
+            OnPropertyChanged();
             foreach (var tab in Tabs.Items) tab.Response.RefreshIndent();
         }
     }
@@ -109,7 +110,7 @@ public class MainViewModel : ObservableObject
             Settings.BrowserHosts = [.. value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(h => Uri.TryCreate(h, UriKind.Absolute, out var u) && u.Host.Length > 0 ? u.Host : h)
                 .Distinct(StringComparer.OrdinalIgnoreCase)];
-            Raise();
+            OnPropertyChanged();
         }
     }
 
@@ -128,10 +129,10 @@ public class MainViewModel : ObservableObject
             var normalized = NormalizeLayout(value);
             if (paneLayout == normalized) return;
             paneLayout = normalized;
-            Raise();
-            Raise(nameof(IsSideBySide));
-            Raise(nameof(PaneLayoutToggleTooltip));
-            Raise(nameof(PaneLayoutToggleGlyph));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSideBySide));
+            OnPropertyChanged(nameof(PaneLayoutToggleTooltip));
+            OnPropertyChanged(nameof(PaneLayoutToggleGlyph));
         }
     }
 
@@ -244,7 +245,7 @@ public class MainViewModel : ObservableObject
     public ThemeChoice Theme
     {
         get => data.Theme;
-        set { if (data.Theme == value) return; data.Theme = value; Raise(); }
+        set { if (data.Theme == value) return; data.Theme = value; OnPropertyChanged(); }
     }
 
     /// <summary>Told once by <see cref="IAppDataStore.Load"/> (e.g. an unreadable file was set aside); the view shows it on start.</summary>
@@ -374,7 +375,7 @@ public class MainViewModel : ObservableObject
             Tabs.Selected.Editor.Request.FolderId = origin.FolderId;
         Variables.Collection = CollectionOf(Tabs.Selected);
         Tabs.Selected?.Editor.RefreshParentAuthSummary();
-        Raise(nameof(Breadcrumb));
+        OnPropertyChanged(nameof(Breadcrumb));
     }
 
     /// <summary>

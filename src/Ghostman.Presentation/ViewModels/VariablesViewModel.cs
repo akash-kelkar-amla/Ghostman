@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 using Ghostman.Core.Variables;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
@@ -12,7 +12,7 @@ namespace Ghostman.ViewModels;
 /// The {{variables}} a request can use (ADR 0024): the active environment, then its collection's variables, then the globals.
 /// <see cref="Collection"/> follows the selected tab, so {{ suggestions and colours match what Send would use.
 /// </summary>
-public class VariablesViewModel : ObservableObject
+public partial class VariablesViewModel : ObservableObject
 {
     readonly VariableListWatcher collectionWatcher;
     Collection? collection;
@@ -143,18 +143,18 @@ public class VariablesViewModel : ObservableObject
     {
         UpdateWatchedEnvironment();
         VariablesChanged?.Invoke();
-        Raise(nameof(ActiveEnvironmentTitle));
-        Raise(nameof(ActiveEnvironmentVars));
-        Raise(nameof(HasActiveEnvironment));
-        Raise(nameof(IsActiveEnvironmentNone));
-        Raise(nameof(IsActiveEnvironmentEmpty));
-        Raise(nameof(CollectionScopeTitle));
-        Raise(nameof(CollectionScopeVars));
-        Raise(nameof(HasCollectionScope));
-        Raise(nameof(IsCollectionScopeNone));
-        Raise(nameof(IsCollectionScopeEmpty));
-        Raise(nameof(GlobalVars));
-        Raise(nameof(HasGlobals));
+        OnPropertyChanged(nameof(ActiveEnvironmentTitle));
+        OnPropertyChanged(nameof(ActiveEnvironmentVars));
+        OnPropertyChanged(nameof(HasActiveEnvironment));
+        OnPropertyChanged(nameof(IsActiveEnvironmentNone));
+        OnPropertyChanged(nameof(IsActiveEnvironmentEmpty));
+        OnPropertyChanged(nameof(CollectionScopeTitle));
+        OnPropertyChanged(nameof(CollectionScopeVars));
+        OnPropertyChanged(nameof(HasCollectionScope));
+        OnPropertyChanged(nameof(IsCollectionScopeNone));
+        OnPropertyChanged(nameof(IsCollectionScopeEmpty));
+        OnPropertyChanged(nameof(GlobalVars));
+        OnPropertyChanged(nameof(HasGlobals));
     }
 }
 

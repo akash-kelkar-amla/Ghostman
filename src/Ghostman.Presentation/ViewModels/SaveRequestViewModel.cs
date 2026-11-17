@@ -1,5 +1,5 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using Ghostman.Core.Models;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
@@ -10,51 +10,41 @@ public record FolderChoice(Folder? Folder, string Label)
 }
 
 /// <summary>State and validity rule of the "save request" dialog.</summary>
-public class SaveRequestViewModel : ObservableObject
+public partial class SaveRequestViewModel : ObservableObject
 {
-    string name, newCollectionName = "";
-    Collection? selected;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    string name;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyPropertyChangedFor(nameof(CanPickFolder))]
+    string newCollectionName = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    Collection? selectedCollection;
+
+    [ObservableProperty]
     FolderChoice? selectedFolder;
 
     public SaveRequestViewModel(IReadOnlyList<Collection> collections, Collection? preselected, string name, Folder? preselectedFolder = null)
     {
         Collections = collections;
         this.name = name;
-        selected = preselected != null && collections.Contains(preselected) ? preselected : collections.FirstOrDefault();
+        selectedCollection = preselected != null && collections.Contains(preselected) ? preselected : collections.FirstOrDefault();
         LoadFolders(preselectedFolder);
     }
 
     public IReadOnlyList<Collection> Collections { get; }
 
-    public string Name { get => name; set { if (Set(ref name, value)) Raise(nameof(CanSave)); } }
-
-    public Collection? SelectedCollection
+    partial void OnSelectedCollectionChanged(Collection? value)
     {
-        get => selected;
-        set
-        {
-            if (!Set(ref selected, value)) return;
-            LoadFolders(null);
-            Raise(nameof(CanSave));
-        }
+        LoadFolders(null);
     }
 
     /// <summary>The collection itself, then each of its folders by path.</summary>
     public IReadOnlyList<FolderChoice> FolderChoices { get; private set; } = [];
-
-    public FolderChoice? SelectedFolder { get => selectedFolder; set => Set(ref selectedFolder, value); }
-
-    /// <summary>When filled, a new collection with this name is created and used instead of the selected one.</summary>
-    public string NewCollectionName
-    {
-        get => newCollectionName;
-        set
-        {
-            if (!Set(ref newCollectionName, value)) return;
-            Raise(nameof(CanSave));
-            Raise(nameof(CanPickFolder));
-        }
-    }
 
     /// <summary>A new collection has no folders yet, so the picker only applies to an existing one.</summary>
     public bool CanPickFolder => NewCollectionName.Trim() == "";
@@ -66,11 +56,11 @@ public class SaveRequestViewModel : ObservableObject
 
     void LoadFolders(Folder? preselected)
     {
-        FolderChoices = selected == null ? [] :
+        FolderChoices = SelectedCollection == null ? [] :
             new[] { new FolderChoice(null, "(collection root)") }
-                .Concat(selected.Folders.Select(f => new FolderChoice(f, FolderTree.PathOf(selected, f)))).ToList();
-        selectedFolder = FolderChoices.FirstOrDefault(c => c.Folder != null && c.Folder == preselected) ?? FolderChoices.FirstOrDefault();
-        Raise(nameof(FolderChoices));
-        Raise(nameof(SelectedFolder));
+                .Concat(SelectedCollection.Folders.Select(f => new FolderChoice(f, FolderTree.PathOf(SelectedCollection, f)))).ToList();
+        SelectedFolder = FolderChoices.FirstOrDefault(c => c.Folder != null && c.Folder == preselected) ?? FolderChoices.FirstOrDefault();
+        OnPropertyChanged(nameof(FolderChoices));
+        OnPropertyChanged(nameof(SelectedFolder));
     }
 }

@@ -1,13 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
-using Ghostman.Mvvm;
 
 namespace Ghostman.ViewModels;
 
-public class ResponseViewModel : ObservableObject
+public partial class ResponseViewModel : ObservableObject
 {
     const string Empty = "No response yet";
     const int MaxMatches = 10_000;
@@ -17,14 +18,37 @@ public class ResponseViewModel : ObservableObject
 
     public static ResponseView[] ViewModes { get; } = Enum.GetValues<ResponseView>();
 
-    string status = Empty, body = "", headers = "", notice = "", searchText = "", treeMessage = "";
+    [ObservableProperty]
+    string status = Empty;
+
+    [ObservableProperty]
+    string body = "";
+
+    [ObservableProperty]
+    string headers = "";
+
+    [ObservableProperty]
+    string notice = "";
+
+    [ObservableProperty]
+    string treeMessage = "";
+
+    [ObservableProperty]
+    ColouredText? coloured;
+
+    [ObservableProperty]
+    string searchText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasScriptError))]
+    string scriptError = "";
+
     ResponseResult? last;
     SavedResponse? selectedSaved;
     ResponseView viewMode = ResponseView.Pretty;
     readonly List<int> matches = new();
     readonly List<JsonTreeNode> treeMatches = new();
     int currentMatch = -1;
-    ColouredText? coloured;
 
     public ResponseViewModel()
     {
@@ -35,20 +59,17 @@ public class ResponseViewModel : ObservableObject
         PreviousMatchCommand = new(() => StepMatch(-1));
     }
 
-    public string Status { get => status; set => Set(ref status, value); }
-
-    /// <summary>The body text as the current view shows it (indented JSON, or raw).</summary>
-    public string Body { get => body; private set => Set(ref body, value); }
-    public string Headers { get => headers; private set => Set(ref headers, value); }
-
-    /// <summary>One-line feedback about the last save, rename, export or copy; cleared when another response is shown.</summary>
-    public string Notice { get => notice; set => Set(ref notice, value); }
-
     /// <summary>The response currently shown, live or saved. Null before the first send.</summary>
     public ResponseResult? Last
     {
         get => last;
-        private set { last = value; Raise(); Raise(nameof(HasResponse)); Raise(nameof(CanSave)); }
+        private set
+        {
+            last = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasResponse));
+            OnPropertyChanged(nameof(CanSave));
+        }
     }
 
     /// <summary>True when there is a real HTTP response to export or copy (not an error, not empty).</summary>
@@ -76,9 +97,9 @@ public class ResponseViewModel : ObservableObject
         {
             if (viewMode == value) return;
             viewMode = value;
-            Raise();
-            Raise(nameof(IsTextView));
-            Raise(nameof(IsTreeView));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsTextView));
+            OnPropertyChanged(nameof(IsTreeView));
             Redisplay();
         }
     }
@@ -86,17 +107,10 @@ public class ResponseViewModel : ObservableObject
     public bool IsTextView => viewMode != ResponseView.Tree;
     public bool IsTreeView => viewMode == ResponseView.Tree;
 
-    /// <summary>
-    /// The text shown in the rich view, with its coloured tokens: JSON gets colours in Pretty view; Raw view, non-JSON
-    /// text and the like carry no tokens and show plain. Null in Tree view, for an empty body, and for bodies over
-    /// <see cref="MaxRichChars"/>, which use the plain text box. The rich view also marks the current search match.
-    /// </summary>
-    public ColouredText? Coloured { get => coloured; private set { coloured = value; Raise(); } }
-
-    public bool UseRichView => coloured != null;
+    public bool UseRichView => Coloured != null;
 
     /// <summary>The plain text box is shown only for bodies too large for the rich view.</summary>
-    public bool UsePlainBox => IsTextView && coloured == null && body.Length > 0;
+    public bool UsePlainBox => IsTextView && Coloured == null && Body.Length > 0;
 
     /// <summary>The text that Copy and Export use: the raw body in Raw view, otherwise indented when it is JSON.</summary>
     public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body, IndentSize?.Invoke() ?? 2);
@@ -109,9 +123,6 @@ public class ResponseViewModel : ObservableObject
 
     /// <summary>Root of the JSON tree (zero or one node); empty when the body is not JSON.</summary>
     public ObservableCollection<JsonTreeNode> JsonTree { get; } = new();
-
-    /// <summary>Why the tree is empty, e.g. "Response is not JSON."; blank when there is a tree.</summary>
-    public string TreeMessage { get => treeMessage; private set => Set(ref treeMessage, value); }
 
     public RelayCommand ExpandAllCommand { get; }
     public RelayCommand CollapseAllCommand { get; }
@@ -139,22 +150,18 @@ public class ResponseViewModel : ObservableObject
 
     // ---- search in the shown text ----
 
-    public string SearchText
-    {
-        get => searchText;
-        set { if (Set(ref searchText, value)) RecomputeMatches(); }
-    }
+    partial void OnSearchTextChanged(string value) => RecomputeMatches();
 
     public int MatchCount => IsTextView ? matches.Count : treeMatches.Count;
 
     /// <summary>"3 of 12", "No matches", or blank when nothing is being searched.</summary>
     public string SearchSummary =>
-        searchText == "" ? "" :
+        SearchText == "" ? "" :
         MatchCount == 0 ? "No matches" :
         $"{currentMatch + 1} of {MatchCount}{(MatchCount >= MaxMatches ? "+" : "")}";
 
     /// <summary>The current match, for the view to select and scroll to; null when there is none or in Tree view.</summary>
-    public TextSpan? HighlightSpan => IsTextView && currentMatch >= 0 && currentMatch < matches.Count ? new TextSpan(matches[currentMatch], searchText.Length) : null;
+    public TextSpan? HighlightSpan => IsTextView && currentMatch >= 0 && currentMatch < matches.Count ? new TextSpan(matches[currentMatch], SearchText.Length) : null;
 
     /// <summary>The current matching tree node in Tree view; null when none or not in Tree view.</summary>
     public JsonTreeNode? CurrentTreeMatch => IsTreeView && currentMatch >= 0 && currentMatch < treeMatches.Count ? treeMatches[currentMatch] : null;
@@ -188,55 +195,45 @@ public class ResponseViewModel : ObservableObject
         ClearTreeMatches();
         currentMatch = -1;
 
-        if (searchText != "")
+        if (SearchText != "")
         {
             if (IsTextView)
             {
-                for (var at = 0; matches.Count < MaxMatches && (at = body.IndexOf(searchText, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += searchText.Length)
+                for (var at = 0; matches.Count < MaxMatches && (at = Body.IndexOf(SearchText, at, StringComparison.OrdinalIgnoreCase)) >= 0; at += SearchText.Length)
                     matches.Add(at);
                 if (matches.Count > 0) currentMatch = 0;
             }
             else if (IsTreeView && JsonTree.Count > 0)
             {
-                FindTreeMatches();
+                Traverse(JsonTree[0]);
                 if (treeMatches.Count > 0)
                 {
                     currentMatch = 0;
                     treeMatches[0].IsCurrentMatch = true;
+                    EnsureAncestorsExpanded(treeMatches[0]);
                 }
             }
         }
 
         RaiseSearchState();
-    }
-
-    void ClearTreeMatches()
-    {
-        foreach (var node in treeMatches)
-        {
-            node.IsMatch = false;
-            node.IsCurrentMatch = false;
-        }
-        treeMatches.Clear();
-    }
-
-    void FindTreeMatches()
-    {
-        foreach (var root in JsonTree)
-            Traverse(root);
 
         void Traverse(JsonTreeNode node)
         {
             if (treeMatches.Count >= MaxMatches) return;
-            if (node.Matches(searchText))
+            if (node.Label.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+                || (node.Value != null && node.Value.Contains(SearchText, StringComparison.OrdinalIgnoreCase)))
             {
                 node.IsMatch = true;
                 treeMatches.Add(node);
-                EnsureAncestorsExpanded(node);
             }
-            foreach (var child in node.Children)
-                Traverse(child);
+            foreach (var child in node.Children) Traverse(child);
         }
+    }
+
+    void ClearTreeMatches()
+    {
+        foreach (var m in treeMatches) { m.IsMatch = false; m.IsCurrentMatch = false; }
+        treeMatches.Clear();
     }
 
     static void EnsureAncestorsExpanded(JsonTreeNode node)
@@ -247,10 +244,10 @@ public class ResponseViewModel : ObservableObject
 
     void RaiseSearchState()
     {
-        Raise(nameof(MatchCount));
-        Raise(nameof(SearchSummary));
-        Raise(nameof(HighlightSpan));
-        Raise(nameof(CurrentTreeMatch));
+        OnPropertyChanged(nameof(MatchCount));
+        OnPropertyChanged(nameof(SearchSummary));
+        OnPropertyChanged(nameof(HighlightSpan));
+        OnPropertyChanged(nameof(CurrentTreeMatch));
     }
 
     // ---- script results (ADR 0035): kept with the live response in memory, never saved ----
@@ -258,11 +255,7 @@ public class ResponseViewModel : ObservableObject
     public ObservableCollection<ScriptTest> Tests { get; } = new();
     public ObservableCollection<ConsoleLine> ConsoleLines { get; } = new();
 
-    string scriptError = "";
-
-    /// <summary>Why a script stopped early, naming which one; empty when every script ran to the end.</summary>
-    public string ScriptError { get => scriptError; private set { Set(ref scriptError, value); Raise(nameof(HasScriptError)); } }
-    public bool HasScriptError => scriptError != "";
+    public bool HasScriptError => ScriptError != "";
 
     public bool HasTests => Tests.Count > 0;
     public bool HasConsole => ConsoleLines.Count > 0;
@@ -289,7 +282,7 @@ public class ResponseViewModel : ObservableObject
 
     void ClearScripts()
     {
-        if (Tests.Count == 0 && ConsoleLines.Count == 0 && scriptError == "") return;
+        if (Tests.Count == 0 && ConsoleLines.Count == 0 && ScriptError == "") return;
         Tests.Clear();
         ConsoleLines.Clear();
         ScriptError = "";
@@ -298,10 +291,10 @@ public class ResponseViewModel : ObservableObject
 
     void RaiseScripts()
     {
-        Raise(nameof(HasTests));
-        Raise(nameof(HasConsole));
-        Raise(nameof(TestsHeader));
-        Raise(nameof(ConsoleHeader));
+        OnPropertyChanged(nameof(HasTests));
+        OnPropertyChanged(nameof(HasConsole));
+        OnPropertyChanged(nameof(TestsHeader));
+        OnPropertyChanged(nameof(ConsoleHeader));
     }
 
     // ---- showing responses ----
@@ -340,8 +333,8 @@ public class ResponseViewModel : ObservableObject
     void SetSelectedSaved(SavedResponse? value)
     {
         selectedSaved = value;
-        Raise(nameof(SelectedSaved));
-        Raise(nameof(CanSave));
+        OnPropertyChanged(nameof(SelectedSaved));
+        OnPropertyChanged(nameof(CanSave));
     }
 
     void Display(ResponseResult r, string statusLine)
@@ -357,17 +350,17 @@ public class ResponseViewModel : ObservableObject
     {
         Body = DisplayText;
         Coloured = ComputeColoured();
-        Raise(nameof(UseRichView));
-        Raise(nameof(UsePlainBox));
+        OnPropertyChanged(nameof(UseRichView));
+        OnPropertyChanged(nameof(UsePlainBox));
         RebuildTree();
         RecomputeMatches();      // after Body so the highlight lands on the new text
-        Raise(nameof(DisplayText));
+        OnPropertyChanged(nameof(DisplayText));
     }
 
     ColouredText? ComputeColoured()
     {
-        if (!IsTextView || body.Length == 0 || body.Length > MaxRichChars) return null;
-        return new ColouredText(body, viewMode == ResponseView.Pretty ? JsonHighlighter.Tokenize(body) : []);
+        if (!IsTextView || Body.Length == 0 || Body.Length > MaxRichChars) return null;
+        return new ColouredText(Body, viewMode == ResponseView.Pretty ? JsonHighlighter.Tokenize(Body) : []);
     }
 
     void RebuildTree()
