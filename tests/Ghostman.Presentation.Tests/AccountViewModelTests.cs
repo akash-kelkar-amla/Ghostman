@@ -23,10 +23,269 @@ public class AccountViewModelTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, true);
 
+    readonly FakeSignIn fresh = new() { SubjectOnSignIn = "auth0|2" };
+    int unsynced;
+    bool? keep = true;
+    bool confirmRemove;
+    string? message;
+
     string AnnKey => Profiles.Key(signIn.Issuer, "auth0|1");
+    string BobKey => Profiles.Key(signIn.Issuer, "auth0|2");
 
     AccountViewModel Account(string? current = null, Func<bool?>? ask = null) =>
-        new(profiles, current, signIn, _ => TestKeys.Fixed) { AskCopyLocal = ask ?? (() => true), Restart = () => restarts++ };
+        new(profiles, current, signIn, () => fresh, _ => TestKeys.Fixed)
+        {
+            AskCopyLocal = ask ?? (() => true),
+            AskKeep = () => keep,
+            ConfirmRemove = _ => confirmRemove,
+            CountUnsynced = () => unsynced,
+            ShowMessage = m => message = m,
+            Restart = () => restarts++,
+        };
+
+    // An account that is on this device and signed in, as a sign-in earlier would have left it.
+    string SignedInAccount(string subject)
+    {
+        var key = Profiles.Key(signIn.Issuer, subject);
+        profiles.Enter(new(key, signIn.Issuer, subject), copyLocal: false);
+        File.WriteAllText(profiles.SessionPath(key), subject);
+        return key;
+    }
+
+    // ---- sign out (ADR 0034, point 9) ----
+
+    [Fact]
+    public async Task SignOut_Keep_RevokesAndRestartsOnLocalWithTheFolderKept()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var account = Account(current: ann);
+
+        await account.SignOutCommand.ExecuteAsync(null);
+
+        Assert.True(signIn.Revoked);
+        Assert.Null(profiles.Open);
+        Assert.True(profiles.Exists(ann));
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task SignOut_Remove_NothingUnsynced_MarksTheFolderWithoutAsking()
+    {
+        var ann = SignedInAccount("auth0|1");
+        keep = false;
+        var account = Account(current: ann);
+
+        await account.SignOutCommand.ExecuteAsync(null);
+
+        Assert.False(profiles.Exists(ann));
+        Assert.Empty(profiles.Accounts);
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task SignOut_Remove_UnsyncedChangesAndNotConfirmed_ChangesNothing()
+    {
+        var ann = SignedInAccount("auth0|1");
+        (keep, unsynced, confirmRemove) = (false, 2, false);
+        var account = Account(current: ann);
+
+        await account.SignOutCommand.ExecuteAsync(null);
+
+        Assert.False(signIn.Revoked);
+        Assert.Equal(ann, profiles.Open);
+        Assert.Equal(0, restarts);
+    }
+
+    [Fact]
+    public async Task SignOut_Remove_UnsyncedChangesConfirmed_Removes()
+    {
+        var ann = SignedInAccount("auth0|1");
+        (keep, unsynced, confirmRemove) = (false, 2, true);
+        var account = Account(current: ann);
+
+        await account.SignOutCommand.ExecuteAsync(null);
+
+        Assert.False(profiles.Exists(ann));
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task SignOut_Cancelled_ChangesNothing()
+    {
+        var ann = SignedInAccount("auth0|1");
+        keep = null;
+        var account = Account(current: ann);
+
+        await account.SignOutCommand.ExecuteAsync(null);
+
+        Assert.False(signIn.Revoked);
+        Assert.Equal(0, restarts);
+    }
+
+    [Fact]
+    public void SignOut_LocalProfile_IsNotOffered()
+    {
+        Assert.False(Account().SignOutCommand.CanExecute(null));
+    }
+
+    // ---- switch account and add account (ADR 0034, points 7 and 10) ----
+
+    [Fact]
+    public void Choices_ListOtherProfilesAndSayWhichAreSignedOut()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var bob = SignedInAccount("auth0|2");
+        File.Delete(profiles.SessionPath(bob));
+
+        var choices = Account(current: ann).Choices;
+
+        Assert.Equal([new AccountChoice(null, "Local only"), new AccountChoice(bob, "auth0|2 (signed out)")], choices);
+        Assert.Equal("auth0|1", Account(current: ann).Current);
+        Assert.Equal("Local only", Account().Current);
+    }
+
+    [Fact]
+    public async Task Switch_ToLocal_SelectsItAndRestarts()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var account = Account(current: ann);
+
+        await account.SwitchCommand.ExecuteAsync(new AccountChoice(null, "Local only"));
+
+        Assert.Null(profiles.Open);
+        Assert.Equal(1, restarts);
+        Assert.Equal("auth0|1", File.ReadAllText(profiles.SessionPath(ann))); // switching is not signing out
+    }
+
+    [Fact]
+    public async Task Switch_ToSignedInAccount_SelectsItWithoutABrowser()
+    {
+        var ann = SignedInAccount("auth0|1");
+        profiles.Select(null);
+        var account = Account();
+
+        await account.SwitchCommand.ExecuteAsync(new AccountChoice(ann, "auth0|1"));
+
+        Assert.Equal(ann, profiles.Open);
+        Assert.Null(fresh.Account); // no sign-in was needed
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task Switch_ToSignedOutAccount_SignsInToItWithoutTouchingThisProfilesSession()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var bob = SignedInAccount("auth0|2");
+        File.Delete(profiles.SessionPath(bob));
+        signIn.Subject = "auth0|1";
+        signIn.Account = "ann";
+        var account = Account(current: ann);
+
+        await account.SwitchCommand.ExecuteAsync(new AccountChoice(bob, "auth0|2 (signed out)"));
+
+        Assert.Equal(bob, profiles.Open);
+        Assert.True(profiles.IsSignedIn(bob));
+        Assert.Equal("auth0|1", File.ReadAllText(profiles.SessionPath(ann)));
+        Assert.Equal("ann", signIn.Account);
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task AddAccount_NewAccount_AsksAndMovesToIt()
+    {
+        var asked = 0;
+        var account = Account(ask: () => { asked++; return false; });
+
+        await account.AddAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, asked);
+        Assert.Equal(BobKey, profiles.Open);
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task AddAccount_SignInFails_ShowsWhyAndStays()
+    {
+        fresh.SubjectOnSignIn = null;
+        var account = Account();
+
+        await account.AddAccountCommand.ExecuteAsync(null);
+
+        Assert.Contains("did not say which account", message);
+        Assert.Null(profiles.Open);
+        Assert.Equal(0, restarts);
+    }
+
+    // ---- invariant 11 ----
+
+    // Each "start" is what a new process does: open the profile accounts.json names, with the sign-in its folder remembers.
+    (MainViewModel Vm, AccountViewModel Account) Start()
+    {
+        var key = profiles.Open;
+        var session = key == null ? null : profiles.SessionPath(key);
+        var remembered = session != null && File.Exists(session) ? File.ReadAllText(session) : null;
+        var who = new FakeSignIn(remembered) { Subject = remembered };
+        var account = new AccountViewModel(profiles, key, who, () => fresh, _ => TestKeys.Fixed)
+        {
+            AskCopyLocal = () => false, AskKeep = () => keep, Restart = () => restarts++,
+        };
+        return (new MainViewModel(new JsonAppDataStore(profiles.DataPath(key), TestKeys.Fixed), new RequestExecutor(new HttpClient()), null, who, account), account);
+    }
+
+    static string[] Names(MainViewModel vm) => vm.Collections.Items.Select(c => c.Name).Order().ToArray();
+
+    static void Add(MainViewModel vm, string name)
+    {
+        vm.Collections.Items.Add(new Collection { Name = name });
+        vm.Persist();
+    }
+
+    [Fact]
+    public async Task I11_AfterSignOutAndSwitch_NothingOfOneProfileIsVisibleInAnother()
+    {
+        File.Delete(profiles.DataPath(null));
+        var local = Start();
+        Add(local.Vm, "local");
+
+        // Sign in as Ann from the local profile, starting empty.
+        fresh.SubjectOnSignIn = "auth0|ann";
+        await local.Account.AddAccountCommand.ExecuteAsync(null);
+        var ann = Start();
+        Assert.Empty(Names(ann.Vm));
+        Add(ann.Vm, "ann");
+
+        // Ann signs out and keeps her data: the local profile has none of it.
+        keep = true;
+        await ann.Account.SignOutCommand.ExecuteAsync(null);
+        Assert.Equal(["local"], Names(Start().Vm));
+
+        // Bob signs in from the local profile: none of Ann's data and none of the local data.
+        fresh.SubjectOnSignIn = "auth0|bob";
+        await Start().Account.AddAccountCommand.ExecuteAsync(null);
+        var bob = Start();
+        Assert.Empty(Names(bob.Vm));
+        Add(bob.Vm, "bob");
+
+        // Bob switches to Ann, who is signed out: it takes her sign-in, and she sees only her own data.
+        fresh.SubjectOnSignIn = "auth0|ann";
+        await bob.Account.SwitchCommand.ExecuteAsync(bob.Account.Choices.Single(c => c.Key == Profiles.Key(signIn.Issuer, "auth0|ann")));
+        var annAgain = Start();
+        Assert.Equal(["ann"], Names(annAgain.Vm));
+        Assert.True(annAgain.Vm.Sharing.IsSignedIn);
+
+        // Back to Bob: still signed in, his data only.
+        await annAgain.Account.SwitchCommand.ExecuteAsync(annAgain.Account.Choices.Single(c => c.Key == Profiles.Key(signIn.Issuer, "auth0|bob")));
+        var bobAgain = Start();
+        Assert.Equal(["bob"], Names(bobAgain.Vm));
+        Assert.True(bobAgain.Vm.Sharing.IsSignedIn);
+        Assert.Equal(["local"], LocalNames());
+    }
+
+    string[] LocalNames()
+    {
+        profiles.Select(null);
+        return Names(Start().Vm);
+    }
 
     [Fact]
     public async Task SignedIn_FromLocalProfile_MovesToTheAccountAndRestarts()
@@ -141,6 +400,21 @@ public class AccountViewModelTests : IDisposable
 
         Assert.Equal(1, restarts);
         Assert.Equal(0, client.Calls);
+    }
+
+    // The window's 5 s sync timer keeps ticking while the copy question is open; the local profile must not sync with the account's token.
+    [Fact]
+    public async Task SignInCommand_SyncTicksWhileAskingCopy_DoesNotSyncHere()
+    {
+        var client = new CountingClient();
+        MainViewModel vm = null!;
+        var account = Account(ask: () => { vm.Sharing.SyncAsync().GetAwaiter().GetResult(); return true; });
+        vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+
+        await vm.Sharing.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, client.Calls);
+        Assert.Equal(1, restarts);
     }
 
     sealed class CountingClient : ISharingClient

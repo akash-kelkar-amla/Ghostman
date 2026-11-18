@@ -32,7 +32,11 @@ public partial class MainViewModel : ObservableObject
         Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
         Sharing = new(data.Collections, sharingClient, signIn);
-        if (account != null) Sharing.SignedIn = account.SignedIn;
+        if (account != null)
+        {
+            Sharing.SignedIn = account.SignedIn;
+            account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
+        }
         Cookies = new(executor.Cookies);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);

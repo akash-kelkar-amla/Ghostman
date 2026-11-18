@@ -474,4 +474,29 @@ public class CollectionSyncTests
         var conflict = Assert.Single(await CollectionSync.SyncAsync(mine, server));
         return (server, mine, conflict);
     }
+
+    // What "remove this account's data" warns about (ADR 0034, point 9).
+    [Fact]
+    public async Task Unsynced_CountsEditsNewItemsAndDeletesNotYetOnTheServer()
+    {
+        var server = new FakeServer();
+        var mine = Shared(Req("a"), Req("b"), Req("c"));
+        await CollectionSync.SyncAsync(mine, server);
+        Assert.Equal(0, CollectionSync.Unsynced(mine));
+
+        mine.Requests[0].Url = "http://edited";
+        mine.RemoveRequest(mine.Requests[1]);
+        mine.Requests.Add(Req("new"));
+
+        Assert.Equal(3, CollectionSync.Unsynced(mine));
+    }
+
+    [Fact]
+    public void Unsynced_CollectionNotShared_IsZero()
+    {
+        var local = new Collection { Name = "local" };
+        local.Requests.Add(Req("a"));
+
+        Assert.Equal(0, CollectionSync.Unsynced(local));
+    }
 }
