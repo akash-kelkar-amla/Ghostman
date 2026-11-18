@@ -1,30 +1,36 @@
 using Ghostman.Server;
 
-// Settings (appsettings.json or environment, e.g. Auth__Authority):
-//   Auth:Authority  https://login.microsoftonline.com/<tenant-id>/v2.0   (a specific tenant, never "common")
-//   Auth:Audience   the API's application id URI or client id
+// Settings (appsettings.json or environment, e.g. Auth__Issuers__0__Issuer):
+//   Auth:Issuers:<n>:Issuer              an issuer the server trusts, exactly as tokens name it (ADR 0033)
+//   Auth:Issuers:<n>:Audience            the audience its tokens must carry
+//   Auth:Issuers:<n>:SubjectClaim        user id claim, default sub
+//   Auth:Issuers:<n>:EmailClaim          address claim(s), space separated, first present wins; default email
+//   Auth:Issuers:<n>:EmailVerifiedClaim  must be "true" for the address to claim an invite, default email_verified;
+//                                        empty = trust the issuer's addresses (an Entra tenant)
+//   Auth:Authority + Auth:Audience       the shape before ADR 0033: one Entra tenant, read as the only issuer with
+//                                        subject oid, address email or preferred_username, addresses trusted
 //   Auth:Scope      optional scope name every token must carry (e.g. access_as_user)
 //   Data:Path       shared data file, default data/shared.json
 //   Data:MaxRequestBytes / Data:MaxCollectionBytes / Data:MaxStoreBytes   size caps, default 5 MB / 50 MB / 1 GB
+// Members saved before ADR 0033 are bound to the first issuer listed, so a server moving to the list keeps its Entra
+// tenant as Auth:Issuers:0 with SubjectClaim oid.
 var cfg = new ConfigurationBuilder().AddJsonFile("appsettings.json", optional: true).AddEnvironmentVariables().Build();
-var authority = cfg["Auth:Authority"];
-var audience = cfg["Auth:Audience"];
-var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without it are refused
-if (string.IsNullOrEmpty(authority) || string.IsNullOrEmpty(audience))
+var issuers = cfg.GetSection("Auth:Issuers").GetChildren()
+    .Select(e => new IssuerSettings(e["Issuer"] ?? "", e["Audience"] ?? "", e["SubjectClaim"] ?? "sub", e["EmailClaim"] ?? "email", e["EmailVerifiedClaim"] ?? "email_verified"))
+    .ToList();
+if (issuers.Count == 0 && !string.IsNullOrEmpty(cfg["Auth:Authority"]))
+    issuers.Add(IssuerSettings.Entra(cfg["Auth:Authority"]!, cfg["Auth:Audience"] ?? ""));
+if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
-    Console.Error.WriteLine("Set Auth:Authority and Auth:Audience (see README, 'Sharing collections').");
+    Console.Error.WriteLine("Set Auth:Issuers:0:Issuer and Auth:Issuers:0:Audience (see README, 'Sharing collections').");
     return 1;
 }
+var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without it are refused
 
 var caps = StoreLimits.Default;
 caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes));
-var store = new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps);
-ServerApp.Build(args, store, auth => auth.AddJwtBearer(o =>
-{
-    o.Authority = authority;
-    o.Audience = audience;
-    o.MapInboundClaims = false; // keep Entra's own claim names (oid, email)
-}), scope).Run();
+var store = new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: issuers[0].Issuer);
+ServerApp.Build(args, store, issuers, auth => ServerApp.AddIssuers(auth, issuers), scope).Run();
 return 0;
 
 long Cap(string name, long fallback) => long.TryParse(cfg[$"Data:{name}"], out var v) && v > 0 ? v : fallback;

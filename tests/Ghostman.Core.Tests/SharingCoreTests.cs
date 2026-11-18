@@ -107,9 +107,9 @@ public class SharingCoreTests : IDisposable
     [Fact]
     public void A_member_can_remove_themselves_but_not_someone_else()
     {
-        var alice = new User("oa", "alice@x.com");
-        var bob = new User("ob", "bob@x.com");
-        var eve = new User("oe", "eve@x.com");
+        var alice = new User(TestAuth.Issuer, "oa", "alice@x.com");
+        var bob = new User(TestAuth.Issuer, "ob", "bob@x.com");
+        var eve = new User(TestAuth.Issuer, "oe", "eve@x.com");
         var s = new SharedStore();
         var id = s.Create(alice, "API");
         s.Invite(alice, id, bob.Email);

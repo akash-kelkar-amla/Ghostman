@@ -20,8 +20,8 @@ namespace Ghostman.Tests;
 /// </summary>
 sealed class SyncSimulator : IDisposable
 {
-    static readonly User Alice = new("oid-alice", "alice@x.com");
-    static readonly User Bob = new("oid-bob", "bob@x.com");
+    static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
+    static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "bob@x.com");
 
     sealed class Device(string name, StoreClient net, string collectionId)
     {

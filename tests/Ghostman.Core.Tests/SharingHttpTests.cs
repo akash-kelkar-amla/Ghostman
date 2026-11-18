@@ -19,7 +19,7 @@ public class SharingHttpTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(),
+        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
             auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
         await app.StartAsync();
         url = app.Urls.First();
@@ -126,7 +126,7 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task When_a_scope_is_required_tokens_without_it_are_refused()
     {
-        await using var scoped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(),
+        await using var scoped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
             auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null), requiredScope: "access_as_user");
         await scoped.StartAsync();
         HttpSharingClient With(string token) => new(new HttpClient { BaseAddress = new Uri(scoped.Urls.First()) }, () => Task.FromResult(token));
@@ -142,7 +142,7 @@ public class SharingHttpTests : IAsyncLifetime
     public async Task A_push_over_the_size_cap_is_413_with_a_readable_message()
     {
         await using var capped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" },
-            new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000)),
+            new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000)), TestAuth.Issuers,
             auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
         await capped.StartAsync();
         var alice = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(capped.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));

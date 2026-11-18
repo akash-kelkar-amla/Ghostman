@@ -1,6 +1,6 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status: phases 0 and 1 are done; phase 2 has its ADRs proposed (0033, 0034) and no code. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status: phases 0 and 1 are done; phase 2 is under way (steps 2.1 and 2.2 done). Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -162,6 +162,12 @@ must exist before 2.1 can be verified in the real window.
   tenant does not exist yet. The three ports are `OidcSignIn.DefaultPorts`.
 - Until 2.3 the session belongs to whatever data file is open, the local profile included, and there is no
   sign-out in the window (delete `session.json`). ADR 0034, point 1, takes effect with 2.3.
+
+2.2 is done: the server trusts a list of issuers (`Auth:Issuers`, one JWT scheme each), a user is
+`(issuer, subject)`, only a verified address can claim an open invite, and a bound seat keeps its user when the
+address changes. Seats a store holds from before are stamped with the first listed issuer as it loads; the old
+`Auth:Authority` setting still works as a one-issuer list. Never-used seats still bind on first sign-in until 2.5
+adds the accept step.
 
 Outcome: existing sharing works with a remembered sign-in and no config file.
 
