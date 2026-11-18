@@ -241,6 +241,6 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, json);
-        File.Move(tmp, path, overwrite: true);
+        Ghostman.Core.Storage.SafeMove.Over(tmp, path);
     }
 }

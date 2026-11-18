@@ -292,7 +292,7 @@ public class OidcSignIn : ISignIn
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(sessionPath))!);
             var tmp = sessionPath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(new Session(config.Issuer, subject, Account, new SecretCipher(key).Protect(refreshToken))));
-            File.Move(tmp, sessionPath, overwrite: true);
+            Storage.SafeMove.Over(tmp, sessionPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still signed in for this run
     }
