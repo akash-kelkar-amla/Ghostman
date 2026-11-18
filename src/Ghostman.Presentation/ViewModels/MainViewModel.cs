@@ -335,11 +335,12 @@ public partial class MainViewModel : ObservableObject
         var request = tab.Editor.Request;
         if (tab.Origin != null) request.FolderId = tab.Origin.FolderId;
         tab.Response.Status = "Sending...";
+        var sent = request.Clone();   // taken now: the user may edit the tab while the request is in flight (#115)
         var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
         tab.Response.Show(result.Response);
         tab.Response.ShowScripts(result.PreRequest, result.PostResponse);
         Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
-        History.Add(request.Clone());
+        History.Add(sent);
     }
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
