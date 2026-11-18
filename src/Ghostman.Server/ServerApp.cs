@@ -1,15 +1,34 @@
 using System.Security.Claims;
 using Ghostman.Core.Sharing;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Ghostman.Server;
+
+/// <summary>
+/// One issuer the server trusts (ADR 0033, point 6): its tokens must carry <see cref="Audience"/>, and the user key is
+/// the issuer plus <see cref="SubjectClaim"/>. <see cref="EmailClaim"/> lists claim names, space separated, the first
+/// present one wins. <see cref="EmailVerifiedClaim"/> must be "true" for the address to claim an invite; empty means
+/// the issuer's addresses are trusted as they are (an Entra tenant, whose tokens carry no such claim).
+/// </summary>
+public record IssuerSettings(string Issuer, string Audience, string SubjectClaim = "sub", string EmailClaim = "email", string? EmailVerifiedClaim = "email_verified")
+{
+    /// <summary>The single Entra tenant a server trusted before ADR 0033: subject is <c>oid</c>, the value its seats already hold (point 10).</summary>
+    public static IssuerSettings Entra(string authority, string audience) => new(authority, audience, "oid", "email preferred_username", null);
+}
 
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="SharedStore"/>.</summary>
 public static class ServerApp
 {
-    /// <summary>Builds the app. <paramref name="auth"/> registers the Bearer scheme (Entra JWT in production, a stub in tests); <paramref name="requiredScope"/>, if set, must be in the token's scp claim.</summary>
-    public static WebApplication Build(string[] args, SharedStore store, Action<AuthenticationBuilder> auth, string? requiredScope = null)
+    /// <summary>
+    /// Builds the app. <paramref name="auth"/> registers the "Bearer" scheme (<see cref="AddIssuers"/> in production, a stub
+    /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,
+    /// and refused if there is none. <paramref name="requiredScope"/>, if set, must be in the token's scp claim.
+    /// </summary>
+    public static WebApplication Build(string[] args, SharedStore store, IReadOnlyList<IssuerSettings> issuers, Action<AuthenticationBuilder> auth, string? requiredScope = null)
     {
+        User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
@@ -26,37 +45,71 @@ public static class ServerApp
         });
 
         var api = app.MapGroup("/collections").RequireAuthorization();
-        api.MapPost("/", (ClaimsPrincipal p, NameBody b) => Results.Ok(new { id = store.Create(Who(p, requiredScope), b.Name) }));
-        api.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.List(Who(p, requiredScope))));
-        api.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Delete(Who(p, requiredScope), id); return Results.NoContent(); });
-        api.MapGet("/{id}/members", (ClaimsPrincipal p, string id) => Results.Ok(store.Members(Who(p, requiredScope), id)));
-        api.MapPost("/{id}/members", (ClaimsPrincipal p, string id, EmailBody b) => { store.Invite(Who(p, requiredScope), id, b.Email); return Results.NoContent(); });
+        api.MapPost("/", (ClaimsPrincipal p, NameBody b) => Results.Ok(new { id = store.Create(Who(p), b.Name) }));
+        api.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.List(Who(p))));
+        api.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Delete(Who(p), id); return Results.NoContent(); });
+        api.MapGet("/{id}/members", (ClaimsPrincipal p, string id) => Results.Ok(store.Members(Who(p), id)));
+        api.MapPost("/{id}/members", (ClaimsPrincipal p, string id, EmailBody b) => { store.Invite(Who(p), id, b.Email); return Results.NoContent(); });
         // "me" stands for the caller, so a member can leave without knowing which address the token carries.
         api.MapDelete("/{id}/members/{email}", (ClaimsPrincipal p, string id, string email) =>
         {
-            var user = Who(p, requiredScope);
-            store.RemoveMember(user, id, email == "me" ? user.Email : email);
+            var user = Who(p);
+            store.RemoveMember(user, id, email == "me" ? null : email);
             return Results.NoContent();
         });
-        api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p, requiredScope), id, since ?? 0)));
-        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes) => Results.Ok(store.Push(Who(p, requiredScope), id, changes)));
+        api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p), id, since ?? 0)));
+        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes) => Results.Ok(store.Push(Who(p), id, changes)));
         return app;
     }
 
     record NameBody(string Name);
     record EmailBody(string Email);
 
-    // Entra v2 tokens: oid is the stable user id; the address is in email, or preferred_username when the optional claim is off.
-    // A token without either is refused (it would otherwise be one shared "nobody" identity), and so is one without the
-    // required scope, if the server is configured with one.
-    static User Who(ClaimsPrincipal p, string? requiredScope)
+    /// <summary>
+    /// Production sign-in: one JWT Bearer scheme per issuer, each validating its own issuer, audience, lifetime and
+    /// signing keys (from the issuer's discovery document), and a "Bearer" scheme that hands each token to the scheme
+    /// of the issuer it names. A token from an unlisted issuer goes to the first scheme, whose issuer check refuses it.
+    /// <paramref name="configure"/> runs last on each scheme's options (tests set a signing key instead of discovery).
+    /// </summary>
+    public static void AddIssuers(AuthenticationBuilder auth, IReadOnlyList<IssuerSettings> issuers, Action<JwtBearerOptions>? configure = null)
     {
-        var oid = p.FindFirstValue("oid") ?? p.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
-        var email = p.FindFirstValue("email") ?? p.FindFirstValue("preferred_username") ?? "";
-        if (oid == "" || email == "") throw new AccessDeniedException("Your token carries no object id or email address.");
+        for (var i = 0; i < issuers.Count; i++)
+        {
+            var s = issuers[i];
+            auth.AddJwtBearer($"issuer{i}", o =>
+            {
+                o.Authority = s.Issuer;
+                o.Audience = s.Audience;
+                o.TokenValidationParameters.ValidIssuer = s.Issuer;
+                o.MapInboundClaims = false; // keep the issuer's own claim names (sub, oid, email)
+                configure?.Invoke(o);
+            });
+        }
+        var keys = issuers.Select(s => User.NormIssuer(s.Issuer)).ToList();
+        auth.AddPolicyScheme("Bearer", "Bearer", o => o.ForwardDefaultSelector = ctx =>
+        {
+            var token = ctx.Request.Headers.Authorization.ToString() is var h && h.StartsWith("Bearer ") ? h["Bearer ".Length..] : "";
+            var reader = new JsonWebTokenHandler();
+            var i = reader.CanReadToken(token) ? keys.IndexOf(User.NormIssuer(reader.ReadJsonWebToken(token).Issuer)) : -1;
+            return $"issuer{Math.Max(i, 0)}";
+        });
+    }
+
+    // The user key is the token's issuer plus the subject claim that issuer's entry names (ADR 0033, point 7). A token
+    // without a subject or an address is refused (it would otherwise be one shared "nobody" identity; an address stays
+    // required until personal sync, phase 4), and so is one without the required scope, if the server has one.
+    static User Caller(ClaimsPrincipal p, IReadOnlyList<IssuerSettings> issuers, string? requiredScope)
+    {
+        var iss = User.NormIssuer(p.FindFirstValue("iss") ?? "");
+        var entry = issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == iss)
+            ?? throw new AccessDeniedException("This server does not accept sign-ins from your token's issuer.");
+        var subject = p.FindFirstValue(entry.SubjectClaim) ?? "";
+        var email = entry.EmailClaim.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p.FindFirstValue).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "";
+        if (subject == "" || email == "") throw new AccessDeniedException("Your token carries no subject or email address.");
         if (requiredScope != null && !(p.FindFirstValue("scp") ?? "").Split(' ').Contains(requiredScope))
             throw new AccessDeniedException($"Your token does not include the \"{requiredScope}\" scope.");
-        return new(oid, email);
+        var verified = string.IsNullOrEmpty(entry.EmailVerifiedClaim) || string.Equals(p.FindFirstValue(entry.EmailVerifiedClaim), "true", StringComparison.OrdinalIgnoreCase);
+        return new(iss, subject, email, verified);
     }
 
     static Task Fail(HttpContext ctx, int status, string message)

@@ -176,7 +176,7 @@ public class FolderSyncTests
 
     // ---- server ----
 
-    static readonly User Alice = new("oid-alice", "alice@x.com");
+    static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
 
     [Fact]
     public void The_server_stores_and_returns_folders_and_refuses_an_item_that_is_both_request_and_folder()

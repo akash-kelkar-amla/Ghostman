@@ -6,9 +6,9 @@ namespace Ghostman.Tests;
 
 public class SharedStoreTests
 {
-    static readonly User Alice = new("oid-alice", "alice@x.com");
-    static readonly User Bob = new("oid-bob", "Bob@X.com");
-    static readonly User Eve = new("oid-eve", "eve@x.com");
+    static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
+    static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "Bob@X.com");
+    static readonly User Eve = new(TestAuth.Issuer, "oid-eve", "eve@x.com");
 
     static RequestDef Req(string id, string url = "http://x") => new() { Id = id, Name = id, Url = url };
     static ItemChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
@@ -63,10 +63,82 @@ public class SharedStoreTests
         s.Invite(Alice, id, Bob.Email);
         s.List(Bob); // Bob signs in: his object id is pinned to the invite
 
-        var impostor = new User("oid-other", Bob.Email);
+        var impostor = new User(TestAuth.Issuer, "oid-other", Bob.Email);
 
         Assert.Empty(s.List(impostor));
         Assert.Throws<AccessDeniedException>(() => s.Pull(impostor, id, 0));
+    }
+
+    [Fact]
+    public void The_same_subject_from_another_issuer_is_another_user()
+    {
+        var (s, id) = Shared();
+        var lookalike = Alice with { Issuer = "https://other.test" };
+
+        Assert.Empty(s.List(lookalike));
+        Assert.Throws<AccessDeniedException>(() => s.Pull(lookalike, id, 0));
+    }
+
+    [Fact]
+    public void An_unverified_address_cannot_claim_an_invite_and_leaves_it_open()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+
+        Assert.Empty(s.List(Bob with { Subject = "oid-unverified", EmailVerified = false }));
+        Assert.Single(s.List(Bob)); // the verified owner of the address can still take it
+    }
+
+    [Fact]
+    public void A_member_keeps_the_seat_when_the_address_changes_and_the_old_address_claims_nothing()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        s.List(Bob); // binds the seat to Bob's issuer and subject
+        var renamed = Bob with { Email = "robert@x.com" };
+
+        Assert.Single(s.List(renamed));
+        Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-new-owner-of-old-address", Bob.Email)));
+
+        s.RemoveMember(renamed, id, null); // leaving needs no address
+        Assert.Empty(s.List(renamed));
+    }
+
+    [Fact]
+    public void A_store_from_before_issuers_binds_used_seats_to_the_legacy_issuer_and_keeps_unused_ones_open()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-legacy-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(file, """
+                {"c1":{"Id":"c1","Name":"Old","Revision":0,"Items":{},"People":[
+                  {"Email":"alice@x.com","Role":"owner","Oid":"oid-alice"},
+                  {"Email":"carol@x.com","Role":"editor","Oid":"oid-carol"},
+                  {"Email":"bob@x.com","Role":"editor","Oid":null}]}}
+                """);
+            var s = new SharedStore(file, legacyIssuer: TestAuth.Issuer + "/"); // as configured, trailing slash and all
+
+            Assert.Equal("owner", Assert.Single(s.List(Alice)).Role);
+            Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-impostor", "carol@x.com"))); // Carol's seat is bound
+            Assert.Single(s.List(Bob)); // never used: an open invite
+
+            s.Invite(Alice, "c1", Eve.Email); // a write persists the stamped seats
+            Assert.DoesNotContain("Oid", File.ReadAllText(file));
+            Assert.Single(new SharedStore(file).List(Alice)); // reopens without a legacy issuer
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void A_store_with_seats_from_before_issuers_refuses_to_open_without_a_legacy_issuer()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-legacy-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(file, """{"c1":{"Id":"c1","Name":"Old","People":[{"Email":"alice@x.com","Role":"owner","Oid":"oid-alice"}]}}""");
+            Assert.Throws<InvalidOperationException>(() => new SharedStore(file));
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]

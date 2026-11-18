@@ -1,10 +1,18 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Ghostman.Core.Sharing;
 
 namespace Ghostman.Server;
 
-/// <summary>The signed-in caller: <see cref="Oid"/> is the Entra object id, <see cref="Email"/> what invites are addressed to.</summary>
-public record User(string Oid, string Email);
+/// <summary>
+/// The signed-in caller, keyed by <see cref="Issuer"/> and <see cref="Subject"/> (ADR 0033, point 7). <see cref="Email"/> is
+/// an attribute: invites are addressed to it, and it can claim an invite only when the issuer says it is verified (point 8).
+/// </summary>
+public record User(string Issuer, string Subject, string Email, bool EmailVerified = true)
+{
+    /// <summary>The form an issuer is compared and stored in: "https://x/" and "https://x" are one issuer.</summary>
+    public static string NormIssuer(string issuer) => issuer.TrimEnd('/');
+}
 
 /// <summary>The caller may not do this (not a member, or not the owner). Mapped to 403/404 by the API.</summary>
 public class AccessDeniedException(string message) : Exception(message);
@@ -27,10 +35,20 @@ public record StoreLimits(long MaxRequestBytes, long MaxCollectionBytes, long Ma
 /// leaves the in-memory state exactly as it was and the caller's retry sees the same server it did the first time.
 /// <paramref name="path"/> null = memory only. A push that would go over <paramref name="limits"/> is refused whole;
 /// deletes always go through, so a collection over a lowered cap can still shrink.
+/// <paramref name="legacyIssuer"/> stamps the seats of a store written before ADR 0033, which hold only an Entra object id
+/// (<c>Oid</c>), with that issuer as they load (point 10); required when the file has such seats.
 /// </summary>
-public class SharedStore(string? path = null, StoreLimits? limits = null)
+public class SharedStore(string? path = null, StoreLimits? limits = null, string? legacyIssuer = null)
 {
-    class Person { public string Email { get; set; } = ""; public string Role { get; set; } = "editor"; public string? Oid { get; set; } }
+    // A seat: Issuer + Subject once bound to a user, both null while it is an open invite to Email.
+    class Person
+    {
+        public string Email { get; set; } = "";
+        public string Role { get; set; } = "editor";
+        public string? Issuer { get; set; }
+        public string? Subject { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Oid { get; set; } // before ADR 0033; read only
+    }
     class Shared
     {
         public string Id { get; set; } = "";
@@ -42,14 +60,14 @@ public class SharedStore(string? path = null, StoreLimits? limits = null)
         public Shared Copy() => new()
         {
             Id = Id, Name = Name, Revision = Revision,
-            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Oid = p.Oid }).ToList(),
+            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject }).ToList(),
             Items = new(Items), // RemoteItem is immutable
         };
     }
 
     readonly object gate = new();
     readonly StoreLimits caps = limits ?? StoreLimits.Default;
-    Dictionary<string, Shared> all = Load(path);
+    Dictionary<string, Shared> all = Load(path, legacyIssuer);
     long? storeBytes; // size of the state last written (null until the first write)
 
     public string Create(User user, string name)
@@ -58,7 +76,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null)
         lock (gate)
         {
             var s = new Shared { Id = Guid.NewGuid().ToString("N"), Name = name.Trim() };
-            s.People.Add(new() { Email = Norm(user.Email), Role = "owner", Oid = user.Oid });
+            s.People.Add(new() { Email = Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
             Commit(next => next[s.Id] = s);
             return s.Id;
         }
@@ -88,16 +106,18 @@ public class SharedStore(string? path = null, StoreLimits? limits = null)
         lock (gate) return Get(user, id).People.Select(p => new Member(p.Email, p.Role)).ToList();
     }
 
-    public void RemoveMember(User user, string id, string email)
+    /// <summary>Removes the seat invited as <paramref name="email"/>; null removes the caller's own seat (leave), whatever address it was invited as.</summary>
+    public void RemoveMember(User user, string id, string? email)
     {
-        email = Norm(email);
         lock (gate)
         {
-            var s = Get(user, id, owner: Norm(user.Email) != email); // anyone may remove themselves (leave)
-            var p = s.People.FirstOrDefault(x => x.Email == email);
+            var s = Get(user, id);
+            var me = Find(s, user)!;
+            var p = email == null ? me : s.People.FirstOrDefault(x => x.Email == Norm(email));
+            if (p != me && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that."); // anyone may leave
             if (p == null) return;
             if (p.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
-            Edit(id, e => { e.People.RemoveAll(x => x.Email == email); return true; });
+            Edit(id, e => { e.People.RemoveAll(x => x.Email == p.Email); return true; });
         }
     }
 
@@ -163,15 +183,19 @@ public class SharedStore(string? path = null, StoreLimits? limits = null)
         return s;
     }
 
-    // The first time an invited address signs in, its Entra object id is pinned; after that only that id matches,
-    // so a different account claiming the same email cannot take the seat. The pin lives in memory until the next
-    // successful write persists it (a read must not fail because the disk does).
+    // A bound seat matches its user key and nothing else, so a changed address keeps the seat (ADR 0033, point 9).
+    // An open invite is bound to the first user whose *verified* address matches; after that a different account
+    // with the same address cannot take it. The binding lives in memory until the next successful write persists it
+    // (a read must not fail because the disk does). Step 2.5 replaces this automatic binding with an accept step.
     Person? Find(Shared s, User user)
     {
-        var p = s.People.FirstOrDefault(x => x.Email == Norm(user.Email));
-        if (p == null) return null;
-        p.Oid ??= user.Oid;
-        return p.Oid == user.Oid ? p : null;
+        var bound = s.People.FirstOrDefault(x => x.Subject == user.Subject && x.Issuer == user.Issuer);
+        if (bound != null || !user.EmailVerified) return bound;
+        var open = s.People.FirstOrDefault(x => x.Subject == null && x.Email == Norm(user.Email));
+        if (open == null) return null;
+        open.Issuer = user.Issuer;
+        open.Subject = user.Subject;
+        return open;
     }
 
     // Changes a copy of one collection, writes everything, then swaps the copy in. Throws (state untouched) if the write fails.
@@ -202,10 +226,21 @@ public class SharedStore(string? path = null, StoreLimits? limits = null)
 
     static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
 
-    static Dictionary<string, Shared> Load(string? path) =>
-        path != null && File.Exists(path)
+    static Dictionary<string, Shared> Load(string? path, string? legacyIssuer)
+    {
+        var all = path != null && File.Exists(path)
             ? JsonSerializer.Deserialize<Dictionary<string, Shared>>(File.ReadAllText(path)) ?? new()
             : new();
+        // Seats bound before ADR 0033 hold an Entra object id: the issuer that minted it is the one authority the server
+        // trusted then. Seats never used have no Oid and stay open invites.
+        foreach (var p in all.Values.SelectMany(s => s.People).Where(p => p.Oid != null))
+        {
+            if (legacyIssuer == null)
+                throw new InvalidOperationException($"{path} has members from before sign-in issuers were listed; configure the issuer they signed in with first (Auth:Issuers:0).");
+            (p.Issuer, p.Subject, p.Oid) = (User.NormIssuer(legacyIssuer), p.Oid, null);
+        }
+        return all;
+    }
 
     void Write(byte[] json)
     {

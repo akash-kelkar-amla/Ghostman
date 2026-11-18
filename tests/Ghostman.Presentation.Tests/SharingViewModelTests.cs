@@ -30,7 +30,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(limits: new(100_000, 1_000_000, 10_000_000)),
+        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(limits: new(100_000, 1_000_000, 10_000_000)), TestAuth.Issuers,
             auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
         await app.StartAsync();
     }

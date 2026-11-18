@@ -13,9 +13,9 @@ namespace Ghostman.Tests;
 /// </summary>
 public class SyncInvariantsTests
 {
-    static readonly User Alice = new("oid-alice", "alice@x.com");
-    static readonly User Bob = new("oid-bob", "bob@x.com");
-    static readonly User Eve = new("oid-eve", "eve@x.com");
+    static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
+    static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "bob@x.com");
+    static readonly User Eve = new(TestAuth.Issuer, "oid-eve", "eve@x.com");
 
     readonly SharedStore store = new();
     readonly string id;
@@ -155,7 +155,7 @@ public class SyncInvariantsTests
         Assert.Single(store.Pull(Bob, id, 0).Items);            // bob is in...
         store.RemoveMember(Alice, id, Bob.Email);               // ...and out again
 
-        foreach (var outsider in new[] { Eve, Bob, new User("oid-other", Alice.Email) }) // never invited; removed; right email, wrong account
+        foreach (var outsider in new[] { Eve, Bob, new User(TestAuth.Issuer, "oid-other", Alice.Email) }) // never invited; removed; right email, wrong account
         {
             Assert.Empty(store.List(outsider));
             Assert.Throws<AccessDeniedException>(() => store.Pull(outsider, id, 0));
