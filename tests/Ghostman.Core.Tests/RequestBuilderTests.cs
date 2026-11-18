@@ -111,6 +111,46 @@ public class RequestBuilderTests
         Assert.Equal("not a media type", Assert.Single(content.Headers.NonValidated["Content-Type"]));
     }
 
+    [Fact]   // #117 case A
+    public void Typed_content_type_is_sent_with_an_empty_body()
+    {
+        var r = Req(method: "POST");
+        r.Headers.Add(new() { Key = "Content-Type", Value = "application/json" });
+
+        var content = RequestBuilder.Build(r, null).Content!;
+
+        Assert.Equal("application/json", content.Headers.ContentType!.MediaType);
+        Assert.Empty(content.ReadAsByteArrayAsync().Result);
+    }
+
+    [Fact]   // #117 case B
+    public void Typed_content_type_wins_for_a_url_encoded_body()
+    {
+        var r = Req(method: "POST"); r.BodyType = BodyType.UrlEncoded;
+        r.UrlEncodedFields.Add(new() { Key = "a", Value = "é" });
+        r.Headers.Add(new() { Key = "Content-Type", Value = "application/x-www-form-urlencoded; charset=utf-8" });
+
+        var content = RequestBuilder.Build(r, null).Content!;
+
+        Assert.Equal("application/x-www-form-urlencoded; charset=utf-8", Assert.Single(content.Headers.NonValidated["Content-Type"]));
+        Assert.Equal("a=%C3%A9", content.ReadAsStringAsync().Result);
+    }
+
+    [Fact]   // #117: a typed multipart type keeps the boundary the body is written with
+    public void Typed_content_type_for_form_data_keeps_the_boundary()
+    {
+        var r = Req(method: "POST"); r.BodyType = BodyType.FormData;
+        r.FormDataFields.Add(new() { Key = "a", Value = "1" });
+        r.Headers.Add(new() { Key = "Content-Type", Value = "multipart/form-data" });
+
+        var content = RequestBuilder.Build(r, null).Content!;
+        var sent = content.Headers.ContentType!;
+        var body = content.ReadAsStringAsync().Result;
+
+        Assert.Equal("multipart/form-data", sent.MediaType);
+        Assert.StartsWith("--" + sent.Parameters.Single(p => p.Name == "boundary").Value!.Trim('"'), body);
+    }
+
     [Fact]
     public void Content_type_header_resolves_variables()
     {
