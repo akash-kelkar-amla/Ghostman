@@ -27,6 +27,59 @@ public class MainViewModelTests
         new(new MemoryStore(data ?? new()), new RequestExecutor(new HttpClient(new GatedHandler(gate ?? Task.CompletedTask))));
 
     [Fact]
+    public void Editor_settings_default_to_Cascadia_Mono_12_and_wrap_on()
+    {
+        var vm = Vm();
+
+        Assert.Equal("Cascadia Mono", vm.EditorFont);
+        Assert.Equal(12, vm.EditorFontSize);
+        Assert.True(vm.WordWrap);
+    }
+
+    [Fact]
+    public void Editor_settings_edit_the_saved_settings_and_say_so()
+    {
+        var data = new AppData();
+        var vm = Vm(data);
+        var changes = new List<string?>();
+        vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        vm.EditorFont = "Consolas";
+        vm.EditorFontSize = 16;
+        vm.WordWrap = false;
+
+        Assert.Equal(("Consolas", 16, false), (data.Settings.EditorFont, data.Settings.EditorFontSize, data.Settings.WordWrap));
+        Assert.Equal([nameof(vm.EditorFont), nameof(vm.EditorFontSize), nameof(vm.WordWrap)], changes);
+    }
+
+    [Theory]
+    [InlineData("", "Cascadia Mono")]
+    [InlineData("   ", "Cascadia Mono")]
+    [InlineData("JetBrains Mono", "JetBrains Mono")]
+    public void EditorFont_blank_goes_back_to_the_default(string typed, string expected)
+    {
+        var vm = Vm();
+        vm.EditorFont = "Consolas";
+
+        vm.EditorFont = typed;
+
+        Assert.Equal(expected, vm.EditorFont);
+    }
+
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(100, 32)]
+    [InlineData(14, 14)]
+    public void EditorFontSize_is_kept_between_8_and_32(int typed, int expected)
+    {
+        var vm = Vm();
+
+        vm.EditorFontSize = typed;
+
+        Assert.Equal(expected, vm.EditorFontSize);
+    }
+
+    [Fact]
     public void Editor_and_Response_follow_the_selected_tab()
     {
         var vm = Vm();

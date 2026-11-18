@@ -51,9 +51,7 @@ public class CodeEditor : TextEditor
     public CodeEditor()
     {
         AvalonEditBehavior.EnsureSubscribed(this);
-        ShowLineNumbers = true;
-        FontFamily = new FontFamily("Cascadia Mono, Consolas");
-        FontSize = 12;
+        ShowLineNumbers = true; // font, size and word wrap come from the style (Settings > Appearance > Editor)
 
         SetResourceReference(BackgroundProperty, "InputBackground");
         SetResourceReference(ForegroundProperty, "TextBrush");

@@ -18,12 +18,15 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = this.vm = vm;
         ThemeManager.Use(vm.Theme);
+        ThemeManager.UseEditor(vm.EditorFont, vm.EditorFontSize, vm.WordWrap);
         ThemeManager.Attach(this);
         ApplyPaneLayout(vm.IsSideBySide);
         OnResponseViewModelChanged();
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Theme)) ThemeManager.Use(vm.Theme);
+            if (e.PropertyName is nameof(MainViewModel.EditorFont) or nameof(MainViewModel.EditorFontSize) or nameof(MainViewModel.WordWrap))
+                ThemeManager.UseEditor(vm.EditorFont, vm.EditorFontSize, vm.WordWrap);
             if (e.PropertyName is nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide))
                 ApplyPaneLayout(vm.IsSideBySide);
             if (e.PropertyName == nameof(MainViewModel.Response))

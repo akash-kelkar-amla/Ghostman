@@ -98,6 +98,48 @@ public partial class MainViewModel : ObservableObject
             foreach (var tab in Tabs.Items) tab.Response.RefreshIndent();
         }
     }
+
+    /// <summary>Monospace fonts Settings offers; any installed font can be typed instead.</summary>
+    public static string[] EditorFonts { get; } = ["Cascadia Mono", "Cascadia Code", "Consolas", "Courier New", "Lucida Console"];
+    public static int[] EditorFontSizes { get; } = [10, 11, 12, 13, 14, 16, 18, 20, 24];
+
+    /// <summary>Font of the code editors; blank goes back to the default. The view applies it to every editor at once.</summary>
+    public string EditorFont
+    {
+        get => Settings.EditorFont;
+        set
+        {
+            var font = string.IsNullOrWhiteSpace(value) ? RequestSettings.DefaultEditorFont : value;
+            if (Settings.EditorFont == font) return;
+            Settings.EditorFont = font;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Font size of the code editors, kept between 8 and 32.</summary>
+    public int EditorFontSize
+    {
+        get => Settings.EditorFontSize;
+        set
+        {
+            var size = Math.Clamp(value, 8, 32);
+            if (Settings.EditorFontSize == size) return;
+            Settings.EditorFontSize = size;
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>Whether long lines in the code editors wrap.</summary>
+    public bool WordWrap
+    {
+        get => Settings.WordWrap;
+        set
+        {
+            if (Settings.WordWrap == value) return;
+            Settings.WordWrap = value;
+            OnPropertyChanged();
+        }
+    }
     /// <summary>
     /// The hosts sent through the browser engine (ADR 0043), one per line, for Settings. A pasted URL keeps only its
     /// host; blank lines and repeats are dropped.

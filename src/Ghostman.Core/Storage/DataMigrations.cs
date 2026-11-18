@@ -24,10 +24,11 @@ public static class DataMigrations
         _ => { }, // 8 -> 9: PaneLayout on UiState (ADR 0039); an older file has none and gets default Stacked
         _ => { }, // 9 -> 10: Settings.BrowserFallback and BrowserHosts (ADR 0043); an older file has none and gets on, no hosts
         _ => { }, // 10 -> 11: more Theme values (Midnight, Mocha, Sakura, Paper; ADR 0048); older values stay valid, and older builds must not read the new ones
+        _ => { }, // 11 -> 12: Settings.EditorFont, EditorFontSize and WordWrap; an older file has none and gets Cascadia Mono, 12, wrap on
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 11;
+    public const int Current = 12;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

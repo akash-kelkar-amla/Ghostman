@@ -17,6 +17,55 @@ public class SettingsDialogTests
     });
 
     [Fact]
+    public void Editor_font_size_and_wrap_apply_to_the_open_editors_at_once() => UiHarness.InWindow((w, vm) =>
+    {
+        var body = (CodeEditor)w.FindName("RawBodyBox");
+        var response = (CodeEditor)w.FindName("ResponseBody");
+        var d = new SettingsDialog(vm) { Left = -30000, ShowInTaskbar = false };
+        d.Show();
+        try
+        {
+            UiHarness.Pump(d);
+            Assert.Equal(12, body.FontSize);
+            Assert.True(response.WordWrap);
+
+            ((ComboBox)d.FindName("EditorFontPicker")).Text = "Courier New";
+            ((ComboBox)d.FindName("EditorFontSizePicker")).SelectedItem = 18;
+            ((CheckBox)d.FindName("WordWrapCheck")).IsChecked = false;
+            UiHarness.Pump(w);
+
+            Assert.Equal(("Courier New", 18, false), (vm.Settings.EditorFont, vm.Settings.EditorFontSize, vm.Settings.WordWrap));
+            Assert.StartsWith("Courier New", body.FontFamily.Source);
+            Assert.Equal(18, body.FontSize);
+            Assert.False(body.WordWrap);
+            Assert.False(response.WordWrap);
+        }
+        finally
+        {
+            d.Close();
+            vm.EditorFont = ""; vm.EditorFontSize = 12; vm.WordWrap = true; // the editor look is per thread; leave it as found
+        }
+    });
+
+    [Fact]
+    public void Editor_font_picker_shows_and_selects_the_saved_font() => InDialog((d, vm) =>
+    {
+        var picker = (ComboBox)d.FindName("EditorFontPicker");
+        try
+        {
+            vm.EditorFont = "Consolas";
+            ((TabControl)d.FindName("Categories")).SelectedIndex = 1; // Appearance; a tab's controls are built when it shows
+            UiHarness.Pump(d);
+
+            var box = (TextBox)picker.Template.FindName("PART_EditableTextBox", picker);
+            Assert.True(box.IsVisible);
+            Assert.Equal("Consolas", box.Text);
+            Assert.Equal("Consolas", picker.SelectedItem);
+        }
+        finally { vm.EditorFont = ""; } // the editor look is per thread; leave it as found
+    });
+
+    [Fact]
     public void Categories_are_General_then_Appearance() => InDialog((d, _) =>
     {
         var categories = (TabControl)d.FindName("Categories");
