@@ -1,8 +1,9 @@
 namespace Ghostman.Core.Models;
 
-/// <summary>How every request is sent (ADR 0023). One global set, saved with the app data.</summary>
+/// <summary>How every request is sent (ADR 0023) and how its text is edited. One global set, saved with the app data.</summary>
 public class RequestSettings
 {
+    public const string DefaultEditorFont = "Cascadia Mono";
     /// <summary>Seconds to wait for a response; 0 or less waits forever.</summary>
     public int TimeoutSeconds { get; set; } = 60;
     public bool FollowRedirects { get; set; } = true;
@@ -10,6 +11,12 @@ public class RequestSettings
     public bool VerifyTls { get; set; } = true;
     /// <summary>Spaces per indent level when Beautify formats a request body and in the response's Pretty view.</summary>
     public int BeautifyIndent { get; set; } = 2;
+    /// <summary>Font of the code editors (bodies, responses, scripts); Consolas stands in when it is not installed.</summary>
+    public string EditorFont { get; set; } = DefaultEditorFont;
+    /// <summary>Font size of the code editors (WPF units; the UI text is 13).</summary>
+    public int EditorFontSize { get; set; } = 12;
+    /// <summary>Long lines in the code editors wrap instead of scrolling sideways.</summary>
+    public bool WordWrap { get; set; } = true;
     /// <summary>When a bot check (Cloudflare) challenges a request, resend it through the browser engine (ADR 0043).</summary>
     public bool BrowserFallback { get; set; } = true;
     /// <summary>Hosts sent straight through the browser engine; a host is added when it challenges (ADR 0043).</summary>

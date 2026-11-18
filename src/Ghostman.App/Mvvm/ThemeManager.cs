@@ -18,6 +18,7 @@ public static class ThemeManager
     // tests run windows on several).
     [ThreadStatic] static List<WeakReference<Window>>? windows;
     [ThreadStatic] static ThemeChoice picked; // System (the default) until Use is called on this thread
+    [ThreadStatic] static (string Font, int Size, bool Wrap)? editor; // the RequestSettings defaults until UseEditor is called
 
     static List<WeakReference<Window>> Windows => windows ??= new();
 
@@ -39,6 +40,24 @@ public static class ThemeManager
         Windows.RemoveAll(w => !w.TryGetTarget(out _));
         foreach (var reference in Windows.ToList())
             if (reference.TryGetTarget(out var window)) Apply(window, replace: true);
+    }
+
+    /// <summary>Sets the code editors' font, size and word wrap in every attached window (the editor style reads them).</summary>
+    public static void UseEditor(string font, int size, bool wrap)
+    {
+        editor = (font, size, wrap);
+        Windows.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var reference in Windows.ToList())
+            if (reference.TryGetTarget(out var window)) ApplyEditor(window);
+    }
+
+    static void ApplyEditor(Window window)
+    {
+        var defaults = new RequestSettings();
+        var (font, size, wrap) = editor ?? (defaults.EditorFont, defaults.EditorFontSize, defaults.WordWrap);
+        window.Resources["EditorFont"] = new FontFamily($"{font}, Consolas"); // Consolas when the font is not installed
+        window.Resources["EditorFontSize"] = (double)size;
+        window.Resources["EditorWordWrap"] = wrap;
     }
 
     /// <summary>Gives a window the current theme and keeps it in step when the theme changes. Call once, before showing it.</summary>
@@ -64,6 +83,7 @@ public static class ThemeManager
             window.SetResourceReference(Window.ForegroundProperty, "TextBrush");
             window.FontFamily = UiFont;
             window.FontSize = 13;
+            ApplyEditor(window);
         }
         SetDarkTitleBar(window, IsDark);
     }

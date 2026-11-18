@@ -946,7 +946,6 @@
                         <Grid>
                             <views:CodeEditor x:Name="ResponseBody"
                                               IsReadOnly="True"
-                                              WordWrap="True"
                                               AutomationProperties.Name="Response body"
                                               mvvm:AvalonEditBehavior.Text="{Binding Response.Body, Mode=OneWay}"
                                               mvvm:AvalonEditBehavior.ColouredText="{Binding Response.Coloured}"

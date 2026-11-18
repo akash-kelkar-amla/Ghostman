@@ -217,8 +217,10 @@
         <Setter Property="LineNumbersForeground" Value="{DynamicResource MutedBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
-        <Setter Property="FontSize" Value="12"/>
+        <!-- Settings > Appearance > Editor; ThemeManager puts these on every window. -->
+        <Setter Property="FontFamily" Value="{DynamicResource EditorFont}"/>
+        <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}"/>
+        <Setter Property="WordWrap" Value="{DynamicResource EditorWordWrap}"/>
     </Style>
     <Style TargetType="{x:Type views:CodeEditor}" BasedOn="{StaticResource {x:Type avalonEdit:TextEditor}}"/>
     <Style TargetType="{x:Type views:ScriptTextBox}" BasedOn="{StaticResource {x:Type views:CodeEditor}}"/>
@@ -373,9 +375,13 @@
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-                        <ContentPresenter IsHitTestVisible="False" Margin="{TemplateBinding Padding}" Content="{TemplateBinding SelectionBoxItem}"
+                        <ContentPresenter x:Name="Selection" IsHitTestVisible="False" Margin="{TemplateBinding Padding}" Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                           HorizontalAlignment="Left" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        <!-- An editable ComboBox shows its Text here; WPF leaves SelectionBoxItem empty in that mode. -->
+                        <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="{TemplateBinding Padding}" Padding="0" MinHeight="0"
+                                 BorderThickness="0" Background="Transparent" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"
+                                 IsReadOnly="{TemplateBinding IsReadOnly}"/>
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
                             <Border MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="{TemplateBinding MaxDropDownHeight}" Margin="0,2,0,0" Padding="2"
                                     Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="{StaticResource Radius}">
@@ -385,6 +391,10 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource DisabledTextBrush}"/></Trigger>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Selection" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

@@ -182,6 +182,38 @@
                     </DockPanel>
                 </Border>
 
+                <TextBlock Text="Editor" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="EditorFontPicker" DockPanel.Dock="Right" Width="160" VerticalAlignment="Center" IsEditable="True" AutomationProperties.Name="Editor font"
+                                  ItemsSource="{x:Static vm:MainViewModel.EditorFonts}" Text="{Binding EditorFont, UpdateSourceTrigger=PropertyChanged}"/>
+                        <StackPanel>
+                            <TextBlock Text="Font" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Font of request bodies, responses and scripts. Pick one or type the name of any installed font; Consolas stands in if it is missing." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="EditorFontSizePicker" DockPanel.Dock="Right" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Editor font size"
+                                  ItemsSource="{x:Static vm:MainViewModel.EditorFontSizes}" SelectedItem="{Binding EditorFontSize}"/>
+                        <StackPanel>
+                            <TextBlock Text="Font size" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Text size in the code editors." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="WordWrapCheck" DockPanel.Dock="Right" Style="{DynamicResource Switch}" AutomationProperties.Name="Word wrap"
+                                  IsChecked="{Binding WordWrap}"/>
+                        <StackPanel>
+                            <TextBlock Text="Word wrap" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Wrap long lines in the code editors. Off scrolls sideways instead." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <TextBlock Text="Pane layout" Style="{StaticResource SectionTitle}"/>
                 <Border Style="{StaticResource RowRule}">
                     <DockPanel Style="{StaticResource Row}">
