@@ -61,6 +61,8 @@ public interface ISignIn
     void Remember(string sessionPath, Storage.IDeviceKeyStore keys);
     /// <summary>Forgets the sign-in in this process and in its own session file.</summary>
     void SignOut();
+    /// <summary>Revokes the sign-in at the issuer where it can (best effort), then does <see cref="SignOut"/>.</summary>
+    Task SignOutAsync();
 }
 
 public class NotSignedInException() : Exception("Sign in to sync shared collections.");

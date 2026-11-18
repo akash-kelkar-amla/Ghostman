@@ -159,4 +159,121 @@ public class ProfilesTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(profiles.DataPath(Bob.Key))!));
         Assert.Equal([Ann, Bob], profiles.Accounts);
     }
+
+    // ---- switching and signing out (slice b) ----
+
+    [Fact]
+    public void Select_NamesTheProfileToOpenNext()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        profiles.Enter(Bob, copyLocal: false);
+
+        profiles.Select(Ann.Key);
+        Assert.Equal(Ann.Key, profiles.Open);
+
+        profiles.Select(null);
+        Assert.Null(profiles.Open);
+    }
+
+    [Fact]
+    public void IsSignedIn_FollowsTheSessionFile()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        Assert.False(profiles.IsSignedIn(Ann.Key));
+
+        File.WriteAllText(profiles.SessionPath(Ann.Key), "s");
+
+        Assert.True(profiles.IsSignedIn(Ann.Key));
+    }
+
+    [Fact]
+    public void Leave_Keep_OpensLocalAndKeepsTheFolderListed()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Ann.Key), "ann");
+
+        profiles.Leave(Ann.Key, remove: false);
+        profiles.RemoveMarked();
+
+        Assert.Null(profiles.Open);
+        Assert.Equal([Ann], profiles.Accounts);
+        Assert.Equal("ann", File.ReadAllText(profiles.DataPath(Ann.Key)));
+    }
+
+    [Fact]
+    public void Leave_Remove_IsDeletedByTheNextStart()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Ann.Key), "ann");
+
+        profiles.Leave(Ann.Key, remove: true);
+
+        Assert.Empty(profiles.Accounts);
+        Assert.False(profiles.Exists(Ann.Key)); // marked: no longer an account here, even before it is gone
+        Assert.True(Directory.Exists(Path.Combine(root, "accounts", Ann.Key)));
+
+        new Profiles(root).RemoveMarked();
+
+        Assert.False(Directory.Exists(Path.Combine(root, "accounts", Ann.Key)));
+    }
+
+    // Found in the real window: a root spelled with 8.3 short names (C:\Users\AKASH~1.KEL\...) left the folder behind.
+    [Fact]
+    public void RemoveMarked_RootSpelledWithShortNames_StillRemoves()
+    {
+        var shortRoot = ShortPath(root);
+        if (shortRoot == null) return; // this volume has no 8.3 short names
+        var viaShort = new Profiles(shortRoot!);
+        viaShort.Enter(Ann, copyLocal: false);
+        File.WriteAllText(viaShort.DataPath(Ann.Key), "ann");
+        viaShort.Leave(Ann.Key, remove: true);
+
+        viaShort.RemoveMarked();
+
+        Assert.False(Directory.Exists(Path.Combine(root, "accounts", Ann.Key)));
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern uint GetShortPathName(string longPath, System.Text.StringBuilder shortPath, uint size);
+
+    static string? ShortPath(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        Directory.CreateDirectory(path);
+        var buffer = new System.Text.StringBuilder(1024);
+        var shortened = GetShortPathName(path, buffer, (uint)buffer.Capacity) > 0 ? buffer.ToString() : null;
+        return shortened != null && shortened.Contains('~') ? shortened : null;
+    }
+
+    [Fact]
+    public void RemoveMarked_FolderStillOpenInAnotherProcess_StaysMarkedAndGoesNextTime()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Ann.Key), "ann");
+        profiles.Leave(Ann.Key, remove: true);
+
+        using (DataLock.TryAcquire(profiles.DataPath(Ann.Key)))
+        {
+            profiles.RemoveMarked();
+            Assert.Equal("ann", File.ReadAllText(profiles.DataPath(Ann.Key)));
+        }
+
+        profiles.RemoveMarked();
+        Assert.False(Directory.Exists(Path.Combine(root, "accounts", Ann.Key)));
+    }
+
+    [Fact]
+    public void Enter_AccountMarkedForRemoval_StartsFromNothingOfTheOldData()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Ann.Key), "old");
+        profiles.Leave(Ann.Key, remove: true);
+
+        profiles.Enter(Ann, copyLocal: false);
+
+        Assert.False(File.Exists(profiles.DataPath(Ann.Key)));
+        Assert.Equal(Ann.Key, profiles.Open);
+        new Profiles(root).RemoveMarked(); // no longer marked: nothing more is deleted
+        Assert.True(profiles.Exists(Ann.Key));
+    }
 }

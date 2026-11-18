@@ -68,6 +68,9 @@ public static class CollectionSync
         }
     }
 
+    /// <summary>Changes made here that the server does not have yet: edited or never-pushed items and local deletes. Zero for a collection that is not shared.</summary>
+    public static int Unsynced(Collection c) => c.SharedId == null ? 0 : Items(c).Count(IsDirty) + c.PendingDeletes.Count;
+
     static IEnumerable<ISyncItem> Items(Collection c) => c.Requests.Cast<ISyncItem>().Concat(c.Folders);
 
     static ISyncItem? Find(Collection c, string id) => Items(c).FirstOrDefault(i => i.Id == id);

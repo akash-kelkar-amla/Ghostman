@@ -150,3 +150,18 @@ Settled while slicing step 2.3; points 1 to 11 are unchanged.
 6. **Slices.** (a) profiles, start-up selection and sign-in into an account folder; (b) sign out (keep or
    remove, with the deferred delete of point 9) and switch account, with the full invariant 11 test;
    (c) "Sign out everywhere" once the server holds the broker's management credentials.
+7. **Slice (b) as built.**
+   - The account menu sits at the top of the sync strip in the sidebar: the open profile's name, then "Switch to"
+     (the other profiles, a signed-out account marked so), "Add account..." and, in an account profile,
+     "Sign out...".
+   - Switching to a signed-out account, and "Add account", sign in with a sign-in of their own that is remembered
+     nowhere until it is moved, so the open profile's session is never overwritten by someone else's.
+   - "Changes not yet synced" for the remove warning means items in shared collections that are new, edited or
+     deleted here and not yet accepted by the server. Before phase 4 nothing else is uploaded.
+   - Sign out posts the refresh token to the issuer's `revocation_endpoint` (RFC 7009) when discovery names one.
+     A failure there, or an unreachable issuer, still signs out here.
+   - `accounts.json` gains `Remove`, the folders waiting to be deleted. The next start deletes each under that
+     folder's own lock, so a folder another process still has open stays listed and is tried again. An account
+     signed in again before that happens gets its old folder deleted first, then starts as new.
+   - While "copy or start empty" is being asked, the window does not sync: the sign-in it holds then belongs to
+     another profile.

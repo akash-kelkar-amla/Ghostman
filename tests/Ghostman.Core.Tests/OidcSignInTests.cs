@@ -253,6 +253,46 @@ public class OidcSignInTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SignOutAsync_IssuerRevokes_RevokesTheRefreshTokenAndForgets()
+    {
+        issuer.Revokes = true;
+        var signIn = SignIn();
+        await signIn.SignInAsync();
+
+        await signIn.SignOutAsync();
+
+        Assert.Equal(["rt-1"], issuer.Revoked);
+        Assert.Null(signIn.Account);
+        Assert.False(File.Exists(SessionPath));
+    }
+
+    [Fact]
+    public async Task SignOutAsync_NoRevocationEndpoint_StillSignsOut()
+    {
+        var signIn = SignIn();
+        await signIn.SignInAsync();
+
+        await signIn.SignOutAsync();
+
+        Assert.Empty(issuer.Revoked);
+        Assert.False(File.Exists(SessionPath));
+    }
+
+    [Fact]
+    public async Task SignOutAsync_IssuerUnreachable_StillSignsOut()
+    {
+        issuer.Revokes = true;
+        await SignIn().SignInAsync();
+        var restarted = SignIn(); // remembered session, endpoints not yet known
+        issuer.DiscoveryDown = true;
+
+        await restarted.SignOutAsync();
+
+        Assert.Null(restarted.Account);
+        Assert.False(File.Exists(SessionPath));
+    }
+
+    [Fact]
     public void Session_DamagedFile_ReadsAsSignedOut()
     {
         File.WriteAllText(SessionPath, "{ nope");
@@ -365,17 +405,30 @@ sealed class FakeIssuer : IAsyncDisposable
     public bool Refuse, Down;
     public int TokenCalls;
     public bool VerifierMatchedChallenge;
+    /// <summary>Advertises a revocation endpoint (RFC 7009); the refresh tokens it was asked to revoke.</summary>
+    public bool Revokes, DiscoveryDown;
+    public List<string> Revoked { get; } = new();
     public Dictionary<string, string> LastAuthorize { get; private set; } = new();
 
     public async Task StartAsync()
     {
         app = WebApplication.CreateBuilder(new[] { "--urls=http://127.0.0.1:0" }).Build();
-        app.MapGet("/.well-known/openid-configuration", () => Results.Json(new Dictionary<string, string>
+        app.MapGet("/.well-known/openid-configuration", () => DiscoveryDown ? Results.StatusCode(503) : Results.Json(new Dictionary<string, string>
         {
             ["issuer"] = Url,
             ["authorization_endpoint"] = Url + "/authorize",
             ["token_endpoint"] = Url + "/token",
-        }));
+        }.Concat(Revokes ? [new("revocation_endpoint", Url + "/revoke")] : Array.Empty<KeyValuePair<string, string>>()).ToDictionary()));
+        app.MapPost("/revoke", async (HttpRequest req) =>
+        {
+            var form = await req.ReadFormAsync();
+            lock (codes)
+            {
+                Revoked.Add(form["token"].ToString());
+                if (form["token"] == validRefresh) validRefresh = null;
+            }
+            return Results.Ok();
+        });
         app.MapPost("/token", async (HttpRequest req) =>
         {
             Interlocked.Increment(ref TokenCalls);

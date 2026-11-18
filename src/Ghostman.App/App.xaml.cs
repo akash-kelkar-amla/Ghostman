@@ -25,6 +25,7 @@ public partial class App : Application
         // Profiles (ADR 0034): the account accounts.json names, else the local profile. GHOSTMAN_DATA names one
         // data file instead and turns profiles off, so tests and QA runs can prepare a folder.
         var profiles = Environment.GetEnvironmentVariable("GHOSTMAN_DATA") is { Length: > 0 } ? null : new Profiles(Profiles.DefaultRoot);
+        profiles?.RemoveMarked(); // accounts signed out with "remove" go before anything is opened (ADR 0034, point 9)
         var profile = profiles?.Open;
         var dataPath = profiles?.DataPath(profile) ?? JsonAppDataStore.DefaultPath;
 
@@ -62,12 +63,15 @@ public partial class App : Application
         var keys = new DpapiKeyStore(dataPath + ".key");
         if (SharingConfig.Load(SharingConfig.DefaultPath) is { } config)
         {
-            var oidc = new OidcSignIn(config, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
-                url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), session, keys);
+            var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
             signIn = oidc;
             var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
             sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
-            if (profiles != null) account = new AccountViewModel(profiles, profile, oidc, path => new DpapiKeyStore(path));
+            if (profiles != null)
+                account = new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys),
+                    path => new DpapiKeyStore(path));
         }
 
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account);
@@ -83,6 +87,19 @@ public partial class App : Application
                 MessageBoxResult.No => false,
                 _ => null,
             };
+            account.AskKeep = () => MessageBox.Show(window,
+                $"Sign out of {account.Current}?\n\nYes: keep this account's data on this computer. You see it again when you sign in to it.\n"
+                + "No: remove this account's data from this computer.\n\nEither way Ghostman restarts on your local data.",
+                "Ghostman", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+            {
+                MessageBoxResult.Yes => true,
+                MessageBoxResult.No => false,
+                _ => null,
+            };
+            account.ConfirmRemove = count => MessageBox.Show(window,
+                $"{count} change(s) in shared collections have not reached the server yet and will be lost.\n\nRemove this account's data anyway?",
+                "Ghostman", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            account.ShowMessage = text => MessageBox.Show(window, text, "Ghostman", MessageBoxButton.OK, MessageBoxImage.Warning);
             // Saves through the normal close; restarts only if the close went ahead (ADR 0034, amendment point 2).
             account.Restart = () =>
             {

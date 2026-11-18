@@ -12,7 +12,7 @@ namespace Ghostman.Tests;
 
 class FakeSignIn(string? account = null) : ISignIn
 {
-    public string? Account { get; private set; } = account;
+    public string? Account { get; set; } = account;
     public Task SignInAsync() { Account ??= "someone@x.com"; Subject ??= SubjectOnSignIn; return Task.CompletedTask; }
     public Task<string> TokenAsync() => Account == null ? throw new NotSignedInException() : Task.FromResult("");
     public string Issuer => "https://login.example/";
@@ -20,8 +20,15 @@ class FakeSignIn(string? account = null) : ISignIn
     /// <summary>The subject the issuer names at the next sign-in.</summary>
     public string? SubjectOnSignIn { get; set; } = "auth0|1";
     public List<string> Remembered { get; } = new();
-    public void Remember(string sessionPath, IDeviceKeyStore keys) => Remembered.Add(sessionPath);
+    /// <summary>Writes the subject to the session file, so a later "process" can read who was signed in there.</summary>
+    public void Remember(string sessionPath, IDeviceKeyStore keys)
+    {
+        Remembered.Add(sessionPath);
+        File.WriteAllText(sessionPath, Subject);
+    }
     public void SignOut() => (Account, Subject) = (null, null);
+    public bool Revoked { get; private set; }
+    public Task SignOutAsync() { Revoked = true; SignOut(); return Task.CompletedTask; }
 }
 
 class MemStore(AppData data) : IAppDataStore

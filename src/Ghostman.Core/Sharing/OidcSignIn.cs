@@ -122,7 +122,7 @@ public class OidcSignIn : ISignIn
 
     // ---- the issuer ----
 
-    record Endpoints(string Authorize, string Token);
+    record Endpoints(string Authorize, string Token, string? Revoke);
 
     async Task<Endpoints> Discover()
     {
@@ -130,10 +130,35 @@ public class OidcSignIn : ISignIn
         using var res = await http.GetAsync(config.Issuer.TrimEnd('/') + "/.well-known/openid-configuration");
         res.EnsureSuccessStatusCode(); // an issuer that is down is "offline", not a refusal
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
-        var found = new Endpoints(Text(doc.RootElement, "authorization_endpoint") ?? "", Text(doc.RootElement, "token_endpoint") ?? "");
+        var found = new Endpoints(Text(doc.RootElement, "authorization_endpoint") ?? "", Text(doc.RootElement, "token_endpoint") ?? "",
+            Text(doc.RootElement, "revocation_endpoint"));
         // The code, the verifier and the refresh token go to these addresses: never over plain http.
         if (!Safe(found.Authorize) || !Safe(found.Token)) throw new SignInFailedException("The sign-in service did not name usable https addresses.");
+        if (found.Revoke != null && !Safe(found.Revoke)) found = found with { Revoke = null };
         return endpoints = found;
+    }
+
+    /// <summary>
+    /// Asks the issuer to revoke the refresh token (RFC 7009) when it offers that, then forgets the sign-in (ADR 0034,
+    /// point 9). Best effort: signing out offline, or from an issuer without revocation, still signs out here.
+    /// </summary>
+    public async Task SignOutAsync()
+    {
+        if (refreshToken is { } token)
+        {
+            try
+            {
+                if ((await Discover()).Revoke is { } revoke)
+                    using (await http.PostAsync(revoke, new FormUrlEncodedContent(new Dictionary<string, string>
+                           {
+                               ["token"] = token,
+                               ["token_type_hint"] = "refresh_token",
+                               ["client_id"] = config.ClientId,
+                           }))) { }
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or SignInFailedException) { }
+        }
+        Forget();
     }
 
     static bool Safe(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && SharingConfig.IsSafe(uri);

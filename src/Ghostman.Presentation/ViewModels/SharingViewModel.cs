@@ -32,6 +32,7 @@ public partial class SharingViewModel : ObservableObject
     readonly HashSet<string> lostAccess = new(); // shared collections the signed-in account cannot see right now
     readonly List<string> tooLarge = new();      // why the server refused a collection's push in the last sync (#68)
     bool syncing;
+    bool moving; // a sign-in is on its way to another profile: no sync here with its token (ADR 0034, point 1)
 
     [ObservableProperty]
     string status = "";
@@ -118,7 +119,7 @@ public partial class SharingViewModel : ObservableObject
     /// <summary>Pulls teammates' changes and pushes ours for every shared collection; also picks up collections shared with us. Never throws: problems show in <see cref="Status"/>.</summary>
     public async Task SyncAsync()
     {
-        if (client == null || signIn == null || syncing) return;
+        if (client == null || signIn == null || syncing || moving) return;
         if (!IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
         syncing = true;
         try
@@ -194,11 +195,20 @@ public partial class SharingViewModel : ObservableObject
     {
         try
         {
-            await signIn!.SignInAsync();
-            if (SignedIn?.Invoke() == true) return;
+            if (!await SignInHere()) return;
         }
         catch (Exception e) { Status = $"Sign-in failed: {e.Message}"; return; }
         await SyncAsync();
+    }
+
+    // Signs in, then lets the profiles take it: false when the window is leaving for the account's profile or the user cancelled.
+    async Task<bool> SignInHere()
+    {
+        await signIn!.SignInAsync();
+        if (SignedIn == null) return true;
+        moving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
+        try { return !SignedIn(); }
+        finally { moving = false; }
     }
 
     async Task ShareTarget()
@@ -257,8 +267,7 @@ public partial class SharingViewModel : ObservableObject
     async Task<bool> EnsureSignedIn()
     {
         if (IsSignedIn) return true;
-        await signIn!.SignInAsync();
-        if (SignedIn?.Invoke() == true) return false;
+        if (!await SignInHere()) return false;
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(Account));
         return IsSignedIn;

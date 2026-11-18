@@ -174,8 +174,11 @@ marked in the tree (and on an open tab until dismissed) with who made it (ADR 00
 
 2.3 is under way in three slices (ADR 0034, amendment of 2026-11-18). Slice (a) is done: profiles (`Profiles` in
 Core, `accounts.json`, `accounts\<key>\`), start-up opens the listed account, the local profile is never signed in,
-and signing in asks "copy or start empty" once, then restarts on the account's folder. Next: (b) sign out and
-switch account with the full invariant 11 test; (c) "Sign out everywhere".
+and signing in asks "copy or start empty" once, then restarts on the account's folder. Slice (b) is done: an account
+menu in the sidebar switches profile, adds an account and signs out (keep, or remove with a warning about unsynced
+shared changes; the refresh token is revoked where the issuer offers it; a removed folder is deleted by the next
+start). Invariant 11 is tested end to end. Left: (c) "Sign out everywhere", which needs the broker's management
+credentials on the server.
 
 Outcome: existing sharing works with a remembered sign-in and no config file.
 
@@ -281,7 +284,7 @@ per invariant, named `I01` to `I14`, run against the real engine and the real se
 | 4 | **Fails**, test skipped | A push whose answer is lost comes back as a conflict with itself. Closed by 3.2. |
 | 14 | **Fails**, test skipped | Fields this version does not know are dropped on a round trip. Closed by 3.2. |
 | 10 | Holds in the view models | Covered by the stale-tab tests in `SharingViewModelTests`; moves to the portable tests with 1.8. |
-| 11 | Not applicable yet | There are no accounts to switch between; test arrives with 1.5 and 2.x. |
+| 11 | Holds, tested | `AccountViewModelTests.I11_...`: local profile and two accounts through sign-in, sign-out (keep) and switch, each "start" a new view model on the profile `accounts.json` names. In Presentation.Tests because it needs the view models. |
 | 15 | Partly | Folder expansion is tested as never sent. Secret values are not separated yet; test arrives with 1.6 and 4.5. |
 
 A skipped test is un-skipped by the step that closes it; that step is not done while the test is skipped.
