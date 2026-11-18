@@ -194,7 +194,7 @@ public static class PostmanExporter
     {
         var enabled = r.Params.Where(p => p.Enabled && p.Key != "").Select(p => $"{p.Key}={p.Value}").ToList();
         w.WriteStartObject("url");
-        w.WriteString("raw", enabled.Count == 0 ? r.Url : r.Url + (r.Url.Contains('?') ? "&" : "?") + string.Join("&", enabled));
+        w.WriteString("raw", Http.RequestBuilder.AppendQuery(r.Url, string.Join("&", enabled)));
         if (r.Params.Count > 0)
         {
             w.WriteStartArray("query");
