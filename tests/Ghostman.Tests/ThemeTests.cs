@@ -112,6 +112,30 @@ public class ThemeTests
         GC.KeepAlive(dialog);
     });
 
+    [Theory]
+    [MemberData(nameof(Palettes))]
+    public void Send_button_font_color_on_hover_uses_theme_text_brush_in_all_themes(ThemeChoice palette) => UiHarness.InWindow((window, vm) =>
+    {
+        vm.Theme = palette;
+        UiHarness.Pump(window);
+
+        var send = (Button)window.FindName("SendButton");
+        Assert.NotNull(send);
+        Assert.Equal(Colors.White, ((SolidColorBrush)send.Foreground).Color);
+
+        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        send.SetValue(key, true);
+        UiHarness.Pump(window);
+
+        var expected = ((SolidColorBrush)window.FindResource("TextBrush")).Color;
+        Assert.Equal(expected, ((SolidColorBrush)send.Foreground).Color);
+
+        send.SetValue(key, false);
+        UiHarness.Pump(window);
+        Assert.Equal(Colors.White, ((SolidColorBrush)send.Foreground).Color);
+    });
+
     class Mem(AppData data) : IAppDataStore
     {
         public AppData Load() => data;
