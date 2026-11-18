@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Windows;
 using Ghostman.Core.Http;
@@ -14,14 +15,20 @@ namespace Ghostman;
 public partial class App : Application
 {
     DataLock? dataLock; // held until the process ends
+    bool restarting;
 
     /// <summary>Composition root: the only place that knows the concrete implementations.</summary>
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        // Profiles (ADR 0034): the account accounts.json names, else the local profile. GHOSTMAN_DATA names one
+        // data file instead and turns profiles off, so tests and QA runs can prepare a folder.
+        var profiles = Environment.GetEnvironmentVariable("GHOSTMAN_DATA") is { Length: > 0 } ? null : new Profiles(Profiles.DefaultRoot);
+        var profile = profiles?.Open;
+        var dataPath = profiles?.DataPath(profile) ?? JsonAppDataStore.DefaultPath;
+
         // One Ghostman per data file (ADR 0030): a second one would overwrite what this one saves.
-        var dataPath = JsonAppDataStore.DefaultPath;
         dataLock = DataLock.TryAcquire(dataPath);
         if (dataLock == null)
         {
@@ -30,6 +37,16 @@ public partial class App : Application
                 "Ghostman", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
+        }
+
+        // The sign-in is remembered next to the data it belongs to; the local profile is never signed in, and a
+        // session step 2.1 left there is dropped (ADR 0034, point 1 and amendment point 3).
+        string? session = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "session.json");
+        if (profiles != null && profile == null)
+        {
+            try { File.Delete(session); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            session = null;
         }
 
         // Hosts behind a bot check are sent through Edge's engine (ADR 0043); it keeps its profile next to the data.
@@ -41,19 +58,48 @@ public partial class App : Application
         // Sharing is optional: without a valid sharing.json the app stays purely local.
         ISharingClient? sharing = null;
         ISignIn? signIn = null;
+        AccountViewModel? account = null;
         var keys = new DpapiKeyStore(dataPath + ".key");
         if (SharingConfig.Load(SharingConfig.DefaultPath) is { } config)
         {
-            // The sign-in is remembered next to the data it belongs to (ADR 0034).
-            var session = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "session.json");
             var oidc = new OidcSignIn(config, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
                 url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), session, keys);
             signIn = oidc;
             var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
             sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
+            if (profiles != null) account = new AccountViewModel(profiles, profile, oidc, path => new DpapiKeyStore(path));
         }
 
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn);
-        new MainWindow(vm).Show();
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account);
+        var window = new MainWindow(vm);
+        if (account != null)
+        {
+            account.AskCopyLocal = () => MessageBox.Show(window,
+                "This account is new on this computer.\n\nYes: start it with a copy of your local collections and environments.\nNo: start it empty.\n\n"
+                + "Your local data stays as it is either way, and is what you see again when you are signed out.",
+                "Ghostman", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+            {
+                MessageBoxResult.Yes => true,
+                MessageBoxResult.No => false,
+                _ => null,
+            };
+            // Saves through the normal close; restarts only if the close went ahead (ADR 0034, amendment point 2).
+            account.Restart = () =>
+            {
+                foreach (var other in Windows.OfType<Window>().Where(w => w != window).ToList()) other.Close();
+                restarting = true;
+                window.Close();
+                restarting = !window.IsVisible;
+            };
+        }
+        window.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // The lock is let go before the new process starts, so it never meets its predecessor's lock.
+        dataLock?.Dispose();
+        if (restarting) Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false });
+        base.OnExit(e);
     }
 }
