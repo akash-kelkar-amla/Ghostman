@@ -18,7 +18,7 @@ public record IssuerSettings(string Issuer, string Audience, string SubjectClaim
     public static IssuerSettings Entra(string authority, string audience) => new(authority, audience, "oid", "email preferred_username", null);
 }
 
-/// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="SharedStore"/>.</summary>
+/// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
 public static class ServerApp
 {
     /// <summary>
@@ -26,7 +26,7 @@ public static class ServerApp
     /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,
     /// and refused if there is none. <paramref name="requiredScope"/>, if set, must be in the token's scp claim.
     /// </summary>
-    public static WebApplication Build(string[] args, SharedStore store, IReadOnlyList<IssuerSettings> issuers, Action<AuthenticationBuilder> auth, string? requiredScope = null)
+    public static WebApplication Build(string[] args, ISharedStore store, IReadOnlyList<IssuerSettings> issuers, Action<AuthenticationBuilder> auth, string? requiredScope = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);

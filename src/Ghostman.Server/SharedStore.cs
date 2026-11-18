@@ -5,32 +5,7 @@ using Ghostman.Core.Sharing;
 namespace Ghostman.Server;
 
 /// <summary>
-/// The signed-in caller, keyed by <see cref="Issuer"/> and <see cref="Subject"/> (ADR 0033, point 7). <see cref="Email"/> is
-/// an attribute: invites are addressed to it, and it can claim an invite only when the issuer says it is verified (point 8).
-/// </summary>
-public record User(string Issuer, string Subject, string Email, bool EmailVerified = true)
-{
-    /// <summary>The form an issuer is compared and stored in: "https://x/" and "https://x" are one issuer.</summary>
-    public static string NormIssuer(string issuer) => issuer.TrimEnd('/');
-}
-
-/// <summary>The caller may not do this (not a member, or not the owner). Mapped to 403/404 by the API.</summary>
-public class AccessDeniedException(string message) : Exception(message);
-
-/// <summary>Bad input, e.g. an empty name or a malformed address. Mapped to 400.</summary>
-public class InvalidInputException(string message) : Exception(message);
-
-/// <summary>A push would go over one of the <see cref="StoreLimits"/>. Mapped to 413.</summary>
-public class TooLargeException(string message) : Exception(message);
-
-/// <summary>Size caps in bytes of stored JSON: one request (saved responses included), one collection, the whole store (#68).</summary>
-public record StoreLimits(long MaxRequestBytes, long MaxCollectionBytes, long MaxStoreBytes)
-{
-    public static readonly StoreLimits Default = new(5_000_000, 50_000_000, 1_000_000_000);
-}
-
-/// <summary>
-/// All server rules in one place: membership, revisions, optimistic pushes (ADR 0020). One lock. Every change is
+/// The <see cref="ISharedStore"/> for development, self-hosting and fast tests: everything in memory under one lock. Every change is
 /// made on a copy, written to the JSON file, and only then swapped in, so a failed write (disk full, locked file)
 /// leaves the in-memory state exactly as it was and the caller's retry sees the same server it did the first time.
 /// <paramref name="path"/> null = memory only. A push that would go over <paramref name="limits"/> is refused whole;
@@ -38,7 +13,7 @@ public record StoreLimits(long MaxRequestBytes, long MaxCollectionBytes, long Ma
 /// <paramref name="legacyIssuer"/> stamps the seats of a store written before ADR 0033, which hold only an Entra object id
 /// (<c>Oid</c>), with that issuer as they load (point 10); required when the file has such seats.
 /// </summary>
-public class SharedStore(string? path = null, StoreLimits? limits = null, string? legacyIssuer = null)
+public class SharedStore(string? path = null, StoreLimits? limits = null, string? legacyIssuer = null) : ISharedStore
 {
     // A seat: Issuer + Subject once bound to a user, both null while it is an open invite to Email.
     class Person
@@ -106,7 +81,6 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         lock (gate) return Get(user, id).People.Select(p => new Member(p.Email, p.Role)).ToList();
     }
 
-    /// <summary>Removes the seat invited as <paramref name="email"/>; null removes the caller's own seat (leave), whatever address it was invited as.</summary>
     public void RemoveMember(User user, string id, string? email)
     {
         lock (gate)
@@ -135,10 +109,6 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         }
     }
 
-    /// <summary>
-    /// Applies each change whose base revision is still the server's for that request; the rest come back as conflicts
-    /// carrying the server's current version. A delete leaves a tombstone so other clients learn about it.
-    /// </summary>
     public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes)
     {
         lock (gate)

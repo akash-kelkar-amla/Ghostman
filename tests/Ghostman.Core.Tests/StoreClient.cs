@@ -9,7 +9,7 @@ namespace Ghostman.Tests;
 /// never share objects. <paramref name="store"/> is asked on every call, so the server can be restarted under a
 /// device. Faults are switched on by the test.
 /// </summary>
-class StoreClient(Func<SharedStore> store, User user) : ISharingClient
+class StoreClient(Func<ISharedStore> store, User user) : ISharingClient
 {
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     static T Wire<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, Web), Web)!;

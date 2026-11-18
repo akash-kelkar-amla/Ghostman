@@ -45,7 +45,7 @@ sealed class SyncSimulator : IDisposable
     readonly List<Device> devices = new();
     readonly List<string> trace = new();
     readonly HashSet<long> revisionsSeen = new();
-    SharedStore store;
+    ISharedStore store;
     long lastRevision;
     int counter;
 

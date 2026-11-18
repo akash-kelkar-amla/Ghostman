@@ -17,13 +17,13 @@ public class SyncInvariantsTests
     static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "bob@x.com");
     static readonly User Eve = new(TestAuth.Issuer, "oid-eve", "eve@x.com");
 
-    readonly SharedStore store = new();
+    readonly ISharedStore store = new SharedStore();
     readonly string id;
 
     public SyncInvariantsTests() => id = store.Create(Alice, "API");
 
     /// <summary>One device: its own copy of the collection and its own connection.</summary>
-    class Device(SharedStore store, string id, User user)
+    class Device(ISharedStore store, string id, User user)
     {
         public Collection Data { get; } = new() { Name = "API", SharedId = id };
         public StoreClient Net { get; } = new(() => store, user);
@@ -180,7 +180,7 @@ public class SyncInvariantsTests
             var col = s.Create(Alice, "API");
             var seen = new List<long>();
             long last = 0;
-            void Push(SharedStore to, params ItemChange[] changes)
+            void Push(ISharedStore to, params ItemChange[] changes)
             {
                 var result = to.Push(Alice, col, changes);
                 seen.AddRange(result.Accepted.Select(x => x.Revision));
