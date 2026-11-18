@@ -187,9 +187,16 @@ public partial class SharingViewModel : ObservableObject
     /// <summary>Starts a sync without waiting for it (after a save).</summary>
     public void SyncSoon() { _ = SyncAsync(); } // SyncAsync handles its own errors
 
+    /// <summary>Profiles (ADR 0034): after a sign-in, true when the window is leaving for the account's profile or the user cancelled. Null without profiles (GHOSTMAN_DATA).</summary>
+    public Func<bool>? SignedIn { get; set; }
+
     async Task SignIn()
     {
-        try { await signIn!.SignInAsync(); }
+        try
+        {
+            await signIn!.SignInAsync();
+            if (SignedIn?.Invoke() == true) return;
+        }
         catch (Exception e) { Status = $"Sign-in failed: {e.Message}"; return; }
         await SyncAsync();
     }
@@ -251,6 +258,7 @@ public partial class SharingViewModel : ObservableObject
     {
         if (IsSignedIn) return true;
         await signIn!.SignInAsync();
+        if (SignedIn?.Invoke() == true) return false;
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(Account));
         return IsSignedIn;

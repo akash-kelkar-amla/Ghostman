@@ -1,6 +1,6 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status: phases 0 and 1 are done; phase 2 is under way (steps 2.1, 2.2 and 2.5 done). Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status: phases 0 and 1 are done; phase 2 is under way (steps 2.1, 2.2 and 2.5 done, 2.3 under way). Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -171,6 +171,11 @@ adds the accept step.
 
 2.5 is done: invites wait for Accept or Decline in the sidebar, and a teammate's change to a request or folder is
 marked in the tree (and on an open tab until dismissed) with who made it (ADR 0033, amendment of 2026-11-18).
+
+2.3 is under way in three slices (ADR 0034, amendment of 2026-11-18). Slice (a) is done: profiles (`Profiles` in
+Core, `accounts.json`, `accounts\<key>\`), start-up opens the listed account, the local profile is never signed in,
+and signing in asks "copy or start empty" once, then restarts on the account's folder. Next: (b) sign out and
+switch account with the full invariant 11 test; (c) "Sign out everywhere".
 
 Outcome: existing sharing works with a remembered sign-in and no config file.
 

@@ -18,8 +18,10 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
 
-    public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null)
+    public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
+        AccountViewModel? account = null)
     {
+        Account = account;
         this.store = store;
         this.executor = executor;
         data = store.Load();
@@ -30,6 +32,7 @@ public partial class MainViewModel : ObservableObject
         Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
         Sharing = new(data.Collections, sharingClient, signIn);
+        if (account != null) Sharing.SignedIn = account.SignedIn;
         Cookies = new(executor.Cookies);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
@@ -76,6 +79,8 @@ public partial class MainViewModel : ObservableObject
     /// <summary>What {{variables}} the selected tab can use: environment, its collection, globals (ADR 0024).</summary>
     public VariablesViewModel Variables { get; }
     public SharingViewModel Sharing { get; }
+    /// <summary>Profiles and moving between them (ADR 0034); null when GHOSTMAN_DATA names the data file.</summary>
+    public AccountViewModel? Account { get; }
     public CookiesViewModel Cookies { get; }
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>

@@ -22,7 +22,7 @@ public class OidcSignIn : ISignIn
     readonly SharingConfig config;
     readonly HttpClient http;
     readonly Action<string> openBrowser;
-    readonly string sessionPath;
+    readonly string? sessionPath;
     readonly IDeviceKeyStore keys;
     readonly Func<DateTime> now;
     readonly int[] ports;
@@ -34,9 +34,9 @@ public class OidcSignIn : ISignIn
     Endpoints? endpoints;
 
     /// <param name="openBrowser">Opens a URL in the system browser; set by the front end.</param>
-    /// <param name="sessionPath">Where the sign-in is remembered, in the profile folder.</param>
+    /// <param name="sessionPath">Where the sign-in is remembered, in the profile folder; null remembers it nowhere (the local profile, ADR 0034 point 1).</param>
     /// <param name="wait">How long to wait for the browser to come back; five minutes by default.</param>
-    public OidcSignIn(SharingConfig config, HttpClient http, Action<string> openBrowser, string sessionPath, IDeviceKeyStore keys,
+    public OidcSignIn(SharingConfig config, HttpClient http, Action<string> openBrowser, string? sessionPath, IDeviceKeyStore keys,
         Func<DateTime>? now = null, int[]? ports = null, TimeSpan? wait = null)
     {
         (this.config, this.http, this.openBrowser, this.sessionPath, this.keys) = (config, http, openBrowser, sessionPath, keys);
@@ -47,6 +47,8 @@ public class OidcSignIn : ISignIn
     }
 
     public string? Account { get; private set; }
+    public string Issuer => config.Issuer;
+    public string? Subject => subject;
 
     /// <summary>The access token was refused by the server: the next <see cref="TokenAsync"/> renews it instead of handing it out again.</summary>
     public void Rejected() => accessToken = null;
@@ -274,7 +276,7 @@ public class OidcSignIn : ISignIn
     {
         try
         {
-            if (!File.Exists(sessionPath) || keys.Key() is not { } key) return;
+            if (sessionPath == null || !File.Exists(sessionPath) || keys.Key() is not { } key) return;
             var saved = JsonSerializer.Deserialize<Session>(File.ReadAllText(sessionPath));
             // Another issuer's session, or one written with another key (a copied folder), is simply "not signed in".
             if (saved == null || saved.Issuer != config.Issuer || new SecretCipher(key).Unprotect(saved.RefreshToken) is not { } token) return;
@@ -286,20 +288,28 @@ public class OidcSignIn : ISignIn
     // Without a device key nothing is written: the sign-in then lasts until the app closes (ADR 0034, point 3).
     void SaveSession()
     {
-        if (refreshToken == null || keys.Key() is not { } key) return;
+        if (sessionPath != null) Remember(sessionPath, keys);
+    }
+
+    public void Remember(string path, IDeviceKeyStore store)
+    {
+        if (refreshToken == null || store.Key() is not { } key) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(sessionPath))!);
-            var tmp = sessionPath + ".tmp";
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            var tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(new Session(config.Issuer, subject, Account, new SecretCipher(key).Protect(refreshToken))));
-            Storage.SafeMove.Over(tmp, sessionPath);
+            Storage.SafeMove.Over(tmp, path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still signed in for this run
     }
 
+    public void SignOut() => Forget();
+
     void Forget()
     {
         (refreshToken, accessToken, subject, Account) = (null, null, null, null);
+        if (sessionPath == null) return;
         try { File.Delete(sessionPath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

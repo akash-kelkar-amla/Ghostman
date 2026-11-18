@@ -53,6 +53,14 @@ public interface ISignIn
     Task SignInAsync();
     /// <summary>An access token without any prompt; throws <see cref="NotSignedInException"/> when the user has to sign in first.</summary>
     Task<string> TokenAsync();
+    /// <summary>The issuer of the signed-in account; with <see cref="Subject"/> it names the account's profile (ADR 0034).</summary>
+    string Issuer { get; }
+    /// <summary>The issuer's id for the signed-in account; null when nobody is signed in or the issuer did not say.</summary>
+    string? Subject { get; }
+    /// <summary>Writes the current sign-in to another profile's session file, encrypted with that profile's key.</summary>
+    void Remember(string sessionPath, Storage.IDeviceKeyStore keys);
+    /// <summary>Forgets the sign-in in this process and in its own session file.</summary>
+    void SignOut();
 }
 
 public class NotSignedInException() : Exception("Sign in to sync shared collections.");

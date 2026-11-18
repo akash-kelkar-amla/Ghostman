@@ -13,8 +13,15 @@ namespace Ghostman.Tests;
 class FakeSignIn(string? account = null) : ISignIn
 {
     public string? Account { get; private set; } = account;
-    public Task SignInAsync() { Account ??= "someone@x.com"; return Task.CompletedTask; }
+    public Task SignInAsync() { Account ??= "someone@x.com"; Subject ??= SubjectOnSignIn; return Task.CompletedTask; }
     public Task<string> TokenAsync() => Account == null ? throw new NotSignedInException() : Task.FromResult("");
+    public string Issuer => "https://login.example/";
+    public string? Subject { get; set; }
+    /// <summary>The subject the issuer names at the next sign-in.</summary>
+    public string? SubjectOnSignIn { get; set; } = "auth0|1";
+    public List<string> Remembered { get; } = new();
+    public void Remember(string sessionPath, IDeviceKeyStore keys) => Remembered.Add(sessionPath);
+    public void SignOut() => (Account, Subject) = (null, null);
 }
 
 class MemStore(AppData data) : IAppDataStore

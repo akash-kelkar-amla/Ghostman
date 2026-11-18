@@ -214,6 +214,45 @@ public class OidcSignInTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Session_NoPath_IsRememberedNowhere()
+    {
+        // The local profile is never signed in (ADR 0034, point 1): a sign-in there lives in memory until it moves.
+        var signIn = new OidcSignIn(Config(), new HttpClient(), issuer.Approve, null, TestKeys.Fixed, () => clock, [0], TimeSpan.FromSeconds(20));
+
+        await signIn.SignInAsync();
+
+        Assert.Empty(Directory.GetFiles(dir));
+        Assert.Equal("auth0|1", signIn.Subject);
+    }
+
+    [Fact]
+    public async Task Remember_WritesTheSessionForAnotherProfileWithItsKey()
+    {
+        var signIn = new OidcSignIn(Config(), new HttpClient(), issuer.Approve, null, TestKeys.Fixed, () => clock, [0], TimeSpan.FromSeconds(20));
+        await signIn.SignInAsync();
+
+        signIn.Remember(SessionPath, TestKeys.Other);
+
+        var there = SignIn(keys: TestKeys.Other, browser: _ => throw new InvalidOperationException("no browser on restart"));
+        Assert.Equal("ann@example.com", there.Account);
+        Assert.Equal("at-2", await there.TokenAsync());
+    }
+
+    [Fact]
+    public async Task SignOut_ForgetsInMemoryAndOnDisk()
+    {
+        var signIn = SignIn();
+        await signIn.SignInAsync();
+
+        signIn.SignOut();
+
+        Assert.Null(signIn.Account);
+        Assert.Null(signIn.Subject);
+        Assert.False(File.Exists(SessionPath));
+        await Assert.ThrowsAsync<NotSignedInException>(signIn.TokenAsync);
+    }
+
+    [Fact]
     public void Session_DamagedFile_ReadsAsSignedOut()
     {
         File.WriteAllText(SessionPath, "{ nope");

@@ -128,3 +128,25 @@ The plan also asks for "a device list on the server so a lost device can be revo
 - Sign out everywhere, against the real tenant: a second device's next refresh is refused.
 - Real window, through `GHOSTMAN_DATA` folders: start signed in, restart and still signed in without a
   browser; sign out with keep and with remove; the unsynced-changes warning.
+
+## Amendment (2026-11-18): delivery details for plan step 2.3
+Settled while slicing step 2.3; points 1 to 11 are unchanged.
+
+1. **Folder key.** The first 32 lowercase hex characters of SHA-256 over the UTF-8 bytes of
+   `issuer + "\n" + subject`, with the issuer exactly as configured (the same string the server compares).
+   A test pins the value, so a folder never moves because of a code change.
+2. **Restart hand-off.** The process that restarts saves through the normal window close, releases its lock
+   and only then starts the new process, so the new one never meets its own predecessor's lock. If the close
+   is cancelled (a failed save the user chose not to discard), nothing restarts.
+3. **A `session.json` beside the local profile**, written by step 2.1 before profiles existed, is deleted at
+   start: the local profile is never signed in (point 1). The user signs in once more and chooses "Copy my
+   local data", which brings their shared collections along. Copying never takes a `session.json`.
+4. **`GHOSTMAN_HOME`** names the folder that holds the local profile, `accounts.json` and `accounts\`
+   (default `%APPDATA%\Ghostman`). It exists so tests and QA can drive profile selection, sign-in and
+   switching in the real window without touching the user's folders. `GHOSTMAN_DATA` keeps its meaning and
+   wins over it (point 5).
+5. **Signing in from an account profile as someone else** is the same as signing in from the local profile:
+   the app moves to that account's folder. Signing in again as the same account stays where it is.
+6. **Slices.** (a) profiles, start-up selection and sign-in into an account folder; (b) sign out (keep or
+   remove, with the deferred delete of point 9) and switch account, with the full invariant 11 test;
+   (c) "Sign out everywhere" once the server holds the broker's management credentials.
