@@ -1,6 +1,6 @@
 # ADR 0046: Server storage engine: PostgreSQL
 
-Status: proposed
+Status: accepted (2026-11-18; plan step 3.1)
 
 ## Context
 `Ghostman.Server` keeps every shared collection in one JSON file (`SharedStore`): the whole store lives in memory under

@@ -90,7 +90,7 @@ and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file
   by "Sign out everywhere" (ADR 0034). A per-device list is deferred (R6).
 
 **Server (hosted)**
-- One row per item in a relational database (PostgreSQL proposed; ADR 0039), every query scoped by scope id and
+- One row per item in a relational database (PostgreSQL, ADR 0046), every query scoped by scope id and
   membership. The copy-on-write rules and size caps in `SharedStore` carry over; the single file does not.
 - Per-user and per-scope quotas, rate limiting (in-box ASP.NET Core limiter), structured logs without request
   bodies, metrics, health endpoint, append-only audit of sign-ins, membership changes and deletes.
@@ -168,7 +168,7 @@ Outcome: existing sharing works with a remembered sign-in and no config file.
 ### Phase 3: hosted server
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|
-| 3.1 | Database-backed store, one row per item, behind the current store rules; migration of the JSON store | L | - | 0039 |
+| 3.1 | Database-backed store, one row per item, behind the current store rules; migration of the JSON store | L | - | 0046 |
 | 3.2 | `/v1` routes, idempotent push, protocol and schema version negotiation | M | 3.1 | 0038 |
 | 3.3 | Quotas, rate limits, audit, logs without bodies, metrics, health | M | 3.1 | 0040 |
 | 3.4 | Encryption at rest, backups, restore drill, kill switch, deployment | L | 3.1 | 0040 |
