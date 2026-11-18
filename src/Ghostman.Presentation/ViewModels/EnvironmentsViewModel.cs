@@ -34,7 +34,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         RemoveCommand = DeleteCommand;
         RenameCommand = new(o => Rename(o as EnvironmentSet));
         NewEnvironmentCommand = new(NewEnvironment);
-        EditCommand = new(() => EditRequested?.Invoke());
+        EditCommand = new(o => Edit(o as EnvironmentSet));
         GlobalsCommand = new(() => GlobalsRequested?.Invoke());
         ImportCommand = new(Import);
         ExportCommand = new(o => Export(o as EnvironmentSet));
@@ -66,7 +66,7 @@ public partial class EnvironmentsViewModel : ObservableObject
     public RelayCommand<object?> RenameCommand { get; }
     /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
     public RelayCommand NewEnvironmentCommand { get; }
-    public RelayCommand EditCommand { get; }
+    public RelayCommand<object?> EditCommand { get; }
     public RelayCommand ImportCommand { get; }
     public RelayCommand<object?> ExportCommand { get; }
 
@@ -94,6 +94,14 @@ public partial class EnvironmentsViewModel : ObservableObject
 
     /// <summary>Set by the view to show the editor dialog; null when tested headlessly.</summary>
     public Action? EditRequested { get; set; }
+
+    /// <summary>Opens the environment editor dialog, preselecting the target or active environment if one exists.</summary>
+    public void Edit(EnvironmentSet? target = null)
+    {
+        var env = target ?? Selected;
+        Editing = env != null && Items.Contains(env) ? env : null;
+        EditRequested?.Invoke();
+    }
 
     void NewEnvironment()
     {

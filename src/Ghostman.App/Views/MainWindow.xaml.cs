@@ -224,7 +224,7 @@ public partial class MainWindow : Window
     void QuickLookEditEnvironment_Click(object sender, RoutedEventArgs e)
     {
         QuickLookPopup.IsOpen = false;
-        vm.Environments.EditCommand.Execute(null);
+        vm.Environments.EditCommand.Execute(vm.Environments.Selected);
     }
 
     void QuickLookEditCollection_Click(object sender, RoutedEventArgs e)

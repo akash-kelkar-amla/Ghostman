@@ -95,4 +95,38 @@ public class QuickLookPopupTests
         UiHarness.Pump(window);
         Assert.False(popup.IsOpen);
     });
+
+    [Fact]
+    public void QuickLookPopup_EditEnvironment_PreselectsEnvironmentAndClosesPopup() => UiHarness.InWindow((window, vm) =>
+    {
+        var env1 = new EnvironmentSet { Name = "Development" };
+        var env2 = new EnvironmentSet { Name = "Staging" };
+        vm.Environments.Items.Add(env1);
+        vm.Environments.Items.Add(env2);
+        vm.Environments.Selected = env2;
+
+        var editRequestedCalled = false;
+        vm.Environments.EditRequested = () => editRequestedCalled = true;
+
+        var btn = (Button)window.FindName("QuickLookButton");
+        var popup = (Popup)window.FindName("QuickLookPopup");
+        Assert.NotNull(btn);
+        Assert.NotNull(popup);
+
+        // Open quick look popup
+        btn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        UiHarness.Pump(window);
+        Assert.True(popup.IsOpen);
+
+        // Click Edit on active environment
+        var editBtn = (Button)window.FindName("QuickLookEditEnvironmentButton");
+        Assert.NotNull(editBtn);
+        editBtn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        UiHarness.Pump(window);
+
+        // Verify popup is closed and the active environment is preselected
+        Assert.False(popup.IsOpen);
+        Assert.True(editRequestedCalled);
+        Assert.Same(env2, vm.Environments.Editing);
+    });
 }

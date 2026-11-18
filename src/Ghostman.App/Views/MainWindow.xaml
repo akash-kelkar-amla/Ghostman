@@ -174,7 +174,7 @@
                             <StackPanel>
                                 <!-- Section 1: Active Environment -->
                                 <DockPanel Margin="0,0,0,4">
-                                    <Button Style="{DynamicResource QuietButton}" Content="Edit" DockPanel.Dock="Right"
+                                    <Button x:Name="QuickLookEditEnvironmentButton" Style="{DynamicResource QuietButton}" Content="Edit" DockPanel.Dock="Right"
                                             Padding="4,0" FontSize="11" Foreground="{DynamicResource AccentBrush}"
                                             AutomationProperties.Name="Edit active environment"
                                             Click="QuickLookEditEnvironment_Click"/>

@@ -212,4 +212,62 @@ public class EnvironmentsViewModelTests
 
         Assert.Equal("staging.postman_environment.json", exportedFile);
     }
+
+    [Fact]
+    public void Edit_command_preselects_active_environment_when_parameter_is_null()
+    {
+        var vm = Vm();
+        var editRequested = false;
+        vm.EditRequested += () => editRequested = true;
+        vm.Editing = null;
+
+        vm.EditCommand.Execute(null);
+
+        Assert.Equal("local", vm.Editing?.Name);
+        Assert.True(editRequested);
+    }
+
+    [Fact]
+    public void Edit_command_preselects_specified_target_environment()
+    {
+        var vm = Vm();
+        var env2 = new EnvironmentSet { Name = "staging" };
+        vm.Items.Add(env2);
+        var editRequested = false;
+        vm.EditRequested += () => editRequested = true;
+
+        vm.EditCommand.Execute(env2);
+
+        Assert.Equal("staging", vm.Editing?.Name);
+        Assert.True(editRequested);
+    }
+
+    [Fact]
+    public void Edit_command_clears_editing_when_target_not_in_items()
+    {
+        var vm = Vm();
+        var stranger = new EnvironmentSet { Name = "alien" };
+        vm.Editing = vm.Items[0];
+        var editRequested = false;
+        vm.EditRequested += () => editRequested = true;
+
+        vm.EditCommand.Execute(stranger);
+
+        Assert.Null(vm.Editing);
+        Assert.True(editRequested);
+    }
+
+    [Fact]
+    public void Edit_command_clears_editing_when_no_active_environment_and_parameter_is_null()
+    {
+        var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { new() { Name = "env1" } }, null);
+        vm.Editing = vm.Items[0];
+        var editRequested = false;
+        vm.EditRequested += () => editRequested = true;
+
+        vm.EditCommand.Execute(null);
+
+        Assert.Null(vm.Editing);
+        Assert.True(editRequested);
+    }
 }

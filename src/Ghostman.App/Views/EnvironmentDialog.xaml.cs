@@ -14,6 +14,11 @@ public partial class EnvironmentDialog : Window
         InitializeComponent();
         Ghostman.Mvvm.ThemeManager.Attach(this);
         DataContext = vm;
+        Loaded += (_, _) =>
+        {
+            if (List.SelectedItem != null)
+                List.ScrollIntoView(List.SelectedItem);
+        };
     }
 
     void List_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
