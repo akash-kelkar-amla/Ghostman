@@ -15,6 +15,9 @@ class FakeServer : ISharingClient
     public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => throw new NotSupportedException();
     public Task RemoveMemberAsync(string collectionId, string email) => throw new NotSupportedException();
     public Task DeleteAsync(string collectionId) => throw new NotSupportedException();
+    public Task<IReadOnlyList<Invitation>> InvitationsAsync() => throw new NotSupportedException();
+    public Task AcceptAsync(string collectionId) => throw new NotSupportedException();
+    public Task DeclineAsync(string collectionId) => throw new NotSupportedException();
 
     public Task<ChangeSet> PullAsync(string collectionId, long since) =>
         Task.FromResult(new ChangeSet(rev, items.Where(i => i.Value.Rev > since)
@@ -235,6 +238,9 @@ public class CollectionSyncTests
         public Task<IReadOnlyList<Member>> MembersAsync(string c) => inner.MembersAsync(c);
         public Task RemoveMemberAsync(string c, string e) => inner.RemoveMemberAsync(c, e);
         public Task DeleteAsync(string c) => inner.DeleteAsync(c);
+        public Task<IReadOnlyList<Invitation>> InvitationsAsync() => inner.InvitationsAsync();
+        public Task AcceptAsync(string c) => inner.AcceptAsync(c);
+        public Task DeclineAsync(string c) => inner.DeclineAsync(c);
         public async Task<ChangeSet> PullAsync(string c, long since) { var r = await inner.PullAsync(c, since); await afterPull(); return r; }
         public async Task<PushResult> PushAsync(string c, IReadOnlyList<ItemChange> ch) { var r = await inner.PushAsync(c, ch); afterPush?.Invoke(); return r; }
     }

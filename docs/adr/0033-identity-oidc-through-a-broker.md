@@ -140,3 +140,16 @@ network call (plan principle 1); the server must not depend on which broker stan
 - Real window: sign in against the real tenant with each of the three providers; share, invite, accept, sync.
 - Sync invariant 6 (a user never receives data they are not a member of) is extended with the pending-invite
   case in `SyncInvariantsTests`.
+
+## Amendment (2026-11-18): the accept step and the "changed by" marker (plan step 2.5, #65)
+- **Invites (point 9) as built.** An open seat stores the inviting owner's address. `GET /invitations` lists open
+  seats for the caller's verified address in collections they are not a member of; `POST /invitations/{id}/accept`
+  binds the seat; `DELETE /invitations/{id}` declines (removes it). Both answer 404 "No such invite." for anyone
+  else. Members see an open seat with role `invited`. Seats that were never used before ADR 0033 load as invites
+  (point 10).
+- **"Changed by".** Every accepted push records the pusher's seat address on the item (`RemoteItem.UpdatedBy`;
+  `items.updated_by` in ADR 0046). When a pull changes or adds a request or folder on a collection that had
+  synced before, the client sets a local `ChangedBy` on it: saved in `data.json`, never pushed, not part of the
+  content hash. The tree marks such items; an open request tab shows who changed it until **Dismiss**; selecting a
+  folder clears its mark. Tabs still reload a teammate's change when they have no unsaved edits, as before.
+- Not done here: a per-change diff, and holding back a reload of a tab that was sent or has focus (#65 ideas).

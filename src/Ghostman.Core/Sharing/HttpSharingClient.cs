@@ -27,6 +27,15 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     public async Task DeleteAsync(string collectionId) =>
         await Send(HttpMethod.Delete, $"collections/{Uri.EscapeDataString(collectionId)}");
 
+    public async Task<IReadOnlyList<Invitation>> InvitationsAsync() =>
+        await Read<List<Invitation>>(await Send(HttpMethod.Get, "invitations"));
+
+    public async Task AcceptAsync(string collectionId) =>
+        await Send(HttpMethod.Post, $"invitations/{Uri.EscapeDataString(collectionId)}/accept");
+
+    public async Task DeclineAsync(string collectionId) =>
+        await Send(HttpMethod.Delete, $"invitations/{Uri.EscapeDataString(collectionId)}");
+
     public async Task<ChangeSet> PullAsync(string collectionId, long since) =>
         await Read<ChangeSet>(await Send(HttpMethod.Get, $"collections/{Uri.EscapeDataString(collectionId)}/changes?since={since}"));
 

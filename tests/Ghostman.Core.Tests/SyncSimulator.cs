@@ -60,6 +60,7 @@ sealed class SyncSimulator : IDisposable
         store = new SharedStore(file);
         id = store.Create(Alice, "API");
         store.Invite(Alice, id, Bob.Email);
+        store.Accept(Bob, id);
         for (var i = 0; i < deviceCount; i++)
         {
             var d = new Device($"d{i}", new StoreClient(() => store, i == deviceCount - 1 ? Bob : Alice), id);

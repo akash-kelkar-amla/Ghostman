@@ -11,4 +11,9 @@ public interface ISyncItem
     string SyncedHash { get; set; }
     /// <summary>Hash of everything that is shared (sync bookkeeping and local UI state excluded).</summary>
     string ContentHash();
+    /// <summary>
+    /// Who last changed this here through a pull, until the user has seen it (#65); null when there is nothing to show.
+    /// Local only: saved with the data, never synced, not part of <see cref="ContentHash"/>.
+    /// </summary>
+    string? ChangedBy { get; set; }
 }

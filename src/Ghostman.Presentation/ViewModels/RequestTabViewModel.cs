@@ -70,6 +70,7 @@ public partial class RequestTabViewModel : ObservableObject
             staleBefore = false;
             baseline = Snapshot();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ChangedBy));
             OnPropertyChanged(nameof(SavedResponses));
             OnPropertyChanged(nameof(IsDirty));
         }
@@ -77,6 +78,7 @@ public partial class RequestTabViewModel : ObservableObject
 
     void OnOriginPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
     {
+        if (e?.PropertyName is nameof(RequestDef.ChangedBy) or "" or null) OnPropertyChanged(nameof(ChangedBy));
         if (origin != null && e?.PropertyName is nameof(RequestDef.FolderId) or "" or null)
         {
             Editor.Request.FolderId = origin.FolderId;
@@ -90,6 +92,16 @@ public partial class RequestTabViewModel : ObservableObject
         if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
         if (example != null) example.PropertyChanged -= OnExampleRenamed;
     }
+
+    /// <summary>
+    /// Who changed the stored request through a sync since the user last saw it (#65); the tab shows it until dismissed.
+    /// Null when there is nothing to show.
+    /// </summary>
+    public string? ChangedBy => origin?.ChangedBy;
+
+    /// <summary>The user has seen the teammate's change: the tab and the tree stop showing it.</summary>
+    public RelayCommand DismissChangeCommand => dismissChange ??= new(() => { if (origin != null) origin.ChangedBy = null; });
+    RelayCommand? dismissChange;
 
     /// <summary>True when a teammate's change was pulled into the stored request after this tab took it, so saving would replace that change.</summary>
     public bool IsStale => origin != null && (staleBefore || origin.PullCount != seenPulls);

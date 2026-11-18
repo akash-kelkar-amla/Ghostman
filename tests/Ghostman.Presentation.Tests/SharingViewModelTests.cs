@@ -78,7 +78,50 @@ public class SharingViewModelTests : IAsyncLifetime
 
         var bob = Someone("bob");
         await bob.Vm.SyncAsync();
+        await bob.Vm.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Invitations)); // accepting syncs
         return (alice, bob);
+    }
+
+    [Fact]
+    public async Task An_invite_waits_for_an_answer_and_nothing_of_the_collection_arrives_before_it()
+    {
+        var alice = Someone("alice", Local("API", "http://x/1"));
+        alice.Vm.Open(alice.Items[0]);
+        alice.Vm.ShareCommand.Execute(null);
+        await Eventually(() => alice.Items[0].IsShared && alice.Items[0].Requests[0].Revision > 0);
+        alice.Vm.NewInvite = "bob@x.com";
+        alice.Vm.InviteCommand.Execute(null);
+        await Eventually(() => alice.Vm.Members.Count == 2);
+        var bob = Someone("bob");
+
+        await bob.Vm.SyncAsync();
+
+        Assert.Empty(bob.Items);
+        var invite = Assert.Single(bob.Vm.Invitations);
+        Assert.Equal(("API", "alice@x.com"), (invite.Name, invite.InvitedBy));
+        Assert.Equal("invited", alice.Vm.Members.Single(m => m.Email == "bob@x.com").Role);
+
+        await bob.Vm.DeclineCommand.ExecuteAsync(invite);
+        await bob.Vm.SyncAsync();
+
+        Assert.Empty(bob.Vm.Invitations);
+        Assert.Empty(bob.Items);
+    }
+
+    [Fact]
+    public async Task A_teammates_change_marks_the_open_tab_until_dismissed()
+    {
+        var (alice, bob) = await Collaborating();
+        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => { }, alice.Shared.Requests[0], alice.Shared.Requests[0]);
+
+        bob.Shared.Requests[0].Url = "http://x/evil";
+        await bob.Vm.SyncAsync();
+        await alice.Vm.SyncAsync();
+
+        Assert.Equal("bob@x.com", tab.ChangedBy);
+        tab.DismissChangeCommand.Execute(null);
+        Assert.Null(tab.ChangedBy);
+        Assert.Null(alice.Shared.Requests[0].ChangedBy); // the tree mark goes too
     }
 
     [Fact]
@@ -257,6 +300,8 @@ public class SharingViewModelTests : IAsyncLifetime
         alice.Vm.NewInvite = "bob@x.com";
         alice.Vm.InviteCommand.Execute(null);
         await Eventually(() => alice.Vm.Members.Count == 2);
+        await bob.Vm.SyncAsync();
+        await bob.Vm.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Invitations));
         await bob.Vm.SyncAsync();
         await alice.Vm.SyncAsync();
 

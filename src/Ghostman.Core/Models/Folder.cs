@@ -57,6 +57,16 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
     public long Revision { get; set; }
     public string SyncedHash { get; set; } = "";
 
+    string? changedBy;
+
+    /// <inheritdoc/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChangedBy
+    {
+        get => changedBy;
+        set { if (changedBy != value) { changedBy = value; Raise(nameof(ChangedBy)); } }
+    }
+
     /// <summary>What the tree shows inside this folder (subfolders, then requests). Derived, not saved.</summary>
     [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 

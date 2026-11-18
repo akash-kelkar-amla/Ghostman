@@ -35,6 +35,16 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>How many times a pull changed this stored request (not saved). A tab compares it with the value it saw to tell that its copy is out of date.</summary>
     [JsonIgnore] public int PullCount { get; set; }
 
+    string? changedBy;
+
+    /// <inheritdoc/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChangedBy
+    {
+        get => changedBy;
+        set { if (changedBy != value) { changedBy = value; PropertyChanged?.Invoke(this, new(nameof(ChangedBy))); } }
+    }
+
     string? folderId;
 
     /// <summary>The folder this request sits in (null = directly in the collection). Part of the shared content, so moving a request syncs.</summary>
@@ -212,6 +222,8 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
                             if (prop.Name == nameof(Revision)) prop.Get = _ => 0L;
                             else if (prop.Name == nameof(SyncedHash)) prop.Get = _ => string.Empty;
                         }
+                        for (var i = type.Properties.Count - 1; i >= 0; i--)
+                            if (type.Properties[i].Name == nameof(ChangedBy)) type.Properties.RemoveAt(i); // local marker, not content
                     }
                 },
             },

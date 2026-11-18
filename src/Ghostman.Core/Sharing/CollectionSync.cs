@@ -86,6 +86,7 @@ public static class CollectionSync
 
     static void Pull(Collection c, ChangeSet changes)
     {
+        var mark = c.SyncRevision > 0; // the first pull of a collection just joined is its content, not a teammate's change
         foreach (var item in changes.Items)
         {
             var tombstone = item.Request == null && item.Folder == null;
@@ -93,13 +94,16 @@ public static class CollectionSync
             var local = Find(c, item.Id);
             if (local != null && IsDirty(local)) continue;                          // local edit wins the pull; the push then reports the conflict
             if (local == null && c.PendingDeletes.Any(d => d.Id == item.Id)) continue; // so does a local delete: no resurrecting it
-            Apply(c, item, local);
+            Apply(c, item, local, mark);
         }
         c.SyncRevision = changes.Revision;
     }
 
-    /// <summary>Puts a server version in place of <paramref name="local"/> (null = none yet); an item with neither request nor folder means deleted.</summary>
-    static void Apply(Collection c, RemoteItem item, ISyncItem? local)
+    /// <summary>
+    /// Puts a server version in place of <paramref name="local"/> (null = none yet); an item with neither request nor folder
+    /// means deleted. With <paramref name="mark"/>, a change to what was here is flagged with who made it (#65).
+    /// </summary>
+    static void Apply(Collection c, RemoteItem item, ISyncItem? local, bool mark = false)
     {
         if (item.Request == null && item.Folder == null)
         {
@@ -123,6 +127,7 @@ public static class CollectionSync
         stored.Id = item.Id;
         stored.Revision = item.Revision;
         stored.SyncedHash = stored.ContentHash();
+        if (mark && stored.SyncedHash != was) stored.ChangedBy = string.IsNullOrEmpty(item.UpdatedBy) ? "a teammate" : item.UpdatedBy;
         if (stored is RequestDef changed && local is RequestDef && stored.SyncedHash != was) changed.PullCount++; // tabs editing an older copy are now stale
     }
 

@@ -114,6 +114,8 @@ public class SharingCoreTests : IDisposable
         var id = s.Create(alice, "API");
         s.Invite(alice, id, bob.Email);
         s.Invite(alice, id, eve.Email);
+        s.Accept(bob, id);
+        s.Accept(eve, id);
 
         Assert.Throws<AccessDeniedException>(() => s.RemoveMember(bob, id, eve.Email));
         s.RemoveMember(bob, id, bob.Email);

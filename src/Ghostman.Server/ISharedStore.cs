@@ -8,8 +8,8 @@ namespace Ghostman.Server;
 /// <list type="bullet">
 /// <item>A collection the caller is not a member of does not exist for them: <see cref="AccessDeniedException"/> "No such
 /// collection." (404); an owner-only action by an editor is "Only the owner can do that." (403).</item>
-/// <item>A member is matched by <see cref="User.Issuer"/> and <see cref="User.Subject"/>; an open invite is bound to the first
-/// caller whose verified address matches it.</item>
+/// <item>A member is matched by <see cref="User.Issuer"/> and <see cref="User.Subject"/> only. An invite is an open seat for an
+/// address: it gives nothing until a caller whose verified address matches accepts it, which binds it to them.</item>
 /// <item>Revisions per collection only go up and are never reused, across restarts too.</item>
 /// <item>A refused or failed call changes nothing: bad input, a cap, a conflict-only push, a write that fails.</item>
 /// </list>
@@ -25,7 +25,17 @@ public interface ISharedStore
     /// <summary>Owner only: opens a seat for <paramref name="email"/>; inviting a present address again does nothing.</summary>
     void Invite(User user, string id, string email);
 
+    /// <summary>Everyone with a seat; an invite not accepted yet has role "invited".</summary>
     IReadOnlyList<Member> Members(User user, string id);
+
+    /// <summary>Open invites to the caller's address, if it is verified, in collections the caller is not a member of yet.</summary>
+    IReadOnlyList<Invitation> Invitations(User user);
+
+    /// <summary>Binds the open invite to the caller; "No such invite." (404) when there is none for their verified address. Accepting as a member does nothing.</summary>
+    void Accept(User user, string id);
+
+    /// <summary>Removes the open invite to the caller's verified address; "No such invite." (404) when there is none.</summary>
+    void Decline(User user, string id);
 
     /// <summary>
     /// Owner only: removes the seat invited as <paramref name="email"/>. Null removes the caller's own seat (leave), whatever
@@ -40,7 +50,8 @@ public interface ISharedStore
     ChangeSet Pull(User user, string id, long since);
 
     /// <summary>
-    /// Applies each change whose base revision is still the server's for that item, each with the next revision; the rest
+    /// Applies each change whose base revision is still the server's for that item, each with the next revision and the
+    /// caller's seat address as <see cref="RemoteItem.UpdatedBy"/>; the rest
     /// come back as conflicts carrying the server's current version. A delete leaves a tombstone so other clients learn
     /// about it. A push over a <see cref="StoreLimits"/> cap is refused whole (<see cref="TooLargeException"/>), unless it
     /// does not grow what is over the cap.
