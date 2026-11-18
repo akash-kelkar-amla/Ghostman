@@ -181,6 +181,8 @@ Outcome: existing sharing works with a remembered sign-in and no config file.
 | 3.5 | Account export and delete; terms of service and privacy policy published | M | 2.2, 3.1 | 0040 |
 | 3.6 | Tombstone compaction and full-resync path | M | 3.2 | 0038 |
 
+3.1 has started: `ISharedStore` is extracted (ADR 0046, delivery step 1). Next is `PgSharedStore` (step 2).
+
 ### Phase 4: personal sync
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|

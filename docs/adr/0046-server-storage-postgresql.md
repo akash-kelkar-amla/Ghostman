@@ -115,7 +115,7 @@ later collections, environments and globals) that Core already serializes as JSO
   less contention; a very busy shared collection would need batching before it needs anything else.
 
 ## Delivery plan (separate PRs)
-1. `ISharedStore` extracted from `SharedStore`; tests and invariants run through the interface. No behaviour change.
+1. `ISharedStore` extracted from `SharedStore`; tests and invariants run through the interface. No behaviour change. **Done:** `ISharedStore.cs` holds the interface and the types both stores share (`User`, the store exceptions, `StoreLimits`).
 2. `PgSharedStore` with the schema, migrations, push and pull transactions, caps and pinning; invariant tests green
    against both stores.
 3. Import command for the JSON store; audit and push receipts land with plan steps 3.2 and 3.3.

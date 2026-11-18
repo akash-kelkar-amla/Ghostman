@@ -13,7 +13,7 @@ public class SharedStoreTests
     static RequestDef Req(string id, string url = "http://x") => new() { Id = id, Name = id, Url = url };
     static ItemChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
 
-    static (SharedStore, string) Shared()
+    static (ISharedStore, string) Shared()
     {
         var s = new SharedStore();
         return (s, s.Create(Alice, "API"));

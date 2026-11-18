@@ -1,0 +1,74 @@
+using Ghostman.Core.Sharing;
+
+namespace Ghostman.Server;
+
+/// <summary>
+/// The sharing server's rules (ADR 0020), which every store keeps the same way (ADR 0046, point 8): <see cref="SharedStore"/>
+/// in memory or a JSON file, and later a PostgreSQL store. The store tests and the sync invariants are the contract.
+/// <list type="bullet">
+/// <item>A collection the caller is not a member of does not exist for them: <see cref="AccessDeniedException"/> "No such
+/// collection." (404); an owner-only action by an editor is "Only the owner can do that." (403).</item>
+/// <item>A member is matched by <see cref="User.Issuer"/> and <see cref="User.Subject"/>; an open invite is bound to the first
+/// caller whose verified address matches it.</item>
+/// <item>Revisions per collection only go up and are never reused, across restarts too.</item>
+/// <item>A refused or failed call changes nothing: bad input, a cap, a conflict-only push, a write that fails.</item>
+/// </list>
+/// </summary>
+public interface ISharedStore
+{
+    /// <summary>Creates a collection owned by the caller and returns its id.</summary>
+    string Create(User user, string name);
+
+    /// <summary>The collections the caller is a member of, with their role in each.</summary>
+    IReadOnlyList<SharedCollectionInfo> List(User user);
+
+    /// <summary>Owner only: opens a seat for <paramref name="email"/>; inviting a present address again does nothing.</summary>
+    void Invite(User user, string id, string email);
+
+    IReadOnlyList<Member> Members(User user, string id);
+
+    /// <summary>
+    /// Owner only: removes the seat invited as <paramref name="email"/>. Null removes the caller's own seat (leave), whatever
+    /// address it was invited as. The owner's seat cannot be removed.
+    /// </summary>
+    void RemoveMember(User user, string id, string? email);
+
+    /// <summary>Owner only: deletes the collection for everyone.</summary>
+    void Delete(User user, string id);
+
+    /// <summary>The collection's revision and every item (tombstones included) changed after <paramref name="since"/>.</summary>
+    ChangeSet Pull(User user, string id, long since);
+
+    /// <summary>
+    /// Applies each change whose base revision is still the server's for that item, each with the next revision; the rest
+    /// come back as conflicts carrying the server's current version. A delete leaves a tombstone so other clients learn
+    /// about it. A push over a <see cref="StoreLimits"/> cap is refused whole (<see cref="TooLargeException"/>), unless it
+    /// does not grow what is over the cap.
+    /// </summary>
+    PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes);
+}
+
+/// <summary>
+/// The signed-in caller, keyed by <see cref="Issuer"/> and <see cref="Subject"/> (ADR 0033, point 7). <see cref="Email"/> is
+/// an attribute: invites are addressed to it, and it can claim an invite only when the issuer says it is verified (point 8).
+/// </summary>
+public record User(string Issuer, string Subject, string Email, bool EmailVerified = true)
+{
+    /// <summary>The form an issuer is compared and stored in: "https://x/" and "https://x" are one issuer.</summary>
+    public static string NormIssuer(string issuer) => issuer.TrimEnd('/');
+}
+
+/// <summary>The caller may not do this (not a member, or not the owner). Mapped to 403/404 by the API.</summary>
+public class AccessDeniedException(string message) : Exception(message);
+
+/// <summary>Bad input, e.g. an empty name or a malformed address. Mapped to 400.</summary>
+public class InvalidInputException(string message) : Exception(message);
+
+/// <summary>A push would go over one of the <see cref="StoreLimits"/>. Mapped to 413.</summary>
+public class TooLargeException(string message) : Exception(message);
+
+/// <summary>Size caps in bytes of stored JSON: one request (saved responses included), one collection, the whole store (#68).</summary>
+public record StoreLimits(long MaxRequestBytes, long MaxCollectionBytes, long MaxStoreBytes)
+{
+    public static readonly StoreLimits Default = new(5_000_000, 50_000_000, 1_000_000_000);
+}
