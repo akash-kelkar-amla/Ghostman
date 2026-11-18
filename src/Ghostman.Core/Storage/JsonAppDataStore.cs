@@ -156,7 +156,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
                 }
                 file.Flush(flushToDisk: true);
             }
-            File.Move(tmp, path, overwrite: true);
+            SafeMove.Over(tmp, path);
         }
         catch (UnauthorizedAccessException e) { throw new UnauthorizedAccessException($"Access to {path} is denied (is the file read-only?).", e); }
         finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }

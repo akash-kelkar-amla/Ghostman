@@ -1,2 +1,1 @@
-// These tests ran one at a time while they lived in Ghostman.Tests; kept that way so the move changes nothing.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+// Tests run in parallel: each one uses its own temp folder, server port (127.0.0.1:0) and store.
