@@ -112,22 +112,38 @@ public static partial class RequestBuilder
     static void ApplyBody(HttpRequestMessage req, RequestDef r, EnvironmentSet? env)
     {
         if (r.Method is "GET" or "HEAD") return;
-        req.Content = r.BodyType switch
+        var content = r.BodyType switch
         {
             BodyType.UrlEncoded => UrlEncoded(r, env),
             BodyType.FormData => FormData(r, env),
             _ => Raw(r, env),
         };
+
+        // A typed Content-Type wins over the automatic one for every body type, and is sent even with no body (#117).
+        if (r.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) is { } typed)
+        {
+            var value = Check("Content-Type", Resolve(typed.Value, env));
+            content ??= new ByteArrayContent([]);
+            // Multipart cannot be parsed without the boundary the body was written with.
+            if (content is MultipartContent && !value.Contains("boundary=", StringComparison.OrdinalIgnoreCase))
+                value += "; boundary=" + content.Headers.ContentType!.Parameters.First(p => p.Name == "boundary").Value;
+            SetContentType(content, value);
+        }
+        req.Content = content;
+    }
+
+    // Sent exactly as given, like Postman: an invalid media type must not stop the request.
+    static void SetContentType(HttpContent content, string value)
+    {
+        content.Headers.ContentType = null;
+        content.Headers.TryAddWithoutValidation("Content-Type", value);
     }
 
     static HttpContent? Raw(RequestDef r, EnvironmentSet? env)
     {
         if (r.Body == "") return null;
-        var explicitType = r.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value;
         var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
-        // Sent exactly as typed, like Postman: an invalid media type must not stop the request.
-        content.Headers.ContentType = null;
-        content.Headers.TryAddWithoutValidation("Content-Type", explicitType is null ? r.RawLanguage.ContentType(r.Body) : Check("Content-Type", Resolve(explicitType, env)));
+        SetContentType(content, r.RawLanguage.ContentType(r.Body));
         return content;
     }
 
