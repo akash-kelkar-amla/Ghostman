@@ -148,6 +148,7 @@ public partial class VariablesViewModel : ObservableObject
         OnPropertyChanged(nameof(HasActiveEnvironment));
         OnPropertyChanged(nameof(IsActiveEnvironmentNone));
         OnPropertyChanged(nameof(IsActiveEnvironmentEmpty));
+        OnPropertyChanged(nameof(Collection));
         OnPropertyChanged(nameof(CollectionScopeTitle));
         OnPropertyChanged(nameof(CollectionScopeVars));
         OnPropertyChanged(nameof(HasCollectionScope));

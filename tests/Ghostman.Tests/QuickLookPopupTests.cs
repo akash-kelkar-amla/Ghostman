@@ -129,4 +129,20 @@ public class QuickLookPopupTests
         Assert.True(editRequestedCalled);
         Assert.Same(env2, vm.Environments.Editing);
     });
+
+    [Fact]
+    public void QuickLookPopup_EditCollectionVariables_ShowsOnlyForARequestInACollection() => UiHarness.InWindow((window, vm) =>
+    {
+        var edit = (Button)window.FindName("QuickLookEditCollectionButton");
+        var stored = new RequestDef { Name = "login", Url = "http://x.test" };
+        vm.Collections.Items.Add(new Collection { Name = "API", Requests = [stored] });
+
+        vm.Tabs.NewCommand.Execute(null); // an unsaved request: no collection, nothing to edit
+        UiHarness.Pump(window);
+        Assert.Equal(Visibility.Collapsed, edit.Visibility);
+
+        vm.Collections.OnSelectionChanged(stored);
+        UiHarness.Pump(window);
+        Assert.Equal(Visibility.Visible, edit.Visibility);
+    });
 }
