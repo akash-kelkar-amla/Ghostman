@@ -52,4 +52,7 @@ class StoreClient(Func<ISharedStore> store, User user) : ISharingClient
     public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => throw new NotSupportedException();
     public Task RemoveMemberAsync(string collectionId, string email) => throw new NotSupportedException();
     public Task DeleteAsync(string collectionId) => throw new NotSupportedException();
+    public Task<IReadOnlyList<Invitation>> InvitationsAsync() => throw new NotSupportedException();
+    public Task AcceptAsync(string collectionId) => throw new NotSupportedException();
+    public Task DeclineAsync(string collectionId) => throw new NotSupportedException();
 }

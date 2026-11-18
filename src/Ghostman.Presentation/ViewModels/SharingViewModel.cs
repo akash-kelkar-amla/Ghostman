@@ -12,9 +12,11 @@ namespace Ghostman.ViewModels;
 public record ConflictItem(Collection Collection, SyncConflict Conflict)
 {
     public string Title => (Conflict.Remote.Request?.Name ?? Conflict.Remote.Folder?.Name) is { Length: > 0 } n ? n : Conflict.Local?.Name ?? "item";
-    public string Detail => Conflict.Local == null ? "You deleted it; a teammate changed it."
-        : Conflict.Remote.Request == null && Conflict.Remote.Folder == null ? "A teammate deleted it; you changed it."
-        : "Changed by a teammate and by you.";
+    public string Detail => Conflict.Local == null ? $"You deleted it; {Who} changed it."
+        : Conflict.Remote.Request == null && Conflict.Remote.Folder == null ? $"{char.ToUpperInvariant(Who[0])}{Who[1..]} deleted it; you changed it."
+        : $"Changed by {Who} and by you.";
+
+    string Who => string.IsNullOrEmpty(Conflict.Remote.UpdatedBy) ? "a teammate" : Conflict.Remote.UpdatedBy;
 }
 
 /// <summary>
@@ -57,6 +59,8 @@ public partial class SharingViewModel : ObservableObject
         StopSharingCommand = new(() => Run(StopSharing), () => Target is { IsShared: true } && IsOwner);
         LeaveCommand = new(() => Run(Leave), () => CanLeave);
         DisconnectCommand = new(Disconnect, () => HasLostAccess);
+        AcceptCommand = new(o => o is Invitation i ? Answer(i, accept: true) : Task.CompletedTask, o => o is Invitation);
+        DeclineCommand = new(o => o is Invitation i ? Answer(i, accept: false) : Task.CompletedTask, o => o is Invitation);
         KeepMineCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: true); }, o => o is ConflictItem);
         TakeTheirsCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: false); }, o => o is ConflictItem);
     }
@@ -66,6 +70,8 @@ public partial class SharingViewModel : ObservableObject
     public string? Account => signIn?.Account;
     public ObservableCollection<ConflictItem> Conflicts { get; } = new();
     public ObservableCollection<Member> Members { get; } = new();
+    /// <summary>Collections someone invited this account to; nothing of them syncs until accepted (ADR 0033, point 9).</summary>
+    public ObservableCollection<Invitation> Invitations { get; } = new();
 
     public AsyncRelayCommand SignInCommand { get; }
     public AsyncRelayCommand ShareCommand { get; }
@@ -74,6 +80,8 @@ public partial class SharingViewModel : ObservableObject
     public AsyncRelayCommand StopSharingCommand { get; }
     public AsyncRelayCommand LeaveCommand { get; }
     public RelayCommand DisconnectCommand { get; }
+    public AsyncRelayCommand<object?> AcceptCommand { get; }
+    public AsyncRelayCommand<object?> DeclineCommand { get; }
     public RelayCommand<object?> KeepMineCommand { get; }
     public RelayCommand<object?> TakeTheirsCommand { get; }
 
@@ -117,6 +125,9 @@ public partial class SharingViewModel : ObservableObject
         {
             var before = items.Where(c => c.IsShared).SelectMany(c => c.Requests).ToDictionary(r => r, r => r.Revision);
             var visible = await client.ListAsync();
+            var invited = await client.InvitationsAsync();
+            Invitations.Clear();
+            foreach (var i in invited) Invitations.Add(i);
             foreach (var i in visible) roles[i.Id] = i.Role;
             foreach (var i in visible.Where(i => items.All(c => c.SharedId != i.Id)))
                 items.Add(new Collection { Name = CollectionsViewModel.UniqueName(i.Name, items.Select(c => c.Name)), SharedId = i.Id });
@@ -155,6 +166,19 @@ public partial class SharingViewModel : ObservableObject
         if (lostAccess.Count > 0)
             notes.Add($"No access to {lostAccess.Count} shared collection(s) as {Account}. Sign in with the invited account, or open Share... and Disconnect.");
         return notes.Count > 0 ? string.Join(" ", notes) : $"Synced {DateTime.Now:t}.";
+    }
+
+    // Accept adds the collection at once (the sync after it lists and pulls it); decline just drops the invite.
+    async Task Answer(Invitation invite, bool accept)
+    {
+        try
+        {
+            if (accept) await client!.AcceptAsync(invite.Id);
+            else await client!.DeclineAsync(invite.Id);
+            Invitations.Remove(invite);
+        }
+        catch (Exception e) { Status = Describe(e); return; }
+        if (accept) await SyncAsync();
     }
 
     // Local only: keeps the requests as a plain collection (used when the server no longer lets this account in).

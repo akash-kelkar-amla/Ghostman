@@ -18,6 +18,8 @@
                        Text="Share this collection to let people you invite see and edit its requests. Their saved changes reach you, and yours reach them, within a few seconds. Environments are not shared."/>
             <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}"
                        Text="Requests are shared exactly as saved: do not put secrets in them; use {{variables}} from your own environment."/>
+            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}"
+                       Text="Everyone you invite can change the requests, folder auth and scripts that run on your machine; a change by someone else is marked in the tree until you look at it."/>
             <Button x:Name="ShareButton" Content="Share this collection" Margin="0,10,0,0" Padding="10,4" HorizontalAlignment="Left"
                     Command="{Binding ShareCommand}"/>
         </StackPanel>

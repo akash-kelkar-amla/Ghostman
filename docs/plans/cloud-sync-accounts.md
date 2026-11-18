@@ -1,6 +1,6 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status: phases 0 and 1 are done; phase 2 is under way (steps 2.1 and 2.2 done). Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status: phases 0 and 1 are done; phase 2 is under way (steps 2.1, 2.2 and 2.5 done). Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -168,6 +168,9 @@ must exist before 2.1 can be verified in the real window.
 address changes. Seats a store holds from before are stamped with the first listed issuer as it loads; the old
 `Auth:Authority` setting still works as a one-issuer list. Never-used seats still bind on first sign-in until 2.5
 adds the accept step.
+
+2.5 is done: invites wait for Accept or Decline in the sidebar, and a teammate's change to a request or folder is
+marked in the tree (and on an open tab until dismissed) with who made it (ADR 0033, amendment of 2026-11-18).
 
 Outcome: existing sharing works with a remembered sign-in and no config file.
 

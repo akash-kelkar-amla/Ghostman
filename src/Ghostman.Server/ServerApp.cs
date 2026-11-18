@@ -59,6 +59,11 @@ public static class ServerApp
         });
         api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p), id, since ?? 0)));
         api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes) => Results.Ok(store.Push(Who(p), id, changes)));
+
+        var invites = app.MapGroup("/invitations").RequireAuthorization();
+        invites.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.Invitations(Who(p))));
+        invites.MapPost("/{id}/accept", (ClaimsPrincipal p, string id) => { store.Accept(Who(p), id); return Results.NoContent(); });
+        invites.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Decline(Who(p), id); return Results.NoContent(); });
         return app;
     }
 

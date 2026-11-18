@@ -63,6 +63,10 @@ public class SharingHttpTests : IAsyncLifetime
         mine.Requests.Add(new RequestDef { Name = "login", Url = "http://x/login" });
         await CollectionSync.SyncAsync(mine, alice);
         await alice.InviteAsync(mine.SharedId, "BOB@x.com");
+        Assert.Empty(await bob.ListAsync()); // nothing before accepting
+        var invite = Assert.Single(await bob.InvitationsAsync());
+        Assert.Equal(("API", "alice@x.com"), (invite.Name, invite.InvitedBy));
+        await bob.AcceptAsync(invite.Id);
 
         var info = Assert.Single(await bob.ListAsync());
         var theirs = new Collection { Name = info.Name, SharedId = info.Id };
@@ -74,7 +78,27 @@ public class SharingHttpTests : IAsyncLifetime
         await CollectionSync.SyncAsync(mine, alice);
 
         Assert.Equal("http://x/signin", Assert.Single(mine.Requests).Url);
+        Assert.Equal("bob@x.com", mine.Requests[0].ChangedBy); // alice sees who changed it
+        Assert.Null(theirs.Requests[0].ChangedBy);             // her own copy of bob's push is not flagged for bob
         Assert.Equal(new[] { "alice@x.com", "bob@x.com" }, (await bob.MembersAsync(mine.SharedId)).Select(m => m.Email).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task A_declined_invite_is_gone_and_answering_someone_elses_invite_is_404()
+    {
+        var alice = As("a", "alice@x.com");
+        var bob = As("b", "bob@x.com");
+        var eve = As("e", "eve@x.com");
+        var id = await alice.CreateAsync("API");
+        await alice.InviteAsync(id, "bob@x.com");
+
+        var stolen = await Assert.ThrowsAsync<SharingException>(() => eve.AcceptAsync(id));
+        await bob.DeclineAsync(id);
+
+        Assert.Equal(HttpStatusCode.NotFound, stolen.Status);
+        Assert.Empty(await bob.InvitationsAsync());
+        Assert.Empty(await bob.ListAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await Assert.ThrowsAsync<SharingException>(() => bob.AcceptAsync(id))).Status);
     }
 
     [Fact]
@@ -86,6 +110,7 @@ public class SharingHttpTests : IAsyncLifetime
         mine.Requests.Add(new RequestDef { Url = "http://x/1" });
         await CollectionSync.SyncAsync(mine, alice);
         await alice.InviteAsync(mine.SharedId, "bob@x.com");
+        await bob.AcceptAsync(mine.SharedId);
         var theirs = new Collection { SharedId = mine.SharedId };
         await CollectionSync.SyncAsync(theirs, bob);
 
@@ -162,6 +187,7 @@ public class SharingHttpTests : IAsyncLifetime
         var bob = As("b", "bob@x.com");
         var id = await alice.CreateAsync("API");
         await alice.InviteAsync(id, "bob@x.com");
+        await bob.AcceptAsync(id);
 
         var forbidden = await Assert.ThrowsAsync<SharingException>(() => bob.InviteAsync(id, "eve@x.com"));
         var bad = await Assert.ThrowsAsync<SharingException>(() => alice.InviteAsync(id, "nope"));

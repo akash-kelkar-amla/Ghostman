@@ -152,10 +152,13 @@ public class SyncInvariantsTests
         a.Add("secret-plans");
         await a.Sync();
         store.Invite(Alice, id, Bob.Email);
+        store.Accept(Bob, id);
         Assert.Single(store.Pull(Bob, id, 0).Items);            // bob is in...
         store.RemoveMember(Alice, id, Bob.Email);               // ...and out again
+        store.Invite(Alice, id, Eve.Email);                     // eve is invited but has not accepted
 
-        foreach (var outsider in new[] { Eve, Bob, new User(TestAuth.Issuer, "oid-other", Alice.Email) }) // never invited; removed; right email, wrong account
+        var never = new User(TestAuth.Issuer, "oid-carol", "carol@x.com");
+        foreach (var outsider in new[] { never, Eve, Bob, new User(TestAuth.Issuer, "oid-other", Alice.Email) }) // never invited; invited, not accepted; removed; right email, wrong account
         {
             Assert.Empty(store.List(outsider));
             Assert.Throws<AccessDeniedException>(() => store.Pull(outsider, id, 0));

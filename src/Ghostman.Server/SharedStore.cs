@@ -22,6 +22,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public string Role { get; set; } = "editor";
         public string? Issuer { get; set; }
         public string? Subject { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InvitedBy { get; set; } // the owner's address, shown with the invite
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Oid { get; set; } // before ADR 0033; read only
     }
     class Shared
@@ -35,7 +36,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public Shared Copy() => new()
         {
             Id = Id, Name = Name, Revision = Revision,
-            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject }).ToList(),
+            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject, InvitedBy = p.InvitedBy }).ToList(),
             Items = new(Items), // RemoteItem is immutable
         };
     }
@@ -72,13 +73,43 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         {
             var s = Get(user, id, owner: true);
             if (s.People.Any(p => p.Email == email)) return; // already invited or a member
-            Edit(id, e => { e.People.Add(new() { Email = email }); return true; });
+            var by = Find(s, user)!.Email;
+            Edit(id, e => { e.People.Add(new() { Email = email, InvitedBy = by }); return true; });
         }
     }
 
     public IReadOnlyList<Member> Members(User user, string id)
     {
-        lock (gate) return Get(user, id).People.Select(p => new Member(p.Email, p.Role)).ToList();
+        lock (gate) return Get(user, id).People.Select(p => new Member(p.Email, p.Subject == null ? "invited" : p.Role)).ToList();
+    }
+
+    public IReadOnlyList<Invitation> Invitations(User user)
+    {
+        if (!user.EmailVerified) return [];
+        lock (gate)
+            return all.Values.Where(s => Find(s, user) == null && Open(s, user) != null)
+                .Select(s => new Invitation(s.Id, s.Name, Open(s, user)!.InvitedBy ?? "")).ToList();
+    }
+
+    public void Accept(User user, string id)
+    {
+        lock (gate)
+        {
+            var s = all.GetValueOrDefault(id);
+            if (s != null && Find(s, user) != null) return; // already a member
+            if (s == null || !user.EmailVerified || Open(s, user) == null) throw new AccessDeniedException("No such invite.");
+            Edit(id, e => { var seat = Open(e, user)!; seat.Issuer = user.Issuer; seat.Subject = user.Subject; return true; });
+        }
+    }
+
+    public void Decline(User user, string id)
+    {
+        lock (gate)
+        {
+            var s = all.GetValueOrDefault(id);
+            if (s == null || !user.EmailVerified || Open(s, user) is not { } seat) throw new AccessDeniedException("No such invite.");
+            Edit(id, e => { e.People.RemoveAll(x => x.Subject == null && x.Email == seat.Email); return true; });
+        }
     }
 
     public void RemoveMember(User user, string id, string? email)
@@ -113,7 +144,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     {
         lock (gate)
         {
-            Get(user, id);
+            var by = Find(Get(user, id), user)!.Email; // shown to teammates as who changed it (#65)
             foreach (var ch in changes)
                 if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
                     throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
@@ -130,7 +161,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 {
                     var cur = s.Items.GetValueOrDefault(ch.Id);
                     if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder);
+                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by);
                     s.Items[ch.Id] = item;
                     ok.Add(item with { Request = null, Folder = null });
                 }
@@ -153,20 +184,12 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         return s;
     }
 
-    // A bound seat matches its user key and nothing else, so a changed address keeps the seat (ADR 0033, point 9).
-    // An open invite is bound to the first user whose *verified* address matches; after that a different account
-    // with the same address cannot take it. The binding lives in memory until the next successful write persists it
-    // (a read must not fail because the disk does). Step 2.5 replaces this automatic binding with an accept step.
-    Person? Find(Shared s, User user)
-    {
-        var bound = s.People.FirstOrDefault(x => x.Subject == user.Subject && x.Issuer == user.Issuer);
-        if (bound != null || !user.EmailVerified) return bound;
-        var open = s.People.FirstOrDefault(x => x.Subject == null && x.Email == Norm(user.Email));
-        if (open == null) return null;
-        open.Issuer = user.Issuer;
-        open.Subject = user.Subject;
-        return open;
-    }
+    // A seat matches its user key and nothing else, so a changed address keeps the seat (ADR 0033, point 9). An open
+    // invite gives nothing until it is accepted.
+    static Person? Find(Shared s, User user) => s.People.FirstOrDefault(x => x.Subject == user.Subject && x.Issuer == user.Issuer);
+
+    // The open invite to the caller's address; the caller checks the address is verified.
+    static Person? Open(Shared s, User user) => s.People.FirstOrDefault(x => x.Subject == null && x.Email == Norm(user.Email));
 
     // Changes a copy of one collection, writes everything, then swaps the copy in. Throws (state untouched) if the write fails.
     Shared Edit(string id, Func<Shared, bool> change)

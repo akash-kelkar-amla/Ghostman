@@ -36,13 +36,72 @@ public class SharedStoreTests
     }
 
     [Fact]
-    public void Invited_user_gets_access_matching_the_email_case_insensitively()
+    public void Invited_user_gets_access_after_accepting_matching_the_email_case_insensitively()
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, " BOB@x.com ");
 
+        s.Accept(Bob, id);
+
         Assert.Equal("editor", Assert.Single(s.List(Bob)).Role);
         Assert.Contains(s.Members(Bob, id), m => m.Email == "bob@x.com");
+    }
+
+    [Fact]
+    public void An_invite_gives_nothing_until_accepted()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+
+        Assert.Empty(s.List(Bob));
+        Assert.Throws<AccessDeniedException>(() => s.Pull(Bob, id, 0));
+        Assert.Throws<AccessDeniedException>(() => s.Push(Bob, id, new[] { Put("a", 0) }));
+        Assert.Equal(new Invitation(id, "API", "alice@x.com"), Assert.Single(s.Invitations(Bob)));
+        Assert.Equal("invited", Assert.Single(s.Members(Alice, id), m => m.Email == "bob@x.com").Role);
+    }
+
+    [Fact]
+    public void Declining_removes_the_invite_and_the_owner_can_invite_again()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+
+        s.Decline(Bob, id);
+
+        Assert.Empty(s.Invitations(Bob));
+        Assert.DoesNotContain(s.Members(Alice, id), m => m.Email == "bob@x.com");
+        Assert.Throws<AccessDeniedException>(() => s.Accept(Bob, id));
+        s.Invite(Alice, id, Bob.Email);
+        Assert.Single(s.Invitations(Bob));
+    }
+
+    [Fact]
+    public void Only_the_invited_verified_address_can_answer_an_invite()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        var unverified = Bob with { Subject = "oid-unverified", EmailVerified = false };
+
+        Assert.Empty(s.Invitations(Eve));
+        Assert.Empty(s.Invitations(unverified));
+        Assert.Throws<AccessDeniedException>(() => s.Accept(Eve, id));
+        Assert.Throws<AccessDeniedException>(() => s.Accept(unverified, id));
+        Assert.Throws<AccessDeniedException>(() => s.Decline(unverified, id));
+        Assert.Single(s.Invitations(Bob)); // still open for the verified owner of the address
+    }
+
+    [Fact]
+    public void Accepting_twice_or_as_a_member_changes_nothing()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
+
+        s.Accept(Bob, id);
+        s.Accept(Alice, id);
+
+        Assert.Equal(2, s.Members(Alice, id).Count);
+        Assert.Empty(s.Invitations(Bob));
     }
 
     [Fact]
@@ -61,7 +120,7 @@ public class SharedStoreTests
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, Bob.Email);
-        s.List(Bob); // Bob signs in: his object id is pinned to the invite
+        s.Accept(Bob, id); // binds the seat to Bob's issuer and subject
 
         var impostor = new User(TestAuth.Issuer, "oid-other", Bob.Email);
 
@@ -80,32 +139,24 @@ public class SharedStoreTests
     }
 
     [Fact]
-    public void An_unverified_address_cannot_claim_an_invite_and_leaves_it_open()
-    {
-        var (s, id) = Shared();
-        s.Invite(Alice, id, Bob.Email);
-
-        Assert.Empty(s.List(Bob with { Subject = "oid-unverified", EmailVerified = false }));
-        Assert.Single(s.List(Bob)); // the verified owner of the address can still take it
-    }
-
-    [Fact]
     public void A_member_keeps_the_seat_when_the_address_changes_and_the_old_address_claims_nothing()
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, Bob.Email);
-        s.List(Bob); // binds the seat to Bob's issuer and subject
+        s.Accept(Bob, id);
         var renamed = Bob with { Email = "robert@x.com" };
 
         Assert.Single(s.List(renamed));
-        Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-new-owner-of-old-address", Bob.Email)));
+        var newOwnerOfOldAddress = new User(TestAuth.Issuer, "oid-new-owner-of-old-address", Bob.Email);
+        Assert.Empty(s.List(newOwnerOfOldAddress));
+        Assert.Empty(s.Invitations(newOwnerOfOldAddress));
 
         s.RemoveMember(renamed, id, null); // leaving needs no address
         Assert.Empty(s.List(renamed));
     }
 
     [Fact]
-    public void A_store_from_before_issuers_binds_used_seats_to_the_legacy_issuer_and_keeps_unused_ones_open()
+    public void A_store_from_before_issuers_binds_used_seats_to_the_legacy_issuer_and_turns_unused_ones_into_invites()
     {
         var file = Path.Combine(Path.GetTempPath(), $"ghostman-legacy-{Guid.NewGuid():N}.json");
         try
@@ -119,8 +170,10 @@ public class SharedStoreTests
             var s = new SharedStore(file, legacyIssuer: TestAuth.Issuer + "/"); // as configured, trailing slash and all
 
             Assert.Equal("owner", Assert.Single(s.List(Alice)).Role);
-            Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-impostor", "carol@x.com"))); // Carol's seat is bound
-            Assert.Single(s.List(Bob)); // never used: an open invite
+            Assert.Single(s.List(new User(TestAuth.Issuer, "oid-carol", "carol@x.com"))); // used: Carol syncs as before
+            Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-impostor", "carol@x.com")));
+            Assert.Empty(s.List(Bob)); // never used: an invite Bob has to accept (ADR 0033, point 10)
+            Assert.Equal("c1", Assert.Single(s.Invitations(Bob)).Id);
 
             s.Invite(Alice, "c1", Eve.Email); // a write persists the stamped seats
             Assert.DoesNotContain("Oid", File.ReadAllText(file));
@@ -146,6 +199,7 @@ public class SharedStoreTests
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
 
         s.RemoveMember(Alice, id, Bob.Email);
 
@@ -187,6 +241,7 @@ public class SharedStoreTests
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
         var first = s.Push(Alice, id, new[] { Put("a", 0) });
         s.Push(Bob, id, new[] { Put("a", first.Accepted[0].Revision, "http://bob") });
 
@@ -232,6 +287,7 @@ public class SharedStoreTests
             var a = new SharedStore(file);
             var id = a.Create(Alice, "API");
             a.Invite(Alice, id, Bob.Email);
+            a.Accept(Bob, id);
             a.Push(Alice, id, new[] { Put("a", 0) });
 
             var b = new SharedStore(file);
@@ -289,6 +345,7 @@ public class SharedStoreTests
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
         s.Delete(Alice, id);
         Assert.Empty(s.List(Alice));
         Assert.Empty(s.List(Bob));
