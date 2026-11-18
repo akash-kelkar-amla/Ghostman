@@ -17,6 +17,18 @@ public class RequestBuilderTests
         Assert.Equal("http://x.test/a?z=1&q=a%20b", RequestBuilder.Build(r, null).RequestUri!.AbsoluteUri);
     }
 
+    [Theory]   // #116: params and an API key in the query go before the #fragment
+    [InlineData("http://x.test/a?case=1#section", "http://x.test/a?case=1&page=2&k=v#section")]
+    [InlineData("http://x.test/a#section", "http://x.test/a?page=2&k=v#section")]
+    public void Params_go_before_the_fragment(string url, string expected)
+    {
+        var r = Req(url);
+        r.Params.Add(new() { Key = "page", Value = "2" });
+        r.Auth = new() { Type = AuthType.ApiKey, InQuery = true, KeyName = "k", KeyValue = "v" };
+
+        Assert.Equal(expected, RequestBuilder.Build(r, null).RequestUri!.AbsoluteUri);
+    }
+
     [Fact]
     public void Resolves_environment_variables_in_url()
     {

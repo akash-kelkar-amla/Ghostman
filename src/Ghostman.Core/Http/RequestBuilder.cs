@@ -24,34 +24,13 @@ public static partial class RequestBuilder
         else if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             throw new FormatException($"Only http:// and https:// URLs can be sent: {url}");
 
-        StringBuilder? sb = null;
-        bool hasQuery = url.Contains('?');
-
+        var query = new List<string>();
         foreach (var p in r.Params)
-        {
             if (p.Enabled && p.Key.Length > 0)
-            {
-                sb ??= new StringBuilder(url);
-                sb.Append(hasQuery ? '&' : '?');
-                hasQuery = true;
-                sb.Append(Uri.EscapeDataString(Resolve(p.Key, env)))
-                  .Append('=')
-                  .Append(Uri.EscapeDataString(Resolve(p.Value, env)));
-            }
-        }
-
+                query.Add(Uri.EscapeDataString(Resolve(p.Key, env)) + "=" + Uri.EscapeDataString(Resolve(p.Value, env)));
         if (auth.Type == AuthType.ApiKey && auth.InQuery)
-        {
-            sb ??= new StringBuilder(url);
-            sb.Append(hasQuery ? '&' : '?');
-            hasQuery = true;
-            sb.Append(Uri.EscapeDataString(Resolve(auth.KeyName, env)))
-              .Append('=')
-              .Append(Uri.EscapeDataString(Resolve(auth.KeyValue, env)));
-        }
-
-        if (sb != null)
-            url = sb.ToString();
+            query.Add(Uri.EscapeDataString(Resolve(auth.KeyName, env)) + "=" + Uri.EscapeDataString(Resolve(auth.KeyValue, env)));
+        url = AppendQuery(url, string.Join('&', query));
 
         var req = new HttpRequestMessage(new HttpMethod(r.Method), url);
         ApplyBody(req, r, env);   // first, so content headers (Content-Language, ...) have somewhere to go
@@ -65,6 +44,15 @@ public static partial class RequestBuilder
 
         ApplyAuth(req, auth, env);
         return req;
+    }
+
+    /// <summary>Appends <paramref name="query"/> to the URL's query string, before any #fragment (#116).</summary>
+    public static string AppendQuery(string url, string query)
+    {
+        if (query.Length == 0) return url;
+        var hash = url.IndexOf('#');
+        var (head, fragment) = hash < 0 ? (url, "") : (url[..hash], url[hash..]);
+        return head + (head.Contains('?') ? "&" : "?") + query + fragment;
     }
 
     /// <summary>

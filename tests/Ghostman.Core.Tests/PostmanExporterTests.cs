@@ -58,6 +58,17 @@ public class PostmanExporterTests
         Assert.False(query[0].TryGetProperty("disabled", out _));
     }
 
+    [Fact]   // #116
+    public void Url_raw_puts_the_query_before_the_fragment()
+    {
+        var c = Sample();
+        c.Requests[0].Url = "http://x.test/items#top";
+
+        var url = Export(c).GetProperty("item")[0].GetProperty("request").GetProperty("url");
+
+        Assert.Equal("http://x.test/items?page=2#top", url.GetProperty("raw").GetString());
+    }
+
     [Fact]
     public void Headers_carry_the_disabled_flag()
     {
