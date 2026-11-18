@@ -244,6 +244,22 @@ public class MainViewModelTests
         Assert.Single(vm.History.Items);
     }
 
+    [Fact]
+    public async Task History_keeps_the_request_as_sent_when_the_tab_is_edited_in_flight()
+    {
+        var gate = new TaskCompletionSource();
+        var vm = Vm(gate: gate.Task);
+        var tab = vm.Tabs.Selected;
+        tab.Editor.Url = "http://x.test/sent";
+        tab.SendCommand.Execute(null);
+        tab.Editor.Url = "http://x.test/edited";
+
+        gate.SetResult();
+        await Task.Delay(200);
+
+        Assert.Equal("http://x.test/sent", Assert.Single(vm.History.Items).Url);
+    }
+
     // ---- saved responses ----
 
     // Waits for the send to finish without leaving the calling thread: the collections tree binds to WPF
