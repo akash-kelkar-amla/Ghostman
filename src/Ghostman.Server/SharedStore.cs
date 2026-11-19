@@ -32,14 +32,20 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public long Revision { get; set; }
         public List<Person> People { get; set; } = new();
         public Dictionary<string, RemoteItem> Items { get; set; } = new();
+        // Answers to the last pushes by idempotency key, oldest first (ADR 0049, point 2).
+        public List<PushReceipt> Receipts { get; set; } = new();
 
         public Shared Copy() => new()
         {
             Id = Id, Name = Name, Revision = Revision,
             People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject, InvitedBy = p.InvitedBy }).ToList(),
             Items = new(Items), // RemoteItem is immutable
+            Receipts = new(Receipts), // so is PushReceipt
         };
     }
+
+    /// <summary>Receipts kept per collection: far more than the pushes a device makes before it hears back.</summary>
+    public const int MaxReceipts = 200;
 
     readonly object gate = new();
     readonly StoreLimits caps = limits ?? StoreLimits.Default;
@@ -140,11 +146,18 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         }
     }
 
-    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes)
+    public PushResult? Receipt(User user, string id, string key)
+    {
+        lock (gate) return Get(user, id).Receipts.FirstOrDefault(r => r.Key == key)?.Result;
+    }
+
+    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null)
     {
         lock (gate)
         {
-            var by = Find(Get(user, id), user)!.Email; // shown to teammates as who changed it (#65)
+            var shared = Get(user, id);
+            if (key != null && shared.Receipts.FirstOrDefault(r => r.Key == key) is { } seen) return seen.Result; // sent again: same answer, nothing changes
+            var by = Find(shared, user)!.Email; // shown to teammates as who changed it (#65)
             foreach (var ch in changes)
                 if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
                     throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
@@ -168,7 +181,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 // Thrown on the copy, so nothing is applied or written.
                 if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before)
                     throw new TooLargeException($"This would make \"{s.Name}\" {Mb(after)}; the server takes at most {Mb(caps.MaxCollectionBytes)} per collection. Delete saved responses or requests you no longer need.");
-                return ok.Count > 0; // all-conflict pushes change nothing and write nothing
+                if (ok.Count == 0) return false; // all-conflict pushes change nothing and write nothing
+                if (key != null)
+                {
+                    s.Receipts.Add(new(key, new(s.Revision, ok, []))); // ids and revisions only: conflicts are found again by the next sync
+                    if (s.Receipts.Count > MaxReceipts) s.Receipts.RemoveRange(0, s.Receipts.Count - MaxReceipts);
+                }
+                return true;
             });
             return new(copy.Revision, ok, bad);
         }
@@ -244,3 +263,6 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         Ghostman.Core.Storage.SafeMove.Over(tmp, path);
     }
 }
+
+/// <summary>The answer the server gave to a push, kept under its idempotency key (ADR 0049).</summary>
+public record PushReceipt(string Key, PushResult Result);

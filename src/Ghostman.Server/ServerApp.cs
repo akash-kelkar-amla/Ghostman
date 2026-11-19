@@ -44,7 +44,14 @@ public static class ServerApp
             catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
         });
 
-        var api = app.MapGroup("/collections").RequireAuthorization();
+        // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
+        foreach (var prefix in new[] { "/v1", "" })
+            Map(app.MapGroup(prefix));
+        return app;
+
+        void Map(RouteGroupBuilder root)
+        {
+        var api = root.MapGroup("/collections").RequireAuthorization();
         api.MapPost("/", (ClaimsPrincipal p, NameBody b) => Results.Ok(new { id = store.Create(Who(p), b.Name) }));
         api.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.List(Who(p))));
         api.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Delete(Who(p), id); return Results.NoContent(); });
@@ -58,13 +65,16 @@ public static class ServerApp
             return Results.NoContent();
         });
         api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p), id, since ?? 0)));
-        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes) => Results.Ok(store.Push(Who(p), id, changes)));
+        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
+            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
+        api.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
+            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.NotFound("No such push."));
 
-        var invites = app.MapGroup("/invitations").RequireAuthorization();
+        var invites = root.MapGroup("/invitations").RequireAuthorization();
         invites.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.Invitations(Who(p))));
         invites.MapPost("/{id}/accept", (ClaimsPrincipal p, string id) => { store.Accept(Who(p), id); return Results.NoContent(); });
         invites.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Decline(Who(p), id); return Results.NoContent(); });
-        return app;
+        }
     }
 
     record NameBody(string Name);

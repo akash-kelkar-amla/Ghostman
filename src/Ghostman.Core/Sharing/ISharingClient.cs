@@ -43,5 +43,8 @@ public interface ISharingClient
     /// <summary>Removes the invite; the owner can invite again.</summary>
     Task DeclineAsync(string collectionId);
     Task<ChangeSet> PullAsync(string collectionId, long since);
-    Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes);
+    /// <summary>Pushes changes under an idempotency <paramref name="key"/>: the same key sent again changes nothing and gets the first answer (ADR 0049).</summary>
+    Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key);
+    /// <summary>The answer to an earlier push with this key; null when the server never applied it.</summary>
+    Task<PushResult?> ReceiptAsync(string collectionId, string key);
 }

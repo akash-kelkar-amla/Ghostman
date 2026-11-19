@@ -34,14 +34,20 @@ class StoreClient(Func<ISharedStore> store, User user) : ISharingClient
         return Task.FromResult(result);
     }
 
-    public Task<PushResult> PushAsync(string id, IReadOnlyList<ItemChange> changes)
+    public Task<PushResult> PushAsync(string id, IReadOnlyList<ItemChange> changes, string key)
     {
         if (Offline) throw new HttpRequestException("offline");
         foreach (var change in changes) Sent.Add(change.Id);
-        var result = store().Push(user, id, Wire(changes));
-        if (DuplicateNextPush) { DuplicateNextPush = false; result = store().Push(user, id, Wire(changes)); }
+        var result = store().Push(user, id, Wire(changes), key);
+        if (DuplicateNextPush) { DuplicateNextPush = false; result = store().Push(user, id, Wire(changes), key); }
         if (LoseNextPushReply) { LoseNextPushReply = false; throw new HttpRequestException("reply lost"); }
         return Task.FromResult(Wire(result));
+    }
+
+    public Task<PushResult?> ReceiptAsync(string id, string key)
+    {
+        if (Offline) throw new HttpRequestException("offline");
+        return Task.FromResult(store().Receipt(user, id, key) is { } r ? Wire(r) : null);
     }
 
     public void ClearFaults() => (Offline, LoseNextPushReply, DuplicateNextPush, AfterNextPull) = (false, false, false, null);

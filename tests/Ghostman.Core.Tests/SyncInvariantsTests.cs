@@ -107,7 +107,7 @@ public class SyncInvariantsTests
         Assert.Empty(b.Data.Requests);
     }
 
-    [Fact(Skip = "Known gap: a push whose answer is lost comes back as a conflict with itself. Closed by plan step 3.2 / ADR 0038 (idempotent push).")]
+    [Fact]
     public async Task I04_a_push_sent_again_after_a_lost_answer_equals_sending_it_once()
     {
         var a = New();
@@ -270,7 +270,7 @@ public class SyncInvariantsTests
         Assert.Equal(2, b.Data.Requests.Count);
     }
 
-    [Fact(Skip = "Known gap: fields this version does not know are dropped when an item is read and pushed again. Closed by plan step 3.2 / ADR 0038 (protocol versioning).")]
+    [Fact]
     public void I14_a_field_written_by_a_newer_client_survives_a_round_trip_through_this_one()
     {
         var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);

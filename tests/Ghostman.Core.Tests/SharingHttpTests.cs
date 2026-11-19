@@ -174,7 +174,7 @@ public class SharingHttpTests : IAsyncLifetime
         var id = await alice.CreateAsync("API");
         var big = new RequestDef { Id = "big", Name = "Upload", Url = "http://x/" + new string('a', 2_000) };
 
-        var e = await Assert.ThrowsAsync<SharingException>(() => alice.PushAsync(id, new[] { new ItemChange("big", 0, big) }));
+        var e = await Assert.ThrowsAsync<SharingException>(() => alice.PushAsync(id, new[] { new ItemChange("big", 0, big) }, "k1"));
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, e.Status);
         Assert.Contains("\"Upload\"", e.Message);

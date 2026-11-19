@@ -191,8 +191,9 @@ sealed class SyncSimulator : IDisposable
 
     async Task<IReadOnlyList<SyncConflict>> Sync(Device d, string fault, bool resolveAll = false)
     {
-        var unsynced = d.Items.Where(IsDirty).ToDictionary(i => i.Id, i => i.ContentHash());
-        var deleted = d.Data.PendingDeletes.Select(p => p.Id).ToList();
+        var inFlight = d.Data.PendingPush?.Sent.Keys.ToHashSet() ?? new();
+        var unsynced = d.Items.Where(IsDirty).Where(i => !inFlight.Contains(i.Id)).ToDictionary(i => i.Id, i => i.ContentHash());
+        var deleted = d.Data.PendingDeletes.Where(p => !inFlight.Contains(p.Id)).Select(p => p.Id).ToList();
         IReadOnlyList<SyncConflict> conflicts = Array.Empty<SyncConflict>();
         var outcome = "ok";
         try { conflicts = await CollectionSync.SyncAsync(d.Data, d.Net); }
@@ -271,7 +272,7 @@ class SimulationFailed(string message) : Exception(message);
 
 public class SyncSimulatorTests
 {
-    [Fact(Skip = "Known gap (invariant 4): an item deleted locally after its first push went unacknowledged stays on the server and never returns to that device. Seed 58 shows it. Closed by plan step 3.2 / ADR 0038 (idempotent push).")]
+    [Fact]
     public async Task Known_gap_deleting_an_item_whose_first_push_was_never_acknowledged()
     {
         using var sim = new SyncSimulator(58, knownGap: true);

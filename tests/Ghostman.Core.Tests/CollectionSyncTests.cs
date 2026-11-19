@@ -23,8 +23,13 @@ class FakeServer : ISharingClient
         Task.FromResult(new ChangeSet(rev, items.Where(i => i.Value.Rev > since)
             .Select(i => new RemoteItem(i.Key, i.Value.Rev, i.Value.Req?.Duplicate().WithId(i.Key), i.Value.Folder?.Snapshot())).ToList()));
 
-    public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes)
+    readonly Dictionary<string, PushResult> receipts = new();
+
+    public Task<PushResult?> ReceiptAsync(string collectionId, string key) => Task.FromResult(receipts.GetValueOrDefault(key));
+
+    public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key)
     {
+        if (receipts.TryGetValue(key, out var seen)) return Task.FromResult(seen);
         var ok = new List<RemoteItem>();
         var bad = new List<RemoteItem>();
         foreach (var ch in changes)
@@ -34,6 +39,7 @@ class FakeServer : ISharingClient
             items[ch.Id] = (++rev, ch.Request, ch.Folder);
             ok.Add(new(ch.Id, rev, null));
         }
+        if (ok.Count > 0) receipts[key] = new PushResult(rev, ok, []);
         return Task.FromResult(new PushResult(rev, ok, bad));
     }
 }
@@ -242,7 +248,8 @@ public class CollectionSyncTests
         public Task AcceptAsync(string c) => inner.AcceptAsync(c);
         public Task DeclineAsync(string c) => inner.DeclineAsync(c);
         public async Task<ChangeSet> PullAsync(string c, long since) { var r = await inner.PullAsync(c, since); await afterPull(); return r; }
-        public async Task<PushResult> PushAsync(string c, IReadOnlyList<ItemChange> ch) { var r = await inner.PushAsync(c, ch); afterPush?.Invoke(); return r; }
+        public async Task<PushResult> PushAsync(string c, IReadOnlyList<ItemChange> ch, string key) { var r = await inner.PushAsync(c, ch, key); afterPush?.Invoke(); return r; }
+        public Task<PushResult?> ReceiptAsync(string c, string key) => inner.ReceiptAsync(c, key);
     }
 
     static Racy During(FakeServer server, Action pull = null!, Action push = null!) =>

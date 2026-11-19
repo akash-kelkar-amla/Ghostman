@@ -57,6 +57,9 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
     public long Revision { get; set; }
     public string SyncedHash { get; set; } = "";
 
+    /// <summary>Fields a newer Ghostman wrote that this version does not know: kept and sent back unchanged (ADR 0049, point 5).</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+
     string? changedBy;
 
     /// <inheritdoc/>
@@ -70,13 +73,14 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
     /// <summary>What the tree shows inside this folder (subfolders, then requests). Derived, not saved.</summary>
     [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 
-    // A folder without auth and scripts hashes as it did before it could have them, so shared folders do not look edited.
-    public string ContentHash() => Convert.ToHexString(SHA256.HashData(Auth == null && PreRequestScript == null && PostResponseScript == null
-        ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId })
+    // A folder without auth, scripts or unknown fields hashes as it did before it could have them, so shared folders do not look edited.
+    public string ContentHash() => Convert.ToHexString(SHA256.HashData(
+        Extra is { Count: > 0 } ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth, PreRequestScript, PostResponseScript, Extra })
+        : Auth == null && PreRequestScript == null && PostResponseScript == null ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId })
         : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth, PreRequestScript, PostResponseScript })));
 
     /// <summary>What is sent to the server: the shared fields only.</summary>
-    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript };
+    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript, Extra = Extra == null ? null : new(Extra) };
 
     /// <summary>Takes over the shared content of <paramref name="o"/> in place (identity, sync fields and expansion stay).</summary>
     public void CopyFrom(Folder o)
@@ -86,6 +90,7 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
         Auth = o.Auth?.Clone();
         PreRequestScript = o.PreRequestScript;
         PostResponseScript = o.PostResponseScript;
+        Extra = o.Extra;
     }
 
     public void ResetIdentity()

@@ -10,41 +10,47 @@ namespace Ghostman.Core.Sharing;
 public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action? rejected = null) : ISharingClient
 {
     public async Task<string> CreateAsync(string name) =>
-        (await Read<Created>(await Send(HttpMethod.Post, "collections", new { name }))).Id;
+        (await Read<Created>(await Send(HttpMethod.Post, "v1/collections", new { name }))).Id;
 
     public async Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() =>
-        await Read<List<SharedCollectionInfo>>(await Send(HttpMethod.Get, "collections"));
+        await Read<List<SharedCollectionInfo>>(await Send(HttpMethod.Get, "v1/collections"));
 
     public async Task InviteAsync(string collectionId, string email) =>
-        await Send(HttpMethod.Post, $"collections/{Uri.EscapeDataString(collectionId)}/members", new { email });
+        await Send(HttpMethod.Post, $"v1/collections/{Uri.EscapeDataString(collectionId)}/members", new { email });
 
     public async Task<IReadOnlyList<Member>> MembersAsync(string collectionId) =>
-        await Read<List<Member>>(await Send(HttpMethod.Get, $"collections/{Uri.EscapeDataString(collectionId)}/members"));
+        await Read<List<Member>>(await Send(HttpMethod.Get, $"v1/collections/{Uri.EscapeDataString(collectionId)}/members"));
 
     public async Task RemoveMemberAsync(string collectionId, string email) =>
-        await Send(HttpMethod.Delete, $"collections/{Uri.EscapeDataString(collectionId)}/members/{Uri.EscapeDataString(email)}");
+        await Send(HttpMethod.Delete, $"v1/collections/{Uri.EscapeDataString(collectionId)}/members/{Uri.EscapeDataString(email)}");
 
     public async Task DeleteAsync(string collectionId) =>
-        await Send(HttpMethod.Delete, $"collections/{Uri.EscapeDataString(collectionId)}");
+        await Send(HttpMethod.Delete, $"v1/collections/{Uri.EscapeDataString(collectionId)}");
 
     public async Task<IReadOnlyList<Invitation>> InvitationsAsync() =>
-        await Read<List<Invitation>>(await Send(HttpMethod.Get, "invitations"));
+        await Read<List<Invitation>>(await Send(HttpMethod.Get, "v1/invitations"));
 
     public async Task AcceptAsync(string collectionId) =>
-        await Send(HttpMethod.Post, $"invitations/{Uri.EscapeDataString(collectionId)}/accept");
+        await Send(HttpMethod.Post, $"v1/invitations/{Uri.EscapeDataString(collectionId)}/accept");
 
     public async Task DeclineAsync(string collectionId) =>
-        await Send(HttpMethod.Delete, $"invitations/{Uri.EscapeDataString(collectionId)}");
+        await Send(HttpMethod.Delete, $"v1/invitations/{Uri.EscapeDataString(collectionId)}");
 
     public async Task<ChangeSet> PullAsync(string collectionId, long since) =>
-        await Read<ChangeSet>(await Send(HttpMethod.Get, $"collections/{Uri.EscapeDataString(collectionId)}/changes?since={since}"));
+        await Read<ChangeSet>(await Send(HttpMethod.Get, $"v1/collections/{Uri.EscapeDataString(collectionId)}/changes?since={since}"));
 
-    public async Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes) =>
-        await Read<PushResult>(await Send(HttpMethod.Post, $"collections/{Uri.EscapeDataString(collectionId)}/changes", changes));
+    public async Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key) =>
+        await Read<PushResult>(await Send(HttpMethod.Post, $"v1/collections/{Uri.EscapeDataString(collectionId)}/changes", changes, key));
+
+    public async Task<PushResult?> ReceiptAsync(string collectionId, string key)
+    {
+        try { return await Read<PushResult>(await Send(HttpMethod.Get, $"v1/collections/{Uri.EscapeDataString(collectionId)}/receipts/{Uri.EscapeDataString(key)}")); }
+        catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; } // never applied (or no longer visible: the pull says so)
+    }
 
     record Created(string Id);
 
-    async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null)
+    async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null, string? key = null)
     {
         if (http.BaseAddress is not { } server || !SharingConfig.IsSafe(server))
             throw new InvalidOperationException("The sharing server must use https (plain http only for localhost).");
@@ -63,6 +69,7 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
             using var req = new HttpRequestMessage(method, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await token());
             if (body != null) req.Content = JsonContent.Create(body);
+            if (key != null) req.Headers.Add("Idempotency-Key", key);
             return await http.SendAsync(req);
         }
     }

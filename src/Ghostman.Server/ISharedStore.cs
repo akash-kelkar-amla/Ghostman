@@ -56,7 +56,14 @@ public interface ISharedStore
     /// about it. A push over a <see cref="StoreLimits"/> cap is refused whole (<see cref="TooLargeException"/>), unless it
     /// does not grow what is over the cap.
     /// </summary>
-    PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes);
+    /// <remarks>
+    /// With a <paramref name="key"/> (ADR 0049) the answer is kept as a receipt: the same key again changes nothing and returns that
+    /// answer. Only a push that changed something leaves a receipt; one that did not can simply be evaluated again.
+    /// </remarks>
+    PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null);
+
+    /// <summary>The answer to the caller's collection's push with this key; null when there is none (never applied, or long forgotten).</summary>
+    PushResult? Receipt(User user, string id, string key);
 }
 
 /// <summary>

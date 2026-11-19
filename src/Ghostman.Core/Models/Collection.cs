@@ -82,12 +82,20 @@ public class Collection : INotifyPropertyChanged, IRequestParent
     /// <summary>Synced requests and folders removed locally, still to be deleted on the server.</summary>
     public List<DeletedRequest> PendingDeletes { get; set; } = new();
 
+    /// <summary>
+    /// A push sent but not answered (ADR 0049, point 3): its idempotency key and, per item id, the content hash sent (empty for a
+    /// delete). The next sync asks the server for its receipt before anything else. Local only.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PendingPush? PendingPush { get; set; }
+
     /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests and folders.</summary>
     public void Unshare()
     {
         SharedId = null;
         SyncRevision = 0;
         PendingDeletes.Clear();
+        PendingPush = null;
         foreach (var r in Requests) { r.Revision = 0; r.SyncedHash = ""; } // a later share starts from scratch
         foreach (var f in Folders) { f.Revision = 0; f.SyncedHash = ""; }
     }
@@ -203,3 +211,6 @@ public class Collection : INotifyPropertyChanged, IRequestParent
 
 /// <summary>A synced request or folder deleted locally; Revision is the base the delete is pushed against.</summary>
 public record DeletedRequest(string Id, long Revision);
+
+/// <summary>A push whose answer has not arrived: its key and what it sent (item id to content hash, empty for a delete).</summary>
+public record PendingPush(string Key, Dictionary<string, string> Sent);

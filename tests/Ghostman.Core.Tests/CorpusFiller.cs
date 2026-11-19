@@ -57,7 +57,9 @@ public static class CorpusFiller
     {
         foreach (var p in target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (!p.CanRead || p.GetIndexParameters().Length > 0 || p.GetCustomAttribute<JsonIgnoreAttribute>() != null) continue;
+            // Extension data holds what a newer version wrote (ADR 0049): not part of this version's shape.
+            if (!p.CanRead || p.GetIndexParameters().Length > 0 || p.GetCustomAttribute<JsonIgnoreAttribute>() != null
+                || p.GetCustomAttribute<JsonExtensionDataAttribute>() != null) continue;
             if (p.SetMethod is { IsPublic: true })
             {
                 var value = Make(p.PropertyType, p.Name, stack, ref n);

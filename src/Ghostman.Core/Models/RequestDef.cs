@@ -32,6 +32,9 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     public long Revision { get; set; }
     /// <summary>Content hash at the last sync; a different <see cref="ContentHash"/> means unsynced local edits.</summary>
     public string SyncedHash { get; set; } = "";
+
+    /// <summary>Fields a newer Ghostman wrote that this version does not know: kept and sent back unchanged (ADR 0049, point 5).</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
     /// <summary>How many times a pull changed this stored request (not saved). A tab compares it with the value it saw to tell that its copy is out of date.</summary>
     [JsonIgnore] public int PullCount { get; set; }
 
@@ -120,6 +123,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             PostResponseScript = PostResponseScript,
             Auth = Auth?.Clone() ?? new() { Type = AuthType.Inherit },
             SavedResponses = new(),
+            Extra = Extra == null ? null : new(Extra),
         };
 
         foreach (var p in Params)
@@ -190,6 +194,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         PreRequestScript = o.PreRequestScript;
         PostResponseScript = o.PostResponseScript;
         SavedResponses = o.SavedResponses;
+        Extra = o.Extra;
         PropertyChanged?.Invoke(this, new(string.Empty)); // the tree shows Method too
     }
 

@@ -431,6 +431,7 @@ public class AccountViewModelTests : IDisposable
         public Task AcceptAsync(string collectionId) => Count<int>();
         public Task DeclineAsync(string collectionId) => Count<int>();
         public Task<ChangeSet> PullAsync(string collectionId, long since) => Count<ChangeSet>();
-        public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes) => Count<PushResult>();
+        public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key) => Count<PushResult>();
+        public Task<PushResult?> ReceiptAsync(string collectionId, string key) => Count<PushResult?>();
     }
 }
