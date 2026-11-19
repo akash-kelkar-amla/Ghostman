@@ -1,4 +1,6 @@
+using Ghostman.Core.Sharing;
 using Ghostman.Server;
+using Npgsql;
 
 namespace Ghostman.Tests;
 
@@ -24,6 +26,62 @@ public class PgSharedStoreTests : SharedStoreContract
         var e = Assert.Throws<InvalidOperationException>(() => Open());
 
         Assert.Contains("999", e.Message);
+    }
+
+    [Fact]
+    public void CheckHealth_returns_true_for_live_connection()
+    {
+        var store = (PgSharedStore)Open();
+        Assert.True(store.CheckHealth());
+    }
+
+    List<string> AuditActions()
+    {
+        using var c = new NpgsqlConnection(connection);
+        c.Open();
+        using var cmd = new NpgsqlCommand("select action from audit order by id", c);
+        using var reader = cmd.ExecuteReader();
+        var actions = new List<string>();
+        while (reader.Read()) actions.Add(reader.GetString(0));
+        return actions;
+    }
+
+    [Fact]
+    public void Audit_trail_records_lifecycle_actions()
+    {
+        var store = Open();
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
+
+        var id = store.Create(alice, "AuditTest");
+        store.Invite(alice, id, bob.Email);
+        store.Accept(bob, id);
+        store.Push(alice, id, new[] { new ItemChange("req-1", 0, new Ghostman.Core.Models.RequestDef { Id = "req-1", Name = "req-1" }) }, "k-audit-push");
+        store.RemoveMember(alice, id, bob.Email);
+        store.Delete(alice, id);
+
+        var actions = AuditActions();
+        Assert.Contains("create", actions);
+        Assert.Contains("invite", actions);
+        Assert.Contains("accept", actions);
+        Assert.Contains("push", actions);
+        Assert.Contains("remove_member", actions);
+        Assert.Contains("delete", actions);
+    }
+
+    [Fact]
+    public void Audit_trail_records_decline_action()
+    {
+        var store = Open();
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
+
+        var id = store.Create(alice, "DeclineTest");
+        store.Invite(alice, id, bob.Email);
+        store.Decline(bob, id);
+
+        var actions = AuditActions();
+        Assert.Contains("decline", actions);
     }
 }
 

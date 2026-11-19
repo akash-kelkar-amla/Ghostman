@@ -64,6 +64,9 @@ public interface ISharedStore
 
     /// <summary>The answer to the caller's collection's push with this key; null when there is none (never applied, or long forgotten).</summary>
     PushResult? Receipt(User user, string id, string key);
+
+    /// <summary>Checks whether the store is healthy (e.g. database connection alive).</summary>
+    bool CheckHealth() => true;
 }
 
 /// <summary>
