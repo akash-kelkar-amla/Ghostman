@@ -248,4 +248,63 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, outsiderRes.StatusCode);
         Assert.Equal("No such collection.", await outsiderRes.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task Rate_limiting_429_is_exposed_with_RetryAfter_and_IsRateLimited()
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var res = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { ReasonPhrase = "Too Many Requests" };
+            res.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+            res.Content = new StringContent("Too many requests.");
+            return res;
+        });
+        var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost") }, () => Task.FromResult("token"));
+
+        var ex = await Assert.ThrowsAsync<SharingException>(client.ListAsync);
+        Assert.True(ex.IsRateLimited);
+        Assert.Equal(HttpStatusCode.TooManyRequests, ex.Status);
+        Assert.Equal(TimeSpan.FromSeconds(30), ex.RetryAfter);
+        Assert.Equal("Too many requests.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Health_endpoint_returns_200_ok()
+    {
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        var res = await http.GetAsync("health");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("healthy", body);
+    }
+
+    [Fact]
+    public async Task Server_rate_limiting_returns_429_with_retry_after()
+    {
+        await using var limited = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await limited.StartAsync();
+
+        var http = new HttpClient { BaseAddress = new Uri(limited.Urls.First()) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var res1 = await http.GetAsync("v1/collections");
+        Assert.Equal(HttpStatusCode.OK, res1.StatusCode);
+
+        var res2 = await http.GetAsync("v1/collections");
+        Assert.Equal(HttpStatusCode.OK, res2.StatusCode);
+
+        var res3 = await http.GetAsync("v1/collections");
+        Assert.Equal(HttpStatusCode.TooManyRequests, res3.StatusCode);
+        Assert.NotNull(res3.Headers.RetryAfter);
+    }
+
+    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
+            Task.FromResult(respond(req));
+    }
 }

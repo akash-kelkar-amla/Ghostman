@@ -27,6 +27,20 @@ public sealed class PgSharedStore : ISharedStore
         Migrate();
     }
 
+    public bool CheckHealth()
+    {
+        try
+        {
+            using var c = db.OpenConnection();
+            using var cmd = new NpgsqlCommand("select 1", c);
+            return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     record Seat(string Email, string Role);
 
     public string Create(User user, string name)
@@ -39,6 +53,7 @@ public sealed class PgSharedStore : ISharedStore
             Exec(c, tx, "insert into scopes (id, name) values (@id, @name)", ("id", id), ("name", name.Trim()));
             Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
                 ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
+            Audit(c, tx, uid, id, "create", new { name = name.Trim() });
             return Key(id);
         });
     }
@@ -57,8 +72,10 @@ public sealed class PgSharedStore : ISharedStore
         Tx((c, tx) =>
         {
             var (scope, me) = Get(c, tx, user, id, owner: true);
+            var uid = UserId(c, tx, user);
             Exec(c, tx, "insert into members (scope_id, email, role, invited_by) values (@id, @email, 'editor', @by) on conflict do nothing",
                 ("id", scope), ("email", email), ("by", me.Email)); // already invited or a member: nothing changes
+            Audit(c, tx, uid, scope, "invite", new { email, role = "editor" });
         });
     }
 
@@ -91,6 +108,7 @@ public sealed class PgSharedStore : ISharedStore
         if (Exec(c, tx, "update members set user_id = @uid where scope_id = @id and email = @email and user_id is null",
                 ("uid", uid), ("id", scope.Value), ("email", SharedStore.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
+        Audit(c, tx, uid, scope.Value, "accept", new { email = SharedStore.Norm(user.Email) });
     });
 
     public void Decline(User user, string id) => Tx((c, tx) =>
@@ -99,6 +117,8 @@ public sealed class PgSharedStore : ISharedStore
             Exec(c, tx, "delete from members where scope_id = @id and email = @email and user_id is null",
                 ("id", scope), ("email", SharedStore.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
+        var uid = UserId(c, tx, user);
+        Audit(c, tx, uid, scope, "decline", new { email = SharedStore.Norm(user.Email) });
     });
 
     public void RemoveMember(User user, string id, string? email) => Tx((c, tx) =>
@@ -111,11 +131,15 @@ public sealed class PgSharedStore : ISharedStore
         if (target == null) return;
         if (target.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
         Exec(c, tx, "delete from members where scope_id = @id and email = @email", ("id", scope), ("email", target.Email));
+        var uid = UserId(c, tx, user);
+        Audit(c, tx, uid, scope, "remove_member", new { email = target.Email, role = target.Role });
     });
 
     public void Delete(User user, string id) => Tx((c, tx) =>
     {
         var (scope, _) = Get(c, tx, user, id, owner: true);
+        var uid = UserId(c, tx, user);
+        Audit(c, tx, uid, scope, "delete", new { id });
         Exec(c, tx, "delete from scopes where id = @id", ("id", scope)); // members and items go with it
     });
 
@@ -190,6 +214,8 @@ public sealed class PgSharedStore : ISharedStore
                     """, ("scope", scope), ("key", key), ("result", receiptJson));
                 Exec(c, tx, "delete from push_receipts where scope_id = @scope and created_at < now() - interval '7 days'", ("scope", scope));
             }
+            var uid = UserId(c, tx, user);
+            Audit(c, tx, uid, scope, "push", new { revision, accepted = ok.Count, key });
         }
         return new PushResult(revision, ok, bad);
     });
@@ -263,11 +289,39 @@ public sealed class PgSharedStore : ISharedStore
     {
         var cmd = new NpgsqlCommand(sql, c, tx);
         foreach (var (name, value) in args)
-            cmd.Parameters.Add(name is "body" or "result"
+            cmd.Parameters.Add(name is "body" or "result" or "detail"
                 ? new NpgsqlParameter(name, NpgsqlDbType.Jsonb) { Value = value ?? DBNull.Value }
                 : new NpgsqlParameter(name, value ?? DBNull.Value));
         return cmd;
     }
+
+    static void Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid? userId, Guid? scopeId, string action, object? detail = null)
+    {
+        var json = detail == null ? null : JsonSerializer.Serialize(detail);
+        Exec(c, tx, "insert into audit (user_id, scope_id, action, detail, at) values (@uid, @scope, @action, @detail, now())",
+            ("uid", (object?)userId ?? DBNull.Value),
+            ("scope", (object?)scopeId ?? DBNull.Value),
+            ("action", action),
+            ("detail", (object?)json ?? DBNull.Value));
+    }
+
+    internal record AuditRecord(long Id, DateTime At, Guid? UserId, Guid? ScopeId, string Action, string? Detail);
+
+    internal IReadOnlyList<AuditRecord> GetAudit(string? collectionId = null) => Tx((c, tx) =>
+    {
+        var scope = collectionId != null ? Parse(collectionId) : null;
+        var sql = scope != null
+            ? "select id, at, user_id, scope_id, action, detail::text from audit where scope_id = @id order by id"
+            : "select id, at, user_id, scope_id, action, detail::text from audit order by id";
+        return Rows(c, tx, sql, r => new AuditRecord(
+            r.GetInt64(0),
+            r.GetDateTime(1),
+            r.IsDBNull(2) ? null : r.GetGuid(2),
+            r.IsDBNull(3) ? null : r.GetGuid(3),
+            r.GetString(4),
+            r.IsDBNull(5) ? null : r.GetString(5)),
+            scope != null ? [("id", scope)] : []);
+    });
 
     static int Exec(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params (string, object?)[] args)
     {

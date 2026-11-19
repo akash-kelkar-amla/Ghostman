@@ -61,7 +61,14 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
             rejected();
             res = await Once();
         }
-        if (!res.IsSuccessStatusCode) throw new SharingException(res.StatusCode, await Message(res));
+        if (!res.IsSuccessStatusCode)
+        {
+            var retryAfter = res.Headers.RetryAfter?.Delta
+                ?? (res.Headers.RetryAfter?.Date is { } date ? (date > DateTimeOffset.UtcNow ? date - DateTimeOffset.UtcNow : TimeSpan.Zero) : null);
+            if (retryAfter == null && res.Headers.TryGetValues("Retry-After", out var raw) && int.TryParse(raw.FirstOrDefault(), out var sec))
+                retryAfter = TimeSpan.FromSeconds(sec);
+            throw new SharingException(res.StatusCode, await Message(res), retryAfter);
+        }
         return res;
 
         async Task<HttpResponseMessage> Once()
@@ -86,8 +93,12 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     }
 }
 
-/// <summary>The server refused a call (not signed in, no access, bad input); <see cref="Status"/> tells which.</summary>
-public class SharingException(System.Net.HttpStatusCode status, string message) : Exception(message)
+/// <summary>The server refused a call (not signed in, no access, bad input, rate limited); <see cref="Status"/> tells which.</summary>
+public class SharingException(System.Net.HttpStatusCode status, string message, TimeSpan? retryAfter = null) : Exception(message)
 {
     public System.Net.HttpStatusCode Status { get; } = status;
+    /// <summary>When rate-limited (HTTP 429), how long the client should wait before retrying, if the server sent a Retry-After header.</summary>
+    public TimeSpan? RetryAfter { get; } = retryAfter;
+    /// <summary>True when the request was throttled by the server (HTTP 429 Too Many Requests).</summary>
+    public bool IsRateLimited => Status == System.Net.HttpStatusCode.TooManyRequests;
 }

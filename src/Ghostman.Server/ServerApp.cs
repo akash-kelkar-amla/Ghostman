@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Ghostman.Core.Sharing;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Ghostman.Server;
@@ -26,15 +29,67 @@ public static class ServerApp
     /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,
     /// and refused if there is none. <paramref name="requiredScope"/>, if set, must be in the token's scp claim.
     /// </summary>
-    public static WebApplication Build(string[] args, ISharedStore store, IReadOnlyList<IssuerSettings> issuers, Action<AuthenticationBuilder> auth, string? requiredScope = null)
+    public static WebApplication Build(
+        string[] args,
+        ISharedStore store,
+        IReadOnlyList<IssuerSettings> issuers,
+        Action<AuthenticationBuilder> auth,
+        string? requiredScope = null,
+        Action<RateLimiterOptions>? configureRateLimiting = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
+
+        // Zero-body logging (ADR 0050): request and response bodies are omitted from structured logs to protect secrets.
+        builder.Services.AddHttpLogging(logging =>
+        {
+            logging.LoggingFields = HttpLoggingFields.RequestPropertiesAndHeaders | HttpLoggingFields.ResponsePropertiesAndHeaders;
+            logging.CombineLogs = true;
+        });
+
+        // In-box rate limiting (ADR 0050): fixed/sliding window answering 429 with Retry-After.
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, token) =>
+            {
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                    context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+                else
+                    context.HttpContext.Response.Headers.RetryAfter = "60";
+                await context.HttpContext.Response.WriteAsync("Too many requests. Please try again later.", token);
+            };
+
+            if (configureRateLimiting != null)
+            {
+                configureRateLimiting(options);
+            }
+            else
+            {
+                var limit = int.TryParse(builder.Configuration["RateLimit:PermitLimit"], out var l) ? l : 100;
+                var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
+                options.AddPolicy("v1", httpContext =>
+                {
+                    var partitionKey = httpContext.User.FindFirstValue("sub")
+                        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                        ?? "anonymous";
+                    return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limit,
+                        Window = TimeSpan.FromSeconds(window),
+                        QueueLimit = 0
+                    });
+                });
+            }
+        });
+
         var app = builder.Build();
+        app.UseHttpLogging();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseRateLimiter();
 
         app.Use(async (ctx, next) =>
         {
@@ -44,9 +99,14 @@ public static class ServerApp
             catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
         });
 
+        // Health check endpoint (ADR 0050): unauthenticated, checks store/database health.
+        app.MapGet("/health", () => store.CheckHealth()
+            ? Results.Ok(new { status = "healthy" })
+            : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+
         // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
         foreach (var prefix in new[] { "/v1", "" })
-            Map(app.MapGroup(prefix));
+            Map(app.MapGroup(prefix).RequireRateLimiting("v1"));
         return app;
 
         void Map(RouteGroupBuilder root)
