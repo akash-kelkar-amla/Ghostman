@@ -266,6 +266,18 @@ public abstract class SyncInvariants : IDisposable
 
         Assert.Contains("keep me", pushedBack);
     }
+
+    [Fact]
+    public void I14_a_folder_field_written_by_a_newer_client_survives_a_round_trip_through_this_one()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var fromNewer = """{"id":"f1","revision":1,"folder":{"id":"f1","name":"Auth","futureFolderField":"keep folder too"}}""";
+
+        var item = JsonSerializer.Deserialize<RemoteItem>(fromNewer, web)!;
+        var pushedBack = JsonSerializer.Serialize(new ItemChange(item.Id, item.Revision, null, item.Folder?.Snapshot()), web);
+
+        Assert.Contains("keep folder too", pushedBack);
+    }
 }
 
 /// <summary>The sync invariants against the JSON store, plus what is about its file.</summary>

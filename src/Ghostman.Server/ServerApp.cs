@@ -68,7 +68,7 @@ public static class ServerApp
         api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
             Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
         api.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
-            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.NotFound("No such push."));
+            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
 
         var invites = root.MapGroup("/invitations").RequireAuthorization();
         invites.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.Invitations(Who(p))));

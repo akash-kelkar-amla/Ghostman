@@ -222,6 +222,7 @@ public class CollectionSyncTests
         c.SyncRevision = 7;
         c.Requests[0].Revision = 3;
         c.PendingDeletes.Add(new("gone", 2));
+        c.PendingPush = new("push-k", new() { ["a"] = "hash1" });
 
         var back = System.Text.Json.JsonSerializer.Deserialize<Collection>(System.Text.Json.JsonSerializer.Serialize(c))!;
 
@@ -230,6 +231,68 @@ public class CollectionSyncTests
         Assert.Equal(c.Requests[0].Id, back.Requests[0].Id);
         Assert.Equal(3, back.Requests[0].Revision);
         Assert.Equal(new DeletedRequest("gone", 2), Assert.Single(back.PendingDeletes));
+        Assert.NotNull(back.PendingPush);
+        Assert.Equal("push-k", back.PendingPush.Key);
+        Assert.Equal("hash1", back.PendingPush.Sent["a"]);
+    }
+
+    [Fact]
+    public async Task PendingPush_is_settled_via_receipt_on_next_sync()
+    {
+        var server = new FakeServer();
+        var mine = Shared(Req("a"));
+        await CollectionSync.SyncAsync(mine, server);
+
+        mine.Requests[0].Url = "http://edited";
+        var pushKey = "pending-key-1";
+        var hash = mine.Requests[0].ContentHash();
+        mine.PendingPush = new(pushKey, new() { [mine.Requests[0].Id] = hash });
+
+        var changes = new List<ItemChange> { new(mine.Requests[0].Id, mine.Requests[0].Revision, mine.Requests[0].Duplicate().WithId(mine.Requests[0].Id)) };
+        await server.PushAsync(mine.SharedId!, changes, pushKey);
+
+        var conflicts = await CollectionSync.SyncAsync(mine, server);
+        Assert.Empty(conflicts);
+        Assert.Null(mine.PendingPush);
+        Assert.Equal(hash, mine.Requests[0].SyncedHash);
+    }
+
+    [Fact]
+    public async Task PendingPush_not_found_on_server_clears_pending_and_pushes_normally()
+    {
+        var server = new FakeServer();
+        var mine = Shared(Req("a"));
+        mine.PendingPush = new("never-sent-key", new() { [mine.Requests[0].Id] = mine.Requests[0].ContentHash() });
+
+        var conflicts = await CollectionSync.SyncAsync(mine, server);
+        Assert.Empty(conflicts);
+        Assert.Null(mine.PendingPush);
+        Assert.Equal(1, mine.Requests[0].Revision);
+        Assert.Equal(mine.Requests[0].ContentHash(), mine.Requests[0].SyncedHash);
+    }
+
+    [Fact]
+    public async Task Item_deleted_locally_while_pending_push_was_in_flight_queues_delete_against_accepted_revision()
+    {
+        var server = new FakeServer();
+        var mine = Shared(Req("a"));
+        var req = mine.Requests[0];
+        var hash = req.ContentHash();
+        var pushKey = "in-flight-key";
+
+        await server.PushAsync(mine.SharedId!, new[] { new ItemChange(req.Id, 0, req.Duplicate().WithId(req.Id)) }, pushKey);
+
+        mine.PendingPush = new(pushKey, new() { [req.Id] = hash });
+        mine.Requests.Remove(req);
+
+        await CollectionSync.SyncAsync(mine, server);
+
+        Assert.Null(mine.PendingPush);
+        Assert.Empty(mine.PendingDeletes);
+        var serverItems = (await server.PullAsync(mine.SharedId!, 0)).Items;
+        var tombstone = Assert.Single(serverItems);
+        Assert.Null(tombstone.Request);
+        Assert.Null(tombstone.Folder);
     }
 
     // ---- review fixes ----

@@ -328,6 +328,58 @@ public abstract class SharedStoreContract : IDisposable
         Assert.Equal(40, pulled.Items.Count);
     }
 
+    [Fact]
+    public void Push_with_same_key_is_idempotent_and_returns_first_answer_without_reapplying()
+    {
+        var (s, id) = Shared();
+        var r1 = s.Push(Alice, id, new[] { Put("a", 0) }, "k1");
+        Assert.Single(r1.Accepted);
+        Assert.Equal(1, r1.Revision);
+
+        // Sent again with same key: returns same result, no duplicate item or new revision
+        var r2 = s.Push(Alice, id, new[] { Put("a", 0) }, "k1");
+        Assert.Single(r2.Accepted);
+        Assert.Equal(1, r2.Revision);
+
+        var pull = s.Pull(Alice, id, 0);
+        Assert.Equal(1, pull.Revision);
+        Assert.Single(pull.Items);
+    }
+
+    [Fact]
+    public void Receipt_returns_stored_result_for_members_and_throws_for_non_members()
+    {
+        var (s, id) = Shared();
+        s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
+
+        var r = s.Push(Alice, id, new[] { Put("a", 0) }, "k1");
+        var receiptAlice = s.Receipt(Alice, id, "k1");
+        Assert.NotNull(receiptAlice);
+        Assert.Equal(r.Revision, receiptAlice.Revision);
+        Assert.Single(receiptAlice.Accepted);
+
+        var receiptBob = s.Receipt(Bob, id, "k1");
+        Assert.NotNull(receiptBob);
+        Assert.Equal(r.Revision, receiptBob.Revision);
+
+        Assert.Null(s.Receipt(Alice, id, "unknown-key"));
+        Assert.Throws<AccessDeniedException>(() => s.Receipt(Eve, id, "k1"));
+    }
+
+    [Fact]
+    public void An_all_conflict_push_does_not_create_a_receipt()
+    {
+        var (s, id) = Shared();
+        s.Push(Alice, id, new[] { Put("a", 0) });
+
+        var conflict = s.Push(Alice, id, new[] { Put("a", 0, "http://x/stale") }, "k-conflict");
+        Assert.Empty(conflict.Accepted);
+        Assert.Single(conflict.Conflicts);
+
+        Assert.Null(s.Receipt(Alice, id, "k-conflict"));
+    }
+
     // ---- size caps (#68) ----
 
     static ItemChange Sized(string id, int chars, long baseRev = 0) => Put(id, baseRev, "http://x/" + new string('a', chars));
