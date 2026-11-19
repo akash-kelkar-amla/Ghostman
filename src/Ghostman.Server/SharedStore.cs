@@ -48,7 +48,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     public string Create(User user, string name)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new InvalidInputException("A collection needs a name.");
+        CheckName(name);
         lock (gate)
         {
             var s = new Shared { Id = Guid.NewGuid().ToString("N"), Name = name.Trim() };
@@ -68,7 +68,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     public void Invite(User user, string id, string email)
     {
         email = Norm(email);
-        if (!email.Contains('@') || email.Length < 3) throw new InvalidInputException("Enter a valid email address.");
+        CheckInvite(email);
         lock (gate)
         {
             var s = Get(user, id, owner: true);
@@ -145,12 +145,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         lock (gate)
         {
             var by = Find(Get(user, id), user)!.Email; // shown to teammates as who changed it (#65)
-            foreach (var ch in changes)
-                if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
-                    throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
-            foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null))
-                if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder)) is var size && size > caps.MaxRequestBytes)
-                    throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
+            Check(changes, caps);
 
             var ok = new List<RemoteItem>();
             var bad = new List<RemoteItem>();
@@ -166,8 +161,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     ok.Add(item with { Request = null, Folder = null });
                 }
                 // Thrown on the copy, so nothing is applied or written.
-                if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before)
-                    throw new TooLargeException($"This would make \"{s.Name}\" {Mb(after)}; the server takes at most {Mb(caps.MaxCollectionBytes)} per collection. Delete saved responses or requests you no longer need.");
+                if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before) throw CollectionFull(s.Name, after, caps);
                 return ok.Count > 0; // all-conflict pushes change nothing and write nothing
             });
             return new(copy.Revision, ok, bad);
@@ -205,8 +199,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         change(next);
         var json = JsonSerializer.SerializeToUtf8Bytes(next);
         storeBytes ??= JsonSerializer.SerializeToUtf8Bytes(all).Length;
-        if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes)
-            throw new TooLargeException($"The sharing server is full ({Mb(caps.MaxStoreBytes)} in all). Ask its administrator to raise Data:MaxStoreBytes.");
+        if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes) throw StoreFull(caps);
         Write(json);
         all = next;
         storeBytes = json.Length;
@@ -214,10 +207,41 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     // ponytail: re-serialises the collection on every push (the store is rewritten whole anyway); cache item sizes if pushes get slow.
     static long Size(Shared s) => s.Items.Values.Sum(Size);
-    static long Size(RemoteItem item) => JsonSerializer.SerializeToUtf8Bytes(item).Length;
+
+    // The rules below are shared with PgSharedStore, so both stores refuse the same pushes with the same words.
+
+    /// <summary>Bytes an item counts for against the caps: its JSON as stored.</summary>
+    internal static long Size(RemoteItem item) => JsonSerializer.SerializeToUtf8Bytes(item).Length;
     static string Mb(long bytes) => $"{bytes / 1_000_000.0:0.#} MB";
 
-    static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
+    internal static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
+
+    /// <summary>Refuses a malformed change or one item over the request cap, before anything is looked at.</summary>
+    internal static void Check(IReadOnlyList<ItemChange> changes, StoreLimits caps)
+    {
+        foreach (var ch in changes)
+            if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
+                throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
+        foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null))
+            if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder)) is var size && size > caps.MaxRequestBytes)
+                throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
+    }
+
+    internal static TooLargeException CollectionFull(string name, long bytes, StoreLimits caps) =>
+        new($"This would make \"{name}\" {Mb(bytes)}; the server takes at most {Mb(caps.MaxCollectionBytes)} per collection. Delete saved responses or requests you no longer need.");
+
+    internal static TooLargeException StoreFull(StoreLimits caps) =>
+        new($"The sharing server is full ({Mb(caps.MaxStoreBytes)} in all). Ask its administrator to raise Data:MaxStoreBytes.");
+
+    internal static void CheckInvite(string email)
+    {
+        if (!email.Contains('@') || email.Length < 3) throw new InvalidInputException("Enter a valid email address.");
+    }
+
+    internal static void CheckName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidInputException("A collection needs a name.");
+    }
 
     static Dictionary<string, Shared> Load(string? path, string? legacyIssuer)
     {

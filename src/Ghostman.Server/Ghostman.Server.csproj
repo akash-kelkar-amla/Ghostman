@@ -9,6 +9,13 @@
   <ItemGroup>
     <!-- Only for validating Entra tokens (ADR 0020). -->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.11" />
+    <!-- Only for the PostgreSQL store (ADR 0046); plain SQL, no ORM. -->
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Numbered schema migrations, applied at startup by PgSharedStore (ADR 0046, point 7). -->
+    <EmbeddedResource Include="Migrations\*.sql" />
   </ItemGroup>
 
   <ItemGroup>

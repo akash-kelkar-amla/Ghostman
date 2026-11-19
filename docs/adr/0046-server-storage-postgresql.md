@@ -117,5 +117,28 @@ later collections, environments and globals) that Core already serializes as JSO
 ## Delivery plan (separate PRs)
 1. `ISharedStore` extracted from `SharedStore`; tests and invariants run through the interface. No behaviour change. **Done:** `ISharedStore.cs` holds the interface and the types both stores share (`User`, the store exceptions, `StoreLimits`).
 2. `PgSharedStore` with the schema, migrations, push and pull transactions, caps and pinning; invariant tests green
-   against both stores.
+   against both stores. **Done** (see the amendment below).
 3. Import command for the JSON store; audit and push receipts land with plan steps 3.2 and 3.3.
+
+## Amendment (2026-11-19): delivery step 2 as built
+- **Package:** Npgsql **10.0.3**, referenced by `Ghostman.Server` only.
+- **Store:** `PgSharedStore`, chosen by `Program.cs` when `Data:ConnectionString` is set; otherwise `SharedStore` on
+  `Data:Path` as before. It reuses `SharedStore`'s checks, size measure and messages, so both stores refuse the same
+  pushes with the same words. Each call is one transaction; a push locks its scope row (`for update`); a pull reads in
+  `repeatable read`, so its revision and items come from one snapshot.
+- **Schema (`Migrations/001_initial.sql`) differs from point 3 in four places:** `items.updated_by` is the pusher's
+  seat address as text (it is what the protocol shows, `RemoteItem.UpdatedBy`, #65), not a user id; `members` has
+  `invited_by` (shown with an invite, ADR 0033 amendment) and `added_at` (member order); `items.kind` is `request`,
+  `folder` or `deleted`. `push_receipts` and `audit` are not created yet: they come with their own migrations in plan
+  steps 3.2 (ADR 0049) and 3.3.
+- **Store cap:** counted as the sum of the collections' item bytes (the JSON store counts its whole file, so names and
+  members count there too). Other collections are not locked during a push, so concurrent pushes can overshoot the
+  store cap by one push each.
+- **Migrations:** all pending steps run in one transaction under an advisory lock, so two servers starting together do
+  not both apply them; a database whose `schema_version` is newer than the server knows is refused at startup.
+- **Tests:** the store tests are an abstract contract (`SharedStoreContract`) and the sync invariants an abstract class
+  (`SyncInvariants`), each run by a JSON-store class and a PostgreSQL class. The PostgreSQL classes are compiled only
+  when `GHOSTMAN_TEST_PG` is set or `%LOCALAPPDATA%\Ghostman\test-pg.txt` exists (where environment variables cannot be
+  set); otherwise one skipped test says how to enable them. Every PostgreSQL test runs in a schema of its own, dropped
+  afterwards. New contract tests: a pulled item carries its content and pusher; 40 parallel pushes from four store
+  instances on one database get revisions 1..40 with nothing lost (removing the row lock fails it).

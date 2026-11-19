@@ -1,0 +1,283 @@
+using System.Data;
+using System.Reflection;
+using System.Text.Json;
+using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Ghostman.Server;
+
+/// <summary>
+/// The <see cref="ISharedStore"/> on PostgreSQL (ADR 0046) for the hosted service: one row per item, plain SQL, the same rules
+/// as <see cref="SharedStore"/> (they share its checks and messages). Every call is one transaction; a push locks its
+/// collection's row, so pushes to one collection are serialised across any number of server processes while other
+/// collections push in parallel. The schema is created and upgraded at construction from the embedded migrations.
+/// </summary>
+public sealed class PgSharedStore : ISharedStore
+{
+    readonly NpgsqlDataSource db;
+    readonly StoreLimits caps;
+
+    public PgSharedStore(string connectionString, StoreLimits? limits = null)
+    {
+        db = NpgsqlDataSource.Create(connectionString);
+        caps = limits ?? StoreLimits.Default;
+        Migrate();
+    }
+
+    record Seat(string Email, string Role);
+
+    public string Create(User user, string name)
+    {
+        SharedStore.CheckName(name);
+        return Tx((c, tx) =>
+        {
+            var id = Guid.NewGuid();
+            var uid = UserId(c, tx, user);
+            Exec(c, tx, "insert into scopes (id, name) values (@id, @name)", ("id", id), ("name", name.Trim()));
+            Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
+                ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
+            return Key(id);
+        });
+    }
+
+    public IReadOnlyList<SharedCollectionInfo> List(User user) => Tx((c, tx) =>
+        Rows(c, tx, """
+            select s.id, s.name, m.role from scopes s
+            join members m on m.scope_id = s.id join users u on u.id = m.user_id
+            where u.issuer = @issuer and u.subject = @subject order by s.created_at
+            """, r => new SharedCollectionInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)), Who(user)));
+
+    public void Invite(User user, string id, string email)
+    {
+        email = SharedStore.Norm(email);
+        SharedStore.CheckInvite(email);
+        Tx((c, tx) =>
+        {
+            var (scope, me) = Get(c, tx, user, id, owner: true);
+            Exec(c, tx, "insert into members (scope_id, email, role, invited_by) values (@id, @email, 'editor', @by) on conflict do nothing",
+                ("id", scope), ("email", email), ("by", me.Email)); // already invited or a member: nothing changes
+        });
+    }
+
+    public IReadOnlyList<Member> Members(User user, string id) => Tx((c, tx) =>
+    {
+        var (scope, _) = Get(c, tx, user, id);
+        return Rows(c, tx, "select email, case when user_id is null then 'invited' else role end from members where scope_id = @id order by added_at",
+            r => new Member(r.GetString(0), r.GetString(1)), ("id", scope));
+    });
+
+    public IReadOnlyList<Invitation> Invitations(User user)
+    {
+        if (!user.EmailVerified) return [];
+        return Tx((c, tx) => Rows(c, tx, """
+            select s.id, s.name, coalesce(m.invited_by, '') from members m join scopes s on s.id = m.scope_id
+            where m.user_id is null and m.email = @email
+              and not exists (select 1 from members b join users u on u.id = b.user_id
+                              where b.scope_id = m.scope_id and u.issuer = @issuer and u.subject = @subject)
+            order by s.created_at
+            """, r => new Invitation(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)),
+            [.. Who(user), ("email", SharedStore.Norm(user.Email))]));
+    }
+
+    public void Accept(User user, string id) => Tx((c, tx) =>
+    {
+        var scope = Parse(id);
+        if (scope != null && Find(c, tx, scope.Value, user) != null) return; // already a member
+        if (scope == null || !user.EmailVerified) throw new AccessDeniedException("No such invite.");
+        var uid = UserId(c, tx, user);
+        if (Exec(c, tx, "update members set user_id = @uid where scope_id = @id and email = @email and user_id is null",
+                ("uid", uid), ("id", scope.Value), ("email", SharedStore.Norm(user.Email))) == 0)
+            throw new AccessDeniedException("No such invite.");
+    });
+
+    public void Decline(User user, string id) => Tx((c, tx) =>
+    {
+        if (Parse(id) is not { } scope || !user.EmailVerified ||
+            Exec(c, tx, "delete from members where scope_id = @id and email = @email and user_id is null",
+                ("id", scope), ("email", SharedStore.Norm(user.Email))) == 0)
+            throw new AccessDeniedException("No such invite.");
+    });
+
+    public void RemoveMember(User user, string id, string? email) => Tx((c, tx) =>
+    {
+        var (scope, me) = Get(c, tx, user, id);
+        var target = email == null ? me
+            : Rows(c, tx, "select email, role from members where scope_id = @id and email = @email",
+                r => new Seat(r.GetString(0), r.GetString(1)), ("id", scope), ("email", SharedStore.Norm(email))).FirstOrDefault();
+        if (target?.Email != me.Email && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that."); // anyone may leave
+        if (target == null) return;
+        if (target.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
+        Exec(c, tx, "delete from members where scope_id = @id and email = @email", ("id", scope), ("email", target.Email));
+    });
+
+    public void Delete(User user, string id) => Tx((c, tx) =>
+    {
+        var (scope, _) = Get(c, tx, user, id, owner: true);
+        Exec(c, tx, "delete from scopes where id = @id", ("id", scope)); // members and items go with it
+    });
+
+    // Repeatable read: the revision and the items come from one snapshot, so the cursor never runs ahead of what was sent.
+    public ChangeSet Pull(User user, string id, long since) => Tx((c, tx) =>
+    {
+        var (scope, _) = Get(c, tx, user, id);
+        var revision = (long)Cmd(c, tx, "select revision from scopes where id = @id", ("id", scope)).ExecuteScalar()!;
+        return new ChangeSet(revision, Items(c, tx, "scope_id = @id and revision > @since order by revision", ("id", scope), ("since", since)));
+    }, IsolationLevel.RepeatableRead);
+
+    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes) => Tx((c, tx) =>
+    {
+        var (scope, me) = Get(c, tx, user, id);
+        SharedStore.Check(changes, caps);
+
+        // The row lock serialises pushes to this collection: revisions stay strict and no change is lost (ADR 0046, point 4).
+        long revision = 0, before = 0;
+        var name = "";
+        using (var r = Cmd(c, tx, "select revision, bytes, name from scopes where id = @id for update", ("id", scope)).ExecuteReader())
+            if (r.Read()) (revision, before, name) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2));
+
+        var ids = changes.Select(ch => ch.Id).Distinct().ToArray();
+        var current = Items(c, tx, "scope_id = @id and id = any(@ids)", ("id", scope), ("ids", ids)).ToDictionary(i => i.Id);
+        var after = before;
+        var ok = new List<RemoteItem>();
+        var bad = new List<RemoteItem>();
+        foreach (var ch in changes)
+        {
+            var cur = current.GetValueOrDefault(ch.Id);
+            if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
+            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email);
+            var size = SharedStore.Size(item);
+            after += size - (cur == null ? 0 : SharedStore.Size(cur));
+            Exec(c, tx, """
+                insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at)
+                values (@scope, @id, @kind, @revision, @body, @bytes, @by, now())
+                on conflict (scope_id, id) do update set kind = excluded.kind, revision = excluded.revision, body = excluded.body,
+                    bytes = excluded.bytes, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+                """, ("scope", scope), ("id", ch.Id), ("kind", Kind(item)), ("revision", revision), ("body", Body(item)),
+                ("bytes", (int)size), ("by", me.Email));
+            current[ch.Id] = item;
+            ok.Add(item with { Request = null, Folder = null });
+        }
+        // Thrown before commit, so the transaction rolls back and nothing is applied.
+        if (after > caps.MaxCollectionBytes && after > before) throw SharedStore.CollectionFull(name, after, caps);
+        if (after > before)
+        {
+            // ponytail: other collections are not locked, so concurrent pushes elsewhere can overshoot the store cap by one push each.
+            var total = (long)Cmd(c, tx, "select coalesce(sum(bytes), 0)::bigint from scopes where id <> @id", ("id", scope)).ExecuteScalar()! + after;
+            if (total > caps.MaxStoreBytes) throw SharedStore.StoreFull(caps);
+        }
+        if (ok.Count > 0)
+            Exec(c, tx, "update scopes set revision = @revision, bytes = @bytes where id = @id", ("revision", revision), ("bytes", after), ("id", scope));
+        return new PushResult(revision, ok, bad);
+    });
+
+    // ---- membership ----
+
+    // 404 for a collection the caller cannot see (or an id that is not one), so ids do not leak.
+    static (Guid Scope, Seat Me) Get(NpgsqlConnection c, NpgsqlTransaction tx, User user, string id, bool owner = false)
+    {
+        if (Parse(id) is not { } scope || Find(c, tx, scope, user) is not { } me) throw new AccessDeniedException("No such collection.");
+        if (owner && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that.");
+        return (scope, me);
+    }
+
+    // A seat matches its user key and nothing else (ADR 0033, point 9).
+    static Seat? Find(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, User user) =>
+        Rows(c, tx, """
+            select m.email, m.role from members m join users u on u.id = m.user_id
+            where m.scope_id = @id and u.issuer = @issuer and u.subject = @subject
+            """, r => new Seat(r.GetString(0), r.GetString(1)), [("id", scope), .. Who(user)]).FirstOrDefault();
+
+    static Guid UserId(NpgsqlConnection c, NpgsqlTransaction tx, User user) =>
+        (Guid)Cmd(c, tx, """
+            insert into users (id, issuer, subject, email) values (gen_random_uuid(), @issuer, @subject, @email)
+            on conflict (issuer, subject) do update set email = excluded.email returning id
+            """, [.. Who(user), ("email", user.Email)]).ExecuteScalar()!;
+
+    static (string, object?)[] Who(User user) => [("issuer", user.Issuer), ("subject", user.Subject)];
+
+    static Guid? Parse(string id) => Guid.TryParse(id, out var g) ? g : null;
+    static string Key(Guid id) => id.ToString("N"); // the same shape as the JSON store's ids
+
+    // ---- items ----
+
+    static string Kind(RemoteItem i) => i.Request != null ? "request" : i.Folder != null ? "folder" : "deleted";
+    static string? Body(RemoteItem i) => i.Request != null ? JsonSerializer.Serialize(i.Request) : i.Folder != null ? JsonSerializer.Serialize(i.Folder) : null;
+
+    static List<RemoteItem> Items(NpgsqlConnection c, NpgsqlTransaction tx, string where, params (string, object?)[] args) =>
+        Rows(c, tx, $"select id, revision, kind, body::text, updated_by from items where {where}", r =>
+        {
+            var body = r.IsDBNull(3) ? null : r.GetString(3);
+            var kind = r.GetString(2);
+            return new RemoteItem(r.GetString(0), r.GetInt64(1),
+                kind == "request" ? JsonSerializer.Deserialize<RequestDef>(body!) : null,
+                kind == "folder" ? JsonSerializer.Deserialize<Folder>(body!) : null,
+                r.IsDBNull(4) ? null : r.GetString(4));
+        }, args);
+
+    // ---- plumbing ----
+
+    T Tx<T>(Func<NpgsqlConnection, NpgsqlTransaction, T> work, IsolationLevel level = IsolationLevel.ReadCommitted)
+    {
+        using var c = db.OpenConnection();
+        using var tx = c.BeginTransaction(level);
+        var result = work(c, tx); // a throw disposes the transaction uncommitted: nothing was applied
+        tx.Commit();
+        return result;
+    }
+
+    void Tx(Action<NpgsqlConnection, NpgsqlTransaction> work) => Tx((c, tx) => { work(c, tx); return 0; });
+
+    static NpgsqlCommand Cmd(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params (string Name, object? Value)[] args)
+    {
+        var cmd = new NpgsqlCommand(sql, c, tx);
+        foreach (var (name, value) in args)
+            cmd.Parameters.Add(name == "body"
+                ? new NpgsqlParameter(name, NpgsqlDbType.Jsonb) { Value = value ?? DBNull.Value }
+                : new NpgsqlParameter(name, value ?? DBNull.Value));
+        return cmd;
+    }
+
+    static int Exec(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params (string, object?)[] args)
+    {
+        using var cmd = Cmd(c, tx, sql, args);
+        return cmd.ExecuteNonQuery();
+    }
+
+    static List<T> Rows<T>(NpgsqlConnection c, NpgsqlTransaction tx, string sql, Func<NpgsqlDataReader, T> read, params (string, object?)[] args)
+    {
+        using var cmd = Cmd(c, tx, sql, args);
+        using var r = cmd.ExecuteReader();
+        var list = new List<T>();
+        while (r.Read()) list.Add(read(r));
+        return list;
+    }
+
+    // Numbered migrations (Migrations/NNN_name.sql), applied in order in one transaction under an advisory lock, so two
+    // servers starting together do not both apply them. A database newer than this server is refused (ADR 0046, point 7).
+    void Migrate()
+    {
+        var assembly = typeof(PgSharedStore).Assembly;
+        var steps = assembly.GetManifestResourceNames()
+            .Where(n => n.Contains(".Migrations.") && n.EndsWith(".sql"))
+            .Select(n => (Version: int.Parse(n[(n.IndexOf(".Migrations.") + 12)..].Split('_')[0]), Name: n))
+            .OrderBy(s => s.Version).ToList();
+        var known = steps.Count == 0 ? 0 : steps[^1].Version;
+
+        using var c = db.OpenConnection();
+        using var tx = c.BeginTransaction();
+        Exec(c, tx, "select pg_advisory_xact_lock(46046)");
+        Exec(c, tx, "create table if not exists schema_version (version int not null)");
+        var current = Cmd(c, tx, "select max(version) from schema_version").ExecuteScalar() is int v ? v : 0;
+        if (current > known)
+            throw new InvalidOperationException($"The database schema is version {current}; this server knows up to {known}. Run a newer server.");
+        foreach (var (version, name) in steps.Where(s => s.Version > current))
+        {
+            using var sql = new StreamReader(assembly.GetManifestResourceStream(name)!);
+            Exec(c, tx, sql.ReadToEnd());
+            Exec(c, tx, "insert into schema_version (version) values (@v)", ("v", version));
+        }
+        tx.Commit();
+    }
+}
