@@ -390,6 +390,68 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, resHigher.StatusCode);
     }
 
+    [Fact]
+    public async Task Account_export_endpoint_returns_200_with_collections()
+    {
+        var alice = As("a", "alice@x.com");
+        var id = await alice.CreateAsync("ExportTestCol");
+        await alice.PushAsync(id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "GetUsers", Url = "http://x/users" })], "k-1");
+
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var res = await http.GetAsync("v1/account/export");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var export = await res.Content.ReadFromJsonAsync<AccountExport>();
+        Assert.NotNull(export);
+        Assert.Equal("alice@x.com", export.Email);
+        var col = Assert.Single(export.Collections);
+        Assert.Equal("ExportTestCol", col.Name);
+        Assert.Single(col.Requests);
+        Assert.Equal("GetUsers", col.Requests[0].Name);
+    }
+
+    [Fact]
+    public async Task Account_delete_endpoint_returns_204_and_deletes_account()
+    {
+        var alice = As("a", "alice@x.com");
+        var bob = As("b", "bob@x.com");
+
+        var sharedId = await alice.CreateAsync("SharedTeamCol");
+        await alice.InviteAsync(sharedId, "bob@x.com");
+        await bob.AcceptAsync(sharedId);
+
+        var soloId = await alice.CreateAsync("SoloCol");
+
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var delRes = await http.DeleteAsync("v1/account");
+        Assert.Equal(HttpStatusCode.NoContent, delRes.StatusCode);
+
+        // Alice has no collections
+        Assert.Empty(await alice.ListAsync());
+
+        // Bob now owns SharedTeamCol
+        var bobList = await bob.ListAsync();
+        var bobCol = Assert.Single(bobList);
+        Assert.Equal("SharedTeamCol", bobCol.Name);
+        Assert.Equal("owner", bobCol.Role);
+    }
+
+    [Fact]
+    public async Task Account_endpoints_require_authorization()
+    {
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+
+        var exportRes = await http.GetAsync("v1/account/export");
+        Assert.Equal(HttpStatusCode.Unauthorized, exportRes.StatusCode);
+
+        var deleteRes = await http.DeleteAsync("v1/account");
+        Assert.Equal(HttpStatusCode.Unauthorized, deleteRes.StatusCode);
+    }
+
     class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>

@@ -47,4 +47,8 @@ public interface ISharingClient
     Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key);
     /// <summary>The answer to an earlier push with this key; null when the server never applied it.</summary>
     Task<PushResult?> ReceiptAsync(string collectionId, string key);
+    /// <summary>Exports all data owned by the signed-in account as a JSON string (ADR 0052).</summary>
+    Task<string> ExportAccountAsync() => Task.FromResult("{}");
+    /// <summary>Permanently deletes the signed-in account and all orphaned data on the server (ADR 0052).</summary>
+    Task DeleteAccountAsync() => Task.CompletedTask;
 }

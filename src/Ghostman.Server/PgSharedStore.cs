@@ -496,6 +496,87 @@ public sealed class PgSharedStore : ISharedStore
         });
     }
 
+    public AccountExport ExportAccount(User user) => Tx((c, tx) =>
+    {
+        var ownedScopes = Rows(c, tx, """
+            select s.id, s.name from scopes s
+            join members m on m.scope_id = s.id
+            join users u on u.id = m.user_id
+            where u.issuer = @issuer and u.subject = @subject and m.role = 'owner'
+            order by s.created_at
+            """, r => (Id: r.GetGuid(0), Name: r.GetString(1)), Who(user));
+
+        var collections = new List<AccountCollectionExport>();
+        foreach (var (scopeId, name) in ownedScopes)
+        {
+            var items = Items(c, tx, "scope_id = @id", ("id", scopeId));
+            var folders = items.Where(i => i.Folder != null).Select(i => i.Folder!).ToList();
+            var requests = items.Where(i => i.Request != null).Select(i => i.Request!).ToList();
+            collections.Add(new AccountCollectionExport(Key(scopeId), name, folders, requests));
+        }
+
+        return new AccountExport(SharedStore.Norm(user.Email), DateTime.UtcNow, collections);
+    }, IsolationLevel.RepeatableRead);
+
+    public void DeleteAccount(User user) => Tx((c, tx) =>
+    {
+        var uidObj = Cmd(c, tx, "select id from users where issuer = @issuer and subject = @subject", Who(user)).ExecuteScalar();
+        if (uidObj == null)
+        {
+            Exec(c, tx, "delete from members where email = @email and user_id is null",
+                ("email", SharedStore.Norm(user.Email)));
+            return;
+        }
+
+        var uid = (Guid)uidObj;
+
+        var memberships = Rows(c, tx, "select scope_id, role from members where user_id = @uid",
+            r => (ScopeId: r.GetGuid(0), Role: r.GetString(1)), ("uid", uid));
+
+        foreach (var (scopeId, role) in memberships)
+        {
+            if (role == "owner")
+            {
+                var otherMembers = Rows(c, tx, """
+                    select email, user_id, role from members
+                    where scope_id = @sid and (user_id is null or user_id <> @uid)
+                    order by added_at
+                    """, r => (Email: r.GetString(0), UserId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Role: r.GetString(2)),
+                    ("sid", scopeId), ("uid", uid));
+
+                var nextOwner = otherMembers.FirstOrDefault(m => m.UserId != null && m.Role == "editor");
+                if (nextOwner.Email == null)
+                    nextOwner = otherMembers.FirstOrDefault(m => m.Role == "editor");
+
+                if (nextOwner.Email != null)
+                {
+                    Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email",
+                        ("sid", scopeId), ("email", nextOwner.Email));
+                    Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid",
+                        ("sid", scopeId), ("uid", uid));
+                    Audit(c, tx, uid, scopeId, "transfer_ownership", new { new_owner = nextOwner.Email });
+                }
+                else
+                {
+                    Exec(c, tx, "delete from scopes where id = @sid", ("sid", scopeId));
+                    Audit(c, tx, uid, scopeId, "delete_orphan_scope", new { id = Key(scopeId) });
+                }
+            }
+            else
+            {
+                Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid",
+                    ("sid", scopeId), ("uid", uid));
+            }
+        }
+
+        Exec(c, tx, "delete from members where user_id = @uid or email = @email",
+            ("uid", uid), ("email", SharedStore.Norm(user.Email)));
+
+        Exec(c, tx, "delete from users where id = @uid", ("uid", uid));
+
+        Audit(c, tx, uid, null, "account_delete", new { email = user.Email, issuer = user.Issuer, subject = user.Subject });
+    });
+
     // Numbered migrations (Migrations/NNN_name.sql), applied in order in one transaction under an advisory lock, so two
     // servers starting together do not both apply them. A database newer than this server is refused (ADR 0046, point 7).
     void Migrate()

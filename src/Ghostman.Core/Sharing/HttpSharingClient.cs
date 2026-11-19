@@ -49,6 +49,15 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
         catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; } // never applied (or no longer visible: the pull says so)
     }
 
+    public async Task<string> ExportAccountAsync()
+    {
+        using var res = await Send(HttpMethod.Get, "v1/account/export");
+        return await res.Content.ReadAsStringAsync();
+    }
+
+    public async Task DeleteAccountAsync() =>
+        await Send(HttpMethod.Delete, "v1/account");
+
     record Created(string Id);
 
     async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null, string? key = null)

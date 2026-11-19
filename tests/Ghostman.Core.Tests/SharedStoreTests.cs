@@ -496,7 +496,7 @@ public abstract class SharedStoreContract : IDisposable
         var p1 = s1.Push(Alice, id, [Put("req-1", 0, "http://x/1"), Put("req-2", 0, "http://x/2")], "key-init");
         Assert.Equal(2, p1.Accepted.Count);
         var p2 = s1.Push(Bob, id, [Put("req-1", 1, "http://x/1-edited")], "key-edit");
-        Assert.Equal(1, p2.Accepted.Count);
+        Assert.Single(p2.Accepted);
 
         var tempFile = Path.Combine(Path.GetTempPath(), $"ghostman_dr_drill_{Guid.NewGuid():N}.json");
         try
@@ -538,6 +538,93 @@ public abstract class SharedStoreContract : IDisposable
         {
             if (File.Exists(tempFile)) File.Delete(tempFile);
         }
+    }
+
+    [Fact]
+    public void ExportAccount_returns_owned_collections_requests_and_folders()
+    {
+        var s = Open();
+        var id1 = s.Create(Alice, "AliceCollection");
+        s.Push(Alice, id1, [
+            new ItemChange("f-1", 0, null, new Folder { Id = "f-1", Name = "Auth" }),
+            Put("r-1", 0, "http://x/login")
+        ]);
+
+        var id2 = s.Create(Bob, "BobCollection");
+        s.Invite(Bob, id2, Alice.Email);
+        s.Accept(Alice, id2);
+
+        var export = s.ExportAccount(Alice);
+        Assert.Equal("alice@x.com", export.Email);
+        var col = Assert.Single(export.Collections);
+        Assert.Equal("AliceCollection", col.Name);
+        Assert.Single(col.Folders);
+        Assert.Equal("Auth", col.Folders[0].Name);
+        Assert.Single(col.Requests);
+        Assert.Equal("r-1", col.Requests[0].Id);
+    }
+
+    [Fact]
+    public void DeleteAccount_transfers_ownership_when_other_members_exist()
+    {
+        var s = Open();
+        var id = s.Create(Alice, "TeamWork");
+        s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
+        s.Push(Alice, id, [Put("r-1", 0)]);
+
+        s.DeleteAccount(Alice);
+
+        // Alice has no collections left
+        Assert.Empty(s.List(Alice));
+
+        // Bob is now the owner of TeamWork
+        var bobCols = s.List(Bob);
+        var bobCol = Assert.Single(bobCols);
+        Assert.Equal("TeamWork", bobCol.Name);
+        Assert.Equal("owner", bobCol.Role);
+
+        // Members list contains Bob as owner and no Alice
+        var members = s.Members(Bob, id);
+        var bobMember = Assert.Single(members);
+        Assert.Equal("bob@x.com", bobMember.Email.ToLowerInvariant());
+        Assert.Equal("owner", bobMember.Role);
+    }
+
+    [Fact]
+    public void DeleteAccount_deletes_scope_when_no_other_members_exist()
+    {
+        var s = Open();
+        var id = s.Create(Alice, "SoloWork");
+        s.Push(Alice, id, [Put("r-1", 0)]);
+
+        s.DeleteAccount(Alice);
+
+        Assert.Empty(s.List(Alice));
+        Assert.Throws<AccessDeniedException>(() => s.Pull(Alice, id, 0));
+    }
+
+    [Fact]
+    public void DeleteAccount_removes_user_from_other_collections_and_invitations()
+    {
+        var s = Open();
+        var bobCol = s.Create(Bob, "BobProject");
+        s.Invite(Bob, bobCol, Alice.Email);
+        s.Accept(Alice, bobCol);
+
+        var eveCol = s.Create(Eve, "EveProject");
+        s.Invite(Eve, eveCol, Alice.Email); // unaccepted invite
+
+        Assert.Single(s.Invitations(Alice));
+
+        s.DeleteAccount(Alice);
+
+        // Alice is no longer in Bob's collection
+        var bobMembers = s.Members(Bob, bobCol);
+        Assert.DoesNotContain(bobMembers, m => m.Email.Equals("alice@x.com", StringComparison.OrdinalIgnoreCase));
+
+        // Alice has no pending invitations
+        Assert.Empty(s.Invitations(Alice));
     }
 }
 

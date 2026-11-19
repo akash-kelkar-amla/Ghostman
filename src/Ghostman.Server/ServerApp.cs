@@ -200,6 +200,10 @@ public static class ServerApp
         invites.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.Invitations(Who(p))));
         invites.MapPost("/{id}/accept", (ClaimsPrincipal p, string id) => { store.Accept(Who(p), id); return Results.NoContent(); });
         invites.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Decline(Who(p), id); return Results.NoContent(); });
+
+        var account = root.MapGroup("/account").RequireAuthorization();
+        account.MapGet("/export", (ClaimsPrincipal p) => Results.Ok(store.ExportAccount(Who(p))));
+        account.MapDelete("/", (ClaimsPrincipal p) => { store.DeleteAccount(Who(p)); return Results.NoContent(); });
         }
     }
 
