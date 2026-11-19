@@ -21,6 +21,42 @@ var issuers = cfg.GetSection("Auth:Issuers").GetChildren()
     .ToList();
 if (issuers.Count == 0 && !string.IsNullOrEmpty(cfg["Auth:Authority"]))
     issuers.Add(IssuerSettings.Entra(cfg["Auth:Authority"]!, cfg["Auth:Audience"] ?? ""));
+
+var caps = StoreLimits.Default;
+caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes));
+var legacyIssuer = issuers.FirstOrDefault()?.Issuer ?? "https://login.microsoftonline.com/common/v2.0";
+ISharedStore store = cfg["Data:ConnectionString"] is { Length: > 0 } pg
+    ? new PgSharedStore(pg, caps)
+    : new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: legacyIssuer);
+
+if (args.Length >= 1 && string.Equals(args[0], "backup", StringComparison.OrdinalIgnoreCase))
+{
+    if (args.Length < 2)
+    {
+        Console.Error.WriteLine("Usage: Ghostman.Server backup <filePath>");
+        return 1;
+    }
+    var file = args[1];
+    Console.WriteLine($"Backing up store to {file}...");
+    store.Backup(file);
+    Console.WriteLine("Backup completed successfully.");
+    return 0;
+}
+
+if (args.Length >= 1 && string.Equals(args[0], "restore", StringComparison.OrdinalIgnoreCase))
+{
+    if (args.Length < 2)
+    {
+        Console.Error.WriteLine("Usage: Ghostman.Server restore <filePath>");
+        return 1;
+    }
+    var file = args[1];
+    Console.WriteLine($"Restoring store from {file}...");
+    store.Restore(file);
+    Console.WriteLine("Restore completed successfully.");
+    return 0;
+}
+
 if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
     Console.Error.WriteLine("Set Auth:Issuers:0:Issuer and Auth:Issuers:0:Audience (see README, 'Sharing collections').");
@@ -28,11 +64,6 @@ if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 }
 var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without it are refused
 
-var caps = StoreLimits.Default;
-caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes));
-ISharedStore store = cfg["Data:ConnectionString"] is { Length: > 0 } pg
-    ? new PgSharedStore(pg, caps)
-    : new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: issuers[0].Issuer);
 ServerApp.Build(args, store, issuers, auth => ServerApp.AddIssuers(auth, issuers), scope).Run();
 return 0;
 

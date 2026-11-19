@@ -278,7 +278,7 @@ public partial class SharingViewModel : ObservableObject
     {
         DialogMessage = "";
         try { await action(); }
-        catch (Exception e) { DialogMessage = e is SharingException { Status: not HttpStatusCode.Unauthorized } s ? s.Message : Describe(e); }
+        catch (Exception e) { DialogMessage = e is SharingException { Status: not HttpStatusCode.Unauthorized, IsKillSwitchActive: false, IsClientOutdated: false } s ? s.Message : Describe(e); }
         RaiseTarget();
     }
 
@@ -312,6 +312,11 @@ public partial class SharingViewModel : ObservableObject
     {
         NotSignedInException => "Sign in to sync shared collections.",
         SharingException { Status: HttpStatusCode.Unauthorized } => "Sign in again to sync shared collections.",
+        SharingException { IsKillSwitchActive: true } => "Sync temporarily paused for maintenance.",
+        SharingException { IsClientOutdated: true } => "App update required to sync.",
+        SharingException { IsRateLimited: true } s => s.RetryAfter is { } ra && ra.TotalSeconds > 0
+            ? $"Rate limited. Retrying in {(int)Math.Ceiling(ra.TotalSeconds)}s."
+            : "Rate limited. Retrying soon.",
         SharingException s => $"Server refused: {s.Message}",
         HttpRequestException or TaskCanceledException => "Offline. Will retry.",
         _ => $"Sync failed: {e.Message}",

@@ -349,6 +349,61 @@ public class SharingViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Kill_switch_active_shows_maintenance_status_and_preserves_local_data()
+    {
+        var col = Local("API");
+        col.SharedId = "s1";
+        col.Requests.Add(new RequestDef { Id = "r1", Name = "Ping", Url = "http://x/ping" });
+        var items = new ObservableCollection<Collection> { col };
+
+        var handler = new StubHandler(_ =>
+        {
+            var res = new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable) { ReasonPhrase = "Service Unavailable" };
+            res.Headers.Add("X-Ghostman-KillSwitch", "true");
+            res.Content = new StringContent("Sync is temporarily disabled for maintenance.");
+            return res;
+        });
+        var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost") }, () => Task.FromResult("t"));
+        var vm = new SharingViewModel(items, client, new FakeSignIn("a@x.com"));
+
+        await vm.SyncAsync();
+
+        Assert.Equal("Sync temporarily paused for maintenance.", vm.Status);
+        Assert.Single(col.Requests);
+        col.Requests[0].Url = "http://x/edited-locally";
+        Assert.Equal("http://x/edited-locally", col.Requests[0].Url);
+    }
+
+    [Fact]
+    public async Task Client_outdated_shows_app_update_required_status_and_preserves_local_data()
+    {
+        var col = Local("API");
+        col.SharedId = "s1";
+        var items = new ObservableCollection<Collection> { col };
+
+        var handler = new StubHandler(_ =>
+        {
+            var res = new HttpResponseMessage((System.Net.HttpStatusCode)426) { ReasonPhrase = "Upgrade Required" };
+            res.Headers.Add("X-Ghostman-Upgrade-Required", "true");
+            res.Content = new StringContent("App update required to sync.");
+            return res;
+        });
+        var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost") }, () => Task.FromResult("t"));
+        var vm = new SharingViewModel(items, client, new FakeSignIn("a@x.com"));
+
+        await vm.SyncAsync();
+
+        Assert.Equal("App update required to sync.", vm.Status);
+        Assert.Single(items);
+    }
+
+    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
+            Task.FromResult(respond(req));
+    }
+
+    [Fact]
     public void Without_configuration_sharing_is_off_and_the_dialog_explains()
     {
         var items = new ObservableCollection<Collection> { Local("API") };

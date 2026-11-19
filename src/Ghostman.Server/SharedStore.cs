@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 
 namespace Ghostman.Server;
@@ -285,6 +286,173 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, json);
         Ghostman.Core.Storage.SafeMove.Over(tmp, path);
+    }
+
+    static readonly JsonSerializerOptions jsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    public void Backup(string filePath)
+    {
+        StoreBackupData backup;
+        lock (gate)
+        {
+            backup = new StoreBackupData();
+            var userMap = new Dictionary<(string Issuer, string Subject), Guid>();
+
+            foreach (var s in all.Values)
+            {
+                foreach (var p in s.People)
+                {
+                    if (p.Issuer != null && p.Subject != null && !userMap.ContainsKey((p.Issuer, p.Subject)))
+                    {
+                        var uid = Guid.NewGuid();
+                        userMap[(p.Issuer, p.Subject)] = uid;
+                        backup.Users.Add(new UserBackup
+                        {
+                            Id = uid,
+                            Issuer = p.Issuer,
+                            Subject = p.Subject,
+                            Email = p.Email,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+            }
+
+            foreach (var s in all.Values)
+            {
+                var isGuid = Guid.TryParse(s.Id, out var scopeId);
+                if (!isGuid) scopeId = Guid.NewGuid();
+
+                var sb = new ScopeBackup
+                {
+                    Id = scopeId,
+                    StringId = isGuid ? null : s.Id,
+                    Kind = "shared",
+                    Name = s.Name,
+                    Revision = s.Revision,
+                    Bytes = Size(s),
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                foreach (var p in s.People)
+                {
+                    Guid? uid = null;
+                    if (p.Issuer != null && p.Subject != null && userMap.TryGetValue((p.Issuer, p.Subject), out var u))
+                        uid = u;
+
+                    sb.Members.Add(new MemberBackup
+                    {
+                        Email = p.Email,
+                        Role = p.Role,
+                        UserId = uid,
+                        InvitedBy = p.InvitedBy,
+                        AddedAt = DateTime.UtcNow
+                    });
+                }
+
+                foreach (var item in s.Items.Values)
+                {
+                    var kind = item.Request != null ? "request" : item.Folder != null ? "folder" : "deleted";
+                    var body = item.Request != null ? JsonSerializer.Serialize(item.Request) : item.Folder != null ? JsonSerializer.Serialize(item.Folder) : null;
+                    sb.Items.Add(new ItemBackup
+                    {
+                        Id = item.Id,
+                        Kind = kind,
+                        Revision = item.Revision,
+                        Body = body,
+                        Bytes = (int)Size(item),
+                        UpdatedBy = item.UpdatedBy,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                }
+
+                foreach (var rc in s.Receipts)
+                {
+                    sb.Receipts.Add(new ReceiptBackup
+                    {
+                        Key = rc.Key,
+                        Result = JsonSerializer.Serialize(rc.Result),
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                backup.Scopes.Add(sb);
+            }
+        }
+
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(filePath, json);
+    }
+
+    public void Restore(string filePath)
+    {
+        var json = File.ReadAllText(filePath);
+        var backup = JsonSerializer.Deserialize<StoreBackupData>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Invalid backup file.");
+
+        var usersById = backup.Users.ToDictionary(u => u.Id);
+        var restored = new Dictionary<string, Shared>();
+
+        foreach (var sb in backup.Scopes)
+        {
+            var id = sb.StringId ?? sb.Id.ToString("N");
+            var s = new Shared
+            {
+                Id = id,
+                Name = sb.Name,
+                Revision = sb.Revision
+            };
+
+            foreach (var m in sb.Members)
+            {
+                var p = new Person
+                {
+                    Email = Norm(m.Email),
+                    Role = m.Role,
+                    InvitedBy = m.InvitedBy
+                };
+                if (m.UserId.HasValue && usersById.TryGetValue(m.UserId.Value, out var u))
+                {
+                    p.Issuer = u.Issuer;
+                    p.Subject = u.Subject;
+                }
+                s.People.Add(p);
+            }
+
+            foreach (var i in sb.Items)
+            {
+                RemoteItem item;
+                if (i.Kind == "request" && !string.IsNullOrEmpty(i.Body))
+                    item = new RemoteItem(i.Id, i.Revision, JsonSerializer.Deserialize<RequestDef>(i.Body), null, i.UpdatedBy);
+                else if (i.Kind == "folder" && !string.IsNullOrEmpty(i.Body))
+                    item = new RemoteItem(i.Id, i.Revision, null, JsonSerializer.Deserialize<Folder>(i.Body), i.UpdatedBy);
+                else
+                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy);
+
+                s.Items[i.Id] = item;
+            }
+
+            foreach (var r in sb.Receipts)
+            {
+                var result = JsonSerializer.Deserialize<PushResult>(r.Result, jsonOptions);
+                if (result != null)
+                    s.Receipts.Add(new PushReceipt(r.Key, result));
+            }
+
+            restored[s.Id] = s;
+        }
+
+        lock (gate)
+        {
+            Commit(next =>
+            {
+                next.Clear();
+                foreach (var kv in restored)
+                    next[kv.Key] = kv.Value;
+            });
+        }
     }
 }
 

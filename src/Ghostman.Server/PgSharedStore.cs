@@ -338,6 +338,164 @@ public sealed class PgSharedStore : ISharedStore
         return list;
     }
 
+    static DateTime AsUtc(DateTime dt) => dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+
+    public void Backup(string filePath)
+    {
+        var backup = Tx((c, tx) =>
+        {
+            var data = new StoreBackupData();
+
+            data.Users = Rows(c, tx, "select id, issuer, subject, email, created_at from users order by created_at",
+                r => new UserBackup
+                {
+                    Id = r.GetGuid(0),
+                    Issuer = r.GetString(1),
+                    Subject = r.GetString(2),
+                    Email = r.GetString(3),
+                    CreatedAt = r.GetDateTime(4)
+                });
+
+            var scopes = Rows(c, tx, "select id, kind, name, revision, bytes, created_at from scopes order by created_at",
+                r => new ScopeBackup
+                {
+                    Id = r.GetGuid(0),
+                    Kind = r.GetString(1),
+                    Name = r.GetString(2),
+                    Revision = r.GetInt64(3),
+                    Bytes = r.GetInt64(4),
+                    CreatedAt = r.GetDateTime(5)
+                });
+
+            var members = Rows(c, tx, "select scope_id, email, role, user_id, invited_by, added_at from members order by added_at",
+                r => (
+                    ScopeId: r.GetGuid(0),
+                    Member: new MemberBackup
+                    {
+                        Email = r.GetString(1),
+                        Role = r.GetString(2),
+                        UserId = r.IsDBNull(3) ? null : r.GetGuid(3),
+                        InvitedBy = r.IsDBNull(4) ? null : r.GetString(4),
+                        AddedAt = r.GetDateTime(5)
+                    }
+                ));
+
+            var items = Rows(c, tx, "select scope_id, id, kind, revision, body::text, bytes, updated_by, updated_at from items order by revision",
+                r => (
+                    ScopeId: r.GetGuid(0),
+                    Item: new ItemBackup
+                    {
+                        Id = r.GetString(1),
+                        Kind = r.GetString(2),
+                        Revision = r.GetInt64(3),
+                        Body = r.IsDBNull(4) ? null : r.GetString(4),
+                        Bytes = r.GetInt32(5),
+                        UpdatedBy = r.IsDBNull(6) ? null : r.GetString(6),
+                        UpdatedAt = r.GetDateTime(7)
+                    }
+                ));
+
+            var receipts = Rows(c, tx, "select scope_id, key, result::text, created_at from push_receipts order by created_at",
+                r => (
+                    ScopeId: r.GetGuid(0),
+                    Receipt: new ReceiptBackup
+                    {
+                        Key = r.GetString(1),
+                        Result = r.GetString(2),
+                        CreatedAt = r.GetDateTime(3)
+                    }
+                ));
+
+            var membersByScope = members.GroupBy(m => m.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Member).ToList());
+            var itemsByScope = items.GroupBy(i => i.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Item).ToList());
+            var receiptsByScope = receipts.GroupBy(rc => rc.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Receipt).ToList());
+
+            foreach (var s in scopes)
+            {
+                if (membersByScope.TryGetValue(s.Id, out var mList)) s.Members = mList;
+                if (itemsByScope.TryGetValue(s.Id, out var iList)) s.Items = iList;
+                if (receiptsByScope.TryGetValue(s.Id, out var rList)) s.Receipts = rList;
+            }
+
+            data.Scopes = scopes;
+
+            data.Audit = Rows(c, tx, "select id, at, user_id, scope_id, action, detail::text from audit order by id",
+                r => new AuditBackup
+                {
+                    Id = r.GetInt64(0),
+                    At = r.GetDateTime(1),
+                    UserId = r.IsDBNull(2) ? null : r.GetGuid(2),
+                    ScopeId = r.IsDBNull(3) ? null : r.GetGuid(3),
+                    Action = r.GetString(4),
+                    Detail = r.IsDBNull(5) ? null : r.GetString(5)
+                });
+
+            return data;
+        }, IsolationLevel.RepeatableRead);
+
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(filePath, json);
+    }
+
+    public void Restore(string filePath)
+    {
+        var json = File.ReadAllText(filePath);
+        var backup = JsonSerializer.Deserialize<StoreBackupData>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Invalid backup file.");
+
+        Tx((c, tx) =>
+        {
+            Exec(c, tx, "delete from push_receipts");
+            Exec(c, tx, "delete from audit");
+            Exec(c, tx, "delete from items");
+            Exec(c, tx, "delete from members");
+            Exec(c, tx, "delete from scopes");
+            Exec(c, tx, "delete from users");
+
+            foreach (var u in backup.Users)
+            {
+                Exec(c, tx, "insert into users (id, issuer, subject, email, created_at) values (@id, @issuer, @subject, @email, @at)",
+                    ("id", u.Id), ("issuer", u.Issuer), ("subject", u.Subject), ("email", u.Email), ("at", AsUtc(u.CreatedAt)));
+            }
+
+            foreach (var s in backup.Scopes)
+            {
+                Exec(c, tx, "insert into scopes (id, kind, name, revision, bytes, created_at) values (@id, @kind, @name, @rev, @bytes, @at)",
+                    ("id", s.Id), ("kind", s.Kind ?? "shared"), ("name", s.Name), ("rev", s.Revision), ("bytes", s.Bytes), ("at", AsUtc(s.CreatedAt)));
+
+                foreach (var m in s.Members)
+                {
+                    Exec(c, tx, "insert into members (scope_id, email, role, user_id, invited_by, added_at) values (@sid, @email, @role, @uid, @by, @at)",
+                        ("sid", s.Id), ("email", m.Email), ("role", m.Role), ("uid", (object?)m.UserId ?? DBNull.Value), ("by", (object?)m.InvitedBy ?? DBNull.Value), ("at", AsUtc(m.AddedAt)));
+                }
+
+                foreach (var i in s.Items)
+                {
+                    Exec(c, tx, "insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at) values (@sid, @id, @kind, @rev, @body, @bytes, @by, @at)",
+                        ("sid", s.Id), ("id", i.Id), ("kind", i.Kind), ("rev", i.Revision), ("body", (object?)i.Body ?? DBNull.Value), ("bytes", i.Bytes), ("by", (object?)i.UpdatedBy ?? DBNull.Value), ("at", AsUtc(i.UpdatedAt)));
+                }
+
+                foreach (var r in s.Receipts)
+                {
+                    Exec(c, tx, "insert into push_receipts (scope_id, key, result, created_at) values (@sid, @key, @result, @at)",
+                        ("sid", s.Id), ("key", r.Key), ("result", r.Result), ("at", AsUtc(r.CreatedAt)));
+                }
+            }
+
+            if (backup.Audit != null && backup.Audit.Count > 0)
+            {
+                foreach (var a in backup.Audit)
+                {
+                    Exec(c, tx, "insert into audit (id, at, user_id, scope_id, action, detail) overriding system value values (@id, @at, @uid, @sid, @action, @detail)",
+                        ("id", a.Id), ("at", AsUtc(a.At)), ("uid", (object?)a.UserId ?? DBNull.Value), ("sid", (object?)a.ScopeId ?? DBNull.Value), ("action", a.Action), ("detail", (object?)a.Detail ?? DBNull.Value));
+                }
+                Exec(c, tx, "select setval(pg_get_serial_sequence('audit', 'id'), coalesce(max(id), 1), max(id) is not null) from audit");
+            }
+        });
+    }
+
     // Numbered migrations (Migrations/NNN_name.sql), applied in order in one transaction under an advisory lock, so two
     // servers starting together do not both apply them. A database newer than this server is refused (ADR 0046, point 7).
     void Migrate()

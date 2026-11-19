@@ -21,6 +21,12 @@ public record IssuerSettings(string Issuer, string Audience, string SubjectClaim
     public static IssuerSettings Entra(string authority, string audience) => new(authority, audience, "oid", "email preferred_username", null);
 }
 
+public class SyncState
+{
+    public bool KillSwitch { get; set; }
+    public string? MinClientVersion { get; set; }
+}
+
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
 public static class ServerApp
 {
@@ -35,12 +41,22 @@ public static class ServerApp
         IReadOnlyList<IssuerSettings> issuers,
         Action<AuthenticationBuilder> auth,
         string? requiredScope = null,
-        Action<RateLimiterOptions>? configureRateLimiting = null)
+        Action<RateLimiterOptions>? configureRateLimiting = null,
+        bool? killSwitch = null,
+        string? minClientVersion = null,
+        SyncState? syncState = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
+
+        var sync = syncState ?? new SyncState
+        {
+            KillSwitch = killSwitch ?? (bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks),
+            MinClientVersion = !string.IsNullOrWhiteSpace(minClientVersion) ? minClientVersion : builder.Configuration["Sync:MinClientVersion"]
+        };
+        builder.Services.AddSingleton(sync);
 
         // Zero-body logging (ADR 0050): request and response bodies are omitted from structured logs to protect secrets.
         builder.Services.AddHttpLogging(logging =>
@@ -87,6 +103,44 @@ public static class ServerApp
 
         var app = builder.Build();
         app.UseHttpLogging();
+
+        // Kill switch and client version enforcement on sync routes
+        app.Use(async (ctx, next) =>
+        {
+            var p = ctx.Request.Path.Value ?? "";
+            var isSyncRoute = p.StartsWith("/v1/collections", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/collections", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/v1/invitations", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/invitations", StringComparison.OrdinalIgnoreCase);
+
+            if (isSyncRoute)
+            {
+                if (sync.KillSwitch)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    ctx.Response.Headers["X-Ghostman-KillSwitch"] = "true";
+                    await ctx.Response.WriteAsync("Sync is temporarily disabled for maintenance.");
+                    return;
+                }
+
+                if (!string.IsNullOrWhiteSpace(sync.MinClientVersion))
+                {
+                    var clientVerHeader = ctx.Request.Headers["X-Ghostman-Client-Version"].FirstOrDefault();
+                    if (string.IsNullOrWhiteSpace(clientVerHeader) || IsVersionLessThan(clientVerHeader, sync.MinClientVersion))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
+                        ctx.Response.Headers["X-Ghostman-Min-Version"] = sync.MinClientVersion;
+                        ctx.Response.Headers["X-Ghostman-Client-Outdated"] = "true";
+                        ctx.Response.Headers["X-Ghostman-Upgrade-Required"] = "true";
+                        await ctx.Response.WriteAsync($"App update required to sync. Minimum version is {sync.MinClientVersion}.");
+                        return;
+                    }
+                }
+            }
+
+            await next();
+        });
+
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -103,6 +157,18 @@ public static class ServerApp
         app.MapGet("/health", () => store.CheckHealth()
             ? Results.Ok(new { status = "healthy" })
             : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+
+        // Status endpoint (ADR 0050): unauthenticated, returns service status
+        foreach (var prefix in new[] { "/v1/status", "/status" })
+        {
+            app.MapGet(prefix, () => Results.Ok(new
+            {
+                status = sync.KillSwitch ? "maintenance" : "ok",
+                maintenance = sync.KillSwitch,
+                killSwitch = sync.KillSwitch,
+                minClientVersion = sync.MinClientVersion
+            }));
+        }
 
         // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
         foreach (var prefix in new[] { "/v1", "" })
@@ -191,5 +257,26 @@ public static class ServerApp
     {
         ctx.Response.StatusCode = status;
         return ctx.Response.WriteAsync(message);
+    }
+
+    static bool IsVersionLessThan(string clientVerStr, string minVerStr)
+    {
+        var clientVer = ParseVersion(clientVerStr);
+        var minVer = ParseVersion(minVerStr);
+        return clientVer < minVer;
+    }
+
+    static Version ParseVersion(string s)
+    {
+        var clean = s.Trim().TrimStart('v', 'V');
+        var dash = clean.IndexOfAny(['-', '+']);
+        if (dash >= 0) clean = clean[..dash];
+        var parts = clean.Split('.');
+        int major = 0, minor = 0, build = 0, revision = 0;
+        if (parts.Length > 0) int.TryParse(parts[0], out major);
+        if (parts.Length > 1) int.TryParse(parts[1], out minor);
+        if (parts.Length > 2) int.TryParse(parts[2], out build);
+        if (parts.Length > 3) int.TryParse(parts[3], out revision);
+        return new Version(major, minor, build, revision);
     }
 }

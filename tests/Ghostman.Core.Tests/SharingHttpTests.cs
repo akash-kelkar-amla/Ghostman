@@ -302,6 +302,94 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.NotNull(res3.Headers.RetryAfter);
     }
 
+    [Fact]
+    public async Task Kill_switch_active_returns_503_on_sync_routes_with_headers_and_message()
+    {
+        var sync = new SyncState { KillSwitch = true };
+        await using var server = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: sync);
+        await server.StartAsync();
+
+        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var res = await http.GetAsync("v1/collections");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+        Assert.Equal("true", res.Headers.GetValues("X-Ghostman-KillSwitch").First());
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Equal("Sync is temporarily disabled for maintenance.", body);
+
+        // Status and health endpoints still return 200
+        var statusRes = await http.GetAsync("v1/status");
+        Assert.Equal(HttpStatusCode.OK, statusRes.StatusCode);
+        var statusBody = await statusRes.Content.ReadAsStringAsync();
+        Assert.Contains("\"maintenance\":true", statusBody);
+        Assert.Contains("\"killSwitch\":true", statusBody);
+
+        var healthRes = await http.GetAsync("health");
+        Assert.Equal(HttpStatusCode.OK, healthRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_endpoint_returns_ok_when_kill_switch_is_false()
+    {
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        var res = await http.GetAsync("v1/status");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.Contains("\"status\":\"ok\"", body);
+        Assert.Contains("\"maintenance\":false", body);
+        Assert.Contains("\"killSwitch\":false", body);
+
+        var resUnversioned = await http.GetAsync("status");
+        Assert.Equal(HttpStatusCode.OK, resUnversioned.StatusCode);
+    }
+
+    [Fact]
+    public async Task Min_client_version_enforces_426_when_version_outdated_or_missing()
+    {
+        var sync = new SyncState { MinClientVersion = "2.0.0" };
+        await using var server = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: sync);
+        await server.StartAsync();
+
+        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        // Request with missing client version header -> 426
+        var resNoHeader = await http.GetAsync("v1/collections");
+        Assert.Equal((HttpStatusCode)426, resNoHeader.StatusCode);
+        Assert.Equal("2.0.0", resNoHeader.Headers.GetValues("X-Ghostman-Min-Version").First());
+        Assert.Equal("true", resNoHeader.Headers.GetValues("X-Ghostman-Client-Outdated").First());
+        var bodyNoHeader = await resNoHeader.Content.ReadAsStringAsync();
+        Assert.Contains("App update required to sync. Minimum version is 2.0.0.", bodyNoHeader);
+
+        // Request with outdated client version header -> 426
+        using var reqOld = new HttpRequestMessage(HttpMethod.Get, "v1/collections");
+        reqOld.Headers.Add("X-Ghostman-Client-Version", "1.9.0");
+        var resOld = await http.SendAsync(reqOld);
+        Assert.Equal((HttpStatusCode)426, resOld.StatusCode);
+
+        // Request with equal or higher client version header -> 200
+        using var reqOk = new HttpRequestMessage(HttpMethod.Get, "v1/collections");
+        reqOk.Headers.Add("X-Ghostman-Client-Version", "2.0.0");
+        var resOk = await http.SendAsync(reqOk);
+        Assert.Equal(HttpStatusCode.OK, resOk.StatusCode);
+
+        using var reqHigher = new HttpRequestMessage(HttpMethod.Get, "v1/collections");
+        reqHigher.Headers.Add("X-Ghostman-Client-Version", "2.1.0");
+        var resHigher = await http.SendAsync(reqHigher);
+        Assert.Equal(HttpStatusCode.OK, resHigher.StatusCode);
+    }
+
     class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
