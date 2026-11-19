@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
 
@@ -66,5 +67,41 @@ public class JsonAppDataStoreTests : IDisposable
             Assert.Equal(@"C:\qa	hrowaway.json", JsonAppDataStore.DefaultPath);
         }
         finally { Environment.SetEnvironmentVariable("GHOSTMAN_DATA", before); }
+    }
+
+    [Fact]
+    public void PendingPush_and_unknown_fields_survive_data_json_round_trip()
+    {
+        var data = new AppData();
+        var col = new Collection { Name = "SharedCol", SharedId = "col-123" };
+        col.PendingPush = new("key-456", new() { ["req-1"] = "hash1", ["req-2"] = "" });
+
+        var req = new RequestDef { Name = "r1", Id = "req-1" };
+        req.Extra = new() { ["futureRequestField"] = JsonSerializer.SerializeToElement("reqExtraVal") };
+        col.Requests.Add(req);
+
+        var folder = new Folder { Name = "f1", Id = "f-1" };
+        folder.Extra = new() { ["futureFolderField"] = JsonSerializer.SerializeToElement("folderExtraVal") };
+        col.Folders.Add(folder);
+
+        data.Collections.Add(col);
+
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
+        store.Save(data);
+        var loaded = store.Load();
+
+        var loadedCol = Assert.Single(loaded.Collections);
+        Assert.NotNull(loadedCol.PendingPush);
+        Assert.Equal("key-456", loadedCol.PendingPush.Key);
+        Assert.Equal("hash1", loadedCol.PendingPush.Sent["req-1"]);
+        Assert.Equal("", loadedCol.PendingPush.Sent["req-2"]);
+
+        var loadedReq = Assert.Single(loadedCol.Requests);
+        Assert.NotNull(loadedReq.Extra);
+        Assert.Equal("reqExtraVal", loadedReq.Extra["futureRequestField"].GetString());
+
+        var loadedFolder = Assert.Single(loadedCol.Folders);
+        Assert.NotNull(loadedFolder.Extra);
+        Assert.Equal("folderExtraVal", loadedFolder.Extra["futureFolderField"].GetString());
     }
 }

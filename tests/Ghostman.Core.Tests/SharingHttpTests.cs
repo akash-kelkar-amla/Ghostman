@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Ghostman.Core.Models;
@@ -194,5 +195,57 @@ public class SharingHttpTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
         Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
+    }
+
+    [Fact]
+    public async Task Route_v1_and_unversioned_are_equivalent()
+    {
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var createRes = await http.PostAsJsonAsync("v1/collections", new { name = "VersionTest" });
+        Assert.Equal(HttpStatusCode.OK, createRes.StatusCode);
+
+        var listV1 = await http.GetStringAsync("v1/collections");
+        var listLegacy = await http.GetStringAsync("collections");
+        Assert.Equal(listV1, listLegacy);
+
+        var invV1 = await http.GetStringAsync("v1/invitations");
+        var invLegacy = await http.GetStringAsync("invitations");
+        Assert.Equal(invV1, invLegacy);
+    }
+
+    [Fact]
+    public async Task Receipt_endpoint_returns_receipt_or_404()
+    {
+        var alice = As("a", "alice@x.com");
+        var eve = As("e", "eve@x.com");
+        var id = await alice.CreateAsync("ReceiptTest");
+
+        var pushRes = await alice.PushAsync(id, new[] { new ItemChange("r1", 0, new RequestDef { Id = "r1", Name = "r1" }) }, "k-receipt");
+        Assert.Equal(1, pushRes.Revision);
+
+        // Member gets receipt via client (which calls /v1)
+        var receipt = await alice.ReceiptAsync(id, "k-receipt");
+        Assert.NotNull(receipt);
+        Assert.Equal(1, receipt.Revision);
+
+        // Member gets receipt via unversioned route
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var legacyRes = await http.GetAsync($"collections/{id}/receipts/k-receipt");
+        Assert.Equal(HttpStatusCode.OK, legacyRes.StatusCode);
+
+        // Unknown key gives 404 No such push
+        var missingRes = await http.GetAsync($"v1/collections/{id}/receipts/non-existent");
+        Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
+        Assert.Equal("No such push.", await missingRes.Content.ReadAsStringAsync());
+
+        // Outsider gives 404 No such collection
+        var outsider = new HttpClient { BaseAddress = new Uri(url) };
+        outsider.DefaultRequestHeaders.Authorization = new("Bearer", "e|eve@x.com");
+        var outsiderRes = await outsider.GetAsync($"v1/collections/{id}/receipts/k-receipt");
+        Assert.Equal(HttpStatusCode.NotFound, outsiderRes.StatusCode);
+        Assert.Equal("No such collection.", await outsiderRes.Content.ReadAsStringAsync());
     }
 }

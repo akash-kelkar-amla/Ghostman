@@ -16,9 +16,9 @@ namespace Ghostman.Server;
 /// </summary>
 public sealed class PgSharedStore : ISharedStore
 {
+    static readonly JsonSerializerOptions jsonOptions = new() { PropertyNameCaseInsensitive = true };
     readonly NpgsqlDataSource db;
     readonly StoreLimits caps;
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, PushResult> receipts = new();
 
     public PgSharedStore(string connectionString, StoreLimits? limits = null)
     {
@@ -127,12 +127,16 @@ public sealed class PgSharedStore : ISharedStore
         return new ChangeSet(revision, Items(c, tx, "scope_id = @id and revision > @since order by revision", ("id", scope), ("since", since)));
     }, IsolationLevel.RepeatableRead);
 
-    public PushResult? Receipt(User user, string id, string key) => receipts.GetValueOrDefault($"{id}:{key}");
+    public PushResult? Receipt(User user, string id, string key) => Tx((c, tx) =>
+    {
+        var (scope, _) = Get(c, tx, user, id);
+        return FindReceipt(c, tx, scope, key);
+    });
 
     public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null) => Tx((c, tx) =>
     {
-        if (key != null && receipts.TryGetValue($"{id}:{key}", out var seen)) return seen;
         var (scope, me) = Get(c, tx, user, id);
+        if (key != null && FindReceipt(c, tx, scope, key) is { } already) return already;
         SharedStore.Check(changes, caps);
 
         // The row lock serialises pushes to this collection: revisions stay strict and no change is lost (ADR 0046, point 4).
@@ -140,6 +144,8 @@ public sealed class PgSharedStore : ISharedStore
         var name = "";
         using (var r = Cmd(c, tx, "select revision, bytes, name from scopes where id = @id for update", ("id", scope)).ExecuteReader())
             if (r.Read()) (revision, before, name) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2));
+
+        if (key != null && FindReceipt(c, tx, scope, key) is { } seen) return seen;
 
         var ids = changes.Select(ch => ch.Id).Distinct().ToArray();
         var current = Items(c, tx, "scope_id = @id and id = any(@ids)", ("id", scope), ("ids", ids)).ToDictionary(i => i.Id);
@@ -172,11 +178,29 @@ public sealed class PgSharedStore : ISharedStore
             if (total > caps.MaxStoreBytes) throw SharedStore.StoreFull(caps);
         }
         if (ok.Count > 0)
+        {
             Exec(c, tx, "update scopes set revision = @revision, bytes = @bytes where id = @id", ("revision", revision), ("bytes", after), ("id", scope));
-        var res = new PushResult(revision, ok, bad);
-        if (key != null) receipts[$"{id}:{key}"] = new PushResult(revision, ok, []);
-        return res;
+            if (key != null)
+            {
+                var receiptJson = JsonSerializer.Serialize(new PushResult(revision, ok, []));
+                Exec(c, tx, """
+                    insert into push_receipts (scope_id, key, result, created_at)
+                    values (@scope, @key, @result, now())
+                    on conflict (scope_id, key) do update set result = excluded.result, created_at = excluded.created_at
+                    """, ("scope", scope), ("key", key), ("result", receiptJson));
+                Exec(c, tx, "delete from push_receipts where scope_id = @scope and created_at < now() - interval '7 days'", ("scope", scope));
+            }
+        }
+        return new PushResult(revision, ok, bad);
     });
+
+    static PushResult? FindReceipt(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, string key)
+    {
+        var json = (string?)Cmd(c, tx,
+            "select result::text from push_receipts where scope_id = @scope and key = @key and created_at >= now() - interval '7 days'",
+            ("scope", scope), ("key", key)).ExecuteScalar();
+        return json == null ? null : JsonSerializer.Deserialize<PushResult>(json, jsonOptions);
+    }
 
     // ---- membership ----
 
@@ -239,7 +263,7 @@ public sealed class PgSharedStore : ISharedStore
     {
         var cmd = new NpgsqlCommand(sql, c, tx);
         foreach (var (name, value) in args)
-            cmd.Parameters.Add(name == "body"
+            cmd.Parameters.Add(name is "body" or "result"
                 ? new NpgsqlParameter(name, NpgsqlDbType.Jsonb) { Value = value ?? DBNull.Value }
                 : new NpgsqlParameter(name, value ?? DBNull.Value));
         return cmd;
