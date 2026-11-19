@@ -7,8 +7,9 @@ namespace Ghostman.Core.Sharing;
 /// Talks to Ghostman.Server. <paramref name="token"/> supplies the access token for each call; <paramref name="rejected"/>
 /// is told when the server refuses it, and the call is then made once more with whatever token comes next.
 /// </summary>
-public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action? rejected = null) : ISharingClient
+public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action? rejected = null, string? clientVersion = null) : ISharingClient
 {
+    public string ClientVersion { get; set; } = clientVersion ?? typeof(HttpSharingClient).Assembly.GetName().Version?.ToString() ?? "1.0.0";
     public async Task<string> CreateAsync(string name) =>
         (await Read<Created>(await Send(HttpMethod.Post, "v1/collections", new { name }))).Id;
 
@@ -63,11 +64,26 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
         }
         if (!res.IsSuccessStatusCode)
         {
+            var msg = await Message(res);
             var retryAfter = res.Headers.RetryAfter?.Delta
                 ?? (res.Headers.RetryAfter?.Date is { } date ? (date > DateTimeOffset.UtcNow ? date - DateTimeOffset.UtcNow : TimeSpan.Zero) : null);
             if (retryAfter == null && res.Headers.TryGetValues("Retry-After", out var raw) && int.TryParse(raw.FirstOrDefault(), out var sec))
                 retryAfter = TimeSpan.FromSeconds(sec);
-            throw new SharingException(res.StatusCode, await Message(res), retryAfter);
+
+            var isKillSwitch = (res.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable &&
+                                (res.Headers.TryGetValues("X-Ghostman-KillSwitch", out var ks) && ks.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase))))
+                               || (res.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable && msg.Contains("maintenance", StringComparison.OrdinalIgnoreCase))
+                               || (res.Headers.TryGetValues("X-Ghostman-KillSwitch", out var ks2) && ks2.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase)));
+
+            var isClientOutdated = res.StatusCode == (System.Net.HttpStatusCode)426
+                                  || (res.Headers.TryGetValues("X-Ghostman-Upgrade-Required", out var ur) && ur.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase)))
+                                  || res.Headers.Contains("X-Ghostman-Min-Client-Version")
+                                  || msg.Contains("update required", StringComparison.OrdinalIgnoreCase)
+                                  || msg.Contains("upgrade required", StringComparison.OrdinalIgnoreCase)
+                                  || msg.Contains("client is outdated", StringComparison.OrdinalIgnoreCase)
+                                  || msg.Contains("minimum client version", StringComparison.OrdinalIgnoreCase);
+
+            throw new SharingException(res.StatusCode, msg, retryAfter, isKillSwitch, isClientOutdated);
         }
         return res;
 
@@ -75,6 +91,7 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
         {
             using var req = new HttpRequestMessage(method, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await token());
+            req.Headers.TryAddWithoutValidation("X-Ghostman-Client-Version", ClientVersion);
             if (body != null) req.Content = JsonContent.Create(body);
             if (key != null) req.Headers.Add("Idempotency-Key", key);
             return await http.SendAsync(req);
@@ -93,12 +110,21 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     }
 }
 
-/// <summary>The server refused a call (not signed in, no access, bad input, rate limited); <see cref="Status"/> tells which.</summary>
-public class SharingException(System.Net.HttpStatusCode status, string message, TimeSpan? retryAfter = null) : Exception(message)
+/// <summary>The server refused a call (not signed in, no access, bad input, rate limited, kill switch, outdated client); <see cref="Status"/> tells which.</summary>
+public class SharingException(
+    System.Net.HttpStatusCode status,
+    string message,
+    TimeSpan? retryAfter = null,
+    bool isKillSwitchActive = false,
+    bool isClientOutdated = false) : Exception(message)
 {
     public System.Net.HttpStatusCode Status { get; } = status;
     /// <summary>When rate-limited (HTTP 429), how long the client should wait before retrying, if the server sent a Retry-After header.</summary>
     public TimeSpan? RetryAfter { get; } = retryAfter;
     /// <summary>True when the request was throttled by the server (HTTP 429 Too Many Requests).</summary>
     public bool IsRateLimited => Status == System.Net.HttpStatusCode.TooManyRequests;
+    /// <summary>True when the server has enabled the kill switch or maintenance mode (HTTP 503 Service Unavailable with X-Ghostman-KillSwitch).</summary>
+    public bool IsKillSwitchActive { get; } = isKillSwitchActive;
+    /// <summary>True when the server requires a newer client version to sync.</summary>
+    public bool IsClientOutdated { get; } = isClientOutdated;
 }

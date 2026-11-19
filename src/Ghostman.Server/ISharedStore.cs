@@ -67,6 +67,12 @@ public interface ISharedStore
 
     /// <summary>Checks whether the store is healthy (e.g. database connection alive).</summary>
     bool CheckHealth() => true;
+
+    /// <summary>Backs up the store to a JSON file.</summary>
+    void Backup(string filePath);
+
+    /// <summary>Restores the store from a JSON file.</summary>
+    void Restore(string filePath);
 }
 
 /// <summary>

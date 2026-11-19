@@ -437,6 +437,108 @@ public abstract class SharedStoreContract : IDisposable
         Assert.Equal(2, tight.Pull(Alice, id, 0).Revision);                                    // a refused push changes nothing
         Assert.Single(tight.Push(Alice, id, new[] { new ItemChange("a", 1, null) }).Accepted); // a delete always goes through
     }
+
+    [Fact]
+    public void Backup_and_restore_preserves_collections_items_and_receipts()
+    {
+        var s = Open();
+        var id = s.Create(Alice, "BackupTest");
+        s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
+        var pushRes = s.Push(Alice, id, [Put("req-1", 0, "http://x/1"), Put("req-2", 0, "http://x/2")], "key-1");
+        Assert.Equal(2, pushRes.Accepted.Count);
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"ghostman_backup_{Guid.NewGuid():N}.json");
+        try
+        {
+            s.Backup(tempFile);
+            Assert.True(File.Exists(tempFile));
+
+            // Modify store state
+            s.Push(Alice, id, [Put("req-1", 1, "http://x/modified")], "key-2");
+            var pullBefore = s.Pull(Alice, id, 0);
+            Assert.Equal(3, pullBefore.Revision);
+
+            // Restore from backup
+            s.Restore(tempFile);
+
+            var list = s.List(Alice);
+            var col = Assert.Single(list);
+            Assert.Equal("BackupTest", col.Name);
+
+            var members = s.Members(Alice, id);
+            Assert.Equal(2, members.Count);
+
+            var pullAfter = s.Pull(Alice, id, 0);
+            Assert.Equal(2, pullAfter.Revision);
+            Assert.Equal(2, pullAfter.Items.Count);
+
+            var receipt = s.Receipt(Alice, id, "key-1");
+            Assert.NotNull(receipt);
+            Assert.Equal(2, receipt.Revision);
+
+            var receipt2 = s.Receipt(Alice, id, "key-2");
+            Assert.Null(receipt2);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void Disaster_recovery_drill_restore_into_empty_store_preserves_invariants_and_data()
+    {
+        var (s1, id) = Shared();
+        s1.Invite(Alice, id, Bob.Email);
+        s1.Accept(Bob, id);
+
+        var p1 = s1.Push(Alice, id, [Put("req-1", 0, "http://x/1"), Put("req-2", 0, "http://x/2")], "key-init");
+        Assert.Equal(2, p1.Accepted.Count);
+        var p2 = s1.Push(Bob, id, [Put("req-1", 1, "http://x/1-edited")], "key-edit");
+        Assert.Equal(1, p2.Accepted.Count);
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"ghostman_dr_drill_{Guid.NewGuid():N}.json");
+        try
+        {
+            s1.Backup(tempFile);
+            Assert.True(File.Exists(tempFile));
+
+            var (s2, _) = Shared();
+            s2.Restore(tempFile);
+
+            var list = s2.List(Alice);
+            var col = Assert.Single(list);
+            Assert.Equal("API", col.Name);
+            var members = s2.Members(Alice, id);
+            Assert.Equal(2, members.Count);
+
+            var pull = s2.Pull(Alice, id, 0);
+            Assert.Equal(3, pull.Revision);
+            Assert.Equal(2, pull.Items.Count);
+            var req1 = pull.Items.Single(i => i.Id == "req-1");
+            Assert.Equal("http://x/1-edited", req1.Request?.Url);
+
+            var r1 = s2.Receipt(Alice, id, "key-init");
+            Assert.NotNull(r1);
+            Assert.Equal(2, r1.Revision);
+            var r2 = s2.Receipt(Bob, id, "key-edit");
+            Assert.NotNull(r2);
+            Assert.Equal(3, r2.Revision);
+
+            var conflict = s2.Push(Alice, id, [Put("req-1", 1, "http://x/stale")]);
+            Assert.Single(conflict.Conflicts);
+
+            var p3 = s2.Push(Alice, id, [Put("req-3", 0, "http://x/3")], "key-post-restore");
+            Assert.Single(p3.Accepted);
+            Assert.Equal(4, p3.Revision);
+            Assert.Equal(4, s2.Pull(Alice, id, 0).Revision);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }
 
 /// <summary>The JSON-file store: the contract, plus what is about its file.</summary>
