@@ -73,6 +73,12 @@ public interface ISharedStore
 
     /// <summary>Restores the store from a JSON file.</summary>
     void Restore(string filePath);
+
+    /// <summary>Exports all collections owned by the caller, including folders and requests.</summary>
+    AccountExport ExportAccount(User user);
+
+    /// <summary>Hard deletes the caller's account, transferring owned collections or deleting them if orphaned.</summary>
+    void DeleteAccount(User user);
 }
 
 /// <summary>

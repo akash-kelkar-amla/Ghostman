@@ -454,6 +454,65 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             });
         }
     }
+
+    public AccountExport ExportAccount(User user)
+    {
+        lock (gate)
+        {
+            var owned = all.Values
+                .Where(s => Find(s, user)?.Role == "owner")
+                .OrderBy(s => s.Name)
+                .Select(s => new AccountCollectionExport(
+                    s.Id,
+                    s.Name,
+                    s.Items.Values.Where(i => i.Folder != null).Select(i => i.Folder!).ToList(),
+                    s.Items.Values.Where(i => i.Request != null).Select(i => i.Request!).ToList()
+                )).ToList();
+
+            return new AccountExport(Norm(user.Email), DateTime.UtcNow, owned);
+        }
+    }
+
+    public void DeleteAccount(User user)
+    {
+        lock (gate)
+        {
+            Commit(next =>
+            {
+                var userNormEmail = Norm(user.Email);
+                foreach (var s in next.Values.ToList())
+                {
+                    var me = Find(s, user);
+                    if (me != null)
+                    {
+                        if (me.Role == "owner")
+                        {
+                            var others = s.People.Where(p => p != me).ToList();
+                            var nextOwner = others.FirstOrDefault(p => p.Subject != null && p.Role == "editor")
+                                ?? others.FirstOrDefault(p => p.Role == "editor");
+
+                            if (nextOwner != null)
+                            {
+                                nextOwner.Role = "owner";
+                                s.People.Remove(me);
+                            }
+                            else
+                            {
+                                next.Remove(s.Id);
+                            }
+                        }
+                        else
+                        {
+                            s.People.Remove(me);
+                        }
+                    }
+
+                    // Also remove any unaccepted invites for this user's email
+                    s.People.RemoveAll(p => p.Subject == null && p.Email == userNormEmail);
+                }
+            });
+        }
+    }
 }
 
 /// <summary>The answer the server gave to a push, kept under its idempotency key (ADR 0049).</summary>

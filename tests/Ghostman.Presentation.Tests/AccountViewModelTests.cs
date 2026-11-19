@@ -417,6 +417,86 @@ public class AccountViewModelTests : IDisposable
         Assert.Equal(1, restarts);
     }
 
+    [Fact]
+    public async Task ExportAccount_when_cancelled_does_not_call_client_or_write_file()
+    {
+        var client = new CountingClient();
+        var who = new FakeSignIn("user@x.com") { Subject = "s1" };
+        var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
+        {
+            AskExportAccountPath = () => null,
+        };
+
+        await account.ExportAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, client.Calls);
+    }
+
+    [Fact]
+    public async Task ExportAccount_when_path_provided_exports_and_writes_file()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"ghostman-export-{Guid.NewGuid():N}.json");
+        try
+        {
+            var client = new CountingClient();
+            var who = new FakeSignIn("user@x.com") { Subject = "s1" };
+            var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
+            {
+                AskExportAccountPath = () => tempFile,
+            };
+
+            await account.ExportAccountCommand.ExecuteAsync(null);
+
+            Assert.Equal(1, client.Calls);
+            Assert.True(File.Exists(tempFile));
+            Assert.Equal("{\"collections\":[]}", File.ReadAllText(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteAccount_when_cancelled_does_not_delete_or_sign_out()
+    {
+        var client = new CountingClient();
+        var who = new FakeSignIn("user@x.com") { Subject = "s1" };
+        var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
+        {
+            ConfirmDeleteAccount = () => false,
+            Restart = () => restarts++,
+        };
+
+        await account.DeleteAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, client.Calls);
+        Assert.False(who.Revoked);
+        Assert.Equal(0, restarts);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_when_confirmed_calls_delete_and_cleans_up_profile()
+    {
+        var client = new CountingClient();
+        var who = new FakeSignIn("user@x.com") { Subject = "s1" };
+        profiles.Enter(new("k1", who.Issuer, "user@x.com"), false);
+        Assert.True(profiles.Exists("k1"));
+
+        var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
+        {
+            ConfirmDeleteAccount = () => true,
+            Restart = () => restarts++,
+        };
+
+        await account.DeleteAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, client.Calls);
+        Assert.True(who.Revoked);
+        Assert.False(profiles.Exists("k1"));
+        Assert.Equal(1, restarts);
+    }
+
     sealed class CountingClient : ISharingClient
     {
         public int Calls;
@@ -433,5 +513,7 @@ public class AccountViewModelTests : IDisposable
         public Task<ChangeSet> PullAsync(string collectionId, long since) => Count<ChangeSet>();
         public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key) => Count<PushResult>();
         public Task<PushResult?> ReceiptAsync(string collectionId, string key) => Count<PushResult?>();
+        public Task<string> ExportAccountAsync() { Calls++; return Task.FromResult("{\"collections\":[]}"); }
+        public Task DeleteAccountAsync() { Calls++; return Task.CompletedTask; }
     }
 }

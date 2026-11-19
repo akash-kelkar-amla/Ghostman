@@ -71,7 +71,7 @@ public partial class App : Application
             sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
             if (profiles != null)
                 account = new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys),
-                    path => new DpapiKeyStore(path));
+                    path => new DpapiKeyStore(path), sharing);
         }
 
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account);

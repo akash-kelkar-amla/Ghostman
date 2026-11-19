@@ -83,6 +83,19 @@ public class PgSharedStoreTests : SharedStoreContract
         var actions = AuditActions();
         Assert.Contains("decline", actions);
     }
+
+    [Fact]
+    public void Audit_trail_records_account_delete_action()
+    {
+        var store = Open();
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var id = store.Create(alice, "AccountDeleteTest");
+
+        store.DeleteAccount(alice);
+
+        var actions = AuditActions();
+        Assert.Contains("account_delete", actions);
+    }
 }
 
 /// <summary>The sync invariants against the PostgreSQL store.</summary>

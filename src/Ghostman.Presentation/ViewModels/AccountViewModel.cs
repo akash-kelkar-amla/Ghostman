@@ -21,19 +21,23 @@ public class AccountViewModel
     readonly ISignIn signIn;
     readonly Func<ISignIn> freshSignIn;
     readonly Func<string, IDeviceKeyStore> keysFor;
+    readonly ISharingClient? client;
 
     /// <param name="current">The open account's folder key; null for the local profile.</param>
     /// <param name="signIn">This profile's sign-in.</param>
     /// <param name="freshSignIn">A new sign-in remembered nowhere, for adding or switching to another account without touching this profile's session.</param>
     /// <param name="keysFor">The device key store for a key file path.</param>
-    public AccountViewModel(Profiles profiles, string? current, ISignIn signIn, Func<ISignIn> freshSignIn, Func<string, IDeviceKeyStore> keysFor)
+    /// <param name="client">The sync client for account-level actions (export, delete).</param>
+    public AccountViewModel(Profiles profiles, string? current, ISignIn signIn, Func<ISignIn> freshSignIn, Func<string, IDeviceKeyStore> keysFor, ISharingClient? client = null)
     {
-        (this.profiles, this.current, this.signIn, this.freshSignIn, this.keysFor) = (profiles, current, signIn, freshSignIn, keysFor);
+        (this.profiles, this.current, this.signIn, this.freshSignIn, this.keysFor, this.client) = (profiles, current, signIn, freshSignIn, keysFor, client);
         // A remembered sign-in that is not this profile's account (a crash while moving) is not used here.
         if (signIn.Subject is { } subject && Profiles.Key(signIn.Issuer, subject) != current) signIn.SignOut();
         SwitchCommand = new(o => o is AccountChoice c ? Switch(c) : Task.CompletedTask, o => o is AccountChoice);
         AddAccountCommand = new(() => SignInElsewhere());
         SignOutCommand = new(SignOut, () => current != null);
+        ExportAccountCommand = new(ExportAccount, () => current != null);
+        DeleteAccountCommand = new(DeleteAccount, () => current != null);
     }
 
     /// <summary>On an account's first sign-in on this device: start with a copy of the local data (true), empty (false), or cancel (null). Set by the view.</summary>
@@ -44,6 +48,12 @@ public class AccountViewModel
 
     /// <summary>Removing an account's data with this many changes not yet synced: go ahead (true) or not. Set by the view.</summary>
     public Func<int, bool> ConfirmRemove { get; set; } = _ => false;
+
+    /// <summary>Picks a file path to save the exported account data. Null/empty cancels. Set by the view.</summary>
+    public Func<string?> AskExportAccountPath { get; set; } = () => null;
+
+    /// <summary>Confirms deleting the account permanently from the server and this computer. Set by the view.</summary>
+    public Func<bool> ConfirmDeleteAccount { get; set; } = () => false;
 
     /// <summary>Changes made here that the server does not have yet. Set by <see cref="MainViewModel"/>.</summary>
     public Func<int> CountUnsynced { get; set; } = () => 0;
@@ -69,6 +79,8 @@ public class AccountViewModel
     public AsyncRelayCommand<object?> SwitchCommand { get; }
     public AsyncRelayCommand AddAccountCommand { get; }
     public AsyncRelayCommand SignOutCommand { get; }
+    public AsyncRelayCommand ExportAccountCommand { get; }
+    public AsyncRelayCommand DeleteAccountCommand { get; }
 
     /// <summary>
     /// Called after this profile's sign-in. Returns true when this window is done with it: the app is restarting on the
@@ -132,5 +144,39 @@ public class AccountViewModel
         await signIn.SignOutAsync();
         profiles.Leave(current!, remove: !keep);
         Restart();
+    }
+
+    async Task ExportAccount()
+    {
+        if (client == null || current == null) return;
+        var path = AskExportAccountPath();
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            var json = await client.ExportAccountAsync();
+            await File.WriteAllTextAsync(path, json);
+            ShowMessage("Account data exported successfully.");
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"Export failed: {e.Message}");
+        }
+    }
+
+    async Task DeleteAccount()
+    {
+        if (current == null) return;
+        if (!ConfirmDeleteAccount()) return;
+        try
+        {
+            if (client != null) await client.DeleteAccountAsync();
+            await signIn.SignOutAsync();
+            profiles.Leave(current, remove: true);
+            Restart();
+        }
+        catch (Exception e)
+        {
+            ShowMessage($"Delete account failed: {e.Message}");
+        }
     }
 }
