@@ -7,20 +7,32 @@ namespace Ghostman.Tests;
 
 /// <summary>
 /// The sync invariants of docs/plans/cloud-sync-accounts.md section 9, checked against today's engine
-/// (<see cref="CollectionSync"/>) and the real <see cref="SharedStore"/>. The number in each test name is the
-/// invariant's. A skipped test is a known gap, with the plan step that closes it. Invariants 10, 11 and 15 have no
-/// test here: see the table in the plan.
+/// (<see cref="CollectionSync"/>) and a real store: <see cref="SyncInvariantsTests"/> runs them on the JSON store,
+/// <see cref="PgSyncInvariantsTests"/> on PostgreSQL when a test database is configured (ADR 0046, point 10). The number
+/// in each test name is the invariant's. A skipped test is a known gap, with the plan step that closes it. Invariants
+/// 10, 11 and 15 have no test here: see the table in the plan.
 /// </summary>
-public class SyncInvariantsTests
+public abstract class SyncInvariants : IDisposable
 {
-    static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
+    protected static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
     static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "bob@x.com");
     static readonly User Eve = new(TestAuth.Issuer, "oid-eve", "eve@x.com");
 
-    readonly ISharedStore store = new SharedStore();
+    readonly Func<StoreLimits?, ISharedStore> open;
+    readonly ISharedStore store;
     readonly string id;
 
-    public SyncInvariantsTests() => id = store.Create(Alice, "API");
+    /// <param name="open">Opens this test's storage: empty the first time, the same data on every later call (a restart).</param>
+    protected SyncInvariants(Func<StoreLimits?, ISharedStore> open)
+    {
+        this.open = open;
+        store = open(null);
+        id = store.Create(Alice, "API");
+    }
+
+    public abstract void Dispose();
+
+    ISharedStore Open(StoreLimits? limits = null) => open(limits);
 
     /// <summary>One device: its own copy of the collection and its own connection.</summary>
     class Device(ISharedStore store, string id, User user)
@@ -175,55 +187,28 @@ public class SyncInvariantsTests
     [Fact]
     public void I07_revisions_only_go_up_and_are_never_reused_even_across_a_restart()
     {
-        var dir = Path.Combine(Path.GetTempPath(), $"ghostman-inv7-{Guid.NewGuid():N}");
-        var file = Path.Combine(dir, "shared.json");
-        try
+        var s = Open();
+        var col = s.Create(Alice, "API");
+        var seen = new List<long>();
+        long last = 0;
+        void Push(ISharedStore to, params ItemChange[] changes)
         {
-            var s = new SharedStore(file);
-            var col = s.Create(Alice, "API");
-            var seen = new List<long>();
-            long last = 0;
-            void Push(ISharedStore to, params ItemChange[] changes)
-            {
-                var result = to.Push(Alice, col, changes);
-                seen.AddRange(result.Accepted.Select(x => x.Revision));
-                Assert.True(result.Revision >= last, "the collection revision went backwards");
-                last = result.Revision;
-            }
-            ItemChange Put(string name, long baseRevision) => new(name, baseRevision, new RequestDef { Id = name, Name = name });
-
-            Push(s, Put("a", 0), Put("b", 0));
-            Push(s, Put("a", 99));                              // refused: uses no revision
-            Push(s, new ItemChange("a", 1, null));              // delete
-            Push(s, Put("a", 3));                               // recreated on top of the tombstone
-            s = new SharedStore(file);                          // restart
-            Push(s, Put("c", 0), Put("b", 2));
-
-            Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6 }, seen);
-            Assert.Equal(6, s.Pull(Alice, col, 0).Revision);
+            var result = to.Push(Alice, col, changes);
+            seen.AddRange(result.Accepted.Select(x => x.Revision));
+            Assert.True(result.Revision >= last, "the collection revision went backwards");
+            last = result.Revision;
         }
-        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-    }
+        ItemChange Put(string name, long baseRevision) => new(name, baseRevision, new RequestDef { Id = name, Name = name });
 
-    [Fact]
-    public void I08_a_server_killed_in_the_middle_of_a_write_starts_again_with_the_last_complete_state()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), $"ghostman-inv8-{Guid.NewGuid():N}");
-        var file = Path.Combine(dir, "shared.json");
-        try
-        {
-            var s = new SharedStore(file);
-            var col = s.Create(Alice, "API");
-            s.Push(Alice, col, new[] { new ItemChange("a", 0, new RequestDef { Id = "a", Name = "a" }) });
-            File.WriteAllText(file + ".tmp", "{\"half\":{\"Id\":\"ha");   // what a kill during the next write leaves behind
+        Push(s, Put("a", 0), Put("b", 0));
+        Push(s, Put("a", 99));                              // refused: uses no revision
+        Push(s, new ItemChange("a", 1, null));              // delete
+        Push(s, Put("a", 3));                               // recreated on top of the tombstone
+        s = Open();                                         // restart
+        Push(s, Put("c", 0), Put("b", 2));
 
-            var restarted = new SharedStore(file);
-
-            Assert.Equal("a", Assert.Single(restarted.Pull(Alice, col, 0).Items).Id);
-            restarted.Push(Alice, col, new[] { new ItemChange("b", 0, new RequestDef { Id = "b", Name = "b" }) });
-            Assert.Equal(2, new SharedStore(file).Pull(Alice, col, 0).Items.Count);
-        }
-        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6 }, seen);
+        Assert.Equal(6, s.Pull(Alice, col, 0).Revision);
     }
 
     [Fact]
@@ -252,7 +237,7 @@ public class SyncInvariantsTests
     [Fact]
     public async Task I13_a_push_the_server_refuses_leaves_local_data_intact_and_still_queued()
     {
-        var small = new SharedStore(limits: new(MaxRequestBytes: 2_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000));
+        var small = Open(new(MaxRequestBytes: 2_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000));
         var col = small.Create(Alice, "API");
         var (a, b) = (new Device(small, col, Alice), new Device(small, col, Alice));
         a.Add("fine");
@@ -280,5 +265,35 @@ public class SyncInvariantsTests
         var pushedBack = JsonSerializer.Serialize(new ItemChange(item.Id, item.Revision, item.Request), web);
 
         Assert.Contains("keep me", pushedBack);
+    }
+}
+
+/// <summary>The sync invariants against the JSON store, plus what is about its file.</summary>
+public class SyncInvariantsTests : SyncInvariants
+{
+    readonly string dir;
+
+    public SyncInvariantsTests() : this(Path.Combine(Path.GetTempPath(), $"ghostman-inv-{Guid.NewGuid():N}")) { }
+    SyncInvariantsTests(string dir) : base(limits => new SharedStore(Path.Combine(dir, "shared.json"), limits)) => this.dir = dir;
+
+    public override void Dispose()
+    {
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void I08_a_server_killed_in_the_middle_of_a_write_starts_again_with_the_last_complete_state()
+    {
+        var file = Path.Combine(dir, "shared.json");
+        var s = new SharedStore(file);
+        var col = s.Create(Alice, "API");
+        s.Push(Alice, col, new[] { new ItemChange("a", 0, new RequestDef { Id = "a", Name = "a" }) });
+        File.WriteAllText(file + ".tmp", "{\"half\":{\"Id\":\"ha");   // what a kill during the next write leaves behind
+
+        var restarted = new SharedStore(file);
+
+        Assert.Equal("a", Assert.Single(restarted.Pull(Alice, col, 0).Items).Id);
+        restarted.Push(Alice, col, new[] { new ItemChange("b", 0, new RequestDef { Id = "b", Name = "b" }) });
+        Assert.Equal(2, new SharedStore(file).Pull(Alice, col, 0).Items.Count);
     }
 }

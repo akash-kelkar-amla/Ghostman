@@ -12,6 +12,12 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
 
+  <!-- The PostgreSQL store's tests are built only when a test database is configured (ADR 0046, point 10): the
+       GHOSTMAN_TEST_PG connection string, or the file PgTestDb names where environment variables cannot be set. -->
+  <PropertyGroup Condition="'$(GHOSTMAN_TEST_PG)' != '' Or ('$(LOCALAPPDATA)' != '' And Exists('$(LOCALAPPDATA)\Ghostman\test-pg.txt'))">
+    <DefineConstants>$(DefineConstants);PG_TESTS</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- A data.json as each past version wrote it; see DataCorpusTests. -->
     <None Update="Corpus\*.json" CopyToOutputDirectory="PreserveNewest" />

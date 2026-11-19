@@ -10,7 +10,8 @@ using Ghostman.Server;
 //   Auth:Authority + Auth:Audience       the shape before ADR 0033: one Entra tenant, read as the only issuer with
 //                                        subject oid, address email or preferred_username, addresses trusted
 //   Auth:Scope      optional scope name every token must carry (e.g. access_as_user)
-//   Data:Path       shared data file, default data/shared.json
+//   Data:ConnectionString  PostgreSQL (ADR 0046); when set, shared data lives there and Data:Path is not used
+//   Data:Path       shared data file, default data/shared.json (development and self-hosting)
 //   Data:MaxRequestBytes / Data:MaxCollectionBytes / Data:MaxStoreBytes   size caps, default 5 MB / 50 MB / 1 GB
 // Members saved before ADR 0033 are bound to the first issuer listed, so a server moving to the list keeps its Entra
 // tenant as Auth:Issuers:0 with SubjectClaim oid.
@@ -29,7 +30,9 @@ var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without 
 
 var caps = StoreLimits.Default;
 caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes));
-var store = new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: issuers[0].Issuer);
+ISharedStore store = cfg["Data:ConnectionString"] is { Length: > 0 } pg
+    ? new PgSharedStore(pg, caps)
+    : new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: issuers[0].Issuer);
 ServerApp.Build(args, store, issuers, auth => ServerApp.AddIssuers(auth, issuers), scope).Run();
 return 0;
 

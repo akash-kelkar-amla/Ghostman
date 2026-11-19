@@ -4,18 +4,30 @@ using Ghostman.Server;
 
 namespace Ghostman.Tests;
 
-public class SharedStoreTests
+/// <summary>
+/// The rules every <see cref="ISharedStore"/> keeps (ADR 0046, point 8). Each store runs these through a subclass:
+/// <see cref="SharedStoreTests"/> (JSON file) always, <see cref="PgSharedStoreTests"/> when a test database is configured.
+/// </summary>
+public abstract class SharedStoreContract : IDisposable
 {
-    static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
-    static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "Bob@X.com");
-    static readonly User Eve = new(TestAuth.Issuer, "oid-eve", "eve@x.com");
+    protected static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
+    protected static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "Bob@X.com");
+    protected static readonly User Eve = new(TestAuth.Issuer, "oid-eve", "eve@x.com");
 
-    static RequestDef Req(string id, string url = "http://x") => new() { Id = id, Name = id, Url = url };
-    static ItemChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
+    /// <summary>Opens this test's storage: empty the first time, the same data on every later call (a restart).</summary>
+    protected abstract ISharedStore Open(StoreLimits? limits = null);
 
-    static (ISharedStore, string) Shared()
+    public abstract void Dispose();
+
+    /// <summary>The store serves from one process only (the JSON file), so concurrency is tested on one instance.</summary>
+    protected virtual bool OneProcessOnly => false;
+
+    protected static RequestDef Req(string id, string url = "http://x") => new() { Id = id, Name = id, Url = url };
+    protected static ItemChange Put(string id, long baseRev, string url = "http://x") => new(id, baseRev, Req(id, url));
+
+    (ISharedStore, string) Shared()
     {
-        var s = new SharedStore();
+        var s = Open();
         return (s, s.Create(Alice, "API"));
     }
 
@@ -105,10 +117,19 @@ public class SharedStoreTests
     }
 
     [Fact]
+    public void Answering_an_invite_to_a_collection_that_does_not_exist_is_no_such_invite()
+    {
+        var s = Open();
+        Assert.Throws<AccessDeniedException>(() => s.Accept(Bob, "nope"));
+        Assert.Throws<AccessDeniedException>(() => s.Decline(Bob, Guid.NewGuid().ToString("N")));
+    }
+
+    [Fact]
     public void Only_the_owner_can_invite_remove_or_delete()
     {
         var (s, id) = Shared();
         s.Invite(Alice, id, Bob.Email);
+        s.Accept(Bob, id);
 
         Assert.Throws<AccessDeniedException>(() => s.Invite(Bob, id, Eve.Email));
         Assert.Throws<AccessDeniedException>(() => s.RemoveMember(Bob, id, Alice.Email));
@@ -156,45 +177,6 @@ public class SharedStoreTests
     }
 
     [Fact]
-    public void A_store_from_before_issuers_binds_used_seats_to_the_legacy_issuer_and_turns_unused_ones_into_invites()
-    {
-        var file = Path.Combine(Path.GetTempPath(), $"ghostman-legacy-{Guid.NewGuid():N}.json");
-        try
-        {
-            File.WriteAllText(file, """
-                {"c1":{"Id":"c1","Name":"Old","Revision":0,"Items":{},"People":[
-                  {"Email":"alice@x.com","Role":"owner","Oid":"oid-alice"},
-                  {"Email":"carol@x.com","Role":"editor","Oid":"oid-carol"},
-                  {"Email":"bob@x.com","Role":"editor","Oid":null}]}}
-                """);
-            var s = new SharedStore(file, legacyIssuer: TestAuth.Issuer + "/"); // as configured, trailing slash and all
-
-            Assert.Equal("owner", Assert.Single(s.List(Alice)).Role);
-            Assert.Single(s.List(new User(TestAuth.Issuer, "oid-carol", "carol@x.com"))); // used: Carol syncs as before
-            Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-impostor", "carol@x.com")));
-            Assert.Empty(s.List(Bob)); // never used: an invite Bob has to accept (ADR 0033, point 10)
-            Assert.Equal("c1", Assert.Single(s.Invitations(Bob)).Id);
-
-            s.Invite(Alice, "c1", Eve.Email); // a write persists the stamped seats
-            Assert.DoesNotContain("Oid", File.ReadAllText(file));
-            Assert.Single(new SharedStore(file).List(Alice)); // reopens without a legacy issuer
-        }
-        finally { File.Delete(file); }
-    }
-
-    [Fact]
-    public void A_store_with_seats_from_before_issuers_refuses_to_open_without_a_legacy_issuer()
-    {
-        var file = Path.Combine(Path.GetTempPath(), $"ghostman-legacy-{Guid.NewGuid():N}.json");
-        try
-        {
-            File.WriteAllText(file, """{"c1":{"Id":"c1","Name":"Old","People":[{"Email":"alice@x.com","Role":"owner","Oid":"oid-alice"}]}}""");
-            Assert.Throws<InvalidOperationException>(() => new SharedStore(file));
-        }
-        finally { File.Delete(file); }
-    }
-
-    [Fact]
     public void Removed_member_loses_access_and_the_owner_cannot_be_removed()
     {
         var (s, id) = Shared();
@@ -219,7 +201,7 @@ public class SharedStoreTests
     [Fact]
     public void Create_rejects_an_empty_name()
     {
-        Assert.Throws<InvalidInputException>(() => new SharedStore().Create(Alice, "  "));
+        Assert.Throws<InvalidInputException>(() => Open().Create(Alice, "  "));
     }
 
     [Fact]
@@ -234,6 +216,21 @@ public class SharedStoreTests
 
         Assert.Equal("http://new", Assert.Single(pull.Items).Request!.Url);
         Assert.Equal(3, pull.Revision);
+    }
+
+    [Fact]
+    public void A_pulled_item_carries_its_content_and_who_pushed_it()
+    {
+        var (s, id) = Shared();
+        var folder = new Folder { Id = "f", Name = "auth", PreRequestScript = "gm.environment.set('a', 1)" };
+        s.Push(Alice, id, new[] { new ItemChange("r", 0, new RequestDef { Id = "r", Name = "login", Method = "POST", Url = "http://x", FolderId = "f" }),
+                                  new ItemChange("f", 0, null, folder) });
+
+        var items = s.Pull(Alice, id, 0).Items.ToDictionary(i => i.Id);
+
+        Assert.Equal(("login", "POST", "f"), (items["r"].Request!.Name, items["r"].Request!.Method, items["r"].Request!.FolderId));
+        Assert.Equal(folder.ContentHash(), items["f"].Folder!.ContentHash());
+        Assert.All(items.Values, i => Assert.Equal("alice@x.com", i.UpdatedBy));
     }
 
     [Fact]
@@ -281,52 +278,15 @@ public class SharedStoreTests
     [Fact]
     public void Data_survives_a_restart()
     {
-        var file = Path.Combine(Path.GetTempPath(), $"ghostman-store-{Guid.NewGuid():N}.json");
-        try
-        {
-            var a = new SharedStore(file);
-            var id = a.Create(Alice, "API");
-            a.Invite(Alice, id, Bob.Email);
-            a.Accept(Bob, id);
-            a.Push(Alice, id, new[] { Put("a", 0) });
+        var a = Open();
+        var id = a.Create(Alice, "API");
+        a.Invite(Alice, id, Bob.Email);
+        a.Accept(Bob, id);
+        a.Push(Alice, id, new[] { Put("a", 0) });
 
-            var b = new SharedStore(file);
+        var b = Open();
 
-            Assert.Equal("a", Assert.Single(b.Pull(Bob, id, 0).Items).Id);
-        }
-        finally { File.Delete(file); }
-    }
-
-
-    [Fact]
-    public void A_failed_write_leaves_the_store_unchanged_and_a_retry_behaves_like_the_first_try()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), $"ghostman-fail-{Guid.NewGuid():N}");
-        var file = Path.Combine(dir, "shared.json");
-        try
-        {
-            var s = new SharedStore(file);
-            var id = s.Create(Alice, "API");
-            Directory.CreateDirectory(file + ".tmp"); // the write can no longer create its temp file
-
-            Assert.ThrowsAny<Exception>(() => s.Push(Alice, id, new[] { Put("a", 0) }));
-            Assert.ThrowsAny<Exception>(() => s.Invite(Alice, id, Bob.Email));
-            Assert.ThrowsAny<Exception>(() => s.Create(Alice, "second"));
-            Assert.ThrowsAny<Exception>(() => s.Delete(Alice, id));
-
-            Assert.Single(s.List(Alice));                                   // reads still work, nothing half-applied
-            Assert.Empty(s.List(Bob));
-            var pull = s.Pull(Alice, id, 0);
-            Assert.Equal(0, pull.Revision);
-            Assert.Empty(pull.Items);
-
-            Directory.Delete(file + ".tmp");
-            var retry = s.Push(Alice, id, new[] { Put("a", 0) });           // same push as before: accepted, not a bogus conflict
-            Assert.Single(retry.Accepted);
-            Assert.Empty(retry.Conflicts);
-            Assert.Single(new SharedStore(file).Pull(Alice, id, 0).Items);  // and it really reached the disk
-        }
-        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        Assert.Equal("a", Assert.Single(b.Pull(Bob, id, 0).Items).Id);
     }
 
     [Fact]
@@ -340,6 +300,7 @@ public class SharedStoreTests
         Assert.Empty(late.Accepted);
         Assert.Equal(first.Revision, late.Revision);
     }
+
     [Fact]
     public void Deleted_collection_is_gone_for_everyone()
     {
@@ -351,6 +312,22 @@ public class SharedStoreTests
         Assert.Empty(s.List(Bob));
     }
 
+    [Fact]
+    public void Parallel_pushes_to_one_collection_keep_revisions_strict_and_lose_nothing()
+    {
+        var (s, id) = Shared();
+        var stores = OneProcessOnly ? [s] : Enumerable.Range(0, 4).Select(_ => Open()).ToArray(); // like four server processes on one database
+
+        var results = Enumerable.Range(0, 40).AsParallel().WithDegreeOfParallelism(8)
+            .Select(i => stores[i % stores.Length].Push(Alice, id, new[] { Put($"r{i}", 0) })).ToList();
+
+        var revisions = results.SelectMany(r => r.Accepted).Select(a => a.Revision).Order().ToList();
+        Assert.Equal(Enumerable.Range(1, 40).Select(i => (long)i), revisions);  // each push its own revision, none reused
+        var pulled = Open().Pull(Alice, id, 0);
+        Assert.Equal(40, pulled.Revision);
+        Assert.Equal(40, pulled.Items.Count);
+    }
+
     // ---- size caps (#68) ----
 
     static ItemChange Sized(string id, int chars, long baseRev = 0) => Put(id, baseRev, "http://x/" + new string('a', chars));
@@ -358,7 +335,7 @@ public class SharedStoreTests
     [Fact]
     public void A_request_over_the_cap_is_refused_and_the_whole_push_changes_nothing()
     {
-        var s = new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000));
+        var s = Open(new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000));
         var id = s.Create(Alice, "API");
 
         var e = Assert.Throws<TooLargeException>(() => s.Push(Alice, id, new[] { Put("small", 0), Sized("big", 2_000) }));
@@ -370,21 +347,23 @@ public class SharedStoreTests
     [Fact]
     public void A_push_that_takes_a_collection_over_its_cap_is_refused_and_other_collections_are_unaffected()
     {
-        var s = new SharedStore(limits: new(MaxRequestBytes: 10_000, MaxCollectionBytes: 5_000, MaxStoreBytes: 1_000_000));
+        var s = Open(new(MaxRequestBytes: 10_000, MaxCollectionBytes: 5_000, MaxStoreBytes: 1_000_000));
         var full = s.Create(Alice, "Full");
         var other = s.Create(Alice, "Other");
         s.Push(Alice, full, new[] { Sized("a", 3_000) });
 
-        Assert.Throws<TooLargeException>(() => s.Push(Alice, full, new[] { Sized("b", 3_000) }));
+        var e = Assert.Throws<TooLargeException>(() => s.Push(Alice, full, new[] { Sized("b", 3_000) }));
 
+        Assert.Contains("\"Full\"", e.Message);
         Assert.Single(s.Pull(Alice, full, 0).Items);
+        Assert.Equal(1, s.Pull(Alice, full, 0).Revision);
         Assert.Single(s.Push(Alice, other, new[] { Sized("c", 3_000) }).Accepted);
     }
 
     [Fact]
     public void A_push_that_takes_the_whole_store_over_its_cap_is_refused()
     {
-        var s = new SharedStore(limits: new(MaxRequestBytes: 10_000, MaxCollectionBytes: 10_000, MaxStoreBytes: 6_000));
+        var s = Open(new(MaxRequestBytes: 10_000, MaxCollectionBytes: 10_000, MaxStoreBytes: 6_000));
         var one = s.Create(Alice, "One");
         var two = s.Create(Alice, "Two");
         s.Push(Alice, one, new[] { Sized("a", 3_000) });
@@ -397,19 +376,98 @@ public class SharedStoreTests
     [Fact]
     public void A_collection_over_a_lowered_cap_can_still_shrink_but_not_grow()
     {
-        var file = Path.Combine(Path.GetTempPath(), $"ghostman-caps-{Guid.NewGuid():N}.json");
-        try
-        {
-            var roomy = new SharedStore(file);
-            var id = roomy.Create(Alice, "API");
-            roomy.Push(Alice, id, new[] { Sized("a", 3_000), Sized("b", 3_000) });
-            var tight = new SharedStore(file, new(MaxRequestBytes: 10_000, MaxCollectionBytes: 2_000, MaxStoreBytes: 2_000));
-            var before = File.ReadAllBytes(file);
+        var roomy = Open();
+        var id = roomy.Create(Alice, "API");
+        roomy.Push(Alice, id, new[] { Sized("a", 3_000), Sized("b", 3_000) });
+        var tight = Open(new(MaxRequestBytes: 10_000, MaxCollectionBytes: 2_000, MaxStoreBytes: 2_000));
 
-            Assert.Throws<TooLargeException>(() => tight.Push(Alice, id, new[] { Put("c", 0) }));
-            Assert.Equal(before, File.ReadAllBytes(file));                                 // a refused push writes nothing
-            Assert.Single(tight.Push(Alice, id, new[] { new ItemChange("a", 1, null) }).Accepted); // a delete always goes through
-        }
-        finally { File.Delete(file); }
+        Assert.Throws<TooLargeException>(() => tight.Push(Alice, id, new[] { Put("c", 0) }));
+        Assert.Equal(2, tight.Pull(Alice, id, 0).Revision);                                    // a refused push changes nothing
+        Assert.Single(tight.Push(Alice, id, new[] { new ItemChange("a", 1, null) }).Accepted); // a delete always goes through
+    }
+}
+
+/// <summary>The JSON-file store: the contract, plus what is about its file.</summary>
+public class SharedStoreTests : SharedStoreContract
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), $"ghostman-store-{Guid.NewGuid():N}");
+    string File_ => Path.Combine(dir, "shared.json");
+
+    protected override ISharedStore Open(StoreLimits? limits = null) => new SharedStore(File_, limits);
+    protected override bool OneProcessOnly => true;
+
+    public override void Dispose()
+    {
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+    }
+
+    [Fact]
+    public void A_store_from_before_issuers_binds_used_seats_to_the_legacy_issuer_and_turns_unused_ones_into_invites()
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(File_, """
+            {"c1":{"Id":"c1","Name":"Old","Revision":0,"Items":{},"People":[
+              {"Email":"alice@x.com","Role":"owner","Oid":"oid-alice"},
+              {"Email":"carol@x.com","Role":"editor","Oid":"oid-carol"},
+              {"Email":"bob@x.com","Role":"editor","Oid":null}]}}
+            """);
+        var s = new SharedStore(File_, legacyIssuer: TestAuth.Issuer + "/"); // as configured, trailing slash and all
+
+        Assert.Equal("owner", Assert.Single(s.List(Alice)).Role);
+        Assert.Single(s.List(new User(TestAuth.Issuer, "oid-carol", "carol@x.com"))); // used: Carol syncs as before
+        Assert.Empty(s.List(new User(TestAuth.Issuer, "oid-impostor", "carol@x.com")));
+        Assert.Empty(s.List(Bob)); // never used: an invite Bob has to accept (ADR 0033, point 10)
+        Assert.Equal("c1", Assert.Single(s.Invitations(Bob)).Id);
+
+        s.Invite(Alice, "c1", Eve.Email); // a write persists the stamped seats
+        Assert.DoesNotContain("Oid", File.ReadAllText(File_));
+        Assert.Single(new SharedStore(File_).List(Alice)); // reopens without a legacy issuer
+    }
+
+    [Fact]
+    public void A_store_with_seats_from_before_issuers_refuses_to_open_without_a_legacy_issuer()
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(File_, """{"c1":{"Id":"c1","Name":"Old","People":[{"Email":"alice@x.com","Role":"owner","Oid":"oid-alice"}]}}""");
+        Assert.Throws<InvalidOperationException>(() => new SharedStore(File_));
+    }
+
+    [Fact]
+    public void A_failed_write_leaves_the_store_unchanged_and_a_retry_behaves_like_the_first_try()
+    {
+        var s = new SharedStore(File_);
+        var id = s.Create(Alice, "API");
+        Directory.CreateDirectory(File_ + ".tmp"); // the write can no longer create its temp file
+
+        Assert.ThrowsAny<Exception>(() => s.Push(Alice, id, new[] { Put("a", 0) }));
+        Assert.ThrowsAny<Exception>(() => s.Invite(Alice, id, Bob.Email));
+        Assert.ThrowsAny<Exception>(() => s.Create(Alice, "second"));
+        Assert.ThrowsAny<Exception>(() => s.Delete(Alice, id));
+
+        Assert.Single(s.List(Alice));                                   // reads still work, nothing half-applied
+        Assert.Empty(s.List(Bob));
+        var pull = s.Pull(Alice, id, 0);
+        Assert.Equal(0, pull.Revision);
+        Assert.Empty(pull.Items);
+
+        Directory.Delete(File_ + ".tmp");
+        var retry = s.Push(Alice, id, new[] { Put("a", 0) });           // same push as before: accepted, not a bogus conflict
+        Assert.Single(retry.Accepted);
+        Assert.Empty(retry.Conflicts);
+        Assert.Single(new SharedStore(File_).Pull(Alice, id, 0).Items); // and it really reached the disk
+    }
+
+    [Fact]
+    public void A_refused_push_writes_nothing_to_the_file()
+    {
+        var roomy = new SharedStore(File_);
+        var id = roomy.Create(Alice, "API");
+        roomy.Push(Alice, id, new[] { Put("a", 0, "http://x/" + new string('a', 3_000)) });
+        var tight = new SharedStore(File_, new(MaxRequestBytes: 10_000, MaxCollectionBytes: 2_000, MaxStoreBytes: 2_000));
+        var before = File.ReadAllBytes(File_);
+
+        Assert.Throws<TooLargeException>(() => tight.Push(Alice, id, new[] { Put("c", 0) }));
+
+        Assert.Equal(before, File.ReadAllBytes(File_));
     }
 }
