@@ -28,6 +28,7 @@ public class ScopeBackup
     public string Kind { get; set; } = "shared";
     public string Name { get; set; } = "";
     public long Revision { get; set; }
+    public long CompactedRevision { get; set; }
     public long Bytes { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<MemberBackup> Members { get; set; } = new();

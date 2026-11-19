@@ -120,6 +120,30 @@ public abstract class SyncInvariants : IDisposable
     }
 
     [Fact]
+    public async Task I03_a_deleted_item_does_not_come_back_after_tombstone_compaction_and_full_resync()
+    {
+        var (a, b) = (New(), New());
+        a.Add("one");
+        a.Add("two");
+        await Settle(a, b);
+
+        a.Data.RemoveRequest(a.Get("one"));
+        Assert.Empty(await a.Sync());
+
+        store.CompactTombstones(TimeSpan.Zero);
+
+        Assert.Empty(await b.Sync());
+
+        Assert.Single(b.Data.Requests);
+        Assert.Equal("two", b.Data.Requests[0].Name);
+        Assert.Equal(a.State(), b.State());
+        Assert.Equal(a.State(), ServerState());
+
+        await Settle(a, b);
+        Assert.Single(b.Data.Requests);
+    }
+
+    [Fact]
     public async Task I04_a_push_sent_again_after_a_lost_answer_equals_sending_it_once()
     {
         var a = New();

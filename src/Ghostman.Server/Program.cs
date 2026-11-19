@@ -57,6 +57,28 @@ if (args.Length >= 1 && string.Equals(args[0], "restore", StringComparison.Ordin
     return 0;
 }
 
+if (args.Length >= 1 && string.Equals(args[0], "compact-tombstones", StringComparison.OrdinalIgnoreCase))
+{
+    var days = 90;
+    for (var i = 1; i < args.Length; i++)
+    {
+        if (string.Equals(args[i], "--days", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && int.TryParse(args[i + 1], out var d))
+        {
+            days = d;
+            i++;
+        }
+        else if (args[i].StartsWith("--days=", StringComparison.OrdinalIgnoreCase) && int.TryParse(args[i]["--days=".Length..], out var d2))
+        {
+            days = d2;
+        }
+    }
+
+    Console.WriteLine($"Compacting tombstones older than {days} days...");
+    var pruned = store.CompactTombstones(TimeSpan.FromDays(days));
+    Console.WriteLine($"Compacted {pruned} tombstones successfully.");
+    return 0;
+}
+
 if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
     Console.Error.WriteLine("Set Auth:Issuers:0:Issuer and Auth:Issuers:0:Audience (see README, 'Sharing collections').");

@@ -626,6 +626,38 @@ public abstract class SharedStoreContract : IDisposable
         // Alice has no pending invitations
         Assert.Empty(s.Invitations(Alice));
     }
+
+    [Fact]
+    public void CompactTombstones_purges_tombstones_and_updates_compacted_revision()
+    {
+        var s = Open();
+        var id = s.Create(Alice, "CompactionTest");
+
+        s.Push(Alice, id, [Put("r-1", 0), Put("r-2", 0)]);
+        s.Push(Alice, id, [new ItemChange("r-1", 1, null)]); // tombstone at rev 3
+
+        var pullBefore = s.Pull(Alice, id, 1);
+        Assert.False(pullBefore.FullResyncRequired);
+        Assert.Equal(2, pullBefore.Items.Count);
+
+        var pruned = s.CompactTombstones(TimeSpan.Zero);
+        Assert.Equal(1, pruned);
+
+        // since < compacted_revision (since=1, compacted_rev=3) -> triggers full resync
+        var pullOutdated = s.Pull(Alice, id, 1);
+        Assert.True(pullOutdated.FullResyncRequired);
+
+        // since=0 (initial full pull) -> never full resync required, returns active items
+        var pullZero = s.Pull(Alice, id, 0);
+        Assert.False(pullZero.FullResyncRequired);
+        Assert.Single(pullZero.Items);
+        Assert.Equal("r-2", pullZero.Items[0].Id);
+
+        // since=3 (up to date) -> no full resync, empty items
+        var pullCurrent = s.Pull(Alice, id, 3);
+        Assert.False(pullCurrent.FullResyncRequired);
+        Assert.Empty(pullCurrent.Items);
+    }
 }
 
 /// <summary>The JSON-file store: the contract, plus what is about its file.</summary>

@@ -24,10 +24,33 @@ public static class CollectionSync
             c.PendingPush = null;
         }
         var pulled = await client.PullAsync(id, c.SyncRevision);
-        // A server that is behind our cursor (restored from a backup) would never send us anything: start over.
-        if (pulled.Revision < c.SyncRevision && c.SharedId == id) pulled = await client.PullAsync(id, 0);
-        // Sharing stopped (or the collection was shared anew) while we waited: the answer belongs to a link that is gone.
         if (c.SharedId != id) return Array.Empty<SyncConflict>();
+
+        var fullResync = pulled.FullResyncRequired;
+        // A server that is behind our cursor (restored from a backup) would never send us anything: start over.
+        // A full resync is also required when the server has compacted tombstones past our cursor (ADR 0053).
+        if (fullResync || (pulled.Revision < c.SyncRevision && c.SharedId == id))
+        {
+            pulled = await client.PullAsync(id, 0);
+            if (c.SharedId != id) return Array.Empty<SyncConflict>();
+
+            if (fullResync)
+            {
+                // Full resync reconciliation (ADR 0053, Invariant 3):
+                // Any local item previously synced (Revision > 0) that is absent from the full pull was deleted
+                // and compacted on the server; remove it locally so it does NOT resurrect.
+                var serverActiveIds = pulled.Items
+                    .Where(i => i.Request != null || i.Folder != null)
+                    .Select(i => i.Id)
+                    .ToHashSet();
+
+                foreach (var item in Items(c).Where(i => i.Revision > 0 && !serverActiveIds.Contains(i.Id)).ToList())
+                {
+                    Remove(c, item);
+                }
+                c.PendingDeletes.RemoveAll(d => !serverActiveIds.Contains(d.Id));
+            }
+        }
         Pull(c, pulled);
 
         var sent = new Dictionary<string, (ISyncItem Item, string Hash)>();

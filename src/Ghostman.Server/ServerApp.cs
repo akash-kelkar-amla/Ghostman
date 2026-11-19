@@ -190,7 +190,13 @@ public static class ServerApp
             store.RemoveMember(user, id, email == "me" ? null : email);
             return Results.NoContent();
         });
-        api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since) => Results.Ok(store.Pull(Who(p), id, since ?? 0)));
+        api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since, HttpResponse res) =>
+        {
+            var changes = store.Pull(Who(p), id, since ?? 0);
+            if (changes.FullResyncRequired)
+                res.Headers["X-Ghostman-Full-Resync"] = "true";
+            return Results.Ok(changes);
+        });
         api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
             Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
         api.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
