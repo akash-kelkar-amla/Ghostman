@@ -9,7 +9,7 @@ namespace Ghostman.Core.Sharing;
 public record RemoteItem(string Id, long Revision, RequestDef? Request, Folder? Folder = null, string? UpdatedBy = null);
 
 /// <summary>Everything that changed after a revision, and the collection's revision now.</summary>
-public record ChangeSet(long Revision, IReadOnlyList<RemoteItem> Items);
+public record ChangeSet(long Revision, IReadOnlyList<RemoteItem> Items, bool FullResyncRequired = false);
 
 /// <summary>A local change to push: a request, a folder, or neither to delete. <see cref="BaseRevision"/> is what the change was made on.</summary>
 public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Folder? Folder = null);

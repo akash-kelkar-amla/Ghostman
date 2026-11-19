@@ -19,9 +19,23 @@ class FakeServer : ISharingClient
     public Task AcceptAsync(string collectionId) => throw new NotSupportedException();
     public Task DeclineAsync(string collectionId) => throw new NotSupportedException();
 
-    public Task<ChangeSet> PullAsync(string collectionId, long since) =>
-        Task.FromResult(new ChangeSet(rev, items.Where(i => i.Value.Rev > since)
+    public long CompactedRevision { get; set; }
+
+    public void CompactTombstones(long upToRev)
+    {
+        CompactedRevision = upToRev;
+        var toRemove = items.Where(i => i.Value.Rev <= upToRev && i.Value.Req == null && i.Value.Folder == null).Select(i => i.Key).ToList();
+        foreach (var k in toRemove) items.Remove(k);
+    }
+
+    public Task<ChangeSet> PullAsync(string collectionId, long since)
+    {
+        if (since > 0 && since < CompactedRevision)
+            return Task.FromResult(new ChangeSet(rev, Array.Empty<RemoteItem>(), FullResyncRequired: true));
+
+        return Task.FromResult(new ChangeSet(rev, items.Where(i => i.Value.Rev > since)
             .Select(i => new RemoteItem(i.Key, i.Value.Rev, i.Value.Req?.Duplicate().WithId(i.Key), i.Value.Folder?.Snapshot())).ToList()));
+    }
 
     readonly Dictionary<string, PushResult> receipts = new();
 
@@ -568,5 +582,108 @@ public class CollectionSyncTests
         local.Requests.Add(Req("a"));
 
         Assert.Equal(0, CollectionSync.Unsynced(local));
+    }
+
+    [Fact]
+    public async Task Full_resync_prunes_local_synced_item_absent_on_server_and_advances_cursor()
+    {
+        var server = new FakeServer();
+        var r1 = Req("r1");
+        var alice = Shared(r1);
+        await CollectionSync.SyncAsync(alice, server);
+
+        var bob = new Collection { Name = "bob", SharedId = "col1" };
+        await CollectionSync.SyncAsync(bob, server);
+        Assert.Single(bob.Requests);
+        Assert.Equal("r1", bob.Requests[0].Name);
+        Assert.Equal(1, bob.SyncRevision);
+
+        // Alice deletes r1 -> tombstone at rev 2
+        alice.RemoveRequest(alice.Requests[0]);
+        await CollectionSync.SyncAsync(alice, server);
+
+        // Alice adds r2 -> rev 3
+        var r2 = Req("r2");
+        alice.Requests.Add(r2);
+        await CollectionSync.SyncAsync(alice, server);
+
+        // Server compacts tombstones up to rev 2
+        server.CompactTombstones(2);
+
+        // Bob syncs: Bob's since (1) is < CompactedRevision (2), triggering full resync
+        var conflicts = await CollectionSync.SyncAsync(bob, server);
+        Assert.Empty(conflicts);
+
+        // Invariant 3: r1 was deleted and compacted on server, so it is removed locally
+        Assert.Single(bob.Requests);
+        Assert.Equal("r2", bob.Requests[0].Name);
+        Assert.Equal(3, bob.SyncRevision);
+
+        // Subsequent sync changes nothing and r1 does not resurrect
+        var c2 = await CollectionSync.SyncAsync(bob, server);
+        Assert.Empty(c2);
+        Assert.Single(bob.Requests);
+    }
+
+    [Fact]
+    public async Task Full_resync_preserves_local_unpushed_items_with_revision_zero()
+    {
+        var server = new FakeServer();
+        var r1 = Req("r1");
+        var alice = Shared(r1);
+        await CollectionSync.SyncAsync(alice, server);
+
+        var bob = new Collection { Name = "bob", SharedId = "col1" };
+        await CollectionSync.SyncAsync(bob, server);
+
+        // Bob adds a local draft request (Revision 0)
+        var draft = Req("draft");
+        bob.Requests.Add(draft);
+
+        // Alice deletes r1 (rev 2) and adds r2 (rev 3)
+        alice.RemoveRequest(alice.Requests[0]);
+        alice.Requests.Add(Req("r2"));
+        await CollectionSync.SyncAsync(alice, server);
+
+        // Server compacts up to rev 2
+        server.CompactTombstones(2);
+
+        // Bob syncs with full resync
+        await CollectionSync.SyncAsync(bob, server);
+
+        // r1 pruned, r2 received, draft preserved and pushed
+        Assert.Equal(2, bob.Requests.Count);
+        Assert.Contains(bob.Requests, r => r.Name == "r2");
+        Assert.Contains(bob.Requests, r => r.Name == "draft");
+    }
+
+    [Fact]
+    public async Task Full_resync_prunes_pending_deletes_for_already_compacted_items()
+    {
+        var server = new FakeServer();
+        var r1 = Req("r1");
+        var alice = Shared(r1);
+        await CollectionSync.SyncAsync(alice, server);
+
+        var bob = new Collection { Name = "bob", SharedId = "col1" };
+        await CollectionSync.SyncAsync(bob, server);
+
+        // Bob deletes r1 locally while offline
+        bob.RemoveRequest(bob.Requests[0]);
+        Assert.Single(bob.PendingDeletes);
+
+        // Alice already deleted r1 on server
+        alice.RemoveRequest(alice.Requests[0]);
+        await CollectionSync.SyncAsync(alice, server);
+
+        // Server compacts tombstones
+        server.CompactTombstones(2);
+
+        // Bob syncs with full resync
+        await CollectionSync.SyncAsync(bob, server);
+
+        // Bob's pending delete is pruned without conflict
+        Assert.Empty(bob.PendingDeletes);
+        Assert.Empty(bob.Requests);
     }
 }

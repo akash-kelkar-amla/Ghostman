@@ -79,6 +79,9 @@ public interface ISharedStore
 
     /// <summary>Hard deletes the caller's account, transferring owned collections or deleting them if orphaned.</summary>
     void DeleteAccount(User user);
+
+    /// <summary>Deletes tombstones older than <paramref name="retention"/> and advances the compacted revision watermark.</summary>
+    int CompactTombstones(TimeSpan retention);
 }
 
 /// <summary>

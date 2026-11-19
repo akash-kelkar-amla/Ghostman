@@ -147,7 +147,19 @@ public sealed class PgSharedStore : ISharedStore
     public ChangeSet Pull(User user, string id, long since) => Tx((c, tx) =>
     {
         var (scope, _) = Get(c, tx, user, id);
-        var revision = (long)Cmd(c, tx, "select revision from scopes where id = @id", ("id", scope)).ExecuteScalar()!;
+        long revision = 0, compactedRevision = 0;
+        using (var r = Cmd(c, tx, "select revision, compacted_revision from scopes where id = @id", ("id", scope)).ExecuteReader())
+        {
+            if (r.Read())
+            {
+                revision = r.GetInt64(0);
+                compactedRevision = r.GetInt64(1);
+            }
+        }
+
+        if (since > 0 && since < compactedRevision)
+            return new ChangeSet(revision, [], FullResyncRequired: true);
+
         return new ChangeSet(revision, Items(c, tx, "scope_id = @id and revision > @since order by revision", ("id", scope), ("since", since)));
     }, IsolationLevel.RepeatableRead);
 
@@ -356,15 +368,16 @@ public sealed class PgSharedStore : ISharedStore
                     CreatedAt = r.GetDateTime(4)
                 });
 
-            var scopes = Rows(c, tx, "select id, kind, name, revision, bytes, created_at from scopes order by created_at",
+            var scopes = Rows(c, tx, "select id, kind, name, revision, compacted_revision, bytes, created_at from scopes order by created_at",
                 r => new ScopeBackup
                 {
                     Id = r.GetGuid(0),
                     Kind = r.GetString(1),
                     Name = r.GetString(2),
                     Revision = r.GetInt64(3),
-                    Bytes = r.GetInt64(4),
-                    CreatedAt = r.GetDateTime(5)
+                    CompactedRevision = r.GetInt64(4),
+                    Bytes = r.GetInt64(5),
+                    CreatedAt = r.GetDateTime(6)
                 });
 
             var members = Rows(c, tx, "select scope_id, email, role, user_id, invited_by, added_at from members order by added_at",
@@ -462,8 +475,8 @@ public sealed class PgSharedStore : ISharedStore
 
             foreach (var s in backup.Scopes)
             {
-                Exec(c, tx, "insert into scopes (id, kind, name, revision, bytes, created_at) values (@id, @kind, @name, @rev, @bytes, @at)",
-                    ("id", s.Id), ("kind", s.Kind ?? "shared"), ("name", s.Name), ("rev", s.Revision), ("bytes", s.Bytes), ("at", AsUtc(s.CreatedAt)));
+                Exec(c, tx, "insert into scopes (id, kind, name, revision, compacted_revision, bytes, created_at) values (@id, @kind, @name, @rev, @compacted_rev, @bytes, @at)",
+                    ("id", s.Id), ("kind", s.Kind ?? "shared"), ("name", s.Name), ("rev", s.Revision), ("compacted_rev", s.CompactedRevision), ("bytes", s.Bytes), ("at", AsUtc(s.CreatedAt)));
 
                 foreach (var m in s.Members)
                 {
@@ -575,6 +588,33 @@ public sealed class PgSharedStore : ISharedStore
         Exec(c, tx, "delete from users where id = @uid", ("uid", uid));
 
         Audit(c, tx, uid, null, "account_delete", new { email = user.Email, issuer = user.Issuer, subject = user.Subject });
+    });
+
+    public int CompactTombstones(TimeSpan retention) => Tx((c, tx) =>
+    {
+        var cutoff = DateTime.UtcNow - retention;
+
+        var scopesToUpdate = Rows(c, tx, """
+            select scope_id, max(revision) from items
+            where kind = 'deleted' and updated_at <= @cutoff
+            group by scope_id
+            """, r => (ScopeId: r.GetGuid(0), MaxRev: r.GetInt64(1)), ("cutoff", cutoff));
+
+        foreach (var (scopeId, maxRev) in scopesToUpdate)
+        {
+            Exec(c, tx, "update scopes set compacted_revision = greatest(compacted_revision, @maxRev) where id = @sid",
+                ("maxRev", maxRev), ("sid", scopeId));
+        }
+
+        var deleted = Exec(c, tx, "delete from items where kind = 'deleted' and updated_at <= @cutoff",
+            ("cutoff", cutoff));
+
+        if (deleted > 0)
+        {
+            Audit(c, tx, null, null, "compact_tombstones", new { deleted, retention_days = retention.TotalDays });
+        }
+
+        return deleted;
     });
 
     // Numbered migrations (Migrations/NNN_name.sql), applied in order in one transaction under an advisory lock, so two

@@ -37,8 +37,20 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     public async Task DeclineAsync(string collectionId) =>
         await Send(HttpMethod.Delete, $"v1/invitations/{Uri.EscapeDataString(collectionId)}");
 
-    public async Task<ChangeSet> PullAsync(string collectionId, long since) =>
-        await Read<ChangeSet>(await Send(HttpMethod.Get, $"v1/collections/{Uri.EscapeDataString(collectionId)}/changes?since={since}"));
+    public async Task<ChangeSet> PullAsync(string collectionId, long since)
+    {
+        try
+        {
+            using var res = await Send(HttpMethod.Get, $"v1/collections/{Uri.EscapeDataString(collectionId)}/changes?since={since}");
+            var cs = (await res.Content.ReadFromJsonAsync<ChangeSet>())!;
+            var headerFlag = res.Headers.TryGetValues("X-Ghostman-Full-Resync", out var v) && v.Any(x => x.Equals("true", StringComparison.OrdinalIgnoreCase));
+            return headerFlag && !cs.FullResyncRequired ? cs with { FullResyncRequired = true } : cs;
+        }
+        catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.Gone || e.IsFullResyncRequired)
+        {
+            return new ChangeSet(0, Array.Empty<RemoteItem>(), FullResyncRequired: true);
+        }
+    }
 
     public async Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key) =>
         await Read<PushResult>(await Send(HttpMethod.Post, $"v1/collections/{Uri.EscapeDataString(collectionId)}/changes", changes, key));
@@ -92,7 +104,11 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
                                   || msg.Contains("client is outdated", StringComparison.OrdinalIgnoreCase)
                                   || msg.Contains("minimum client version", StringComparison.OrdinalIgnoreCase);
 
-            throw new SharingException(res.StatusCode, msg, retryAfter, isKillSwitch, isClientOutdated);
+            var isFullResync = res.StatusCode == System.Net.HttpStatusCode.Gone
+                              || (res.Headers.TryGetValues("X-Ghostman-Full-Resync", out var fr) && fr.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase)))
+                              || msg.Contains("full resync", StringComparison.OrdinalIgnoreCase);
+
+            throw new SharingException(res.StatusCode, msg, retryAfter, isKillSwitch, isClientOutdated, isFullResync);
         }
         return res;
 
@@ -125,7 +141,8 @@ public class SharingException(
     string message,
     TimeSpan? retryAfter = null,
     bool isKillSwitchActive = false,
-    bool isClientOutdated = false) : Exception(message)
+    bool isClientOutdated = false,
+    bool isFullResyncRequired = false) : Exception(message)
 {
     public System.Net.HttpStatusCode Status { get; } = status;
     /// <summary>When rate-limited (HTTP 429), how long the client should wait before retrying, if the server sent a Retry-After header.</summary>
@@ -136,4 +153,6 @@ public class SharingException(
     public bool IsKillSwitchActive { get; } = isKillSwitchActive;
     /// <summary>True when the server requires a newer client version to sync.</summary>
     public bool IsClientOutdated { get; } = isClientOutdated;
+    /// <summary>True when the server indicates that tombstones were compacted and a full resync from revision 0 is required.</summary>
+    public bool IsFullResyncRequired { get; } = isFullResyncRequired;
 }

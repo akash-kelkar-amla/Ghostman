@@ -31,17 +31,20 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
         public long Revision { get; set; }
+        public long CompactedRevision { get; set; }
         public List<Person> People { get; set; } = new();
         public Dictionary<string, RemoteItem> Items { get; set; } = new();
         // Answers to the last pushes by idempotency key, oldest first (ADR 0049, point 2).
         public List<PushReceipt> Receipts { get; set; } = new();
+        public Dictionary<string, DateTime> TombstoneDates { get; set; } = new();
 
         public Shared Copy() => new()
         {
-            Id = Id, Name = Name, Revision = Revision,
+            Id = Id, Name = Name, Revision = Revision, CompactedRevision = CompactedRevision,
             People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject, InvitedBy = p.InvitedBy }).ToList(),
             Items = new(Items), // RemoteItem is immutable
             Receipts = new(Receipts), // so is PushReceipt
+            TombstoneDates = new(TombstoneDates),
         };
     }
 
@@ -143,6 +146,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         lock (gate)
         {
             var s = Get(user, id);
+            if (since > 0 && since < s.CompactedRevision)
+                return new(s.Revision, [], FullResyncRequired: true);
+
             return new(s.Revision, s.Items.Values.Where(i => i.Revision > since).ToList());
         }
     }
@@ -172,6 +178,8 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
                     var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by);
                     s.Items[ch.Id] = item;
+                    if (item.Request == null && item.Folder == null) s.TombstoneDates[ch.Id] = DateTime.UtcNow;
+                    else s.TombstoneDates.Remove(ch.Id);
                     ok.Add(item with { Request = null, Folder = null });
                 }
                 // Thrown on the copy, so nothing is applied or written.
@@ -330,6 +338,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     Kind = "shared",
                     Name = s.Name,
                     Revision = s.Revision,
+                    CompactedRevision = s.CompactedRevision,
                     Bytes = Size(s),
                     CreatedAt = DateTime.UtcNow
                 };
@@ -402,7 +411,8 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             {
                 Id = id,
                 Name = sb.Name,
-                Revision = sb.Revision
+                Revision = sb.Revision,
+                CompactedRevision = sb.CompactedRevision
             };
 
             foreach (var m in sb.Members)
@@ -430,6 +440,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     item = new RemoteItem(i.Id, i.Revision, null, JsonSerializer.Deserialize<Folder>(i.Body), i.UpdatedBy);
                 else
                     item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy);
+
+                if (item.Request == null && item.Folder == null)
+                    s.TombstoneDates[i.Id] = i.UpdatedAt;
 
                 s.Items[i.Id] = item;
             }
@@ -512,6 +525,39 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 }
             });
         }
+    }
+
+    public int CompactTombstones(TimeSpan retention)
+    {
+        var cutoff = DateTime.UtcNow - retention;
+        var totalDeleted = 0;
+        lock (gate)
+        {
+            Commit(next =>
+            {
+                foreach (var s in next.Values)
+                {
+                    var tombstonesToDelete = s.Items.Values
+                        .Where(i => i.Request == null && i.Folder == null)
+                        .Where(i => !s.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
+                        .ToList();
+
+                    if (tombstonesToDelete.Count > 0)
+                    {
+                        var maxRev = tombstonesToDelete.Max(i => i.Revision);
+                        s.CompactedRevision = Math.Max(s.CompactedRevision, maxRev);
+
+                        foreach (var t in tombstonesToDelete)
+                        {
+                            s.Items.Remove(t.Id);
+                            s.TombstoneDates.Remove(t.Id);
+                            totalDeleted++;
+                        }
+                    }
+                }
+            });
+        }
+        return totalDeleted;
     }
 }
 

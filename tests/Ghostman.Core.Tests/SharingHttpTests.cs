@@ -452,6 +452,37 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, deleteRes.StatusCode);
     }
 
+    [Fact]
+    public async Task Pull_changes_sets_header_and_flag_when_full_resync_required()
+    {
+        var store = new SharedStore();
+        await using var server = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0" },
+            store,
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await server.StartAsync();
+
+        var aliceUser = new User(TestAuth.Issuer, "a", "alice@x.com");
+        var id = store.Create(aliceUser, "ResyncTest");
+        store.Push(aliceUser, id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "R1" })]);
+        store.Push(aliceUser, id, [new ItemChange("r-1", 1, null)]); // delete -> tombstone at rev 2
+
+        store.CompactTombstones(TimeSpan.Zero);
+
+        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        // since = 1 is less than compacted revision (2)
+        var res = await http.GetAsync($"v1/collections/{id}/changes?since=1");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("true", res.Headers.GetValues("X-Ghostman-Full-Resync").First());
+
+        var cs = await res.Content.ReadFromJsonAsync<ChangeSet>();
+        Assert.NotNull(cs);
+        Assert.True(cs.FullResyncRequired);
+    }
+
     class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
