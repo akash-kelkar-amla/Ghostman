@@ -29,6 +29,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     class Shared
     {
         public string Id { get; set; } = "";
+        public string Kind { get; set; } = "shared";
         public string Name { get; set; } = "";
         public long Revision { get; set; }
         public long CompactedRevision { get; set; }
@@ -40,7 +41,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
         public Shared Copy() => new()
         {
-            Id = Id, Name = Name, Revision = Revision, CompactedRevision = CompactedRevision,
+            Id = Id, Kind = Kind, Name = Name, Revision = Revision, CompactedRevision = CompactedRevision,
             People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject, InvitedBy = p.InvitedBy }).ToList(),
             Items = new(Items), // RemoteItem is immutable
             Receipts = new(Receipts), // so is PushReceipt
@@ -68,10 +69,32 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         }
     }
 
+    public ScopeInfo EnsurePersonalScope(User user)
+    {
+        lock (gate)
+        {
+            var existing = all.Values.FirstOrDefault(s => s.Kind == "personal" && Find(s, user)?.Role == "owner");
+            if (existing != null)
+                return new ScopeInfo(existing.Id, existing.Name, existing.Revision);
+
+            var id = Guid.NewGuid().ToString("N");
+            var s = new Shared
+            {
+                Id = id,
+                Kind = "personal",
+                Name = "Personal Workspace",
+                Revision = 0
+            };
+            s.People.Add(new() { Email = Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
+            Commit(next => next[s.Id] = s);
+            return new ScopeInfo(s.Id, s.Name, s.Revision);
+        }
+    }
+
     public IReadOnlyList<SharedCollectionInfo> List(User user)
     {
         lock (gate)
-            return all.Values.Select(s => (s, p: Find(s, user))).Where(x => x.p != null)
+            return all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)).Select(s => (s, p: Find(s, user))).Where(x => x.p != null)
                 .Select(x => new SharedCollectionInfo(x.s.Id, x.s.Name, x.p!.Role)).ToList();
     }
 
@@ -176,11 +199,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 {
                     var cur = s.Items.GetValueOrDefault(ch.Id);
                     if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by);
+                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by, ch.Collection);
                     s.Items[ch.Id] = item;
-                    if (item.Request == null && item.Folder == null) s.TombstoneDates[ch.Id] = DateTime.UtcNow;
+                    if (item.Request == null && item.Folder == null && item.Collection == null) s.TombstoneDates[ch.Id] = DateTime.UtcNow;
                     else s.TombstoneDates.Remove(ch.Id);
-                    ok.Add(item with { Request = null, Folder = null });
+                    ok.Add(item with { Request = null, Folder = null, Collection = null });
                 }
                 // Thrown on the copy, so nothing is applied or written.
                 if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before) throw CollectionFull(s.Name, after, caps);
@@ -248,11 +271,17 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     internal static void Check(IReadOnlyList<ItemChange> changes, StoreLimits caps)
     {
         foreach (var ch in changes)
-            if (string.IsNullOrEmpty(ch.Id) || ch.Request != null && ch.Folder != null || ch.Request != null && ch.Request.Id != ch.Id || ch.Folder != null && ch.Folder.Id != ch.Id)
-                throw new InvalidInputException("A change needs an id matching its request or folder (and not both).");
-        foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null))
-            if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder)) is var size && size > caps.MaxRequestBytes)
-                throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
+        {
+            var kinds = (ch.Request != null ? 1 : 0) + (ch.Folder != null ? 1 : 0) + (ch.Collection != null ? 1 : 0);
+            if (string.IsNullOrEmpty(ch.Id) || kinds > 1
+                || (ch.Request != null && ch.Request.Id != ch.Id)
+                || (ch.Folder != null && ch.Folder.Id != ch.Id)
+                || (ch.Collection != null && ch.Collection.Id != ch.Id))
+                throw new InvalidInputException("A change needs an id matching its request, folder, or collection (and not more than one).");
+        }
+        foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null || c.Collection != null))
+            if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder, null, ch.Collection)) is var size && size > caps.MaxRequestBytes)
+                throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name ?? ch.Collection?.Name}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
     }
 
     internal static TooLargeException CollectionFull(string name, long bytes, StoreLimits caps) =>
@@ -335,7 +364,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 {
                     Id = scopeId,
                     StringId = isGuid ? null : s.Id,
-                    Kind = "shared",
+                    Kind = s.Kind,
                     Name = s.Name,
                     Revision = s.Revision,
                     CompactedRevision = s.CompactedRevision,
@@ -361,8 +390,8 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
                 foreach (var item in s.Items.Values)
                 {
-                    var kind = item.Request != null ? "request" : item.Folder != null ? "folder" : "deleted";
-                    var body = item.Request != null ? JsonSerializer.Serialize(item.Request) : item.Folder != null ? JsonSerializer.Serialize(item.Folder) : null;
+                    var kind = item.Request != null ? "request" : item.Folder != null ? "folder" : item.Collection != null ? "collection" : "deleted";
+                    var body = item.Request != null ? JsonSerializer.Serialize(item.Request) : item.Folder != null ? JsonSerializer.Serialize(item.Folder) : item.Collection != null ? JsonSerializer.Serialize(item.Collection) : null;
                     sb.Items.Add(new ItemBackup
                     {
                         Id = item.Id,
@@ -410,6 +439,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var s = new Shared
             {
                 Id = id,
+                Kind = sb.Kind ?? "shared",
                 Name = sb.Name,
                 Revision = sb.Revision,
                 CompactedRevision = sb.CompactedRevision
@@ -438,10 +468,12 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     item = new RemoteItem(i.Id, i.Revision, JsonSerializer.Deserialize<RequestDef>(i.Body), null, i.UpdatedBy);
                 else if (i.Kind == "folder" && !string.IsNullOrEmpty(i.Body))
                     item = new RemoteItem(i.Id, i.Revision, null, JsonSerializer.Deserialize<Folder>(i.Body), i.UpdatedBy);
+                else if (i.Kind == "collection" && !string.IsNullOrEmpty(i.Body))
+                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, JsonSerializer.Deserialize<CollectionDef>(i.Body, jsonOptions));
                 else
                     item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy);
 
-                if (item.Request == null && item.Folder == null)
+                if (item.Request == null && item.Folder == null && item.Collection == null)
                     s.TombstoneDates[i.Id] = i.UpdatedAt;
 
                 s.Items[i.Id] = item;
@@ -538,7 +570,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 foreach (var s in next.Values)
                 {
                     var tombstonesToDelete = s.Items.Values
-                        .Where(i => i.Request == null && i.Folder == null)
+                        .Where(i => i.Request == null && i.Folder == null && i.Collection == null)
                         .Where(i => !s.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
                         .ToList();
 

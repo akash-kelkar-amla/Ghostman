@@ -2,17 +2,20 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Sharing;
 
+/// <summary>A collection definition as stored on the sync server (ADR 0054). Secrets are omitted.</summary>
+public record CollectionDef(string Id, string Name, string OrderKey = "a0", IReadOnlyList<Variable>? Variables = null);
+
 /// <summary>
-/// An item as the server holds it: a request, a folder, or (both null) a tombstone for a deleted one. Ids are GUIDs, so a
-/// tombstone needs no kind. <see cref="UpdatedBy"/> is the address of the member who pushed this revision (null before #65).
+/// An item as the server holds it: a request, a folder, a collection, or (all null) a tombstone for a deleted one.
+/// Ids are GUIDs, so a tombstone needs no kind. <see cref="UpdatedBy"/> is the address of the member who pushed this revision (null before #65).
 /// </summary>
-public record RemoteItem(string Id, long Revision, RequestDef? Request, Folder? Folder = null, string? UpdatedBy = null);
+public record RemoteItem(string Id, long Revision, RequestDef? Request, Folder? Folder = null, string? UpdatedBy = null, CollectionDef? Collection = null);
 
 /// <summary>Everything that changed after a revision, and the collection's revision now.</summary>
 public record ChangeSet(long Revision, IReadOnlyList<RemoteItem> Items, bool FullResyncRequired = false);
 
-/// <summary>A local change to push: a request, a folder, or neither to delete. <see cref="BaseRevision"/> is what the change was made on.</summary>
-public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Folder? Folder = null);
+/// <summary>A local change to push: a request, a folder, a collection, or none of them to delete. <see cref="BaseRevision"/> is what the change was made on.</summary>
+public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Folder? Folder = null, CollectionDef? Collection = null);
 
 /// <summary>Server answer to a push: changes it took (with their new revision) and ones it refused because the server copy moved on.</summary>
 public record PushResult(long Revision, IReadOnlyList<RemoteItem> Accepted, IReadOnlyList<RemoteItem> Conflicts);
@@ -25,6 +28,9 @@ public record Member(string Email, string Role);
 
 /// <summary>An invite to a shared collection, waiting for the signed-in user to accept or decline it (ADR 0033, point 9).</summary>
 public record Invitation(string Id, string Name, string InvitedBy);
+
+/// <summary>Metadata for a sync scope (a personal workspace or shared collection) (ADR 0054).</summary>
+public record ScopeInfo(string Id, string Name, long Revision = 0);
 
 /// <summary>Boundary to the sync server.</summary>
 public interface ISharingClient
@@ -51,4 +57,12 @@ public interface ISharingClient
     Task<string> ExportAccountAsync() => Task.FromResult("{}");
     /// <summary>Permanently deletes the signed-in account and all orphaned data on the server (ADR 0052).</summary>
     Task DeleteAccountAsync() => Task.CompletedTask;
+    /// <summary>Gets the signed-in user's personal workspace scope info (ADR 0054).</summary>
+    Task<ScopeInfo> GetPersonalWorkspaceAsync() => Task.FromResult(new ScopeInfo("personal", "Personal Workspace", 0));
+    /// <summary>Pulls changes from a specific scope (personal workspace or shared collection) (ADR 0054).</summary>
+    Task<ChangeSet> PullScopeAsync(string scopeId, long since) => PullAsync(scopeId, since);
+    /// <summary>Pushes changes to a specific scope under an idempotency key (ADR 0054).</summary>
+    Task<PushResult> PushScopeAsync(string scopeId, IReadOnlyList<ItemChange> changes, string key) => PushAsync(scopeId, changes, key);
+    /// <summary>Gets the receipt for a push to a specific scope (ADR 0054).</summary>
+    Task<PushResult?> ReceiptScopeAsync(string scopeId, string key) => ReceiptAsync(scopeId, key);
 }

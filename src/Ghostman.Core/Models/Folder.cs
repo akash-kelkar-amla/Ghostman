@@ -28,6 +28,7 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
 
     string name = "";
     string? parentId;
+    string? collectionId;
     bool isExpanded;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -38,6 +39,14 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
     {
         get => name;
         set { if (name != value) { name = value; Raise(nameof(Name)); } }
+    }
+
+    /// <summary>The collection this folder belongs to in a personal workspace (null = directly in collection scope) (ADR 0054).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CollectionId
+    {
+        get => collectionId;
+        set { if (collectionId != value) { collectionId = value; Raise(nameof(CollectionId)); } }
     }
 
     /// <summary>The folder this one sits in; null = directly in the collection. A parent that no longer exists also shows at the root.</summary>
@@ -80,13 +89,14 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
         : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth, PreRequestScript, PostResponseScript })));
 
     /// <summary>What is sent to the server: the shared fields only.</summary>
-    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript, Extra = Extra == null ? null : new(Extra) };
+    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, CollectionId = CollectionId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript, Extra = Extra == null ? null : new(Extra) };
 
     /// <summary>Takes over the shared content of <paramref name="o"/> in place (identity, sync fields and expansion stay).</summary>
     public void CopyFrom(Folder o)
     {
         Name = o.Name;
         ParentId = o.ParentId;
+        CollectionId = o.CollectionId;
         Auth = o.Auth?.Clone();
         PreRequestScript = o.PreRequestScript;
         PostResponseScript = o.PostResponseScript;

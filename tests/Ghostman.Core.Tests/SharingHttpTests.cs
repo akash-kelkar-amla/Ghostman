@@ -483,6 +483,94 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.True(cs.FullResyncRequired);
     }
 
+    [Fact]
+    public async Task Workspace_personal_returns_id_name_revision_and_uniform_scope_routes()
+    {
+        var http = new HttpClient { BaseAddress = new Uri(url) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        // 1. GET /v1/workspace/personal
+        var res = await http.GetAsync("v1/workspace/personal");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var scope = await res.Content.ReadFromJsonAsync<ScopeInfo>();
+        Assert.NotNull(scope);
+        Assert.False(string.IsNullOrEmpty(scope.Id));
+        Assert.Equal("Personal Workspace", scope.Name);
+        Assert.Equal(0, scope.Revision);
+
+        // 2. GET /workspace/personal (unversioned alias)
+        var resAlias = await http.GetAsync("workspace/personal");
+        Assert.Equal(HttpStatusCode.OK, resAlias.StatusCode);
+        var scopeAlias = await resAlias.Content.ReadFromJsonAsync<ScopeInfo>();
+        Assert.NotNull(scopeAlias);
+        Assert.Equal(scope.Id, scopeAlias.Id);
+
+        // 3. POST /v1/scopes/{id}/changes (or /push)
+        var colDef = new CollectionDef("col-1", "PersonalCol", "a0", [new Variable { Key = "env", Value = "dev" }]);
+        using var pushContent = JsonContent.Create(new[] { new ItemChange("col-1", 0, null, null, colDef) });
+        using var pushReq = new HttpRequestMessage(HttpMethod.Post, $"v1/scopes/{scope.Id}/changes") { Content = pushContent };
+        pushReq.Headers.Add("Idempotency-Key", "scope-push-key-1");
+        var pushRes = await http.SendAsync(pushReq);
+        Assert.Equal(HttpStatusCode.OK, pushRes.StatusCode);
+        var pr = await pushRes.Content.ReadFromJsonAsync<PushResult>();
+        Assert.NotNull(pr);
+        Assert.Single(pr.Accepted);
+        Assert.Equal(1, pr.Revision);
+
+        // 4. GET /v1/scopes/{id}/receipts/{key}
+        var receiptRes = await http.GetAsync($"v1/scopes/{scope.Id}/receipts/scope-push-key-1");
+        Assert.Equal(HttpStatusCode.OK, receiptRes.StatusCode);
+        var receipt = await receiptRes.Content.ReadFromJsonAsync<PushResult>();
+        Assert.NotNull(receipt);
+        Assert.Equal(1, receipt.Revision);
+
+        // 5. GET /v1/scopes/{id}/changes?since=0
+        var changesRes = await http.GetAsync($"v1/scopes/{scope.Id}/changes?since=0");
+        Assert.Equal(HttpStatusCode.OK, changesRes.StatusCode);
+        var cs = await changesRes.Content.ReadFromJsonAsync<ChangeSet>();
+        Assert.NotNull(cs);
+        Assert.Equal(1, cs.Revision);
+        var item = Assert.Single(cs.Items);
+        Assert.Equal("col-1", item.Id);
+        Assert.NotNull(item.Collection);
+        Assert.Equal("PersonalCol", item.Collection.Name);
+
+        // 6. POST /v1/scopes/{id}/push endpoint alias
+        using var push2Content = JsonContent.Create(new[] { new ItemChange("col-1", 1, null, null, colDef with { Name = "PersonalColRenamed" }) });
+        using var push2Req = new HttpRequestMessage(HttpMethod.Post, $"v1/scopes/{scope.Id}/push") { Content = push2Content };
+        push2Req.Headers.Add("Idempotency-Key", "scope-push-key-2");
+        var push2Res = await http.SendAsync(push2Req);
+        Assert.Equal(HttpStatusCode.OK, push2Res.StatusCode);
+        var pr2 = await push2Res.Content.ReadFromJsonAsync<PushResult>();
+        Assert.NotNull(pr2);
+        Assert.Single(pr2.Accepted);
+        Assert.Equal(2, pr2.Revision);
+    }
+
+    [Fact]
+    public async Task Kill_switch_blocks_workspace_and_scopes_endpoints()
+    {
+        var syncState = new SyncState { KillSwitch = true };
+        await using var server = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: syncState);
+        await server.StartAsync();
+
+        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var resWorkspace = await http.GetAsync("v1/workspace/personal");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resWorkspace.StatusCode);
+        Assert.Equal("true", resWorkspace.Headers.GetValues("X-Ghostman-KillSwitch").First());
+
+        var resScopes = await http.GetAsync("v1/scopes/some-scope-id/changes");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resScopes.StatusCode);
+        Assert.Equal("true", resScopes.Headers.GetValues("X-Ghostman-KillSwitch").First());
+    }
+
     class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>

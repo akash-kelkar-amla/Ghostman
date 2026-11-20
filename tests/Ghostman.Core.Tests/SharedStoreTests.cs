@@ -658,6 +658,91 @@ public abstract class SharedStoreContract : IDisposable
         Assert.False(pullCurrent.FullResyncRequired);
         Assert.Empty(pullCurrent.Items);
     }
+
+    [Fact]
+    public void EnsurePersonalScope_creates_personal_scope_on_first_call_and_returns_existing_on_subsequent_calls()
+    {
+        var s = Open();
+        var p1 = s.EnsurePersonalScope(Alice);
+        Assert.NotNull(p1);
+        Assert.False(string.IsNullOrEmpty(p1.Id));
+        Assert.Equal("Personal Workspace", p1.Name);
+        Assert.Equal(0, p1.Revision);
+
+        var p2 = s.EnsurePersonalScope(Alice);
+        Assert.Equal(p1.Id, p2.Id);
+        Assert.Equal(p1.Name, p2.Name);
+        Assert.Equal(p1.Revision, p2.Revision);
+
+        // Personal scope is not listed as a shared collection
+        Assert.Empty(s.List(Alice));
+    }
+
+    [Fact]
+    public void EnsurePersonalScope_is_isolated_between_different_users()
+    {
+        var s = Open();
+        var aliceScope = s.EnsurePersonalScope(Alice);
+        var bobScope = s.EnsurePersonalScope(Bob);
+
+        Assert.NotEqual(aliceScope.Id, bobScope.Id);
+
+        // Alice cannot access Bob's personal scope
+        Assert.Throws<AccessDeniedException>(() => s.Pull(Alice, bobScope.Id, 0));
+        Assert.Throws<AccessDeniedException>(() => s.Push(Alice, bobScope.Id, [new ItemChange("c-1", 0, null)]));
+
+        // Bob cannot access Alice's personal scope
+        Assert.Throws<AccessDeniedException>(() => s.Pull(Bob, aliceScope.Id, 0));
+        Assert.Throws<AccessDeniedException>(() => s.Push(Bob, aliceScope.Id, [new ItemChange("c-1", 0, null)]));
+    }
+
+    [Fact]
+    public void Personal_scope_supports_pushing_and_pulling_collections_as_items()
+    {
+        var s = Open();
+        var scope = s.EnsurePersonalScope(Alice);
+
+        var colDef = new CollectionDef("col-1", "My API Collection", "a0", [new Variable { Key = "host", Value = "api.local" }]);
+        var pushRes = s.Push(Alice, scope.Id, [new ItemChange("col-1", 0, null, null, colDef)]);
+        Assert.Single(pushRes.Accepted);
+        Assert.Equal(1, pushRes.Accepted[0].Revision);
+        Assert.Equal(1, pushRes.Revision);
+
+        // EnsurePersonalScope returns current revision
+        var scopeNow = s.EnsurePersonalScope(Alice);
+        Assert.Equal(1, scopeNow.Revision);
+
+        // Pull returns the collection definition item
+        var pull = s.Pull(Alice, scope.Id, 0);
+        Assert.Equal(1, pull.Revision);
+        var item = Assert.Single(pull.Items);
+        Assert.Equal("col-1", item.Id);
+        Assert.NotNull(item.Collection);
+        Assert.Equal("My API Collection", item.Collection.Name);
+        Assert.Equal("a0", item.Collection.OrderKey);
+        Assert.NotNull(item.Collection.Variables);
+        Assert.Single(item.Collection.Variables);
+        Assert.Equal("host", item.Collection.Variables[0].Key);
+        Assert.Equal("api.local", item.Collection.Variables[0].Value);
+
+        // Updating the collection
+        var colDef2 = new CollectionDef("col-1", "My Renamed Collection", "a1", [new Variable { Key = "host", Value = "api.prod" }]);
+        var updateRes = s.Push(Alice, scope.Id, [new ItemChange("col-1", 1, null, null, colDef2)]);
+        Assert.Single(updateRes.Accepted);
+        Assert.Equal(2, updateRes.Accepted[0].Revision);
+
+        // Deleting the collection leaves a tombstone
+        var delRes = s.Push(Alice, scope.Id, [new ItemChange("col-1", 2, null, null, null)]);
+        Assert.Single(delRes.Accepted);
+        Assert.Equal(3, delRes.Accepted[0].Revision);
+
+        var pullDel = s.Pull(Alice, scope.Id, 2);
+        var tombstone = Assert.Single(pullDel.Items);
+        Assert.Equal("col-1", tombstone.Id);
+        Assert.Null(tombstone.Collection);
+        Assert.Null(tombstone.Request);
+        Assert.Null(tombstone.Folder);
+    }
 }
 
 /// <summary>The JSON-file store: the contract, plus what is about its file.</summary>

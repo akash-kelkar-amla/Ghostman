@@ -16,4 +16,17 @@ public class AppData
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
     public UiState Ui { get; set; } = new();
     public RequestSettings Settings { get; set; } = new();
+
+    /// <summary>Server scope id of the personal cloud workspace (null = local only) (ADR 0054).</summary>
+    public string? WorkspaceId { get; set; }
+
+    /// <summary>Server revision of the personal cloud workspace (ADR 0054).</summary>
+    public long WorkspaceRevision { get; set; }
+
+    /// <summary>Pending deletes for the personal workspace (ADR 0054).</summary>
+    public List<DeletedRequest> PendingDeletes { get; set; } = new();
+
+    /// <summary>Pending push for the personal workspace (ADR 0054).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PendingPush? PendingPush { get; set; }
 }

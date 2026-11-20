@@ -111,7 +111,11 @@ public static class ServerApp
             var isSyncRoute = p.StartsWith("/v1/collections", StringComparison.OrdinalIgnoreCase)
                 || p.StartsWith("/collections", StringComparison.OrdinalIgnoreCase)
                 || p.StartsWith("/v1/invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/invitations", StringComparison.OrdinalIgnoreCase);
+                || p.StartsWith("/invitations", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/v1/scopes", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/scopes", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/v1/workspace", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/workspace", StringComparison.OrdinalIgnoreCase);
 
             if (isSyncRoute)
             {
@@ -199,7 +203,31 @@ public static class ServerApp
         });
         api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
             Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
+        api.MapPost("/{id}/push", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
+            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
         api.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
+            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+
+        var workspace = root.MapGroup("/workspace").RequireAuthorization();
+        workspace.MapGet("/personal", (ClaimsPrincipal p) =>
+        {
+            var scope = store.EnsurePersonalScope(Who(p));
+            return Results.Ok(new { id = scope.Id, name = scope.Name, revision = scope.Revision });
+        });
+
+        var scopes = root.MapGroup("/scopes").RequireAuthorization();
+        scopes.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since, HttpResponse res) =>
+        {
+            var changes = store.Pull(Who(p), id, since ?? 0);
+            if (changes.FullResyncRequired)
+                res.Headers["X-Ghostman-Full-Resync"] = "true";
+            return Results.Ok(changes);
+        });
+        scopes.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
+            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
+        scopes.MapPost("/{id}/push", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
+            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
+        scopes.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
             store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
 
         var invites = root.MapGroup("/invitations").RequireAuthorization();

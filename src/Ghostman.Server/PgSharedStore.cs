@@ -58,11 +58,31 @@ public sealed class PgSharedStore : ISharedStore
         });
     }
 
+    public ScopeInfo EnsurePersonalScope(User user) => Tx((c, tx) =>
+    {
+        var uid = UserId(c, tx, user);
+        var existing = Rows(c, tx, """
+            select s.id, s.name, s.revision from scopes s
+            join members m on m.scope_id = s.id
+            where m.user_id = @uid and s.kind = 'personal' and m.role = 'owner'
+            limit 1
+            """, r => new ScopeInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetInt64(2)), ("uid", uid)).FirstOrDefault();
+
+        if (existing != null) return existing;
+
+        var id = Guid.NewGuid();
+        Exec(c, tx, "insert into scopes (id, kind, name, revision, bytes) values (@id, 'personal', 'Personal Workspace', 0, 0)", ("id", id));
+        Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
+            ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
+        Audit(c, tx, uid, id, "create_personal_scope", new { name = "Personal Workspace" });
+        return new ScopeInfo(Key(id), "Personal Workspace", 0);
+    });
+
     public IReadOnlyList<SharedCollectionInfo> List(User user) => Tx((c, tx) =>
         Rows(c, tx, """
             select s.id, s.name, m.role from scopes s
             join members m on m.scope_id = s.id join users u on u.id = m.user_id
-            where u.issuer = @issuer and u.subject = @subject order by s.created_at
+            where u.issuer = @issuer and u.subject = @subject and s.kind = 'shared' order by s.created_at
             """, r => new SharedCollectionInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)), Who(user)));
 
     public void Invite(User user, string id, string email)
@@ -192,7 +212,7 @@ public sealed class PgSharedStore : ISharedStore
         {
             var cur = current.GetValueOrDefault(ch.Id);
             if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email);
+            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email, ch.Collection);
             var size = SharedStore.Size(item);
             after += size - (cur == null ? 0 : SharedStore.Size(cur));
             Exec(c, tx, """
@@ -203,7 +223,7 @@ public sealed class PgSharedStore : ISharedStore
                 """, ("scope", scope), ("id", ch.Id), ("kind", Kind(item)), ("revision", revision), ("body", Body(item)),
                 ("bytes", (int)size), ("by", me.Email));
             current[ch.Id] = item;
-            ok.Add(item with { Request = null, Folder = null });
+            ok.Add(item with { Request = null, Folder = null, Collection = null });
         }
         // Thrown before commit, so the transaction rolls back and nothing is applied.
         if (after > caps.MaxCollectionBytes && after > before) throw SharedStore.CollectionFull(name, after, caps);
@@ -270,8 +290,8 @@ public sealed class PgSharedStore : ISharedStore
 
     // ---- items ----
 
-    static string Kind(RemoteItem i) => i.Request != null ? "request" : i.Folder != null ? "folder" : "deleted";
-    static string? Body(RemoteItem i) => i.Request != null ? JsonSerializer.Serialize(i.Request) : i.Folder != null ? JsonSerializer.Serialize(i.Folder) : null;
+    static string Kind(RemoteItem i) => i.Request != null ? "request" : i.Folder != null ? "folder" : i.Collection != null ? "collection" : "deleted";
+    static string? Body(RemoteItem i) => i.Request != null ? JsonSerializer.Serialize(i.Request) : i.Folder != null ? JsonSerializer.Serialize(i.Folder) : i.Collection != null ? JsonSerializer.Serialize(i.Collection) : null;
 
     static List<RemoteItem> Items(NpgsqlConnection c, NpgsqlTransaction tx, string where, params (string, object?)[] args) =>
         Rows(c, tx, $"select id, revision, kind, body::text, updated_by from items where {where}", r =>
@@ -279,9 +299,10 @@ public sealed class PgSharedStore : ISharedStore
             var body = r.IsDBNull(3) ? null : r.GetString(3);
             var kind = r.GetString(2);
             return new RemoteItem(r.GetString(0), r.GetInt64(1),
-                kind == "request" ? JsonSerializer.Deserialize<RequestDef>(body!) : null,
-                kind == "folder" ? JsonSerializer.Deserialize<Folder>(body!) : null,
-                r.IsDBNull(4) ? null : r.GetString(4));
+                kind == "request" && body != null ? JsonSerializer.Deserialize<RequestDef>(body) : null,
+                kind == "folder" && body != null ? JsonSerializer.Deserialize<Folder>(body) : null,
+                r.IsDBNull(4) ? null : r.GetString(4),
+                kind == "collection" && body != null ? JsonSerializer.Deserialize<CollectionDef>(body, jsonOptions) : null);
         }, args);
 
     // ---- plumbing ----

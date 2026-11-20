@@ -1,13 +1,16 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Ghostman.Core.Sharing;
 
 namespace Ghostman.Core.Models;
 
-public class Collection : INotifyPropertyChanged, IRequestParent
+public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
 {
     string name = "";
+    string orderKey = "a0";
     string? preRequestScript, postResponseScript;
 
     /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = none. Local, not shared, like <see cref="Variables"/>.</summary>
@@ -35,6 +38,18 @@ public class Collection : INotifyPropertyChanged, IRequestParent
             if (name == value) return;
             name = value;
             PropertyChanged?.Invoke(this, new(nameof(Name)));
+        }
+    }
+
+    /// <summary>Fractional order key for sorting collections (ADR 0029, ADR 0054).</summary>
+    public string OrderKey
+    {
+        get => orderKey;
+        set
+        {
+            if (orderKey == value) return;
+            orderKey = value;
+            PropertyChanged?.Invoke(this, new(nameof(OrderKey)));
         }
     }
 
@@ -79,6 +94,22 @@ public class Collection : INotifyPropertyChanged, IRequestParent
 
     /// <summary>Server revision this collection was last pulled at.</summary>
     public long SyncRevision { get; set; }
+
+    /// <summary>Server revision this item was last synced at as a sync item (0 = never synced) (ADR 0054).</summary>
+    public long Revision { get; set; }
+
+    /// <summary>Content hash at the last sync (ADR 0054).</summary>
+    public string SyncedHash { get; set; } = "";
+
+    string? changedBy;
+    /// <inheritdoc/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ChangedBy
+    {
+        get => changedBy;
+        set { if (changedBy != value) { changedBy = value; PropertyChanged?.Invoke(this, new(nameof(ChangedBy))); } }
+    }
+
     /// <summary>Synced requests and folders removed locally, still to be deleted on the server.</summary>
     public List<DeletedRequest> PendingDeletes { get; set; } = new();
 
@@ -89,11 +120,64 @@ public class Collection : INotifyPropertyChanged, IRequestParent
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PendingPush? PendingPush { get; set; }
 
+    /// <summary>Hash of everything that is shared in a personal workspace (secrets excluded) (ADR 0054).</summary>
+    public string ContentHash()
+    {
+        var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, v.Value, v.Enabled, v.Description }).ToList();
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Id,
+            Name,
+            OrderKey,
+            Variables = vars
+        });
+        return Convert.ToHexString(SHA256.HashData(payload));
+    }
+
+    /// <summary>Creates a snapshot of this collection for syncing (secrets omitted) (ADR 0054).</summary>
+    public CollectionDef Snapshot() => new(
+        Id,
+        Name,
+        OrderKey,
+        Variables.Where(v => !v.Secret).Select(v => new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description }).ToList()
+    );
+
+    /// <summary>Applies server definition to this collection, preserving local secrets (ADR 0054).</summary>
+    public void CopyFrom(CollectionDef def)
+    {
+        Name = def.Name;
+        OrderKey = def.OrderKey;
+        if (def.Variables != null)
+        {
+            var serverKeys = def.Variables.Select(v => v.Key).ToHashSet();
+            var secrets = Variables.Where(v => v.Secret).ToList();
+            Variables.Clear();
+            foreach (var v in def.Variables)
+            {
+                Variables.Add(new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description, Secret = false });
+            }
+            foreach (var s in secrets)
+            {
+                if (!serverKeys.Contains(s.Key))
+                    Variables.Add(s);
+            }
+        }
+    }
+
+    public void ResetIdentity()
+    {
+        Id = Guid.NewGuid().ToString("N");
+        Revision = 0;
+        SyncedHash = "";
+    }
+
     /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests and folders.</summary>
     public void Unshare()
     {
         SharedId = null;
         SyncRevision = 0;
+        Revision = 0;
+        SyncedHash = "";
         PendingDeletes.Clear();
         PendingPush = null;
         foreach (var r in Requests) { r.Revision = 0; r.SyncedHash = ""; } // a later share starts from scratch

@@ -49,6 +49,15 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     }
 
     string? folderId;
+    string? collectionId;
+
+    /// <summary>The collection this request belongs to in a personal workspace (null = directly in collection scope) (ADR 0054).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CollectionId
+    {
+        get => collectionId;
+        set { if (collectionId != value) { collectionId = value; PropertyChanged?.Invoke(this, new(nameof(CollectionId))); } }
+    }
 
     /// <summary>The folder this request sits in (null = directly in the collection). Part of the shared content, so moving a request syncs.</summary>
     public string? FolderId
@@ -114,6 +123,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             Revision = Revision,
             SyncedHash = SyncedHash,
             FolderId = FolderId,
+            CollectionId = CollectionId,
             Method = Method,
             Url = Url,
             Body = Body,
@@ -180,6 +190,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     {
         Name = o.Name;
         FolderId = o.FolderId;
+        CollectionId = o.CollectionId;
         Method = o.Method;
         Url = o.Url;
         Params = o.Params;
