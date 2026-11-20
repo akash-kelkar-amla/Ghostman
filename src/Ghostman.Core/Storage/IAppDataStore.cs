@@ -7,6 +7,9 @@ public interface IAppDataStore
     AppData Load();
     void Save(AppData data);
 
+    /// <summary>Creates a backup copy of the data file before potentially destructive sync or migration operations (ADR 0028, ADR 0056).</summary>
+    string? Backup(string? reason = null) => null;
+
     /// <summary>Set by <see cref="Load"/> when the user must be told something about their data (e.g. an unreadable file was set aside).</summary>
     string? Warning => null;
 

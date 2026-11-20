@@ -35,6 +35,13 @@ class MemStore(AppData data) : IAppDataStore
 {
     public AppData Load() => data;
     public void Save(AppData d) { }
+    public List<string> Backups { get; } = new();
+    public string? Backup(string? reason = null)
+    {
+        var path = $"mem://backup-{reason ?? "manual"}-{Backups.Count}";
+        Backups.Add(path);
+        return path;
+    }
 }
 
 /// <summary>Two people, each with their own collection list and SharingViewModel, talking to one real in-process server.</summary>
@@ -674,5 +681,282 @@ public class SharingViewModelTests : IAsyncLifetime
         await bob.Vm.SyncAsync();
 
         Assert.Equal("http://x/saved", bob.Shared.Requests[0].Url);
+    }
+
+    [Fact]
+    public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_MergeAndUpload()
+    {
+        var client = Client("first-sign-in-merge");
+        var ws = await client.GetPersonalWorkspaceAsync();
+
+        // Server already has a collection in personal workspace
+        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud API", "a0");
+        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
+
+        // Local device has a local collection
+        var data = new AppData();
+        var localCol = new Collection { Name = "Local API" };
+        data.Collections.Add(localCol);
+        var store = new MemStore(data);
+
+        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
+        var asked = false;
+        vm.AskFirstSyncAction = () =>
+        {
+            asked = true;
+            return Task.FromResult(FirstSyncAction.MergeAndUpload);
+        };
+
+        await vm.SyncAsync();
+
+        Assert.True(asked);
+        Assert.Single(store.Backups);
+        Assert.Equal("mem://backup-first-sync-0", store.Backups[0]);
+        Assert.Equal(ws.Id, data.WorkspaceId);
+        Assert.Equal(2, data.Collections.Count);
+        Assert.Contains(data.Collections, c => c.Name == "Local API");
+        Assert.Contains(data.Collections, c => c.Name == "Cloud API");
+    }
+
+    [Fact]
+    public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_ReplaceWithCloud()
+    {
+        var client = Client("first-sign-in-replace");
+        var ws = await client.GetPersonalWorkspaceAsync();
+
+        // Server already has a collection in personal workspace
+        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud Only API", "a0");
+        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
+
+        // Local device has a local collection
+        var data = new AppData();
+        data.Collections.Add(new Collection { Name = "Obsolete Local API" });
+        var store = new MemStore(data);
+
+        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
+        var asked = false;
+        vm.AskFirstSyncAction = () =>
+        {
+            asked = true;
+            return Task.FromResult(FirstSyncAction.ReplaceWithCloud);
+        };
+
+        await vm.SyncAsync();
+
+        Assert.True(asked);
+        Assert.Single(store.Backups);
+        Assert.Equal("mem://backup-first-sync-replace-0", store.Backups[0]);
+        Assert.Equal(ws.Id, data.WorkspaceId);
+        Assert.Single(data.Collections);
+        Assert.Equal("Cloud Only API", data.Collections[0].Name);
+    }
+
+    [Fact]
+    public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_KeepLocalOnly()
+    {
+        var client = Client("first-sign-in-keep-local");
+        var ws = await client.GetPersonalWorkspaceAsync();
+
+        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud API", "a0");
+        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
+
+        var data = new AppData();
+        data.Collections.Add(new Collection { Name = "Private Local API" });
+        var store = new MemStore(data);
+
+        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
+        var asked = false;
+        vm.AskFirstSyncAction = () =>
+        {
+            asked = true;
+            return Task.FromResult(FirstSyncAction.KeepLocalOnly);
+        };
+
+        await vm.SyncAsync();
+
+        Assert.True(asked);
+        Assert.Null(data.WorkspaceId);
+        Assert.Empty(store.Backups);
+        Assert.Single(data.Collections);
+        Assert.Equal("Private Local API", data.Collections[0].Name);
+    }
+
+    [Fact]
+    public async Task FirstSignIn_WhenOnlyLocalExists_AutomaticallyBacksUpAndUploads()
+    {
+        var client = Client("first-sign-in-only-local");
+        var ws = await client.GetPersonalWorkspaceAsync();
+
+        var data = new AppData();
+        data.Collections.Add(new Collection { Name = "First Local API" });
+        var store = new MemStore(data);
+
+        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
+        var asked = false;
+        vm.AskFirstSyncAction = () =>
+        {
+            asked = true;
+            return Task.FromResult(FirstSyncAction.MergeAndUpload);
+        };
+
+        await vm.SyncAsync();
+
+        Assert.False(asked); // No choice needed since remote has no collections
+        Assert.Single(store.Backups);
+        Assert.Equal("mem://backup-first-sync-0", store.Backups[0]);
+        Assert.Equal(ws.Id, data.WorkspaceId);
+        Assert.Single(data.Collections);
+    }
+
+    [Fact]
+    public async Task SyncStatus_NetworkDrops_AppliesExponentialBackoff_5_10_20_40_60()
+    {
+        var shouldFail = true;
+        var handler = new StubHandler(_ =>
+        {
+            if (shouldFail) throw new HttpRequestException("Connection dropped");
+            var res = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+            };
+            return res;
+        });
+
+        var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost") }, () => Task.FromResult("token"));
+        var items = new ObservableCollection<Collection>();
+        var vm = new SharingViewModel(items, client, new FakeSignIn("user@x.com"));
+
+        // 1st failure: 5s
+        await vm.SyncAsync();
+        Assert.Equal("Offline (retrying in 5s)", vm.Status);
+        Assert.Equal(5, vm.CurrentBackoffSeconds);
+
+        // 2nd failure: 10s
+        await vm.SyncAsync();
+        Assert.Equal("Offline (retrying in 10s)", vm.Status);
+        Assert.Equal(10, vm.CurrentBackoffSeconds);
+
+        // 3rd failure: 20s
+        await vm.SyncAsync();
+        Assert.Equal("Offline (retrying in 20s)", vm.Status);
+        Assert.Equal(20, vm.CurrentBackoffSeconds);
+
+        // 4th failure: 40s
+        await vm.SyncAsync();
+        Assert.Equal("Offline (retrying in 40s)", vm.Status);
+        Assert.Equal(40, vm.CurrentBackoffSeconds);
+
+        // 5th failure: 60s
+        await vm.SyncAsync();
+        Assert.Equal("Offline (retrying in 60s)", vm.Status);
+        Assert.Equal(60, vm.CurrentBackoffSeconds);
+
+        // 6th failure: capped at 60s
+        await vm.SyncAsync();
+        Assert.Equal("Offline (retrying in 60s)", vm.Status);
+        Assert.Equal(60, vm.CurrentBackoffSeconds);
+
+        // Recovery: backoff resets
+        shouldFail = false;
+        await vm.SyncAsync();
+        Assert.StartsWith("Synced", vm.Status);
+        Assert.Equal(0, vm.CurrentBackoffSeconds);
+    }
+
+    [Fact]
+    public async Task SyncStatus_RateLimited429_UsesRetryAfterHeader()
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var res = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+            res.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(35));
+            res.Content = new StringContent("Rate limited");
+            return res;
+        });
+
+        var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri("https://localhost") }, () => Task.FromResult("token"));
+        var vm = new SharingViewModel(new ObservableCollection<Collection>(), client, new FakeSignIn("user@x.com"));
+
+        await vm.SyncAsync();
+
+        Assert.Equal("Offline (retrying in 35s)", vm.Status);
+        Assert.Equal(35, vm.CurrentBackoffSeconds);
+    }
+
+    [Fact]
+    public void MultiEntityConflict_RepresentsCollectionsEnvironmentsAndGlobals()
+    {
+        // Collection conflict
+        var colLocal = new Collection { Name = "LocalCol" };
+        var colRemote = new RemoteItem("c1", 2, null, Collection: new CollectionDef("c1", "RemoteCol"), UpdatedBy: "bob@x.com");
+        var colConflict = new ConflictItem(colLocal, new SyncConflict(colLocal, colRemote));
+        Assert.Equal("RemoteCol", colConflict.Title);
+        Assert.Equal("Collection", colConflict.Kind);
+        Assert.Equal("Changed by bob@x.com and by you.", colConflict.Detail);
+
+        // Environment conflict
+        var envLocal = new EnvironmentSet { Name = "LocalEnv" };
+        var envRemote = new RemoteItem("e1", 3, null, Environment: new EnvironmentDef("e1", "RemoteEnv"), UpdatedBy: "alice@x.com");
+        var envConflict = new ConflictItem(null, new SyncConflict(envLocal, envRemote));
+        Assert.Equal("RemoteEnv", envConflict.Title);
+        Assert.Equal("Environment", envConflict.Kind);
+
+        // Globals conflict
+        var globRemote = new RemoteItem("globals", 4, null, Globals: new GlobalsDef(), UpdatedBy: "charlie@x.com");
+        var globConflict = new ConflictItem(null, new SyncConflict(null, globRemote));
+        Assert.Equal("Global Variables", globConflict.Title);
+        Assert.Equal("Globals", globConflict.Kind);
+    }
+
+    [Fact]
+    public void MultiEntityConflict_KeepMine_And_TakeTheirs_PreservesRecoverableVersions()
+    {
+        var data = new AppData();
+        var store = new MemStore(data);
+        var vm = new SharingViewModel(data, null, null, store);
+
+        // Environment conflict: resolve with KeepMine
+        var localEnv = new EnvironmentSet { Name = "My Environment", Revision = 1 };
+        localEnv.Vars.Add(new Variable { Key = "host", Value = "mine.test" });
+        data.Envs.Add(localEnv);
+
+        var remoteEnvDef = new EnvironmentDef(localEnv.Id, "Their Environment", new[] { new Variable { Key = "host", Value = "theirs.test" } });
+        var remoteEnvItem = new RemoteItem(localEnv.Id, 2, null, Environment: remoteEnvDef, UpdatedBy: "bob@x.com");
+        var envConflict = new ConflictItem(null, new SyncConflict(localEnv, remoteEnvItem));
+
+        vm.Conflicts.Add(envConflict);
+        vm.KeepMineCommand.Execute(envConflict);
+
+        Assert.Empty(vm.Conflicts);
+        Assert.Equal(2, localEnv.Revision); // Rebased onto remote revision
+        Assert.Single(vm.RecoverableVersions);
+        var rec1 = vm.RecoverableVersions[0];
+        Assert.Equal("Their Environment", rec1.Title);
+        Assert.NotNull(rec1.Remote?.Environment);
+        Assert.Single(store.Backups);
+
+        // Collection conflict: resolve with TakeTheirs
+        var localCol = new Collection { Name = "My Col", Revision = 1 };
+        data.Collections.Add(localCol);
+        var remoteColDef = new CollectionDef(localCol.Id, "Their Col", "b1");
+        var remoteColItem = new RemoteItem(localCol.Id, 3, null, Collection: remoteColDef, UpdatedBy: "alice@x.com");
+        var colConflict = new ConflictItem(localCol, new SyncConflict(localCol, remoteColItem));
+
+        vm.Conflicts.Add(colConflict);
+        vm.TakeTheirsCommand.Execute(colConflict);
+
+        Assert.Empty(vm.Conflicts);
+        Assert.Equal("Their Col", localCol.Name);
+        Assert.Equal(3, localCol.Revision);
+        Assert.Equal(2, vm.RecoverableVersions.Count);
+        var rec2 = vm.RecoverableVersions[1];
+        Assert.Equal("Their Col", rec2.Title);
+        Assert.NotNull(rec2.Local);
+        Assert.Equal(2, store.Backups.Count);
+
+        // Restore version
+        vm.RestoreVersion(rec1);
+        Assert.Equal(2, data.Envs.Count);
+        Assert.Contains(data.Envs, e => e.Name == "Their Environment (Restored)");
     }
 }

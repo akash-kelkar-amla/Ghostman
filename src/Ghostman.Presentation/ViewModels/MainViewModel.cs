@@ -31,7 +31,7 @@ public partial class MainViewModel : ObservableObject
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
-        Sharing = new(data.Collections, sharingClient, signIn);
+        Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
             Sharing.SignedIn = account.SignedIn;

@@ -188,4 +188,19 @@ public class StorageSafetyTests : IDisposable
         Assert.StartsWith("Could not save your data", vm.Persist());         // what the close question is built on
         Assert.Equal($$"""{"SchemaVersion":{{DataMigrations.Current + 1}}}""", File.ReadAllText(FilePath));
     }
+
+    [Fact]
+    public void Backup_creates_a_backup_copy_with_reason_tag_and_timestamp()
+    {
+        var store = new JsonAppDataStore(FilePath, TestKeys.Fixed);
+        store.Save(WithCollection("Important API"));
+        Assert.True(File.Exists(FilePath));
+
+        var backupPath = store.Backup("first-sync");
+
+        Assert.NotNull(backupPath);
+        Assert.True(File.Exists(backupPath));
+        Assert.Contains("first-sync", backupPath);
+        Assert.Contains("Important API", File.ReadAllText(backupPath));
+    }
 }
