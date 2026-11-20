@@ -107,6 +107,33 @@ public class PgSharedStoreTests : SharedStoreContract
         var actions = AuditActions();
         Assert.Contains("create_personal_scope", actions);
     }
+
+    [Fact]
+    public void Invariant15_PgDatabase_SecretsAreNeverStoredInItemsTable()
+    {
+        var store = Open();
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var scope = store.EnsurePersonalScope(alice);
+
+        var canarySecret = "LEAK_SECRET_CANARY_VALUE_999";
+        var env = new Ghostman.Core.Models.EnvironmentSet { Name = "PgSecretEnv" };
+        env.Vars.Add(new Ghostman.Core.Models.Variable { Key = "secretToken", Value = canarySecret, Secret = true });
+        env.Vars.Add(new Ghostman.Core.Models.Variable { Key = "publicHost", Value = "pg.test.local", Secret = false });
+
+        var snap = env.Snapshot();
+        store.Push(alice, scope.Id, [new ItemChange(env.Id, 0, null, null, null, snap)]);
+
+        using var c = new NpgsqlConnection(connection);
+        c.Open();
+        using var cmd = new NpgsqlCommand("select body::text from items where id = @id", c);
+        cmd.Parameters.AddWithValue("id", env.Id);
+        var body = (string?)cmd.ExecuteScalar();
+
+        Assert.NotNull(body);
+        Assert.DoesNotContain(canarySecret, body);
+        Assert.Contains("\"publicHost\"", body);
+        Assert.Contains("\"secretToken\"", body);
+    }
 }
 
 /// <summary>The sync invariants against the PostgreSQL store.</summary>

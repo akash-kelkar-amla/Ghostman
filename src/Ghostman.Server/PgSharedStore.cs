@@ -198,8 +198,12 @@ public sealed class PgSharedStore : ISharedStore
         // The row lock serialises pushes to this collection: revisions stay strict and no change is lost (ADR 0046, point 4).
         long revision = 0, before = 0;
         var name = "";
-        using (var r = Cmd(c, tx, "select revision, bytes, name from scopes where id = @id for update", ("id", scope)).ExecuteReader())
-            if (r.Read()) (revision, before, name) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2));
+        var scopeKind = "";
+        using (var r = Cmd(c, tx, "select revision, bytes, name, kind from scopes where id = @id for update", ("id", scope)).ExecuteReader())
+            if (r.Read()) (revision, before, name, scopeKind) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3));
+
+        if (scopeKind != "personal" && changes.Any(ch => ch.Environment != null || ch.Globals != null))
+            throw new InvalidInputException("Environments and globals can only be synced to a personal workspace.");
 
         if (key != null && FindReceipt(c, tx, scope, key) is { } seen) return seen;
 
@@ -212,7 +216,7 @@ public sealed class PgSharedStore : ISharedStore
         {
             var cur = current.GetValueOrDefault(ch.Id);
             if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email, ch.Collection);
+            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email, ch.Collection, ch.Environment, ch.Globals);
             var size = SharedStore.Size(item);
             after += size - (cur == null ? 0 : SharedStore.Size(cur));
             Exec(c, tx, """
@@ -223,7 +227,7 @@ public sealed class PgSharedStore : ISharedStore
                 """, ("scope", scope), ("id", ch.Id), ("kind", Kind(item)), ("revision", revision), ("body", Body(item)),
                 ("bytes", (int)size), ("by", me.Email));
             current[ch.Id] = item;
-            ok.Add(item with { Request = null, Folder = null, Collection = null });
+            ok.Add(item with { Request = null, Folder = null, Collection = null, Environment = null, Globals = null });
         }
         // Thrown before commit, so the transaction rolls back and nothing is applied.
         if (after > caps.MaxCollectionBytes && after > before) throw SharedStore.CollectionFull(name, after, caps);
@@ -290,8 +294,19 @@ public sealed class PgSharedStore : ISharedStore
 
     // ---- items ----
 
-    static string Kind(RemoteItem i) => i.Request != null ? "request" : i.Folder != null ? "folder" : i.Collection != null ? "collection" : "deleted";
-    static string? Body(RemoteItem i) => i.Request != null ? JsonSerializer.Serialize(i.Request) : i.Folder != null ? JsonSerializer.Serialize(i.Folder) : i.Collection != null ? JsonSerializer.Serialize(i.Collection) : null;
+    static string Kind(RemoteItem i) =>
+        i.Request != null ? "request" :
+        i.Folder != null ? "folder" :
+        i.Collection != null ? "collection" :
+        i.Environment != null ? "environment" :
+        i.Globals != null ? "globals" : "deleted";
+
+    static string? Body(RemoteItem i) =>
+        i.Request != null ? JsonSerializer.Serialize(i.Request) :
+        i.Folder != null ? JsonSerializer.Serialize(i.Folder) :
+        i.Collection != null ? JsonSerializer.Serialize(i.Collection) :
+        i.Environment != null ? JsonSerializer.Serialize(i.Environment) :
+        i.Globals != null ? JsonSerializer.Serialize(i.Globals) : null;
 
     static List<RemoteItem> Items(NpgsqlConnection c, NpgsqlTransaction tx, string where, params (string, object?)[] args) =>
         Rows(c, tx, $"select id, revision, kind, body::text, updated_by from items where {where}", r =>
@@ -302,7 +317,9 @@ public sealed class PgSharedStore : ISharedStore
                 kind == "request" && body != null ? JsonSerializer.Deserialize<RequestDef>(body) : null,
                 kind == "folder" && body != null ? JsonSerializer.Deserialize<Folder>(body) : null,
                 r.IsDBNull(4) ? null : r.GetString(4),
-                kind == "collection" && body != null ? JsonSerializer.Deserialize<CollectionDef>(body, jsonOptions) : null);
+                kind == "collection" && body != null ? JsonSerializer.Deserialize<CollectionDef>(body, jsonOptions) : null,
+                kind == "environment" && body != null ? JsonSerializer.Deserialize<EnvironmentDef>(body, jsonOptions) : null,
+                kind == "globals" && body != null ? JsonSerializer.Deserialize<GlobalsDef>(body, jsonOptions) : null);
         }, args);
 
     // ---- plumbing ----

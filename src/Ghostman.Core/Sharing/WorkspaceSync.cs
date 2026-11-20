@@ -5,8 +5,8 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Sharing;
 
 /// <summary>
-/// Synchronization engine for personal workspace scopes (ADR 0054, Phase 4).
-/// Syncs collections, folders, and requests within a user's personal cloud workspace,
+/// Synchronization engine for personal workspace scopes (ADR 0054, ADR 0055, Phase 4).
+/// Syncs collections, folders, requests, environments, and globals within a user's personal cloud workspace,
 /// enforcing the anti-wipe guard (Step 4.4): an empty or quarantined local store
 /// never pushes deletes of server collections.
 /// </summary>
@@ -42,10 +42,11 @@ public static class WorkspaceSync
 
             if (fullResync)
             {
-                // Full resync reconciliation (ADR 0053, ADR 0054, Invariant 3)
+                // Full resync reconciliation (ADR 0053, ADR 0054, ADR 0055, Invariant 3)
                 var activeCollections = pulled.Items.Where(i => i.Collection != null).Select(i => i.Id).ToHashSet();
                 var activeFolders = pulled.Items.Where(i => i.Folder != null).Select(i => i.Id).ToHashSet();
                 var activeRequests = pulled.Items.Where(i => i.Request != null).Select(i => i.Id).ToHashSet();
+                var activeEnvs = pulled.Items.Where(i => i.Environment != null).Select(i => i.Id).ToHashSet();
 
                 foreach (var c in data.Collections.Where(c => c.Revision > 0 && !activeCollections.Contains(c.Id)).ToList())
                 {
@@ -60,7 +61,12 @@ public static class WorkspaceSync
                         c.Requests.Remove(r);
                 }
 
-                var allActive = activeCollections.Concat(activeFolders).Concat(activeRequests).ToHashSet();
+                foreach (var e in data.Envs.Where(e => e.Revision > 0 && !activeEnvs.Contains(e.Id)).ToList())
+                {
+                    data.Envs.Remove(e);
+                }
+
+                var allActive = activeCollections.Concat(activeFolders).Concat(activeRequests).Concat(activeEnvs).ToHashSet();
                 data.PendingDeletes.RemoveAll(d => !allActive.Contains(d.Id));
             }
         }
@@ -102,6 +108,17 @@ public static class WorkspaceSync
             }
         }
 
+        foreach (var env in data.Envs.Where(IsDirty).ToList())
+        {
+            sent[env.Id] = (env, env.ContentHash());
+            changes.Add(new ItemChange(env.Id, env.Revision, null, null, null, env.Snapshot(), null));
+        }
+
+        if (data.Globals.Count > 0 && (data.GlobalsRevision == 0 || data.GlobalsContentHash() != data.GlobalsSyncedHash))
+        {
+            changes.Add(new ItemChange("globals", data.GlobalsRevision, null, null, null, null, data.GlobalsSnapshot()));
+        }
+
         if (!wipeDetected)
         {
             foreach (var d in data.PendingDeletes)
@@ -116,6 +133,8 @@ public static class WorkspaceSync
         {
             foreach (var d in data.PendingDeletes) data.PendingPush.Sent[d.Id] = "";
         }
+        if (changes.Any(ch => ch.Id == "globals"))
+            data.PendingPush.Sent["globals"] = data.GlobalsContentHash();
 
         var result = await client.PushScopeAsync(workspaceId, changes, key);
         data.PendingPush = null;
@@ -123,6 +142,13 @@ public static class WorkspaceSync
 
         foreach (var a in result.Accepted)
         {
+            if (a.Id == "globals")
+            {
+                data.GlobalsRevision = a.Revision;
+                data.GlobalsSyncedHash = data.GlobalsContentHash();
+                continue;
+            }
+
             if (!sent.TryGetValue(a.Id, out var s)) continue;
             s.Item.Revision = a.Revision;
             s.Item.SyncedHash = s.Hash;
@@ -141,6 +167,13 @@ public static class WorkspaceSync
     {
         foreach (var a in receipt.Accepted)
         {
+            if (a.Id == "globals")
+            {
+                data.GlobalsRevision = a.Revision;
+                data.GlobalsSyncedHash = data.GlobalsContentHash();
+                continue;
+            }
+
             if (!sent.TryGetValue(a.Id, out var hash)) continue;
             data.PendingDeletes.RemoveAll(d => d.Id == a.Id);
             if (hash == "") continue; // delete landed
@@ -153,7 +186,7 @@ public static class WorkspaceSync
     {
         foreach (var item in changes.Items)
         {
-            var isTombstone = item.Request == null && item.Folder == null && item.Collection == null;
+            var isTombstone = item.Request == null && item.Folder == null && item.Collection == null && item.Environment == null && item.Globals == null;
             if (isTombstone)
             {
                 data.PendingDeletes.RemoveAll(d => d.Id == item.Id);
@@ -223,6 +256,33 @@ public static class WorkspaceSync
                     localR.SyncedHash = localR.ContentHash();
                 }
             }
+            else if (item.Environment is { } eDef)
+            {
+                var localE = data.Envs.FirstOrDefault(e => e.Id == item.Id);
+                if (localE != null && IsDirty(localE))
+                {
+                    if (eDef.ContentHash() == localE.ContentHash())
+                        (localE.Revision, localE.SyncedHash) = (item.Revision, localE.ContentHash());
+                    continue;
+                }
+                if (localE == null)
+                {
+                    localE = new EnvironmentSet { Id = item.Id };
+                    data.Envs.Add(localE);
+                }
+                localE.CopyFrom(eDef);
+                localE.Revision = item.Revision;
+                localE.SyncedHash = localE.ContentHash();
+            }
+            else if (item.Globals is { } gDef)
+            {
+                if (data.GlobalsRevision == 0 || data.GlobalsContentHash() == data.GlobalsSyncedHash || gDef.ContentHash() == data.GlobalsContentHash())
+                {
+                    data.CopyGlobalsFrom(gDef);
+                    data.GlobalsRevision = item.Revision;
+                    data.GlobalsSyncedHash = data.GlobalsContentHash();
+                }
+            }
         }
 
         data.WorkspaceRevision = changes.Revision;
@@ -255,6 +315,17 @@ public static class WorkspaceSync
         var c = data.Collections.FirstOrDefault(x => x.Id == id);
         if (c != null) { data.Collections.Remove(c); return; }
 
+        var env = data.Envs.FirstOrDefault(x => x.Id == id);
+        if (env != null) { data.Envs.Remove(env); return; }
+
+        if (id == "globals")
+        {
+            data.Globals.Clear();
+            data.GlobalsRevision = 0;
+            data.GlobalsSyncedHash = "";
+            return;
+        }
+
         foreach (var col in data.Collections)
         {
             var f = col.Folders.FirstOrDefault(x => x.Id == id);
@@ -269,6 +340,9 @@ public static class WorkspaceSync
     {
         var c = data.Collections.FirstOrDefault(x => x.Id == id);
         if (c != null) return c;
+
+        var env = data.Envs.FirstOrDefault(x => x.Id == id);
+        if (env != null) return env;
 
         foreach (var col in data.Collections)
         {
@@ -288,8 +362,13 @@ public static class WorkspaceSync
 
     static bool SameAsHere(AppData data, RemoteItem server)
     {
+        if (server.Id == "globals")
+        {
+            return server.Globals != null && server.Globals.ContentHash() == data.GlobalsContentHash();
+        }
+
         var local = FindItem(data, server.Id);
-        if (server.Request == null && server.Folder == null && server.Collection == null)
+        if (server.Request == null && server.Folder == null && server.Collection == null && server.Environment == null && server.Globals == null)
         {
             if (local != null || !data.PendingDeletes.Any(d => d.Id == server.Id)) return false;
             data.PendingDeletes.RemoveAll(d => d.Id == server.Id);
@@ -297,10 +376,12 @@ public static class WorkspaceSync
         }
         if (local == null) return false;
 
-        string serverHash = server.Collection?.ContentHash()
-            ?? server.Folder?.ContentHash()
-            ?? server.Request?.ContentHash()
-            ?? "";
+        string serverHash = server.Globals != null ? server.Globals.ContentHash()
+            : server.Environment != null ? server.Environment.ContentHash()
+            : server.Collection != null ? server.Collection.ContentHash()
+            : server.Folder != null ? server.Folder.ContentHash()
+            : server.Request != null ? server.Request.ContentHash()
+            : "";
 
         if (serverHash != local.ContentHash()) return false;
 
@@ -323,5 +404,80 @@ public static class WorkspaceSync
             Variables = vars
         });
         return Convert.ToHexString(SHA256.HashData(payload));
+    }
+
+    public static string ContentHash(this EnvironmentDef e)
+    {
+        var nonSecrets = (e.Variables ?? Array.Empty<Variable>())
+            .Where(v => !v.Secret)
+            .Select(v => new { v.Key, v.Value, v.Enabled, v.Description })
+            .ToList();
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            e.Id,
+            e.Name,
+            Variables = nonSecrets
+        });
+        return Convert.ToHexString(SHA256.HashData(payload));
+    }
+
+    public static string ContentHash(this GlobalsDef g)
+    {
+        var nonSecrets = (g.Variables ?? Array.Empty<Variable>())
+            .Where(v => !v.Secret)
+            .Select(v => new { v.Key, v.Value, v.Enabled, v.Description })
+            .ToList();
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Id = "globals",
+            Variables = nonSecrets
+        });
+        return Convert.ToHexString(SHA256.HashData(payload));
+    }
+
+    public static string GlobalsContentHash(this AppData data)
+    {
+        var nonSecrets = data.Globals
+            .Where(v => !v.Secret)
+            .Select(v => new { v.Key, v.Value, v.Enabled, v.Description })
+            .ToList();
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Id = "globals",
+            Variables = nonSecrets
+        });
+        return Convert.ToHexString(SHA256.HashData(payload));
+    }
+
+    public static GlobalsDef GlobalsSnapshot(this AppData data) => new(
+        data.Globals.Select(v => new Variable
+        {
+            Key = v.Key,
+            Value = v.Secret ? "" : v.Value,
+            Enabled = v.Enabled,
+            Description = v.Description,
+            Secret = v.Secret
+        }).ToList()
+    );
+
+    public static void CopyGlobalsFrom(this AppData data, GlobalsDef def)
+    {
+        if (def.Variables == null) return;
+        var existingSecrets = data.Globals.Where(v => v.Secret && !string.IsNullOrEmpty(v.Value)).ToDictionary(v => v.Key, v => v.Value);
+        data.Globals.Clear();
+        foreach (var v in def.Variables)
+        {
+            var val = v.Value;
+            if (v.Secret && existingSecrets.TryGetValue(v.Key, out var localVal))
+                val = localVal;
+            data.Globals.Add(new Variable
+            {
+                Key = v.Key,
+                Value = val,
+                Enabled = v.Enabled,
+                Description = v.Description,
+                Secret = v.Secret
+            });
+        }
     }
 }

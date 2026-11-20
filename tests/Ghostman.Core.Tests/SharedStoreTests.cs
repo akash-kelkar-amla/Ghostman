@@ -743,6 +743,66 @@ public abstract class SharedStoreContract : IDisposable
         Assert.Null(tombstone.Request);
         Assert.Null(tombstone.Folder);
     }
+
+    [Fact]
+    public void Personal_scope_supports_pushing_and_pulling_environments_and_globals()
+    {
+        var s = Open();
+        var scope = s.EnsurePersonalScope(Alice);
+
+        // 1. Push EnvironmentDef
+        var envDef = new EnvironmentDef("env-1", "Staging", [new Variable { Key = "baseUrl", Value = "https://staging.api" }]);
+        var pushEnv = s.Push(Alice, scope.Id, [new ItemChange("env-1", 0, null, null, null, envDef)]);
+        Assert.Single(pushEnv.Accepted);
+        Assert.Equal(1, pushEnv.Accepted[0].Revision);
+
+        // 2. Push GlobalsDef
+        var globDef = new GlobalsDef([new Variable { Key = "token", Value = "xyz123" }]);
+        var pushGlob = s.Push(Alice, scope.Id, [new ItemChange("globals", 0, null, null, null, null, globDef)]);
+        Assert.Single(pushGlob.Accepted);
+        Assert.Equal(2, pushGlob.Accepted[0].Revision);
+
+        // 3. Pull both
+        var pull = s.Pull(Alice, scope.Id, 0);
+        Assert.Equal(2, pull.Revision);
+        var envItem = Assert.Single(pull.Items.Where(i => i.Id == "env-1"));
+        Assert.NotNull(envItem.Environment);
+        Assert.Equal("Staging", envItem.Environment.Name);
+        Assert.Single(envItem.Environment.Variables!);
+        Assert.Equal("baseUrl", envItem.Environment.Variables![0].Key);
+
+        var globItem = Assert.Single(pull.Items.Where(i => i.Id == "globals"));
+        Assert.NotNull(globItem.Globals);
+        Assert.Single(globItem.Globals.Variables!);
+        Assert.Equal("token", globItem.Globals.Variables![0].Key);
+
+        // 4. Delete environment -> leaves tombstone
+        var delEnv = s.Push(Alice, scope.Id, [new ItemChange("env-1", 1, null, null, null, null, null)]);
+        Assert.Single(delEnv.Accepted);
+        Assert.Equal(3, delEnv.Accepted[0].Revision);
+
+        var pullDel = s.Pull(Alice, scope.Id, 2);
+        var tombstone = Assert.Single(pullDel.Items);
+        Assert.Equal("env-1", tombstone.Id);
+        Assert.Null(tombstone.Environment);
+        Assert.Null(tombstone.Globals);
+    }
+
+    [Fact]
+    public void Pushing_environments_or_globals_to_shared_collection_scope_is_rejected()
+    {
+        var (s, sharedColId) = Shared();
+
+        var envDef = new EnvironmentDef("env-1", "Production", []);
+        var exEnv = Assert.Throws<InvalidInputException>(() =>
+            s.Push(Alice, sharedColId, [new ItemChange("env-1", 0, null, null, null, envDef)]));
+        Assert.Contains("personal workspace", exEnv.Message, StringComparison.OrdinalIgnoreCase);
+
+        var globDef = new GlobalsDef([]);
+        var exGlob = Assert.Throws<InvalidInputException>(() =>
+            s.Push(Alice, sharedColId, [new ItemChange("globals", 0, null, null, null, null, globDef)]));
+        Assert.Contains("personal workspace", exGlob.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>The JSON-file store: the contract, plus what is about its file.</summary>

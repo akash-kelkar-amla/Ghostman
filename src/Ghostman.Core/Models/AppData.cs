@@ -29,4 +29,10 @@ public class AppData
     /// <summary>Pending push for the personal workspace (ADR 0054).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PendingPush? PendingPush { get; set; }
+
+    /// <summary>Server revision of global variables in personal workspace (ADR 0055).</summary>
+    public long GlobalsRevision { get; set; }
+
+    /// <summary>Content hash of global variables at the last sync (ADR 0055).</summary>
+    public string GlobalsSyncedHash { get; set; } = "";
 }

@@ -5,17 +5,23 @@ namespace Ghostman.Core.Sharing;
 /// <summary>A collection definition as stored on the sync server (ADR 0054). Secrets are omitted.</summary>
 public record CollectionDef(string Id, string Name, string OrderKey = "a0", IReadOnlyList<Variable>? Variables = null);
 
+/// <summary>An environment definition as stored on the sync server (ADR 0055). Secrets are omitted.</summary>
+public record EnvironmentDef(string Id, string Name, IReadOnlyList<Variable>? Variables = null);
+
+/// <summary>Global variables definition as stored on the sync server (ADR 0055). Secrets are omitted.</summary>
+public record GlobalsDef(IReadOnlyList<Variable>? Variables = null);
+
 /// <summary>
-/// An item as the server holds it: a request, a folder, a collection, or (all null) a tombstone for a deleted one.
+/// An item as the server holds it: a request, a folder, a collection, an environment, globals, or (all null) a tombstone for a deleted one.
 /// Ids are GUIDs, so a tombstone needs no kind. <see cref="UpdatedBy"/> is the address of the member who pushed this revision (null before #65).
 /// </summary>
-public record RemoteItem(string Id, long Revision, RequestDef? Request, Folder? Folder = null, string? UpdatedBy = null, CollectionDef? Collection = null);
+public record RemoteItem(string Id, long Revision, RequestDef? Request, Folder? Folder = null, string? UpdatedBy = null, CollectionDef? Collection = null, EnvironmentDef? Environment = null, GlobalsDef? Globals = null);
 
 /// <summary>Everything that changed after a revision, and the collection's revision now.</summary>
 public record ChangeSet(long Revision, IReadOnlyList<RemoteItem> Items, bool FullResyncRequired = false);
 
-/// <summary>A local change to push: a request, a folder, a collection, or none of them to delete. <see cref="BaseRevision"/> is what the change was made on.</summary>
-public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Folder? Folder = null, CollectionDef? Collection = null);
+/// <summary>A local change to push: a request, a folder, a collection, an environment, globals, or none of them to delete. <see cref="BaseRevision"/> is what the change was made on.</summary>
+public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Folder? Folder = null, CollectionDef? Collection = null, EnvironmentDef? Environment = null, GlobalsDef? Globals = null);
 
 /// <summary>Server answer to a push: changes it took (with their new revision) and ones it refused because the server copy moved on.</summary>
 public record PushResult(long Revision, IReadOnlyList<RemoteItem> Accepted, IReadOnlyList<RemoteItem> Conflicts);
