@@ -602,6 +602,89 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, ex.Status);
     }
 
+    [Fact]
+    public async Task Server_structured_logs_strictly_enforce_zero_body_and_sanitized_headers_during_sync_push()
+    {
+        var testLogger = new MemoryLoggerProvider();
+        await using var server = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            configureLogging: logging =>
+            {
+                logging.ClearProviders();
+                logging.AddProvider(testLogger);
+                logging.SetMinimumLevel(LogLevel.Trace);
+            });
+        await server.StartAsync();
+
+        var client = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
+        var canaryToken = "CANARY_AUTH_BEARER_TOKEN_99999";
+        var canaryCookie = "CANARY_COOKIE_SECRET_88888";
+        var canaryQuery = "CANARY_QUERY_SECRET_77777";
+        var canaryBodySecret = "CANARY_PAYLOAD_BODY_SECRET_66666";
+
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/v1/scopes/my-scope/push?token={canaryQuery}&api_key=SECRET_API_KEY");
+        req.Headers.Authorization = new("Bearer", canaryToken);
+        req.Headers.Add("Cookie", $"session={canaryCookie}");
+        req.Headers.Add("X-Ghostman-Client-Version", "1.5.0");
+        req.Headers.Add("Idempotency-Key", "push-key-123");
+        req.Content = JsonContent.Create(new[]
+        {
+            new ItemChange("req-1", 0, new RequestDef
+            {
+                Id = "req-1",
+                Name = "Secret Request",
+                Url = "https://example.com/api",
+                Body = canaryBodySecret
+            })
+        });
+
+        var res = await client.SendAsync(req);
+
+        var logs = testLogger.Logs.Select(l => l.Message).ToList();
+        Assert.NotEmpty(logs);
+
+        // Zero-body assertion: neither request nor response body ever appears in server logs
+        foreach (var (cat, log) in testLogger.Logs)
+        {
+            if (log.Contains(canaryQuery))
+            {
+                throw new Exception($"Found in category [{cat}]: {log}");
+            }
+            Assert.DoesNotContain(canaryBodySecret, log);
+            // Sanitized headers assertion: Authorization, Cookies, tokens are never logged
+            Assert.DoesNotContain(canaryToken, log);
+            Assert.DoesNotContain(canaryCookie, log);
+            // Query string secrets assertion: raw query strings are not logged
+            Assert.DoesNotContain(canaryQuery, log);
+            Assert.DoesNotContain("SECRET_API_KEY", log);
+        }
+
+        // Operational observability headers are logged
+        Assert.Contains(logs, l => l.Contains("Idempotency-Key") || l.Contains("push-key-123"));
+        Assert.Contains(logs, l => l.Contains("X-Ghostman-Client-Version") || l.Contains("1.5.0"));
+    }
+
+    class MemoryLoggerProvider : ILoggerProvider
+    {
+        public List<(string Category, string Message)> Logs { get; } = new();
+        public ILogger CreateLogger(string categoryName) => new MemoryLogger(this, categoryName);
+        public void Dispose() { }
+
+        class MemoryLogger(MemoryLoggerProvider provider, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                var msg = formatter(state, exception);
+                lock (provider.Logs) provider.Logs.Add((category, msg));
+            }
+        }
+    }
+
     class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>

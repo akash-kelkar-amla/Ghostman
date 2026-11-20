@@ -4,6 +4,7 @@ using System.Net.Http;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
+using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 
@@ -71,6 +72,12 @@ public partial class SharingViewModel : ObservableObject
     public AppData? Data => data;
     public IAppDataStore? Store => store;
     public Func<Task<FirstSyncAction>>? AskFirstSyncAction { get; set; }
+
+    /// <summary>
+    /// Optional delegate invoked when pre-upload scanning detects literal tokens or credentials (ADR 0057, Step 4.7).
+    /// Returning true proceeds with upload; returning false cancels the push, keeping local changes queued.
+    /// </summary>
+    public Func<IReadOnlyList<TokenScanMatch>, Task<bool>>? AskTokenLeakWarning { get; set; }
     public ObservableCollection<RecoverableVersion> RecoverableVersions { get; } = new();
     public int CurrentBackoffSeconds { get; private set; }
 
@@ -173,6 +180,33 @@ public partial class SharingViewModel : ObservableObject
         Status = "Syncing...";
         try
         {
+            // Pre-upload token scan & leak warning (ADR 0057, Step 4.7)
+            if (AskTokenLeakWarning != null)
+            {
+                var leaks = new List<TokenScanMatch>();
+                if (data != null)
+                {
+                    leaks.AddRange(TokenScanner.ScanDirty(data));
+                }
+                foreach (var c in items.Where(c => c.IsShared))
+                {
+                    foreach (var r in c.Requests.Where(CollectionSync.IsDirty))
+                    {
+                        leaks.AddRange(TokenScanner.Scan(r, c.Name));
+                    }
+                }
+
+                if (leaks.Count > 0)
+                {
+                    var proceed = await AskTokenLeakWarning(leaks);
+                    if (!proceed)
+                    {
+                        Status = "Sync cancelled: potential credential leak detected.";
+                        return;
+                    }
+                }
+            }
+
             // Personal Workspace Sync (Steps 4.1 - 4.6)
             if (data != null)
             {

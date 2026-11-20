@@ -147,7 +147,7 @@ public static class CollectionSync
 
     static ISyncItem? Find(Collection c, string id) => Items(c).FirstOrDefault(i => i.Id == id);
 
-    static bool IsDirty(ISyncItem i) => i.Revision == 0 || i.ContentHash() != i.SyncedHash;
+    public static bool IsDirty(ISyncItem i) => i.Revision == 0 || i.ContentHash() != i.SyncedHash;
 
     // What goes on the wire: a frozen copy of the item (not Clone(): that drops a request's saved responses).
     static ItemChange Change(ISyncItem item) => item switch

@@ -356,7 +356,7 @@ public static class WorkspaceSync
         return null;
     }
 
-    static bool IsDirty(ISyncItem i) => i.Revision == 0 || i.ContentHash() != i.SyncedHash;
+    public static bool IsDirty(ISyncItem i) => i.Revision == 0 || i.ContentHash() != i.SyncedHash;
 
     static RequestDef WithId(this RequestDef r, string id) { r.Id = id; return r; }
 
