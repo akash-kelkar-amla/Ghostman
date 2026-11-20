@@ -26,10 +26,11 @@ public static class DataMigrations
         _ => { }, // 10 -> 11: more Theme values (Midnight, Mocha, Sakura, Paper; ADR 0048); older values stay valid, and older builds must not read the new ones
         _ => { }, // 11 -> 12: Settings.EditorFont, EditorFontSize and WordWrap; an older file has none and gets Cascadia Mono, 12, wrap on
         _ => { }, // 12 -> 13: Collection.OrderKey (ADR 0054); an older file has none and gets default "a0"
+        _ => { }, // 13 -> 14: EnvironmentSet.Revision and SyncedHash (ADR 0055); an older file has none and gets default 0 and ""
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 13;
+    public const int Current = 14;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

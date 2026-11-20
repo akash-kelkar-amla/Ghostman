@@ -571,6 +571,37 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal("true", resScopes.Headers.GetValues("X-Ghostman-KillSwitch").First());
     }
 
+    [Fact]
+    public async Task Scopes_endpoint_syncs_environment_and_globals_to_personal_workspace_and_rejects_on_shared()
+    {
+        var alice = As("a", "alice@x.com");
+        var scope = await alice.GetPersonalWorkspaceAsync();
+
+        // Push environment and globals to personal workspace -> succeeds
+        var envDef = new EnvironmentDef("env-prod", "Production", [new Variable { Key = "API_KEY", Value = "prod_val" }]);
+        var globDef = new GlobalsDef([new Variable { Key = "VERSION", Value = "1.0" }]);
+
+        var res = await alice.PushScopeAsync(scope.Id, [
+            new ItemChange("env-prod", 0, null, null, null, envDef),
+            new ItemChange("globals", 0, null, null, null, null, globDef)
+        ], "k-env-glob");
+
+        Assert.Equal(2, res.Accepted.Count);
+        Assert.Equal(2, res.Revision);
+
+        // Pull from personal workspace
+        var cs = await alice.PullScopeAsync(scope.Id, 0);
+        Assert.Equal(2, cs.Revision);
+        Assert.Contains(cs.Items, i => i.Environment?.Name == "Production");
+        Assert.Contains(cs.Items, i => i.Globals != null);
+
+        // Push environment to shared collection -> rejected (400)
+        var sharedColId = await alice.CreateAsync("SharedForTest");
+        var ex = await Assert.ThrowsAsync<SharingException>(() =>
+            alice.PushAsync(sharedColId, [new ItemChange("env-prod", 0, null, null, null, envDef)], "k-shared-fail"));
+        Assert.Equal(HttpStatusCode.BadRequest, ex.Status);
+    }
+
     class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>

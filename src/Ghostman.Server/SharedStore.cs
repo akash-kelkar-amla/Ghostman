@@ -186,6 +186,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         lock (gate)
         {
             var shared = Get(user, id);
+            if (shared.Kind != "personal" && changes.Any(ch => ch.Environment != null || ch.Globals != null))
+                throw new InvalidInputException("Environments and globals can only be synced to a personal workspace.");
+
             if (key != null && shared.Receipts.FirstOrDefault(r => r.Key == key) is { } seen) return seen.Result; // sent again: same answer, nothing changes
             var by = Find(shared, user)!.Email; // shown to teammates as who changed it (#65)
             Check(changes, caps);
@@ -199,11 +202,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 {
                     var cur = s.Items.GetValueOrDefault(ch.Id);
                     if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by, ch.Collection);
+                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by, ch.Collection, ch.Environment, ch.Globals);
                     s.Items[ch.Id] = item;
-                    if (item.Request == null && item.Folder == null && item.Collection == null) s.TombstoneDates[ch.Id] = DateTime.UtcNow;
+                    if (item.Request == null && item.Folder == null && item.Collection == null && item.Environment == null && item.Globals == null) s.TombstoneDates[ch.Id] = DateTime.UtcNow;
                     else s.TombstoneDates.Remove(ch.Id);
-                    ok.Add(item with { Request = null, Folder = null, Collection = null });
+                    ok.Add(item with { Request = null, Folder = null, Collection = null, Environment = null, Globals = null });
                 }
                 // Thrown on the copy, so nothing is applied or written.
                 if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before) throw CollectionFull(s.Name, after, caps);
@@ -272,16 +275,18 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     {
         foreach (var ch in changes)
         {
-            var kinds = (ch.Request != null ? 1 : 0) + (ch.Folder != null ? 1 : 0) + (ch.Collection != null ? 1 : 0);
+            var kinds = (ch.Request != null ? 1 : 0) + (ch.Folder != null ? 1 : 0) + (ch.Collection != null ? 1 : 0)
+                + (ch.Environment != null ? 1 : 0) + (ch.Globals != null ? 1 : 0);
             if (string.IsNullOrEmpty(ch.Id) || kinds > 1
                 || (ch.Request != null && ch.Request.Id != ch.Id)
                 || (ch.Folder != null && ch.Folder.Id != ch.Id)
-                || (ch.Collection != null && ch.Collection.Id != ch.Id))
-                throw new InvalidInputException("A change needs an id matching its request, folder, or collection (and not more than one).");
+                || (ch.Collection != null && ch.Collection.Id != ch.Id)
+                || (ch.Environment != null && ch.Environment.Id != ch.Id))
+                throw new InvalidInputException("A change needs an id matching its request, folder, collection, or environment (and not more than one).");
         }
-        foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null || c.Collection != null))
-            if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder, null, ch.Collection)) is var size && size > caps.MaxRequestBytes)
-                throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name ?? ch.Collection?.Name}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
+        foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null || c.Collection != null || c.Environment != null || c.Globals != null))
+            if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder, null, ch.Collection, ch.Environment, ch.Globals)) is var size && size > caps.MaxRequestBytes)
+                throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name ?? ch.Collection?.Name ?? ch.Environment?.Name ?? "Globals"}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
     }
 
     internal static TooLargeException CollectionFull(string name, long bytes, StoreLimits caps) =>
@@ -390,8 +395,16 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
                 foreach (var item in s.Items.Values)
                 {
-                    var kind = item.Request != null ? "request" : item.Folder != null ? "folder" : item.Collection != null ? "collection" : "deleted";
-                    var body = item.Request != null ? JsonSerializer.Serialize(item.Request) : item.Folder != null ? JsonSerializer.Serialize(item.Folder) : item.Collection != null ? JsonSerializer.Serialize(item.Collection) : null;
+                    var kind = item.Request != null ? "request" :
+                               item.Folder != null ? "folder" :
+                               item.Collection != null ? "collection" :
+                               item.Environment != null ? "environment" :
+                               item.Globals != null ? "globals" : "deleted";
+                    var body = item.Request != null ? JsonSerializer.Serialize(item.Request) :
+                               item.Folder != null ? JsonSerializer.Serialize(item.Folder) :
+                               item.Collection != null ? JsonSerializer.Serialize(item.Collection) :
+                               item.Environment != null ? JsonSerializer.Serialize(item.Environment) :
+                               item.Globals != null ? JsonSerializer.Serialize(item.Globals) : null;
                     sb.Items.Add(new ItemBackup
                     {
                         Id = item.Id,
@@ -470,10 +483,14 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     item = new RemoteItem(i.Id, i.Revision, null, JsonSerializer.Deserialize<Folder>(i.Body), i.UpdatedBy);
                 else if (i.Kind == "collection" && !string.IsNullOrEmpty(i.Body))
                     item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, JsonSerializer.Deserialize<CollectionDef>(i.Body, jsonOptions));
+                else if (i.Kind == "environment" && !string.IsNullOrEmpty(i.Body))
+                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, null, JsonSerializer.Deserialize<EnvironmentDef>(i.Body, jsonOptions));
+                else if (i.Kind == "globals" && !string.IsNullOrEmpty(i.Body))
+                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, null, null, JsonSerializer.Deserialize<GlobalsDef>(i.Body, jsonOptions));
                 else
                     item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy);
 
-                if (item.Request == null && item.Folder == null && item.Collection == null)
+                if (item.Request == null && item.Folder == null && item.Collection == null && item.Environment == null && item.Globals == null)
                     s.TombstoneDates[i.Id] = i.UpdatedAt;
 
                 s.Items[i.Id] = item;
@@ -570,7 +587,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 foreach (var s in next.Values)
                 {
                     var tombstonesToDelete = s.Items.Values
-                        .Where(i => i.Request == null && i.Folder == null && i.Collection == null)
+                        .Where(i => i.Request == null && i.Folder == null && i.Collection == null && i.Environment == null && i.Globals == null)
                         .Where(i => !s.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
                         .ToList();
 

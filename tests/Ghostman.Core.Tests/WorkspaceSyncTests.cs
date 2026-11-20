@@ -19,8 +19,13 @@ class FakeWorkspaceServer : ISharingClient
     public Task<PushResult?> ReceiptScopeAsync(string scopeId, string key) =>
         Task.FromResult(receipts.GetValueOrDefault(key));
 
+    public List<ItemChange> LastPushedChanges { get; } = new();
+
     public Task<PushResult> PushScopeAsync(string scopeId, IReadOnlyList<ItemChange> changes, string key)
     {
+        LastPushedChanges.Clear();
+        LastPushedChanges.AddRange(changes);
+
         if (receipts.TryGetValue(key, out var seen)) return Task.FromResult(seen);
         var ok = new List<RemoteItem>();
         var bad = new List<RemoteItem>();
@@ -35,9 +40,9 @@ class FakeWorkspaceServer : ISharingClient
             }
 
             var nextRev = ++rev;
-            var item = new RemoteItem(ch.Id, nextRev, ch.Request, ch.Folder, "user@x.com", ch.Collection);
+            var item = new RemoteItem(ch.Id, nextRev, ch.Request, ch.Folder, "user@x.com", ch.Collection, ch.Environment, ch.Globals);
             items[ch.Id] = item;
-            ok.Add(item with { Request = null, Folder = null, Collection = null });
+            ok.Add(item with { Request = null, Folder = null, Collection = null, Environment = null, Globals = null });
         }
 
         var result = new PushResult(rev, ok, bad);
@@ -272,5 +277,215 @@ public class WorkspaceSyncTests
         await WorkspaceSync.SyncAsync(deviceB, server);
         Assert.Single(deviceB.Collections);
         Assert.Equal("Col 2", deviceB.Collections[0].Name);
+    }
+
+    [Fact]
+    public async Task WorkspaceSync_SyncsEnvironmentsAndGlobalsAcrossDevices()
+    {
+        var server = new FakeWorkspaceServer();
+
+        var deviceA = new AppData();
+        var envA = new EnvironmentSet { Name = "Staging" };
+        envA.Vars.Add(new Variable { Key = "host", Value = "staging.api.test", Enabled = true, Secret = false });
+        deviceA.Envs.Add(envA);
+
+        deviceA.Globals.Add(new Variable { Key = "globalFlag", Value = "true", Enabled = true, Secret = false });
+
+        // Device A syncs
+        var conflictsA = await WorkspaceSync.SyncAsync(deviceA, server);
+        Assert.Empty(conflictsA);
+        Assert.True(deviceA.WorkspaceRevision > 0);
+        Assert.True(envA.Revision > 0);
+        Assert.True(deviceA.GlobalsRevision > 0);
+
+        // Device B syncs from server
+        var deviceB = new AppData();
+        var conflictsB = await WorkspaceSync.SyncAsync(deviceB, server);
+        Assert.Empty(conflictsB);
+
+        // Environment synced to Device B
+        var syncedEnv = Assert.Single(deviceB.Envs);
+        Assert.Equal("Staging", syncedEnv.Name);
+        Assert.Equal(envA.Id, syncedEnv.Id);
+        var hostVar = Assert.Single(syncedEnv.Vars);
+        Assert.Equal("host", hostVar.Key);
+        Assert.Equal("staging.api.test", hostVar.Value);
+
+        // Globals synced to Device B
+        var syncedGlobal = Assert.Single(deviceB.Globals);
+        Assert.Equal("globalFlag", syncedGlobal.Key);
+        Assert.Equal("true", syncedGlobal.Value);
+    }
+
+    [Fact]
+    public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedEnvironment()
+    {
+        var server = new FakeWorkspaceServer();
+
+        // Device A creates environment with secret and non-secret variables
+        var deviceA = new AppData();
+        var envA = new EnvironmentSet { Name = "Production" };
+        envA.Vars.Add(new Variable { Key = "apiUrl", Value = "https://prod.api.com", Secret = false });
+        envA.Vars.Add(new Variable { Key = "apiKey", Value = "token-device-a", Secret = true });
+        deviceA.Envs.Add(envA);
+
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        // Device B syncs
+        var deviceB = new AppData();
+        await WorkspaceSync.SyncAsync(deviceB, server);
+
+        var envB = Assert.Single(deviceB.Envs);
+        Assert.Equal("Production", envB.Name);
+        // On initial pull, secret variable exists with blank value
+        var secretB = Assert.Single(envB.Vars.Where(v => v.Secret));
+        Assert.Equal("apiKey", secretB.Key);
+        Assert.Equal("", secretB.Value);
+
+        // User on Device B provides their local secret value
+        secretB.Value = "token-device-b-local";
+        // Local secret does not alter ContentHash (Invariant 15)
+        Assert.Equal(envB.SyncedHash, envB.ContentHash());
+
+        // Device A updates environment: renames and adds another public variable
+        envA.Name = "Production Global";
+        envA.Vars.Add(new Variable { Key = "region", Value = "us-east-1", Secret = false });
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        // Device B pulls updates from server
+        await WorkspaceSync.SyncAsync(deviceB, server);
+
+        Assert.Equal("Production Global", envB.Name);
+        Assert.Contains(envB.Vars, v => v.Key == "apiUrl" && v.Value == "https://prod.api.com");
+        Assert.Contains(envB.Vars, v => v.Key == "region" && v.Value == "us-east-1");
+
+        // Local secret on Device B was preserved!
+        var preservedSecret = Assert.Single(envB.Vars.Where(v => v.Secret));
+        Assert.Equal("apiKey", preservedSecret.Key);
+        Assert.Equal("token-device-b-local", preservedSecret.Value);
+    }
+
+    [Fact]
+    public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedGlobals()
+    {
+        var server = new FakeWorkspaceServer();
+
+        // Device A creates globals with secret and non-secret
+        var deviceA = new AppData();
+        deviceA.Globals.Add(new Variable { Key = "appEnv", Value = "live", Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "masterKey", Value = "sec-dev-a", Secret = true });
+
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        // Device B syncs
+        var deviceB = new AppData();
+        await WorkspaceSync.SyncAsync(deviceB, server);
+
+        var secGlobalB = Assert.Single(deviceB.Globals.Where(v => v.Secret));
+        Assert.Equal("masterKey", secGlobalB.Key);
+        Assert.Equal("", secGlobalB.Value);
+
+        // Device B sets local secret
+        secGlobalB.Value = "sec-dev-b-local";
+        Assert.Equal(deviceB.GlobalsSyncedHash, deviceB.GlobalsContentHash());
+
+        // Device A modifies non-secret global
+        deviceA.Globals.First(v => v.Key == "appEnv").Value = "production";
+        deviceA.Globals.Add(new Variable { Key = "telemetry", Value = "off", Secret = false });
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        // Device B pulls changes
+        await WorkspaceSync.SyncAsync(deviceB, server);
+
+        Assert.Contains(deviceB.Globals, v => v.Key == "appEnv" && v.Value == "production");
+        Assert.Contains(deviceB.Globals, v => v.Key == "telemetry" && v.Value == "off");
+
+        // Local secret in Globals was preserved
+        var preserved = Assert.Single(deviceB.Globals.Where(v => v.Secret));
+        Assert.Equal("masterKey", preserved.Key);
+        Assert.Equal("sec-dev-b-local", preserved.Value);
+    }
+
+    [Fact]
+    public async Task Invariant15_SecretCanary_SecretsAreNeverPresentInWirePayload()
+    {
+        var server = new FakeWorkspaceServer();
+
+        var envCanary = "CANARY_ENV_SECRET_DO_NOT_LEAK_98765";
+        var globalCanary = "CANARY_GLOBAL_SECRET_DO_NOT_LEAK_12345";
+        var colCanary = "CANARY_COL_SECRET_DO_NOT_LEAK_54321";
+
+        var deviceA = new AppData();
+
+        var col = new Collection { Name = "SecretCol" };
+        col.Variables.Add(new Variable { Key = "colSec", Value = colCanary, Secret = true });
+        col.Variables.Add(new Variable { Key = "colPub", Value = "pub-val", Secret = false });
+        deviceA.Collections.Add(col);
+
+        var env = new EnvironmentSet { Name = "SecretEnv" };
+        env.Vars.Add(new Variable { Key = "envSec", Value = envCanary, Secret = true });
+        env.Vars.Add(new Variable { Key = "envPub", Value = "pub-val", Secret = false });
+        deviceA.Envs.Add(env);
+
+        deviceA.Globals.Add(new Variable { Key = "globSec", Value = globalCanary, Secret = true });
+        deviceA.Globals.Add(new Variable { Key = "globPub", Value = "pub-val", Secret = false });
+
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        // Serialize all pushed changes to raw json wire text
+        var wireJson = System.Text.Json.JsonSerializer.Serialize(server.LastPushedChanges);
+
+        // Canary check: Not a single canary value appears in the wire payload!
+        Assert.DoesNotContain(envCanary, wireJson);
+        Assert.DoesNotContain(globalCanary, wireJson);
+        Assert.DoesNotContain(colCanary, wireJson);
+
+        // Verify that the secret variables pushed had blanked values
+        var envChange = server.LastPushedChanges.Single(c => c.Id == env.Id);
+        Assert.NotNull(envChange.Environment);
+        var envSecVar = Assert.Single(envChange.Environment.Variables!.Where(v => v.Secret));
+        Assert.Equal("envSec", envSecVar.Key);
+        Assert.Equal("", envSecVar.Value);
+
+        var globChange = server.LastPushedChanges.Single(c => c.Id == "globals");
+        Assert.NotNull(globChange.Globals);
+        var globSecVar = Assert.Single(globChange.Globals.Variables!.Where(v => v.Secret));
+        Assert.Equal("globSec", globSecVar.Key);
+        Assert.Equal("", globSecVar.Value);
+
+        var colChange = server.LastPushedChanges.Single(c => c.Id == col.Id);
+        Assert.NotNull(colChange.Collection);
+        // Note: CollectionDef variables omits secrets completely
+        Assert.DoesNotContain(colChange.Collection.Variables ?? Array.Empty<Variable>(), v => v.Secret);
+    }
+
+    [Fact]
+    public async Task WorkspaceSync_SyncsEnvironmentDeletes()
+    {
+        var server = new FakeWorkspaceServer();
+
+        var deviceA = new AppData();
+        var env1 = new EnvironmentSet { Name = "Env 1" };
+        var env2 = new EnvironmentSet { Name = "Env 2" };
+        deviceA.Envs.Add(env1);
+        deviceA.Envs.Add(env2);
+        // Also have a collection so store is not empty
+        deviceA.Collections.Add(new Collection { Name = "Col" });
+
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        var deviceB = new AppData();
+        await WorkspaceSync.SyncAsync(deviceB, server);
+        Assert.Equal(2, deviceB.Envs.Count);
+
+        // Device A deletes Env 1
+        deviceA.Envs.Remove(env1);
+        deviceA.PendingDeletes.Add(new DeletedRequest(env1.Id, env1.Revision));
+        await WorkspaceSync.SyncAsync(deviceA, server);
+
+        // Device B syncs and Env 1 is removed
+        await WorkspaceSync.SyncAsync(deviceB, server);
+        Assert.Single(deviceB.Envs);
+        Assert.Equal("Env 2", deviceB.Envs[0].Name);
     }
 }
