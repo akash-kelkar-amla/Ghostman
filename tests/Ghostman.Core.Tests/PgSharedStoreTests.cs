@@ -134,6 +134,45 @@ public class PgSharedStoreTests : SharedStoreContract
         Assert.Contains("\"publicHost\"", body);
         Assert.Contains("\"secretToken\"", body);
     }
+
+    [Fact]
+    public void Audit_and_push_receipts_strictly_enforce_zero_body_during_sync_push()
+    {
+        var store = Open();
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var scope = store.EnsurePersonalScope(alice);
+
+        var canarySecret = "PG_CANARY_SECRET_LEAK_TEST_99999";
+        store.Push(alice, scope.Id, [
+            new ItemChange("req-sec", 0, new Ghostman.Core.Models.RequestDef
+            {
+                Id = "req-sec",
+                Name = "SecretReq",
+                Body = canarySecret
+            })
+        ], "k-canary-push");
+
+        using var c = new NpgsqlConnection(connection);
+        c.Open();
+
+        // Check push_receipts table
+        using var cmdReceipt = new NpgsqlCommand("select result::text from push_receipts where scope_id = @id and key = @k", c);
+        cmdReceipt.Parameters.AddWithValue("id", Guid.Parse(scope.Id));
+        cmdReceipt.Parameters.AddWithValue("k", "k-canary-push");
+        var receiptText = (string?)cmdReceipt.ExecuteScalar();
+        Assert.NotNull(receiptText);
+        Assert.DoesNotContain(canarySecret, receiptText);
+
+        // Check audit table
+        using var cmdAudit = new NpgsqlCommand("select detail::text from audit where scope_id = @id and action = 'push'", c);
+        cmdAudit.Parameters.AddWithValue("id", Guid.Parse(scope.Id));
+        using var reader = cmdAudit.ExecuteReader();
+        while (reader.Read())
+        {
+            var detail = reader.GetString(0);
+            Assert.DoesNotContain(canarySecret, detail);
+        }
+    }
 }
 
 /// <summary>The sync invariants against the PostgreSQL store.</summary>

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Server;
@@ -958,5 +959,106 @@ public class SharingViewModelTests : IAsyncLifetime
         vm.RestoreVersion(rec1);
         Assert.Equal(2, data.Envs.Count);
         Assert.Contains(data.Envs, e => e.Name == "Their Environment (Restored)");
+    }
+
+    [Fact]
+    public async Task PreUploadTokenScan_Prompts_And_Aborts_When_User_Rejects()
+    {
+        var data = new AppData();
+        var store = new MemStore(data);
+        var col = new Collection { Name = "Payment API" };
+        col.Requests.Add(new RequestDef
+        {
+            Name = "Create Charge",
+            Url = "https://api.stripe.com/charges",
+            Headers = new() { new KeyValue { Key = "Authorization", Value = "Bearer sk_live_1234567890abcdef" } }
+        });
+        data.Collections.Add(col);
+
+        var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), store);
+
+        IReadOnlyList<TokenScanMatch>? receivedLeaks = null;
+        var prompted = false;
+        vm.AskTokenLeakWarning = leaks =>
+        {
+            prompted = true;
+            receivedLeaks = leaks;
+            return Task.FromResult(false); // User rejects / cancels push
+        };
+
+        await vm.SyncAsync();
+
+        Assert.True(prompted);
+        Assert.NotNull(receivedLeaks);
+        Assert.Single(receivedLeaks);
+        Assert.Equal("Stripe live secret key", receivedLeaks[0].Description);
+        Assert.Equal("Header 'Authorization'", receivedLeaks[0].Location);
+        Assert.Equal("Sync cancelled: potential credential leak detected.", vm.Status);
+
+        // Changes must remain queued locally and NOT synced
+        Assert.Equal(0, col.Revision);
+        Assert.Equal(0, col.Requests[0].Revision);
+        Assert.True(WorkspaceSync.IsDirty(col.Requests[0]));
+    }
+
+    [Fact]
+    public async Task PreUploadTokenScan_Proceeds_When_User_Accepts()
+    {
+        var data = new AppData();
+        var store = new MemStore(data);
+        var col = new Collection { Name = "Payment API" };
+        col.Requests.Add(new RequestDef
+        {
+            Name = "Create Charge",
+            Url = "https://api.stripe.com/charges",
+            Headers = new() { new KeyValue { Key = "Authorization", Value = "Bearer sk_live_1234567890abcdef" } }
+        });
+        data.Collections.Add(col);
+
+        var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), store);
+
+        var prompted = false;
+        vm.AskTokenLeakWarning = leaks =>
+        {
+            prompted = true;
+            return Task.FromResult(true); // User accepts and proceeds
+        };
+
+        await vm.SyncAsync();
+
+        Assert.True(prompted);
+        Assert.StartsWith("Synced", vm.Status);
+        Assert.True(col.Revision > 0);
+        Assert.True(col.Requests[0].Revision > 0);
+    }
+
+    [Fact]
+    public async Task PreUploadTokenScan_DoesNotPrompt_When_Using_Variable_References()
+    {
+        var data = new AppData();
+        var store = new MemStore(data);
+        var col = new Collection { Name = "Safe API" };
+        col.Requests.Add(new RequestDef
+        {
+            Name = "Create Charge",
+            Url = "https://api.stripe.com/charges",
+            Headers = new() { new KeyValue { Key = "Authorization", Value = "Bearer {{stripe_key}}" } }
+        });
+        data.Collections.Add(col);
+
+        var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), store);
+
+        var prompted = false;
+        vm.AskTokenLeakWarning = leaks =>
+        {
+            prompted = true;
+            return Task.FromResult(false);
+        };
+
+        await vm.SyncAsync();
+
+        Assert.False(prompted);
+        Assert.StartsWith("Synced", vm.Status);
+        Assert.True(col.Revision > 0);
     }
 }

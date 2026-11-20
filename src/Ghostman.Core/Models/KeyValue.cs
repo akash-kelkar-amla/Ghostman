@@ -11,6 +11,15 @@ public class KeyValue : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    public KeyValue() { }
+    public KeyValue(string key, string value, bool enabled = true, string description = "")
+    {
+        this.key = key;
+        this.value = value;
+        this.enabled = enabled;
+        this.description = description;
+    }
+
     public string Key { get => key; set => Set(ref key, value); }
     public string Value { get => value; set => Set(ref this.value, value); }
     public string Description { get => description; set => Set(ref description, value); }

@@ -872,6 +872,41 @@ public abstract class SharedStoreContract : IDisposable
         Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "e-1")).Environment);
         Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "globals")).Globals);
     }
+
+    [Fact]
+    public void Push_receipt_records_strictly_omit_request_and_response_payload_bodies()
+    {
+        var s = Open();
+        var scope = s.EnsurePersonalScope(Alice);
+
+        var canarySecret = "CANARY_SECRET_IN_REQUEST_BODY_12345";
+        var res = s.Push(Alice, scope.Id, [
+            new ItemChange("r-sec", 0, new RequestDef
+            {
+                Id = "r-sec",
+                Name = "ReqWithSecret",
+                Body = canarySecret,
+                Headers = [new KeyValue("X-Secret", canarySecret)]
+            })
+        ], "receipt-key-1");
+
+        Assert.Single(res.Accepted);
+
+        var receipt = s.Receipt(Alice, scope.Id, "receipt-key-1");
+        Assert.NotNull(receipt);
+        Assert.Single(receipt.Accepted);
+        Assert.Equal("r-sec", receipt.Accepted[0].Id);
+        // The accepted item in push receipt must strip all bodies and definitions (ADR 0049, ADR 0050)
+        Assert.Null(receipt.Accepted[0].Request);
+        Assert.Null(receipt.Accepted[0].Folder);
+        Assert.Null(receipt.Accepted[0].Collection);
+        Assert.Null(receipt.Accepted[0].Environment);
+        Assert.Null(receipt.Accepted[0].Globals);
+
+        // Serialize receipt to JSON string to assert canary string is completely absent
+        var serializedReceipt = System.Text.Json.JsonSerializer.Serialize(receipt);
+        Assert.DoesNotContain(canarySecret, serializedReceipt);
+    }
 }
 
 /// <summary>The JSON-file store: the contract, plus what is about its file.</summary>

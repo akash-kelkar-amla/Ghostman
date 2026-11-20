@@ -44,10 +44,17 @@ public static class ServerApp
         Action<RateLimiterOptions>? configureRateLimiting = null,
         bool? killSwitch = null,
         string? minClientVersion = null,
-        SyncState? syncState = null)
+        SyncState? syncState = null,
+        Action<ILoggingBuilder>? configureLogging = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);
+        // Suppress default Hosting.Diagnostics request/response logs which dump raw unsanitized query strings.
+        // Structured logging is handled via HttpLogging with strict zero-body and sanitized headers (ADR 0050, ADR 0057).
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware", LogLevel.Warning);
+
+        configureLogging?.Invoke(builder.Logging);
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
 
@@ -58,11 +65,37 @@ public static class ServerApp
         };
         builder.Services.AddSingleton(sync);
 
-        // Zero-body logging (ADR 0050): request and response bodies are omitted from structured logs to protect secrets.
+        // Zero-body logging & sanitized headers (ADR 0050, ADR 0057):
+        // Request and response bodies are strictly omitted from structured logs to protect credentials and sync payloads.
+        // Query strings and sensitive auth headers (Authorization, Cookie, etc.) are sanitized; only approved operational headers are logged.
         builder.Services.AddHttpLogging(logging =>
         {
-            logging.LoggingFields = HttpLoggingFields.RequestPropertiesAndHeaders | HttpLoggingFields.ResponsePropertiesAndHeaders;
+            logging.LoggingFields = HttpLoggingFields.RequestMethod
+                | HttpLoggingFields.RequestPath
+                | HttpLoggingFields.RequestScheme
+                | HttpLoggingFields.RequestProtocol
+                | HttpLoggingFields.ResponseStatusCode
+                | HttpLoggingFields.Duration
+                | HttpLoggingFields.RequestHeaders
+                | HttpLoggingFields.ResponseHeaders;
             logging.CombineLogs = true;
+
+            logging.RequestHeaders.Clear();
+            logging.RequestHeaders.Add("X-Ghostman-Client-Version");
+            logging.RequestHeaders.Add("Idempotency-Key");
+            logging.RequestHeaders.Add("Content-Type");
+            logging.RequestHeaders.Add("Accept");
+            logging.RequestHeaders.Add("Host");
+            logging.RequestHeaders.Add("User-Agent");
+
+            logging.ResponseHeaders.Clear();
+            logging.ResponseHeaders.Add("X-Ghostman-KillSwitch");
+            logging.ResponseHeaders.Add("X-Ghostman-Min-Version");
+            logging.ResponseHeaders.Add("X-Ghostman-Client-Outdated");
+            logging.ResponseHeaders.Add("X-Ghostman-Upgrade-Required");
+            logging.ResponseHeaders.Add("X-Ghostman-Full-Resync");
+            logging.ResponseHeaders.Add("Retry-After");
+            logging.ResponseHeaders.Add("Content-Type");
         });
 
         // In-box rate limiting (ADR 0050): fixed/sliding window answering 429 with Retry-After.
