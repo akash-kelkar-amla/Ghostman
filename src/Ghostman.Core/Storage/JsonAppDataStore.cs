@@ -168,6 +168,25 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
             try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // an extra backup is harmless
     }
 
+    /// <summary>Creates an on-demand backup of the data file before sync or migration operations (ADR 0056).</summary>
+    public string? Backup(string? reason = null)
+    {
+        if (!File.Exists(path)) return null;
+        var tag = string.IsNullOrWhiteSpace(reason) ? "manual" : reason.Trim();
+        var timestamp = (now ?? (() => DateTime.Now))().ToString("yyyyMMdd-HHmmss");
+        var backupPath = $"{path}.{tag}.{timestamp}.bak";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            File.Copy(path, backupPath, overwrite: true);
+            return backupPath;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The backups made before upgrades of this file, oldest first (by the time in their name).</summary>
     List<string> Backups()
     {

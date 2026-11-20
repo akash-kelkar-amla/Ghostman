@@ -85,13 +85,13 @@ public static class WorkspaceSync
         var sent = new Dictionary<string, (ISyncItem Item, string Hash)>();
         var changes = new List<ItemChange>();
 
-        foreach (var c in data.Collections.Where(IsDirty).ToList())
+        foreach (var c in data.Collections.Where(c => !c.IsShared && IsDirty(c)).ToList())
         {
             sent[c.Id] = (c, c.ContentHash());
             changes.Add(new ItemChange(c.Id, c.Revision, null, null, c.Snapshot()));
         }
 
-        foreach (var c in data.Collections)
+        foreach (var c in data.Collections.Where(c => !c.IsShared))
         {
             foreach (var f in c.Folders.Where(IsDirty).ToList())
             {
@@ -480,4 +480,135 @@ public static class WorkspaceSync
             });
         }
     }
+
+    /// <summary>
+    /// Keeps the local version (or local delete), rebasing onto server revision, and returns a recoverable backup copy of the losing remote version (ADR 0056).
+    /// </summary>
+    public static RecoverableVersion KeepMine(AppData data, SyncConflict conflict)
+    {
+        if (conflict.Local is Collection c)
+        {
+            c.Revision = conflict.Remote.Revision;
+        }
+        else if (conflict.Local is EnvironmentSet env)
+        {
+            env.Revision = conflict.Remote.Revision;
+        }
+        else if (conflict.Remote.Id == "globals")
+        {
+            data.GlobalsRevision = conflict.Remote.Revision;
+        }
+        else if (conflict.Local != null)
+        {
+            conflict.Local.Revision = conflict.Remote.Revision;
+        }
+        else
+        {
+            data.PendingDeletes.RemoveAll(d => d.Id == conflict.Remote.Id);
+            data.PendingDeletes.Add(new(conflict.Remote.Id, conflict.Remote.Revision));
+        }
+
+        return new RecoverableVersion(
+            TitleOf(conflict),
+            "Kept local; remote changes preserved as backup",
+            DateTime.UtcNow,
+            Local: conflict.Local,
+            Remote: conflict.Remote,
+            LocalWon: true
+        );
+    }
+
+    /// <summary>
+    /// Accepts the remote version, updating local state, and returns a recoverable backup copy of the losing local version (ADR 0056).
+    /// </summary>
+    public static RecoverableVersion TakeTheirs(AppData data, SyncConflict conflict)
+    {
+        var losingLocal = conflict.Local;
+        data.PendingDeletes.RemoveAll(d => d.Id == conflict.Remote.Id);
+
+        if (conflict.Remote.Collection is { } cDef)
+        {
+            var col = data.Collections.FirstOrDefault(c => c.Id == conflict.Remote.Id);
+            if (col == null)
+            {
+                col = new Collection { Id = conflict.Remote.Id };
+                data.Collections.Add(col);
+            }
+            col.CopyFrom(cDef);
+            col.Revision = conflict.Remote.Revision;
+            col.SyncedHash = col.ContentHash();
+        }
+        else if (conflict.Remote.Environment is { } eDef)
+        {
+            var env = data.Envs.FirstOrDefault(e => e.Id == conflict.Remote.Id);
+            if (env == null)
+            {
+                env = new EnvironmentSet { Id = conflict.Remote.Id };
+                data.Envs.Add(env);
+            }
+            env.CopyFrom(eDef);
+            env.Revision = conflict.Remote.Revision;
+            env.SyncedHash = env.ContentHash();
+        }
+        else if (conflict.Remote.Globals is { } gDef)
+        {
+            data.CopyGlobalsFrom(gDef);
+            data.GlobalsRevision = conflict.Remote.Revision;
+            data.GlobalsSyncedHash = data.GlobalsContentHash();
+        }
+        else if (conflict.Remote.Request is { } rDef)
+        {
+            var targetCol = FindCollectionForRequest(data, rDef) ?? data.Collections.FirstOrDefault();
+            if (targetCol != null)
+            {
+                var req = targetCol.Requests.FirstOrDefault(r => r.Id == conflict.Remote.Id);
+                if (req == null)
+                {
+                    req = new RequestDef { Id = conflict.Remote.Id };
+                    targetCol.Requests.Add(req);
+                }
+                req.CopyFrom(rDef);
+                req.Revision = conflict.Remote.Revision;
+                req.SyncedHash = req.ContentHash();
+            }
+        }
+        else if (conflict.Remote.Folder is { } fDef)
+        {
+            var targetCol = FindCollectionForFolder(data, fDef) ?? data.Collections.FirstOrDefault();
+            if (targetCol != null)
+            {
+                var folder = targetCol.Folders.FirstOrDefault(f => f.Id == conflict.Remote.Id);
+                if (folder == null)
+                {
+                    folder = new Folder { Id = conflict.Remote.Id };
+                    targetCol.Folders.Add(folder);
+                }
+                folder.CopyFrom(fDef);
+                folder.Revision = conflict.Remote.Revision;
+                folder.SyncedHash = folder.ContentHash();
+            }
+        }
+        else
+        {
+            RemoveAny(data, conflict.Remote.Id);
+        }
+
+        return new RecoverableVersion(
+            TitleOf(conflict),
+            "Accepted remote; local version preserved as backup",
+            DateTime.UtcNow,
+            Local: losingLocal,
+            Remote: conflict.Remote,
+            LocalWon: false
+        );
+    }
+
+    public static string TitleOf(SyncConflict conflict) =>
+        (conflict.Remote.Request?.Name
+         ?? conflict.Remote.Folder?.Name
+         ?? conflict.Remote.Collection?.Name
+         ?? conflict.Remote.Environment?.Name
+         ?? (conflict.Remote.Globals != null ? "Global Variables" : null)) is { Length: > 0 } n
+            ? n
+            : (conflict.Local?.Name ?? (conflict.Remote.Id == "globals" ? "Global Variables" : "item"));
 }

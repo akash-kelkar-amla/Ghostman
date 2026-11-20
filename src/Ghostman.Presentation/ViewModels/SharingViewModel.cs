@@ -5,16 +5,47 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
+using Ghostman.Core.Storage;
 
 namespace Ghostman.ViewModels;
 
-/// <summary>A request that was changed here and by a teammate; the user picks which version stays.</summary>
-public record ConflictItem(Collection Collection, SyncConflict Conflict)
+/// <summary>Action to take on first sign-in when both local and remote collections exist (ADR 0056).</summary>
+public enum FirstSyncAction
 {
-    public string Title => (Conflict.Remote.Request?.Name ?? Conflict.Remote.Folder?.Name) is { Length: > 0 } n ? n : Conflict.Local?.Name ?? "item";
+    MergeAndUpload,
+    ReplaceWithCloud,
+    KeepLocalOnly
+}
+
+/// <summary>An item that was changed here and by a teammate or cloud; the user picks which version stays (ADR 0020, ADR 0056).</summary>
+public record ConflictItem(Collection? Collection, SyncConflict Conflict)
+{
+    public string Title =>
+        (Conflict.Remote.Request?.Name
+         ?? Conflict.Remote.Folder?.Name
+         ?? Conflict.Remote.Collection?.Name
+         ?? Conflict.Remote.Environment?.Name
+         ?? (Conflict.Remote.Globals != null ? "Global Variables" : null)) is { Length: > 0 } n
+            ? n
+            : (Conflict.Local?.Name ?? (Conflict.Remote.Id == "globals" ? "Global Variables" : "item"));
+
+    public bool IsRemoteDelete =>
+        Conflict.Remote.Request == null &&
+        Conflict.Remote.Folder == null &&
+        Conflict.Remote.Collection == null &&
+        Conflict.Remote.Environment == null &&
+        Conflict.Remote.Globals == null;
+
     public string Detail => Conflict.Local == null ? $"You deleted it; {Who} changed it."
-        : Conflict.Remote.Request == null && Conflict.Remote.Folder == null ? $"{char.ToUpperInvariant(Who[0])}{Who[1..]} deleted it; you changed it."
+        : IsRemoteDelete ? $"{char.ToUpperInvariant(Who[0])}{Who[1..]} deleted it; you changed it."
         : $"Changed by {Who} and by you.";
+
+    public string Kind =>
+        Conflict.Remote.Collection != null || Conflict.Local is Collection ? "Collection"
+        : Conflict.Remote.Environment != null || Conflict.Local is EnvironmentSet ? "Environment"
+        : Conflict.Remote.Globals != null || Conflict.Remote.Id == "globals" ? "Globals"
+        : Conflict.Remote.Folder != null || Conflict.Local is Folder ? "Folder"
+        : "Request";
 
     string Who => string.IsNullOrEmpty(Conflict.Remote.UpdatedBy) ? "a teammate" : Conflict.Remote.UpdatedBy;
 }
@@ -28,11 +59,20 @@ public partial class SharingViewModel : ObservableObject
     readonly ObservableCollection<Collection> items;
     readonly ISharingClient? client;
     readonly ISignIn? signIn;
+    readonly AppData? data;
+    readonly IAppDataStore? store;
     readonly Dictionary<string, string> roles = new();
     readonly HashSet<string> lostAccess = new(); // shared collections the signed-in account cannot see right now
     readonly List<string> tooLarge = new();      // why the server refused a collection's push in the last sync (#68)
     bool syncing;
     bool moving; // a sign-in is on its way to another profile: no sync here with its token (ADR 0034, point 1)
+    int consecutiveFailures;
+
+    public AppData? Data => data;
+    public IAppDataStore? Store => store;
+    public Func<Task<FirstSyncAction>>? AskFirstSyncAction { get; set; }
+    public ObservableCollection<RecoverableVersion> RecoverableVersions { get; } = new();
+    public int CurrentBackoffSeconds { get; private set; }
 
     [ObservableProperty]
     string status = "";
@@ -48,10 +88,15 @@ public partial class SharingViewModel : ObservableObject
     Collection? target;
 
     public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn)
+        : this(items, client, signIn, null, null) { }
+
+    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn, AppData? data, IAppDataStore? store = null)
     {
         this.items = items;
         this.client = client;
         this.signIn = signIn;
+        this.data = data;
+        this.store = store;
         status = IsConfigured ? "Sign in to sync shared collections." : "";
         SignInCommand = new(SignIn, () => IsConfigured && !IsSignedIn);
         ShareCommand = new(() => Run(ShareTarget), () => IsConfigured && Target is { IsShared: false });
@@ -65,6 +110,9 @@ public partial class SharingViewModel : ObservableObject
         KeepMineCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: true); }, o => o is ConflictItem);
         TakeTheirsCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: false); }, o => o is ConflictItem);
     }
+
+    public SharingViewModel(AppData data, ISharingClient? client, ISignIn? signIn, IAppDataStore store)
+        : this(data.Collections, client, signIn, data, store) { }
 
     public bool IsConfigured => client != null;
     public bool IsSignedIn => signIn?.Account != null;
@@ -122,8 +170,15 @@ public partial class SharingViewModel : ObservableObject
         if (client == null || signIn == null || syncing || moving) return;
         if (!IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
         syncing = true;
+        Status = "Syncing...";
         try
         {
+            // Personal Workspace Sync (Steps 4.1 - 4.6)
+            if (data != null)
+            {
+                await HandlePersonalWorkspaceSyncAsync();
+            }
+
             var before = items.Where(c => c.IsShared).SelectMany(c => c.Requests).ToDictionary(r => r, r => r.Revision);
             var visible = await client.ListAsync();
             var invited = await client.InvitationsAsync();
@@ -147,6 +202,7 @@ public partial class SharingViewModel : ObservableObject
 
             var changed = items.Where(c => c.IsShared).SelectMany(c => c.Requests).Where(r => before.GetValueOrDefault(r) != r.Revision).ToList();
             if (changed.Count > 0) RequestsUpdated?.Invoke(changed);
+            ResetBackoff();
             Status = SyncStatus();
         }
         catch (Exception e) { Status = Describe(e); }
@@ -160,10 +216,72 @@ public partial class SharingViewModel : ObservableObject
         }
     }
 
+    async Task HandlePersonalWorkspaceSyncAsync()
+    {
+        if (data == null || client == null) return;
+
+        if (string.IsNullOrEmpty(data.WorkspaceId))
+        {
+            var ws = await client.GetPersonalWorkspaceAsync();
+            var scopeId = ws.Id;
+
+            var preview = await client.PullScopeAsync(scopeId, 0);
+            var hasRemoteCollections = preview.Items.Any(i => i.Collection != null);
+            var hasLocalCollections = data.Collections.Any(c => !c.IsShared);
+
+            if (hasLocalCollections && hasRemoteCollections)
+            {
+                var action = AskFirstSyncAction != null
+                    ? await AskFirstSyncAction()
+                    : FirstSyncAction.MergeAndUpload;
+
+                switch (action)
+                {
+                    case FirstSyncAction.KeepLocalOnly:
+                        return;
+
+                    case FirstSyncAction.ReplaceWithCloud:
+                        store?.Backup("first-sync-replace");
+                        foreach (var c in data.Collections.Where(c => !c.IsShared).ToList())
+                            data.Collections.Remove(c);
+                        data.PendingDeletes.Clear();
+                        data.WorkspaceId = scopeId;
+                        data.WorkspaceRevision = 0;
+                        break;
+
+                    case FirstSyncAction.MergeAndUpload:
+                    default:
+                        store?.Backup("first-sync");
+                        data.WorkspaceId = scopeId;
+                        break;
+                }
+            }
+            else
+            {
+                if (hasLocalCollections) store?.Backup("first-sync");
+                data.WorkspaceId = scopeId;
+            }
+        }
+
+        var wsConflicts = await WorkspaceSync.SyncAsync(data, client);
+        SetWorkspaceConflicts(wsConflicts);
+    }
+
+    void SetWorkspaceConflicts(IReadOnlyList<SyncConflict> found)
+    {
+        foreach (var old in Conflicts.Where(x => x.Collection == null || !x.Collection.IsShared).ToList())
+            Conflicts.Remove(old);
+        foreach (var x in found)
+        {
+            var col = x.Local is Collection c ? c : data?.Collections.FirstOrDefault(c => c.Id == x.Remote.Id);
+            Conflicts.Add(new(col, x));
+        }
+    }
+
     string SyncStatus()
     {
         var notes = new List<string>(tooLarge.Select(m => $"Not synced: {m}"));
-        if (Conflicts.Count > 0) notes.Add($"{Conflicts.Count} conflict(s) to resolve.");
+        if (Conflicts.Count > 0) notes.Add($"Conflict: {Conflicts.Count} conflict(s) to resolve.");
         if (lostAccess.Count > 0)
             notes.Add($"No access to {lostAccess.Count} shared collection(s) as {Account}. Sign in with the invited account, or open Share... and Disconnect.");
         return notes.Count > 0 ? string.Join(" ", notes) : $"Synced {DateTime.Now:t}.";
@@ -300,25 +418,148 @@ public partial class SharingViewModel : ObservableObject
     void Resolve(ConflictItem? item, bool keepMine)
     {
         if (item == null) return;
-        if (keepMine) CollectionSync.KeepMine(item.Collection, item.Conflict);
-        else CollectionSync.TakeTheirs(item.Collection, item.Conflict);
+        store?.Backup("conflict-resolution");
+
+        RecoverableVersion? recoverable = null;
+        if (item.Collection != null && item.Collection.IsShared)
+        {
+            if (keepMine) CollectionSync.KeepMine(item.Collection, item.Conflict);
+            else CollectionSync.TakeTheirs(item.Collection, item.Conflict);
+
+            recoverable = new RecoverableVersion(
+                item.Title,
+                keepMine ? "Kept local; remote changes preserved as backup" : "Accepted remote; local version preserved as backup",
+                DateTime.UtcNow,
+                Local: item.Conflict.Local,
+                Remote: item.Conflict.Remote,
+                LocalWon: keepMine
+            );
+        }
+        else if (data != null)
+        {
+            recoverable = keepMine
+                ? WorkspaceSync.KeepMine(data, item.Conflict)
+                : WorkspaceSync.TakeTheirs(data, item.Conflict);
+        }
+
+        if (recoverable != null)
+            RecoverableVersions.Add(recoverable);
+
         Conflicts.Remove(item);
         if (keepMine) SyncSoon(); // re-push on top of the server's version
         else RequestsUpdated?.Invoke(item.Conflict.Local is RequestDef r ? [r] : []);
         Status = Conflicts.Count > 0 || lostAccess.Count > 0 || tooLarge.Count > 0 ? SyncStatus() : Status;
     }
 
-    static string Describe(Exception e) => e switch
+    /// <summary>Restores a losing version saved during conflict resolution back into local state (ADR 0056).</summary>
+    public void RestoreVersion(RecoverableVersion version)
+    {
+        if (data == null) return;
+        if (version.LocalWon)
+        {
+            // Local won, so remote was the losing version to restore
+            if (version.Remote?.Collection is { } cDef)
+            {
+                var newCol = new Collection { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
+                newCol.CopyFrom(cDef);
+                newCol.Name = $"{cDef.Name} (Restored)";
+                data.Collections.Add(newCol);
+            }
+            else if (version.Remote?.Environment is { } eDef)
+            {
+                var newEnv = new EnvironmentSet { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
+                newEnv.CopyFrom(eDef);
+                newEnv.Name = $"{eDef.Name} (Restored)";
+                data.Envs.Add(newEnv);
+            }
+            else if (version.Remote?.Request is { } rDef)
+            {
+                var target = data.Collections.FirstOrDefault();
+                if (target != null)
+                {
+                    var newReq = rDef.Duplicate();
+                    newReq.Name = $"{rDef.Name} (Restored)";
+                    newReq.Id = Guid.NewGuid().ToString("N");
+                    newReq.Revision = 0;
+                    target.Requests.Add(newReq);
+                }
+            }
+        }
+        else
+        {
+            // Remote won, so local was the losing version to restore
+            if (version.Local is Collection col)
+            {
+                var newCol = new Collection { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
+                newCol.CopyFrom(col.Snapshot());
+                newCol.Name = $"{col.Name} (Restored)";
+                data.Collections.Add(newCol);
+            }
+            else if (version.Local is EnvironmentSet env)
+            {
+                var newEnv = new EnvironmentSet { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
+                newEnv.CopyFrom(env.Snapshot());
+                newEnv.Name = $"{env.Name} (Restored)";
+                data.Envs.Add(newEnv);
+            }
+            else if (version.Local is RequestDef req)
+            {
+                var target = data.Collections.FirstOrDefault();
+                if (target != null)
+                {
+                    var r = req.Duplicate();
+                    r.Name = $"{req.Name} (Restored)";
+                    target.Requests.Add(r);
+                }
+            }
+        }
+    }
+
+    int NextBackoff()
+    {
+        var seconds = consecutiveFailures switch
+        {
+            0 => 5,
+            1 => 10,
+            2 => 20,
+            3 => 40,
+            _ => 60
+        };
+        consecutiveFailures++;
+        CurrentBackoffSeconds = seconds;
+        return seconds;
+    }
+
+    void ResetBackoff()
+    {
+        consecutiveFailures = 0;
+        CurrentBackoffSeconds = 0;
+    }
+
+    string Describe(Exception e) => e switch
     {
         NotSignedInException => "Sign in to sync shared collections.",
         SharingException { Status: HttpStatusCode.Unauthorized } => "Sign in again to sync shared collections.",
         SharingException { IsKillSwitchActive: true } => "Sync temporarily paused for maintenance.",
         SharingException { IsClientOutdated: true } => "App update required to sync.",
-        SharingException { IsRateLimited: true } s => s.RetryAfter is { } ra && ra.TotalSeconds > 0
-            ? $"Rate limited. Retrying in {(int)Math.Ceiling(ra.TotalSeconds)}s."
-            : "Rate limited. Retrying soon.",
+        SharingException { IsRateLimited: true } s => DescribeRateLimited(s),
+        HttpRequestException or TaskCanceledException or System.Net.Sockets.SocketException => DescribeNetworkOffline(),
         SharingException s => $"Server refused: {s.Message}",
-        HttpRequestException or TaskCanceledException => "Offline. Will retry.",
         _ => $"Sync failed: {e.Message}",
     };
+
+    string DescribeRateLimited(SharingException s)
+    {
+        var delay = s.RetryAfter is { } ra && ra.TotalSeconds > 0
+            ? (int)Math.Ceiling(ra.TotalSeconds)
+            : NextBackoff();
+        CurrentBackoffSeconds = delay;
+        return $"Offline (retrying in {delay}s)";
+    }
+
+    string DescribeNetworkOffline()
+    {
+        var delay = NextBackoff();
+        return $"Offline (retrying in {delay}s)";
+    }
 }

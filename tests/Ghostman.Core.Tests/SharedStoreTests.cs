@@ -803,6 +803,75 @@ public abstract class SharedStoreContract : IDisposable
             s.Push(Alice, sharedColId, [new ItemChange("globals", 0, null, null, null, null, globDef)]));
         Assert.Contains("personal workspace", exGlob.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Push_conflict_on_collection_returns_conflict_with_server_version()
+    {
+        var s = Open();
+        var scope = s.EnsurePersonalScope(Alice);
+
+        var first = s.Push(Alice, scope.Id, [new ItemChange("c-1", 0, null, null, new CollectionDef("c-1", "Server Name", "a0", [new Variable { Key = "k1", Value = "v1" }]))]);
+        Assert.Single(first.Accepted);
+        Assert.Equal(1, first.Accepted[0].Revision);
+
+        // Stale push on base rev 0
+        var stale = s.Push(Alice, scope.Id, [new ItemChange("c-1", 0, null, null, new CollectionDef("c-1", "Local Rename", "a1", []))]);
+        Assert.Empty(stale.Accepted);
+        var conflict = Assert.Single(stale.Conflicts);
+        Assert.Equal("c-1", conflict.Id);
+        Assert.Equal(1, conflict.Revision);
+        Assert.NotNull(conflict.Collection);
+        Assert.Equal("Server Name", conflict.Collection.Name);
+        Assert.Equal("a0", conflict.Collection.OrderKey);
+        Assert.Single(conflict.Collection.Variables!);
+    }
+
+    [Fact]
+    public void Push_conflict_on_environment_returns_conflict_with_server_version()
+    {
+        var s = Open();
+        var scope = s.EnsurePersonalScope(Alice);
+
+        var first = s.Push(Alice, scope.Id, [new ItemChange("e-1", 0, null, null, null, new EnvironmentDef("e-1", "Server Env", [new Variable { Key = "k2", Value = "v2" }]))]);
+        Assert.Single(first.Accepted);
+        Assert.Equal(1, first.Accepted[0].Revision);
+
+        // Stale push on base rev 0
+        var stale = s.Push(Alice, scope.Id, [new ItemChange("e-1", 0, null, null, null, new EnvironmentDef("e-1", "Local Env", []))]);
+        Assert.Empty(stale.Accepted);
+        var conflict = Assert.Single(stale.Conflicts);
+        Assert.Equal("e-1", conflict.Id);
+        Assert.Equal(1, conflict.Revision);
+        Assert.NotNull(conflict.Environment);
+        Assert.Equal("Server Env", conflict.Environment.Name);
+        Assert.Single(conflict.Environment.Variables!);
+    }
+
+    [Fact]
+    public void Pull_personal_workspace_at_revision_zero_returns_full_snapshot_for_first_sync_preview()
+    {
+        var s = Open();
+        var scope = s.EnsurePersonalScope(Alice);
+
+        s.Push(Alice, scope.Id, [
+            new ItemChange("c-1", 0, null, null, new CollectionDef("c-1", "Col1", "a0", [])),
+            new ItemChange("f-1", 0, null, new Folder { Id = "f-1", Name = "Folder1" }),
+            new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "Req1", Method = "GET", Url = "https://example.com" }),
+            new ItemChange("e-1", 0, null, null, null, new EnvironmentDef("e-1", "Env1", [])),
+            new ItemChange("globals", 0, null, null, null, null, new GlobalsDef([new Variable { Key = "g", Value = "1" }]))
+        ]);
+
+        var snapshot = s.Pull(Alice, scope.Id, 0);
+        Assert.Equal(5, snapshot.Revision);
+        Assert.False(snapshot.FullResyncRequired);
+        Assert.Equal(5, snapshot.Items.Count);
+
+        Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "c-1")).Collection);
+        Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "f-1")).Folder);
+        Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "r-1")).Request);
+        Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "e-1")).Environment);
+        Assert.NotNull(Assert.Single(snapshot.Items.Where(i => i.Id == "globals")).Globals);
+    }
 }
 
 /// <summary>The JSON-file store: the contract, plus what is about its file.</summary>

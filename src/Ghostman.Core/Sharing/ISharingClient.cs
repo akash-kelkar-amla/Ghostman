@@ -38,6 +38,9 @@ public record Invitation(string Id, string Name, string InvitedBy);
 /// <summary>Metadata for a sync scope (a personal workspace or shared collection) (ADR 0054).</summary>
 public record ScopeInfo(string Id, string Name, long Revision = 0);
 
+/// <summary>A losing version of an item from conflict resolution, preserved for recovery (ADR 0056).</summary>
+public record RecoverableVersion(string Title, string Description, DateTime Timestamp, ISyncItem? Local, RemoteItem? Remote, bool LocalWon = false);
+
 /// <summary>Boundary to the sync server.</summary>
 public interface ISharingClient
 {
