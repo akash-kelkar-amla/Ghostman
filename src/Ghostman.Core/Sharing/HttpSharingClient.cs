@@ -70,6 +70,36 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     public async Task DeleteAccountAsync() =>
         await Send(HttpMethod.Delete, "v1/account");
 
+    public async Task<ScopeInfo> GetPersonalWorkspaceAsync()
+    {
+        using var res = await Send(HttpMethod.Get, "v1/workspace/personal");
+        return (await res.Content.ReadFromJsonAsync<ScopeInfo>())!;
+    }
+
+    public async Task<ChangeSet> PullScopeAsync(string scopeId, long since)
+    {
+        try
+        {
+            using var res = await Send(HttpMethod.Get, $"v1/scopes/{Uri.EscapeDataString(scopeId)}/changes?since={since}");
+            var cs = (await res.Content.ReadFromJsonAsync<ChangeSet>())!;
+            var headerFlag = res.Headers.TryGetValues("X-Ghostman-Full-Resync", out var v) && v.Any(x => x.Equals("true", StringComparison.OrdinalIgnoreCase));
+            return headerFlag && !cs.FullResyncRequired ? cs with { FullResyncRequired = true } : cs;
+        }
+        catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.Gone || e.IsFullResyncRequired)
+        {
+            return new ChangeSet(0, Array.Empty<RemoteItem>(), FullResyncRequired: true);
+        }
+    }
+
+    public async Task<PushResult> PushScopeAsync(string scopeId, IReadOnlyList<ItemChange> changes, string key) =>
+        await Read<PushResult>(await Send(HttpMethod.Post, $"v1/scopes/{Uri.EscapeDataString(scopeId)}/changes", changes, key));
+
+    public async Task<PushResult?> ReceiptScopeAsync(string scopeId, string key)
+    {
+        try { return await Read<PushResult>(await Send(HttpMethod.Get, $"v1/scopes/{Uri.EscapeDataString(scopeId)}/receipts/{Uri.EscapeDataString(key)}")); }
+        catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; }
+    }
+
     record Created(string Id);
 
     async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null, string? key = null)

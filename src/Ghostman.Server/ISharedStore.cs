@@ -82,6 +82,9 @@ public interface ISharedStore
 
     /// <summary>Deletes tombstones older than <paramref name="retention"/> and advances the compacted revision watermark.</summary>
     int CompactTombstones(TimeSpan retention);
+
+    /// <summary>Retrieves the user's personal scope (kind = 'personal'), or creates it on first sign-in with user as owner (ADR 0054).</summary>
+    ScopeInfo EnsurePersonalScope(User user);
 }
 
 /// <summary>
