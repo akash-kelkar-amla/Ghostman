@@ -16,4 +16,16 @@ public static class SafeMove
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(50); }
         }
     }
+
+    /// <summary>
+    /// Like <see cref="Directory.Move(string, string)"/>, but retries on Windows when an antivirus or indexer briefly locks the folder.
+    /// </summary>
+    public static void Folder(string from, string to)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { Directory.Move(from, to); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(50); }
+        }
+    }
 }

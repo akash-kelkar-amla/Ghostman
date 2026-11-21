@@ -15,7 +15,7 @@ public class ScriptSandboxTests
 
     [Theory]
     [InlineData("while (true) {}", "longer than 5 s")]
-    [InlineData("var a = []; while (true) a.push('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' + a.length);", "more than 64 MB")]
+    [InlineData("var a = []; var chunk = new Array(10000000).join('x'); while (true) a.push(chunk + a.length);", "more than 64 MB")]
     [InlineData("function f() { return f(); } f();", "deeper than 256")]
     public void A_runaway_script_is_stopped_and_reported(string script, string expected)
     {
