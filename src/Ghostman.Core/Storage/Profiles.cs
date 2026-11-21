@@ -74,7 +74,7 @@ public sealed class Profiles(string root)
             if (copyLocal)
                 foreach (var file in new[] { local, local + ".key" })
                     if (File.Exists(file)) File.Copy(file, Path.Combine(building, Path.GetFileName(file)));
-            Directory.Move(building, folder);
+            SafeMove.Folder(building, folder);
         }
         var accounts = (listing.Accounts ?? []).Where(a => a.Key != account.Key).Append(account).ToList();
         Write(new(account.Key, accounts, remove));
