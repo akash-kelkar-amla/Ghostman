@@ -1,6 +1,6 @@
 # Ghostman
 
-A small Postman-style HTTP client for Windows, built with WPF on .NET 10. No NuGet packages in the app (xUnit in tests).
+A Postman-style HTTP client for Windows, built with WPF on .NET 10, with an optional sharing / sync server. A macOS and Linux version in Avalonia is being started (`src/Ghostman.Desktop`, ADR 0058). Every package in `src` is chosen by an ADR (see `CLAUDE.md`). Current state and what is left: `handover.md`; roadmap: `docs/plans/cloud-sync-accounts.md`.
 
 ## Requirements
 - Windows 10/11
@@ -8,7 +8,9 @@ A small Postman-style HTTP client for Windows, built with WPF on .NET 10. No NuG
 
 ## Run
 ```bash
-dotnet run --project src/Ghostman.App
+dotnet run --project src/Ghostman.App       # the app
+dotnet run --project src/Ghostman.Server    # the sharing / sync server (optional, see below)
+dotnet run --project src/Ghostman.Desktop   # the Avalonia spike: a demo window of the editors, any OS
 ```
 
 Build: `dotnet build`. Tests: `dotnet test`. The sharing server's PostgreSQL store is tested too when a test database is configured: a connection string in `GHOSTMAN_TEST_PG`, or in `%LOCALAPPDATA%\Ghostman\test-pg.txt` where environment variables cannot be set (rebuild after adding it); each test works in a schema of its own and drops it.
@@ -20,10 +22,13 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 - `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
 - `src/Ghostman.Presentation` – view models, usable by any front end.
 - `src/Ghostman.App` – WPF views.
+- `src/Ghostman.Server` – the sharing / sync server (ASP.NET Core; PostgreSQL or a JSON file).
+- `src/Ghostman.Desktop` – the Avalonia front end (step 5.1 spike).
 - `tests/Ghostman.Core.Tests` – xUnit tests for Core and the server; run on Windows, macOS and Linux.
 - `tests/Ghostman.Presentation.Tests` – xUnit tests for view models; run on Windows, macOS and Linux.
 - `tests/Ghostman.Tests` – xUnit tests that need WPF; Windows only.
-- `docs/adr` – architecture decisions.
+- `tests/Ghostman.Desktop.Tests` – xUnit tests for the Avalonia controls (headless); any OS.
+- `docs/adr` – architecture decisions; `docs/plans` – the roadmap; `docs/legal` – terms and privacy policy.
 
 ## Features
 - Request tabs: open several requests at once (**+** to add, **×** to close); each tab keeps its own edits, response and in-flight send. Opening a saved request that is already open selects its tab.
@@ -77,7 +82,14 @@ Setup needs an OpenID Connect sign-in service and a server. With a Microsoft Ent
    ```json
    { "server": "https://ghostman.example.com", "issuer": "https://login.example.com/", "clientId": "<desktop app client id>", "scope": "<api scope>", "audience": "<api identifier>" }
    ```
-   Without this file Ghostman works exactly as before and contacts no server. Click **Sign in** in the sidebar once: the sign-in is remembered in `session.json` next to `data.json`, encrypted for this Windows user (ADR 0034), and renewed silently until the sign-in service ends it. Until the account screen arrives, delete `session.json` while Ghostman is closed to sign out.
+   Without this file Ghostman works exactly as before and contacts no server. Click **Sign in** in the sidebar once: the sign-in is remembered in `session.json` next to `data.json`, encrypted for this Windows user (ADR 0034), and renewed silently until the sign-in service ends it.
+
+## Accounts and personal sync (ADRs 0034, 0054–0057)
+- **Profiles.** What you do without signing in lives in the local profile (`%APPDATA%\Ghostman\data.json`), which is never signed in. The first time an account signs in, Ghostman asks once whether to copy your local data into it or start empty, then restarts on the account's own folder (`%APPDATA%\Ghostman\accounts\<key>\`, listed in `accounts.json`). The local profile is never changed by this.
+- **Account menu** (top of the sync strip in the sidebar): **Switch to** another profile (unsaved tab edits survive the restart), **Add account...**, and **Sign out...**, which either keeps the account's folder (listed as signed out) or removes it, warning first about shared changes that have not synced yet.
+- **Personal sync.** A signed-in account keeps its collections, folders, requests, environments and globals in a personal workspace on the server, so they follow you to your other machines. Secret values never leave the device: a secret variable reaches another machine with an empty value that you set there once. An empty or damaged local data file never deletes what is on the server.
+- **Status** under the account menu: Syncing..., Synced <time>, Offline (retrying in Ns) with growing waits, the number of conflicts to resolve, or a maintenance / update-required message from the server. Local work goes on as normal in every state.
+- **Conflicts** (an item changed on two devices) are listed with **Keep mine** / **Take theirs**; a backup is taken before either.
 
 If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
 
@@ -85,4 +97,4 @@ If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--
 Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. The file carries a data version: when a newer Ghostman upgrades it, the original is first kept as `data.json.v<old>.<time>.bak` (the five newest are kept), and a file written by a newer Ghostman is refused and left untouched rather than read (ADR 0028). Passwords, tokens, API keys and secret variable values are saved encrypted with a key kept in `data.json.key`, which only your Windows account on this machine can read; a data file copied elsewhere opens without them (ADR 0031). Only one Ghostman works on a data file at a time: a second one started on the same file says so and exits (ADR 0030). Delete the file to reset.
 
 ## Not included
-Collection runner, OAuth2, binary/GraphQL bodies, persistent cookies, WebSocket.
+Collection runner, OAuth2, binary/GraphQL bodies, persistent cookies, WebSocket. macOS and Linux (the Avalonia port is in progress). Built-in service address: a `sharing.json` is still needed for sharing and sync.

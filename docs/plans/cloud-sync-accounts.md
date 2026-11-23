@@ -1,6 +1,7 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status: phases 0 and 1 are done; phase 2 is under way (steps 2.1, 2.2 and 2.5 done, 2.3 under way). Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status (2026-11-23): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
+(spike 5.1 built, not yet merged). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -14,7 +15,9 @@ and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file
 | Sign-in broker (Q1, 2026-11-12) | Auth0, bought, offering Microsoft, Google and GitHub; server and client stay generic OIDC (ADR 0033). |
 | Self-hosting (Q2, 2026-11-12) | The server stays runnable by anyone through the `sharing.json` override, unsupported (ADR 0033). |
 
-## 2. Where the app is today
+## 2. Where the app was when this plan was written (2026-11-10)
+
+Kept as the starting point; for today's state see `handover.md`.
 
 - `Ghostman.Core` (net8.0, no packages) and `Ghostman.Server` already run on any OS. Only the WPF app, the test
   project (it references WPF) and the QA tooling (Windows UI Automation, PowerShell) are Windows-bound.
@@ -180,6 +183,9 @@ shared changes; the refresh token is revoked where the issuer offers it; a remov
 start). Invariant 11 is tested end to end. Left: (c) "Sign out everywhere", which needs the broker's management
 credentials on the server.
 
+2.4 is not built: `sharing.json` (or `GHOSTMAN_SHARING`) is still the only way to point the app at a server. It
+waits for the hosted service's address and the Auth0 tenant's client id.
+
 Outcome: existing sharing works with a remembered sign-in and no config file.
 
 ### Phase 3: hosted server
@@ -192,8 +198,11 @@ Outcome: existing sharing works with a remembered sign-in and no config file.
 | 3.5 | Account export and delete; terms of service and privacy policy published | M | 2.2, 3.1 | 0040 |
 | 3.6 | Tombstone compaction and full-resync path | M | 3.2 | 0038 |
 
-3.1 is under way: `ISharedStore` is extracted and `PgSharedStore` runs the store contract and the sync invariants on
-PostgreSQL (ADR 0046, delivery steps 1 and 2). Next is the import command for a JSON store (step 3).
+Phase 3 is done apart from one piece of 3.1. 3.1: `ISharedStore` is extracted and `PgSharedStore` runs the store
+contract and the sync invariants on PostgreSQL (ADR 0046, delivery steps 1 and 2); a multi-client soak test runs
+against it (`PgSoakTests`). Left: the import command for an existing JSON store (ADR 0046, delivery step 3); the
+server CLI has `backup`, `restore` and `compact-tombstones` only. 3.2 to 3.6 are done (ADRs 0049 to 0053; the ADR
+numbers in the table above were reserved before the numbering moved on).
 
 ### Phase 4: personal sync
 | # | Work | Size | Needs | ADR |
@@ -208,6 +217,14 @@ PostgreSQL (ADR 0046, delivery steps 1 and 2). Next is the import command for a 
 
 Rollout: behind a flag, team dogfood on real data for two weeks, opt-in beta, then on by default after sign-in.
 
+Phase 4 is built in Core, Presentation and the server (ADRs 0054 to 0057; the ADR numbers in the table above were
+reserved before the numbering moved on). Left before the rollout can start:
+- The WPF window does not set `SharingViewModel.AskFirstSyncAction` (a first sign-in with data on both sides
+  merges without asking) or `AskTokenLeakWarning` (the token scan never runs), and nothing shows
+  `RecoverableVersions` / `RestoreVersion`.
+- There is no flag: personal sync runs for anyone signed in with a `sharing.json`.
+- No QA agent pass over sync and accounts yet (last run 2026-11-13).
+
 ### Phase 5: cross-platform (can start once 1.7 and 1.8 are in)
 | # | Work | Size | Needs | ADR |
 |---|---|---|---|---|
@@ -217,6 +234,11 @@ Rollout: behind a flag, team dogfood on real data for two weeks, opt-in beta, th
 | 5.4 | Cross-platform UI test driver; QA charter and agent tooling off Windows UI Automation | L | 5.2 | 0042 |
 | 5.5 | Packaging, signing, notarisation, updates per OS | M | 5.3 | 0043 |
 | 5.6 | Retire WPF; update README, CLAUDE.md, handover and charter | S | 5.3, 5.4 | 0042 |
+
+5.1 is built on `feature/step-5-1-avalonia-editor-spike` (ADR 0058): `src/Ghostman.Desktop` with an AvaloniaEdit
+`CodeEditor` (shared colouring, brace matching, folding, search) and an Avalonia `VariableTextBox`, 37 headless
+tests. Answer to the spike's question: AvaloniaEdit is the editor package; no other is needed. Left before
+merging: a manual run of the window on at least one OS and the Desktop tests in CI.
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the
 hosted service); phase 5 about 6 to 12 weeks, soft until spike 5.1 is done.
