@@ -1,0 +1,31 @@
+<!-- Palette: the app brushes (WPF's SystemColors entries are not used by Avalonia controls). Same keys and colours as Ghostman.App/Themes/Sakura.xaml (PaletteParityTests checks).
+     Light: blush whites with a rose accent. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackground" Color="#FFFBFC"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#FCEEF2"/>
+    <SolidColorBrush x:Key="AccentFill" Color="#C2185B"/>
+    <SolidColorBrush x:Key="InputBackground" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#F8E6EC"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#F3DAE2"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#EBC9D4"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#2A1F24"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#7D6670"/>
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#C4B3BA"/>
+    <SolidColorBrush x:Key="BorderBrushX" Color="#EED5DD"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#B0164F"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#F9D3E0"/>
+    <SolidColorBrush x:Key="SelectionTextBrush" Color="#5A0B29"/>
+    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#F2E3E8"/>
+    <SolidColorBrush x:Key="ThumbBrush" Color="#DDBFCA"/>
+
+    <SolidColorBrush x:Key="JsonKeyBrush" Color="#8E2A9E"/>
+    <SolidColorBrush x:Key="JsonStringBrush" Color="#2E7D52"/>
+    <SolidColorBrush x:Key="JsonNumberBrush" Color="#C2410C"/>
+    <SolidColorBrush x:Key="JsonLiteralBrush" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#7D6670"/>
+    <SolidColorBrush x:Key="VariableBrush" Color="#0F766E"/>
+    <SolidColorBrush x:Key="MissingVariableBrush" Color="#C62828"/>
+    <SolidColorBrush x:Key="MatchBrush" Color="#FFE08A"/>
+
+</ResourceDictionary>

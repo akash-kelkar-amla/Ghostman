@@ -19,7 +19,7 @@ Requirements: Windows 10/11 for the WPF app, **.NET 10 SDK** (`global.json` pins
 
 ```bash
 dotnet run --project src/Ghostman.App       # the WPF app (Windows)
-dotnet run --project src/Ghostman.Desktop   # the Avalonia spike (any OS; a demo window of the editors)
+dotnet run --project src/Ghostman.Desktop   # the Avalonia shell (any OS): your real data, WPF closed; features land in 5.3
 dotnet run --project src/Ghostman.Server    # the sharing / sync server
 dotnet build
 dotnet test                                 # all four test projects, ~3 min
@@ -30,7 +30,7 @@ dotnet test                                 # all four test projects, ~3 min
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 591 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 43 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 50 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -51,7 +51,8 @@ src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: Communi
 src/Ghostman.App           net10.0-windows  WPF views, assembly "Ghostman". Packages: AvalonEdit, WebView2.
   Views/  Mvvm/ (converters, behaviours, ThemeManager)  Themes/  Http/  Storage/  App.xaml.cs (composition root)
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server. Packages: JwtBearer, Npgsql.
-src/Ghostman.Desktop       net10.0  Avalonia front end (step 5.1 spike: editors and demo window). Avalonia 11.3.23, AvaloniaEdit 11.4.1.
+src/Ghostman.Desktop       net10.0  Avalonia front end: shell (Shell.cs composition root, Themes/, Views/MainWindow), editors,
+                                    Storage/DpapiKeyStore. Avalonia 11.3.23, AvaloniaEdit 11.4.1, ProtectedData (ADRs 0058, 0059).
 tests/…                    see the table in section 1
 docs/adr/                  0001..0058 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/plans/                cloud-sync-accounts.md – the roadmap
@@ -183,11 +184,16 @@ accounts and personal sync.
 
 Status against the plan (details and ADR links in `docs/plans/cloud-sync-accounts.md`):
 
-**Step 5.1 is done** (ADR 0058): AvaloniaEdit is the editor package; `CodeEditor` and `VariableTextBox` work in the
-real window on Windows. Not checked: macOS / Linux by hand, the Ctrl+F search panel, screen-reader names.
+**Steps 5.1 and 5.2 are done** (ADRs 0058, 0059). The Avalonia app opens the same profiles and data file as WPF
+(never both at once: the data lock refuses the second), with the Windows key so secrets survive. Seven themes,
+stacked / side-by-side layout, placement and split remembered, and a real request can be sent; every other region
+is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
+on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
+macOS / Linux, screen-reader names.
 
-**Phase 5 (cross-platform), next is 5.2:** 5.2 Avalonia shell, themes and main layout; 5.3 one feature per
-PR against the charter; 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
+**Phase 5 (cross-platform), next is 5.3:** one feature per PR against the charter, each replacing a shell
+placeholder (collections tree, tabs, request editor, response viewer, environments and variables, settings,
+cookies, code dialog, sharing and account) plus the macOS / Linux key stores and the Edge fallback; 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
 **Open from earlier phases:**
@@ -225,6 +231,6 @@ WebSocket / gRPC, persistent cookies, response preview, proxy settings, `gm.send
 | Postman mapping | `Core/Postman/*` |
 | response views | `Presentation/ViewModels/ResponseViewModel.cs` |
 | editors and colours | `Core/Http/JsonHighlighter.cs`, `Core/Scripting/ScriptSyntax.cs`, `App/Views/SpanColorizer.cs` |
-| the Avalonia port | `src/Ghostman.Desktop`, ADR 0058 |
+| the Avalonia port | `src/Ghostman.Desktop` (`Shell.cs`, `Views/MainWindow.axaml`, `Themes/`), ADRs 0058, 0059 |
 | the main layout | `App/Views/MainWindow.xaml` |
 | why something is the way it is | `docs/adr/` |

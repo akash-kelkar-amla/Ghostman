@@ -1,0 +1,32 @@
+<!-- Palette: the app brushes (WPF's SystemColors entries are not used by Avalonia controls). Dark.xaml must define the same keys.
+     Cool neutrals; the one colour is the teal of the app icon (Send, focus, selection). -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackground" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#F3F4F6"/>
+    <SolidColorBrush x:Key="AccentFill" Color="#0B7F6E"/>
+    <SolidColorBrush x:Key="InputBackground" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#EDEFF2"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#E3E6EA"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#D6DAE0"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#1A1D23"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#69707C"/>
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#B0B5BD"/>
+    <SolidColorBrush x:Key="BorderBrushX" Color="#DCE0E5"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#0C7D6E"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#D3EEEA"/>
+    <SolidColorBrush x:Key="SelectionTextBrush" Color="#0B3D36"/>
+    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#E4E8EC"/>
+    <SolidColorBrush x:Key="ThumbBrush" Color="#CACED5"/>
+
+    <!-- JSON colours (Pretty view) and the search-match background -->
+    <SolidColorBrush x:Key="JsonKeyBrush" Color="#1F5FBF"/>
+    <SolidColorBrush x:Key="JsonStringBrush" Color="#2A7F2A"/>
+    <SolidColorBrush x:Key="JsonNumberBrush" Color="#C25E00"/>
+    <SolidColorBrush x:Key="JsonLiteralBrush" Color="#8A3FA8"/>
+    <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#6B6B6B"/>
+    <SolidColorBrush x:Key="VariableBrush" Color="#0B7A75"/>
+    <SolidColorBrush x:Key="MissingVariableBrush" Color="#C62828"/>
+    <SolidColorBrush x:Key="MatchBrush" Color="#FFE08A"/>
+
+</ResourceDictionary>

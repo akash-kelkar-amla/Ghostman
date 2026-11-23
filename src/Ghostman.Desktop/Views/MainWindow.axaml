@@ -1,81 +1,121 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:views="using:Ghostman.Desktop.Views"
-        xmlns:local="using:Ghostman.Desktop.Views"
-        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+        xmlns:vm="using:Ghostman.ViewModels"
         x:Class="Ghostman.Desktop.Views.MainWindow"
-        x:DataType="local:MainWindow"
-        Title="Ghostman Desktop - Avalonia Editor Spike (ADR 0058)"
+        x:DataType="vm:MainViewModel"
+        Title="Ghostman"
+        Width="1200" Height="760" MinWidth="820" MinHeight="520" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBackground}"
-        Width="1000" Height="750">
+        Foreground="{DynamicResource TextBrush}">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16">
-        <!-- Top Toolbar: Theme & Info -->
-        <Border Grid.Row="0" Margin="0,0,0,12" Padding="10" Background="{DynamicResource SurfaceBrush}" CornerRadius="6">
-            <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <TextBlock Text="Avalonia Spike Shell (ADR 0058)" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="•" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="Environment: Development" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+    <!-- Shell of the app (ADR 0059). Regions marked "5.3" are placeholders that one feature PR each replaces. -->
+    <Window.Styles>
+        <Style Selector="TextBlock.placeholder">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontStyle" Value="Italic"/>
+        </Style>
+        <!-- Underline tabs at body size, not Fluent's large headers. -->
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </Window.Styles>
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Alt+L" Command="{Binding TogglePaneLayoutCommand}"/>
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding Tabs.Selected.SendCommand}"/>
+    </Window.KeyBindings>
+
+    <Grid ColumnDefinitions="270,Auto,*">
+        <!-- Sidebar -->
+        <Border Name="Sidebar" Grid.Column="0" Background="{DynamicResource SidebarBackground}" Padding="12">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Ghostman" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
+                <StackPanel Name="EnvironmentRegion" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
+                    <TextBlock Classes="caption" Text="ENVIRONMENT"/>
+                    <TextBlock Classes="placeholder" Text="Environment picker and Quick Look (5.3: environments and variables)"/>
                 </StackPanel>
-                <Button DockPanel.Dock="Right" Name="ThemeToggleBtn" Content="Toggle Theme (Light / Dark)" Click="OnThemeToggleClicked" />
+                <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0">
+                    <TextBlock Classes="placeholder" Text="Account menu, sync status, invites and conflicts (5.3: sharing and account)"/>
+                </StackPanel>
+                <StackPanel Name="CollectionsRegion" Spacing="4">
+                    <TextBlock Classes="caption" Text="COLLECTIONS / HISTORY"/>
+                    <TextBlock Classes="placeholder" Text="Collections tree, filter, history (5.3: collections tree)"/>
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- Request Method & URL with VariableTextBox -->
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,0,0,10">
-            <ComboBox Grid.Column="0" ItemsSource="{Binding Editor.Methods}" SelectedItem="{Binding Editor.Method}" Margin="0,0,8,0" Width="100" />
-            <views:VariableTextBox Grid.Column="1"
-                                   Name="UrlBox"
-                                   Text="{Binding Editor.Url}"
-                                   Watermark="Enter request URL with {{variables}}" />
-        </Grid>
+        <GridSplitter Name="SidebarSplitter" Grid.Column="1" Width="5" Background="Transparent" ResizeDirection="Columns"/>
 
-        <!-- Auth Header / Token with VariableTextBox -->
-        <Grid Grid.Row="2" ColumnDefinitions="140,*" Margin="0,0,0,14">
-            <TextBlock Grid.Column="0" Text="Bearer Token:" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-            <views:VariableTextBox Grid.Column="1"
-                                   Name="AuthTokenBox"
-                                   Text="{Binding Editor.Auth.Token}"
-                                   Watermark="Bearer token with {{token}}" />
-        </Grid>
+        <!-- Workspace: top bar, then request and response, stacked or side by side (ADR 0039). -->
+        <DockPanel Grid.Column="2" Margin="12">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+                <TextBlock Name="TabsRegion" Classes="placeholder" VerticalAlignment="Center"
+                           Text="Request tabs (5.3: tabs)"/>
+                <ComboBox Name="ThemePicker" Grid.Column="1" Width="130" Margin="8,0,0,0"
+                          ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}"
+                          ToolTip.Tip="Theme"/>
+                <Button Name="ToggleLayoutButton" Grid.Column="2" Margin="8,0,0,0"
+                        Content="{Binding IsSideBySide, Converter={x:Static views:MainWindow.LayoutLabel}}"
+                        Command="{Binding TogglePaneLayoutCommand}"
+                        ToolTip.Tip="{Binding PaneLayoutToggleTooltip}"/>
+            </Grid>
 
-        <!-- Multi-line Code Editors Tabs (JSON Body & JS Scripts) -->
-        <TabControl Grid.Row="3">
-            <TabItem Header="Body (JSON)">
-                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                    <views:CodeEditor Name="RawBodyBox"
-                                      TextBinding="{Binding Editor.Body}"
-                                      ColouredText="{Binding Editor.BodyColoured}"
-                                      EnableVariableCompletion="True"
-                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace"
-                                      FontSize="13" />
-                </Border>
-            </TabItem>
+            <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
+                <!-- Request -->
+                <DockPanel Name="RequestPane" Grid.Row="0" Grid.Column="0">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8" MinHeight="34">
+                        <ComboBox Name="MethodPicker" Width="100" ItemsSource="{Binding Editor.Methods}" SelectedItem="{Binding Editor.Method}"/>
+                        <views:VariableTextBox Name="UrlBox" Grid.Column="1" Margin="6,0,0,0"
+                                               Text="{Binding Editor.Url}" PathVariables="{Binding Editor.PathVariables}"
+                                               Watermark="Enter a URL or paste a cURL command"/>
+                        <Panel Grid.Column="2" Width="84" Margin="8,0,0,0">
+                            <Button Name="SendButton" Content="Send" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Classes="accent" Command="{Binding Tabs.Selected.SendCommand}"
+                                    IsVisible="{Binding !Tabs.Selected.IsSending}" ToolTip.Tip="Send (Ctrl+Enter)"/>
+                            <Button Name="CancelSendButton" Content="Cancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding Tabs.Selected.CancelCommand}" IsVisible="{Binding Tabs.Selected.IsSending}"/>
+                        </Panel>
+                    </Grid>
+                    <TabControl Name="RequestTabs" SelectedIndex="3">
+                        <TabItem Header="Params"><TextBlock Classes="placeholder" Margin="0,8" Text="Query and path params (5.3: request editor)"/></TabItem>
+                        <TabItem Header="Headers"><TextBlock Classes="placeholder" Margin="0,8" Text="Headers and bulk edit (5.3: request editor)"/></TabItem>
+                        <TabItem Header="Authorization"><TextBlock Classes="placeholder" Margin="0,8" Text="Auth types and inherit (5.3: request editor)"/></TabItem>
+                        <TabItem Header="Body">
+                            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                                <views:CodeEditor Name="RawBodyBox"
+                                                  TextBinding="{Binding Editor.Body}"
+                                                  ColouredText="{Binding Editor.BodyColoured}"
+                                                  EnableVariableCompletion="True"
+                                                  FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                  FontSize="13"/>
+                            </Border>
+                        </TabItem>
+                        <TabItem Header="Scripts"><TextBlock Classes="placeholder" Margin="0,8" Text="Pre-request and post-response scripts (5.3: request editor)"/></TabItem>
+                    </TabControl>
+                </DockPanel>
 
-            <TabItem Header="Pre-request Script (JS)">
-                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                    <views:CodeEditor Name="PreRequestScriptBox"
-                                      TextBinding="{Binding Editor.PreRequestScript}"
-                                      ColouredText="{Binding Editor.PreRequestScriptColoured}"
-                                      EnableVariableCompletion="True"
-                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace"
-                                      FontSize="13" />
-                </Border>
-            </TabItem>
+                <GridSplitter Name="ResponseSplitter" Grid.Row="1" Grid.Column="0" Height="8" Background="Transparent" ResizeDirection="Rows"/>
 
-            <TabItem Header="Post-response Script (JS)">
-                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                    <views:CodeEditor Name="PostResponseScriptBox"
-                                      TextBinding="{Binding Editor.PostResponseScript}"
-                                      ColouredText="{Binding Editor.PostResponseScriptColoured}"
-                                      EnableVariableCompletion="True"
-                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace"
-                                      FontSize="13" />
-                </Border>
-            </TabItem>
-        </TabControl>
+                <!-- Response -->
+                <DockPanel Name="ResponsePane" Grid.Row="2" Grid.Column="0">
+                    <TextBlock Name="StatusText" DockPanel.Dock="Top" Text="{Binding Response.Status}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                    <TextBlock Name="ResponseNotice" DockPanel.Dock="Top" Text="{Binding Response.Notice}" Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock DockPanel.Dock="Bottom" Classes="placeholder" Margin="0,4,0,0"
+                               Text="Pretty, Tree, headers, cookies, tests, console, saved responses (5.3: response viewer)"/>
+                    <TextBox Name="ResponseBody" Text="{Binding Response.Body}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                             FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13"/>
+                </DockPanel>
+            </Grid>
+        </DockPanel>
     </Grid>
 </Window>

@@ -2,69 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Ghostman.Desktop.App"
              RequestedThemeVariant="Default">
+    <!-- The palettes (Themes/*.axaml) are loaded into the theme dictionaries by ThemeVariants.Register (ADR 0059). -->
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     </Application.Styles>
-
-    <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="WindowBackground" Color="#FFFFFF"/>
-                    <SolidColorBrush x:Key="SidebarBackground" Color="#F3F4F6"/>
-                    <SolidColorBrush x:Key="AccentFill" Color="#0B7F6E"/>
-                    <SolidColorBrush x:Key="InputBackground" Color="#FFFFFF"/>
-                    <SolidColorBrush x:Key="SurfaceBrush" Color="#EDEFF2"/>
-                    <SolidColorBrush x:Key="HoverBrush" Color="#E3E6EA"/>
-                    <SolidColorBrush x:Key="PressedBrush" Color="#D6DAE0"/>
-                    <SolidColorBrush x:Key="TextBrush" Color="#1A1D23"/>
-                    <SolidColorBrush x:Key="MutedBrush" Color="#69707C"/>
-                    <SolidColorBrush x:Key="DisabledTextBrush" Color="#B0B5BD"/>
-                    <SolidColorBrush x:Key="BorderBrushX" Color="#DCE0E5"/>
-                    <SolidColorBrush x:Key="AccentBrush" Color="#0C7D6E"/>
-                    <SolidColorBrush x:Key="SelectionBrush" Color="#D3EEEA"/>
-                    <SolidColorBrush x:Key="SelectionTextBrush" Color="#0B3D36"/>
-                    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#E4E8EC"/>
-                    <SolidColorBrush x:Key="ThumbBrush" Color="#CACED5"/>
-
-                    <SolidColorBrush x:Key="JsonKeyBrush" Color="#1F5FBF"/>
-                    <SolidColorBrush x:Key="JsonStringBrush" Color="#2A7F2A"/>
-                    <SolidColorBrush x:Key="JsonNumberBrush" Color="#C25E00"/>
-                    <SolidColorBrush x:Key="JsonLiteralBrush" Color="#8A3FA8"/>
-                    <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#6B6B6B"/>
-                    <SolidColorBrush x:Key="VariableBrush" Color="#0B7A75"/>
-                    <SolidColorBrush x:Key="MissingVariableBrush" Color="#C62828"/>
-                    <SolidColorBrush x:Key="MatchBrush" Color="#FFE08A"/>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="WindowBackground" Color="#1C1D21"/>
-                    <SolidColorBrush x:Key="SidebarBackground" Color="#151619"/>
-                    <SolidColorBrush x:Key="AccentFill" Color="#0B7F6E"/>
-                    <SolidColorBrush x:Key="InputBackground" Color="#232429"/>
-                    <SolidColorBrush x:Key="SurfaceBrush" Color="#2A2C31"/>
-                    <SolidColorBrush x:Key="HoverBrush" Color="#33353B"/>
-                    <SolidColorBrush x:Key="PressedBrush" Color="#3E4047"/>
-                    <SolidColorBrush x:Key="TextBrush" Color="#E7E8EB"/>
-                    <SolidColorBrush x:Key="MutedBrush" Color="#9096A0"/>
-                    <SolidColorBrush x:Key="DisabledTextBrush" Color="#5F636B"/>
-                    <SolidColorBrush x:Key="BorderBrushX" Color="#34363C"/>
-                    <SolidColorBrush x:Key="AccentBrush" Color="#3FCBB2"/>
-                    <SolidColorBrush x:Key="SelectionBrush" Color="#1E4A43"/>
-                    <SolidColorBrush x:Key="SelectionTextBrush" Color="#E7F7F4"/>
-                    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#2C2F34"/>
-                    <SolidColorBrush x:Key="ThumbBrush" Color="#4A4D54"/>
-
-                    <SolidColorBrush x:Key="JsonKeyBrush" Color="#9CDCFE"/>
-                    <SolidColorBrush x:Key="JsonStringBrush" Color="#CE9178"/>
-                    <SolidColorBrush x:Key="JsonNumberBrush" Color="#B5CEA8"/>
-                    <SolidColorBrush x:Key="JsonLiteralBrush" Color="#C586C0"/>
-                    <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#A0A0A0"/>
-                    <SolidColorBrush x:Key="VariableBrush" Color="#4EC9B0"/>
-                    <SolidColorBrush x:Key="MissingVariableBrush" Color="#FF6B6B"/>
-                    <SolidColorBrush x:Key="MatchBrush" Color="#8A6D1A"/>
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-        </ResourceDictionary>
-    </Application.Resources>
 </Application>

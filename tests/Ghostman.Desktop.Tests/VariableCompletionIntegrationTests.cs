@@ -156,9 +156,8 @@ public class VariableCompletionIntegrationTests
     [AvaloniaFact]
     public void MainWindow_binds_variables_source_across_url_and_body_editors()
     {
-        var window = new MainWindow();
-        var vm = window.Variables;
-        Assert.NotNull(vm);
+        var window = TestShell.NewWindow(out var main);
+        var vm = main.Variables;
 
         var urlBox = window.FindControl<VariableTextBox>("UrlBox");
         Assert.NotNull(urlBox);
@@ -167,13 +166,5 @@ public class VariableCompletionIntegrationTests
         var rawBody = window.FindControl<CodeEditor>("RawBodyBox");
         Assert.NotNull(rawBody);
         Assert.Same(vm, VariableTextBox.GetSource(rawBody));
-
-        var preScript = window.FindControl<CodeEditor>("PreRequestScriptBox");
-        Assert.NotNull(preScript);
-        Assert.Same(vm, VariableTextBox.GetSource(preScript));
-
-        var postScript = window.FindControl<CodeEditor>("PostResponseScriptBox");
-        Assert.NotNull(postScript);
-        Assert.Same(vm, VariableTextBox.GetSource(postScript));
     }
 }
