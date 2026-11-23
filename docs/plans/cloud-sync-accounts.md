@@ -1,7 +1,7 @@
 # Plan: accounts, cloud sync and cross-platform
 
 Status (2026-11-23): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
-(spike 5.1 built, not yet merged). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+(spike 5.1 done; 5.2 is next). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -235,13 +235,14 @@ reserved before the numbering moved on). Left before the rollout can start:
 | 5.5 | Packaging, signing, notarisation, updates per OS | M | 5.3 | 0043 |
 | 5.6 | Retire WPF; update README, CLAUDE.md, handover and charter | S | 5.3, 5.4 | 0042 |
 
-5.1 is built on `feature/step-5-1-avalonia-editor-spike` (ADR 0058): `src/Ghostman.Desktop` with an AvaloniaEdit
-`CodeEditor` (shared colouring, brace matching, folding, search) and an Avalonia `VariableTextBox`, 37 headless
-tests. Answer to the spike's question: AvaloniaEdit is the editor package; no other is needed. Left before
-merging: a manual run of the window on at least one OS and the Desktop tests in CI.
+5.1 is done (ADR 0058): `src/Ghostman.Desktop` on Avalonia 11.3 with an AvaloniaEdit `CodeEditor` (shared colouring,
+brace matching, folding, search, variable completion) and an Avalonia `VariableTextBox` (coloured variables,
+suggestions under the caret), checked in the real window on Windows and by 43 headless tests that run in the
+three-OS CI job. Answer to the spike's question: AvaloniaEdit is the editor package; no other is needed. ADR 0058
+lists four Avalonia pitfalls the spike hit, to apply in 5.2 and 5.3. Not checked: macOS and Linux by hand.
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the
-hosted service); phase 5 about 6 to 12 weeks, soft until spike 5.1 is done.
+hosted service); phase 5 about 6 to 12 weeks (spike 5.1 found no blocker).
 
 ## 8. Edge cases the design must answer
 

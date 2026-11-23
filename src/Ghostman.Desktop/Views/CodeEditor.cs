@@ -1,0 +1,354 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Media;
+using AvaloniaEdit;
+using AvaloniaEdit.CodeCompletion;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Editing;
+using AvaloniaEdit.Folding;
+using AvaloniaEdit.Rendering;
+using AvaloniaEdit.Search;
+using Ghostman.Core.Variables;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Desktop.Views;
+
+/// <summary>
+/// A full-featured AvaloniaEdit code editor configured for Ghostman.
+/// Provides line numbers, code folding (JSON/XML), bracket highlighting, Ctrl+F search panel,
+/// dynamic theme brush colorizing via SpanColorizer, two-way text binding, and optional {{variable}} autocomplete.
+/// </summary>
+public class CodeEditor : TextEditor
+{
+    readonly SpanColorizer colorizer;
+    readonly BracketHighlightRenderer bracketRenderer;
+    readonly FoldingManager foldingManager;
+    readonly JsonXmlFoldingStrategy foldingStrategy;
+    readonly SearchPanel searchPanel;
+    CompletionWindow? variableCompletionWindow;
+    string? hovered;
+    bool updatingText;
+
+    public static readonly StyledProperty<bool> EnableVariableCompletionProperty =
+        AvaloniaProperty.Register<CodeEditor, bool>(nameof(EnableVariableCompletion), false);
+
+    public bool EnableVariableCompletion
+    {
+        get => GetValue(EnableVariableCompletionProperty);
+        set => SetValue(EnableVariableCompletionProperty, value);
+    }
+
+    public static readonly StyledProperty<string?> TextBindingProperty =
+        AvaloniaProperty.Register<CodeEditor, string?>(nameof(TextBinding), defaultBindingMode: BindingMode.TwoWay);
+
+    public string? TextBinding
+    {
+        get => GetValue(TextBindingProperty);
+        set => SetValue(TextBindingProperty, value);
+    }
+
+    public static readonly StyledProperty<ColouredText?> ColouredTextProperty =
+        AvaloniaProperty.Register<CodeEditor, ColouredText?>(nameof(ColouredText));
+
+    public ColouredText? ColouredText
+    {
+        get => GetValue(ColouredTextProperty);
+        set => SetValue(ColouredTextProperty, value);
+    }
+
+    public static readonly StyledProperty<TextSpan?> HighlightSpanProperty =
+        AvaloniaProperty.Register<CodeEditor, TextSpan?>(nameof(HighlightSpan));
+
+    public TextSpan? HighlightSpan
+    {
+        get => GetValue(HighlightSpanProperty);
+        set => SetValue(HighlightSpanProperty, value);
+    }
+
+    public SpanColorizer Colorizer => colorizer;
+
+    public int CaretIndex
+    {
+        get => CaretOffset;
+        set => CaretOffset = Math.Clamp(value, 0, Document?.TextLength ?? 0);
+    }
+
+    public CodeEditor()
+    {
+        ShowLineNumbers = true;
+
+        colorizer = new SpanColorizer(this);
+        TextArea.TextView.LineTransformers.Add(colorizer);
+
+        bracketRenderer = new BracketHighlightRenderer(this);
+        TextArea.TextView.BackgroundRenderers.Add(bracketRenderer);
+
+        foldingManager = FoldingManager.Install(TextArea);
+        foldingStrategy = new JsonXmlFoldingStrategy();
+
+        searchPanel = SearchPanel.Install(this);
+
+        AttachedToVisualTree += (_, _) =>
+        {
+            ApplyThemeResources();
+            TextArea.TextView.Redraw();
+            UpdateFoldings();
+        };
+
+        TextChanged += (_, _) =>
+        {
+            if (!updatingText)
+            {
+                updatingText = true;
+                try
+                {
+                    SetCurrentValue(TextBindingProperty, Text);
+                }
+                finally
+                {
+                    updatingText = false;
+                }
+            }
+            UpdateFoldings();
+        };
+
+        TextArea.TextEntered += OnTextEntered;
+
+        TextArea.PointerMoved += (_, e) =>
+        {
+            if (EnableVariableCompletion)
+                UpdateHover(e.GetPosition(TextArea.TextView));
+        };
+
+        TextArea.PointerExited += (_, _) =>
+        {
+            if (EnableVariableCompletion)
+                ResetHover();
+        };
+
+        LostFocus += (_, _) =>
+        {
+            variableCompletionWindow?.Close();
+            ResetHover();
+        };
+    }
+
+    // Without this a subclass finds no TextEditor style, so it has no template and draws nothing.
+    protected override Type StyleKeyOverride => typeof(TextEditor);
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == ThemeVariantScope.ActualThemeVariantProperty)
+        {
+            ApplyThemeResources();
+            TextArea.TextView.Redraw(); // the colorizer resolves brushes per theme while drawing
+        }
+        else if (change.Property == TextBindingProperty)
+        {
+            if (!updatingText)
+            {
+                updatingText = true;
+                try
+                {
+                    var newText = change.GetNewValue<string?>() ?? string.Empty;
+                    if (Text != newText)
+                    {
+                        var caret = CaretOffset;
+                        Text = newText;
+                        if (caret <= (Document?.TextLength ?? 0))
+                            CaretOffset = caret;
+                    }
+                }
+                finally
+                {
+                    updatingText = false;
+                }
+            }
+        }
+        else if (change.Property == ColouredTextProperty)
+        {
+            colorizer.ColouredText = ColouredText;
+            TextArea.TextView.Redraw();
+            UpdateFoldings();
+        }
+        else if (change.Property == HighlightSpanProperty)
+        {
+            colorizer.HighlightSpan = HighlightSpan;
+            TextArea.TextView.Redraw();
+            if (HighlightSpan is { Length: > 0 } s && Document != null && s.Start >= 0 && s.Start + s.Length <= Document.TextLength)
+            {
+                var loc = Document.GetLocation(s.Start);
+                ScrollTo(loc.Line, loc.Column);
+            }
+        }
+    }
+
+    void ApplyThemeResources()
+    {
+        // Theme-aware lookup: the brushes live in the app's Light / Dark theme dictionaries.
+        if (colorizer.ResolveBrush("InputBackground") is { } bg) Background = bg;
+        if (colorizer.ResolveBrush("TextBrush") is { } fg) Foreground = fg;
+        if (colorizer.ResolveBrush("MutedBrush") is { } muted) LineNumbersForeground = muted;
+    }
+
+    public void UpdateFoldings()
+    {
+        if (Document != null && Document.TextLength > 0)
+        {
+            try
+            {
+                foldingStrategy.UpdateFoldings(foldingManager, Document);
+            }
+            catch
+            {
+                // Ignore folding parse errors
+            }
+        }
+    }
+
+    void OnTextEntered(object? sender, TextInputEventArgs e)
+    {
+        if (!EnableVariableCompletion) return;
+
+        if (e.Text == "{" && CaretOffset >= 2 && Document != null && Document.GetCharAt(CaretOffset - 2) == '{')
+        {
+            SuggestVariables();
+        }
+        else if (variableCompletionWindow != null)
+        {
+            SuggestVariables();
+        }
+    }
+
+    public void SuggestVariables()
+    {
+        var completing = VariableScanner.Completing(Text, CaretOffset);
+        if (completing == null)
+        {
+            variableCompletionWindow?.Close();
+            return;
+        }
+
+        var source = VariableTextBox.GetSource(this);
+        var names = source?.Names(completing.Value.Prefix) ?? [];
+        if (names.Count == 0)
+        {
+            variableCompletionWindow?.Close();
+            return;
+        }
+
+        if (variableCompletionWindow == null)
+        {
+            variableCompletionWindow = new CompletionWindow(TextArea);
+            variableCompletionWindow.Closed += (_, _) => variableCompletionWindow = null;
+        }
+
+        var data = variableCompletionWindow.CompletionList.CompletionData;
+        data.Clear();
+        foreach (var name in names)
+        {
+            data.Add(new VariableCompletionData(name));
+        }
+
+        variableCompletionWindow.Show();
+    }
+
+    public string? VariableAt(int index)
+    {
+        if (index < 0 || Document == null || index >= Document.TextLength) return null;
+        var text = Text;
+        foreach (var t in VariableScanner.Find(text))
+        {
+            if (index >= t.Start && index < t.Start + t.Length)
+                return VariableScanner.NameOf(text.Substring(t.Start, t.Length));
+        }
+        return null;
+    }
+
+    public string? VariableAtPoint(Point pos)
+    {
+        var textPos = TextArea.TextView.GetPosition(pos);
+        if (textPos == null || Document == null) return null;
+        int offset = Document.GetOffset(textPos.Value.Location);
+        return VariableAt(offset);
+    }
+
+    public object? TipFor(string name)
+    {
+        if (VariableTextBox.GetSource(this) is not { } source) return null;
+        if (source.Lookup(name) is not var (value, scope)) return source.MissingMessage(name);
+        var valueText = new TextBlock
+        {
+            Text = value,
+            MaxWidth = 420,
+            TextWrapping = TextWrapping.Wrap,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas")
+        };
+        var scopeText = new TextBlock
+        {
+            Text = scope,
+            FontSize = 11,
+            Margin = new Thickness(0, 3, 0, 0)
+        };
+        if (colorizer.ResolveBrush("MutedBrush") is { } muted)
+            scopeText.Foreground = muted;
+
+        return new StackPanel { Children = { valueText, scopeText } };
+    }
+
+    public void UpdateHover(Point pos)
+    {
+        var name = VariableAtPoint(pos);
+        if (name == hovered && name != null) return;
+        hovered = name;
+        if (name == null)
+        {
+            ResetHover();
+            return;
+        }
+
+        var card = TipFor(name);
+        ToolTip.SetTip(this, card);
+        ToolTip.SetIsOpen(this, card != null);
+    }
+
+    public void ResetHover()
+    {
+        hovered = null;
+        ToolTip.SetIsOpen(this, false);
+        ToolTip.SetTip(this, null);
+    }
+
+    public Rect GetRectFromCharacterIndex(int index)
+    {
+        if (Document == null || index < 0 || index > Document.TextLength) return default;
+        var loc = Document.GetLocation(index);
+        var pos = new TextViewPosition(loc);
+        var pTop = TextArea.TextView.GetVisualPosition(pos, VisualYPosition.LineTop);
+        var pBottom = TextArea.TextView.GetVisualPosition(pos, VisualYPosition.LineBottom);
+        return new Rect(pTop, new Size(8, Math.Max(16, pBottom.Y - pTop.Y)));
+    }
+
+    internal sealed class VariableCompletionData(string name) : ICompletionData
+    {
+        public IImage? Image => null;
+        public string Text => name;
+        public object Content => name;
+        public object Description => "variable";
+        public double Priority => 0;
+
+        public void Complete(TextArea textArea, ISegment completionSegment, EventArgs insertionRequestEventArgs)
+        {
+            var (start, replacement, caret) = VariableScanner.Complete(textArea.Document.Text, textArea.Caret.Offset, name);
+            textArea.Document.Replace(start, textArea.Caret.Offset - start, replacement);
+            textArea.Caret.Offset = caret;
+        }
+    }
+}
