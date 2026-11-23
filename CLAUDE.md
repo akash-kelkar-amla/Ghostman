@@ -22,7 +22,7 @@ A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 - `src/Ghostman.Presentation` – UI logic for any front end (ADR 0032): `ViewModels` (all UI logic, one per feature) powered by `CommunityToolkit.Mvvm` (ADR 0045). Plain net10.0: a WPF type here does not compile. Dialogs, file pickers and the clipboard are reached through delegates the view sets.
 - `src/Ghostman.App` – WPF only: `Views` (XAML, no logic beyond view wiring), `Mvvm` (converters, behaviours, `ThemeManager`), `Http` and `Storage` (Windows-specific services), composition root in `App.xaml.cs`.
 - `src/Ghostman.Server` – ASP.NET Core sharing / sync server (JSON file or PostgreSQL store, ADR 0046). Runs on any OS.
-- `src/Ghostman.Desktop` – Avalonia front end (ADR 0058), the future replacement for `Ghostman.App`. Views only, like the WPF app; it must not change Core or Presentation for its own sake, and must not break `Ghostman.App`.
+- `src/Ghostman.Desktop` – Avalonia front end (ADR 0058), the future replacement for `Ghostman.App`. `Shell.cs` (composition root, same data as WPF), `Views`, `Themes`, `Storage` (the Windows key store); no feature logic, like the WPF app. It must not change Core or Presentation for its own sake, and must not break `Ghostman.App`.
 - `tests/Ghostman.Core.Tests` – xUnit, net10.0. Core and Server tests; no WPF, so CI runs them on Windows, Linux and macOS. New Core/Server tests go here.
 - `tests/Ghostman.Presentation.Tests` – xUnit, net10.0. View-model tests; no WPF, so CI runs them on Windows, Linux and macOS. New view-model tests go here.
 - `tests/Ghostman.Tests` – xUnit, Windows only. Only what needs WPF: XAML, converters, behaviours, theming, Windows services, and the window-side check of a view-model feature.

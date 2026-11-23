@@ -1,63 +1,184 @@
-using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.Styling;
+using Avalonia.Data.Converters;
+using Avalonia.Threading;
 using Ghostman.Core.Models;
+using Ghostman.Desktop.Themes;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Desktop.Views;
 
+/// <summary>
+/// The shell window (ADR 0059): theme, pane orientation and split, window placement, autosave and a close that never
+/// drops unsaved work silently. Feature regions are filled by step 5.3.
+/// </summary>
 public partial class MainWindow : Window
 {
-    public RequestEditorViewModel Editor { get; }
-    public VariablesViewModel Variables { get; }
+    public static readonly FuncValueConverter<bool, string> LayoutLabel = new(sideBySide => sideBySide ? "Stacked" : "Side by side");
 
-    public MainWindow()
+    readonly MainViewModel vm;
+    readonly DispatcherTimer autoSave = new() { Interval = TimeSpan.FromSeconds(3) };
+    PixelRect? normalBounds; // the last bounds while not maximised, saved as the placement
+    bool closeConfirmed;
+
+    public MainWindow(MainViewModel vm)
     {
-        var env = new EnvironmentSet
-        {
-            Name = "Development",
-            Vars = new ObservableCollection<Variable>
-            {
-                new() { Key = "host", Value = "https://api.example.com", Enabled = true },
-                new() { Key = "userId", Value = "42", Enabled = true },
-                new() { Key = "token", Value = "secret-token-12345", Enabled = true },
-            }
-        };
-        var envsVm = new EnvironmentsViewModel([env], env.Id);
-        var globals = new ObservableCollection<Variable>
-        {
-            new() { Key = "apiVersion", Value = "v1", Enabled = true }
-        };
-
-        Variables = new VariablesViewModel(envsVm, globals);
-        Editor = new RequestEditorViewModel
-        {
-            Url = "{{host}}/{{apiVersion}}/users/{{userId}}/posts/{{missingId}}",
-            Body = "{\n  \"userId\": {{userId}},\n  \"title\": \"Spike Title\",\n  \"active\": true\n}",
-            PreRequestScript = "// Pre-request script\npm.environment.set(\"timestamp\", Date.now());",
-            PostResponseScript = "// Post-response tests\npm.test(\"Status code is 200\", function () {\n    pm.response.to.have.status(200);\n});",
-            IsKnownVariable = Variables.IsKnown
-        };
-        Editor.Auth.Type = AuthType.Bearer;
-        Editor.Auth.Token = "{{token}}";
-        Variables.VariablesChanged += Editor.RefreshVariables;
-
-        DataContext = this;
+        this.vm = vm;
+        DataContext = vm;
         InitializeComponent();
+        VariableTextBox.SetSource(this, vm.Variables);
 
-        VariableTextBox.SetSource(this, Variables);
+        ThemeVariants.Use(vm.Theme);
+        ApplyPaneLayout();
+        vm.PropertyChanged += OnViewModelChanged;
+        WatchResponse();
+
+        ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
+
+        RestorePlacement();
+        PositionChanged += (_, _) => RememberNormalBounds();
+        Resized += (_, _) => RememberNormalBounds();
+
+        vm.ShowSaveError = message => _ = MessageDialog.Show(this, message);
+        Opened += async (_, _) =>
+        {
+            RememberNormalBounds();
+            if (vm.StartupWarning is { } warning) await MessageDialog.Show(this, warning);
+        };
+
+        // Autosave (ADR 0022): the store skips the write when nothing changed.
+        autoSave.Tick += (_, _) => vm.AutoSave();
+        autoSave.Start();
+        Closing += OnClosing;
     }
 
-    public void OnThemeToggleClicked(object? sender, RoutedEventArgs e)
+    void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (Application.Current != null)
+        switch (e.PropertyName)
         {
-            Application.Current.RequestedThemeVariant =
-                Application.Current.RequestedThemeVariant == ThemeVariant.Dark
-                    ? ThemeVariant.Light
-                    : ThemeVariant.Dark;
+            case nameof(MainViewModel.Theme): ThemeVariants.Use(vm.Theme); break;
+            case nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide): ApplyPaneLayout(); break;
+            case nameof(MainViewModel.Response): WatchResponse(); break;
         }
     }
+
+    // ---- Close: save first; if saving fails, ask before anything is lost (ADR 0022). ----
+
+    async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (closeConfirmed) return;
+        autoSave.Stop();
+        RecordSplitRatio();
+        SavePlacement();
+        if (vm.Persist() is not { } error) return;
+
+        e.Cancel = true; // the question is asked after this handler returns
+        if (await MessageDialog.Show(this, error + "\n\nClose anyway? Changes since the last successful save will be lost.", yesNo: true))
+        {
+            closeConfirmed = true;
+            Close();
+        }
+        else autoSave.Start();
+    }
+
+    // ---- Window placement, shared with the WPF app (UiState.Window holds device-independent units). ----
+
+    void RememberNormalBounds()
+    {
+        if (WindowState == WindowState.Normal && IsVisible)
+            normalBounds = new PixelRect(Position, PixelSize.FromSize(ClientSize, DesktopScaling));
+    }
+
+    void SavePlacement()
+    {
+        if (normalBounds is not { } b) return;
+        var scale = DesktopScaling;
+        vm.Window = new()
+        {
+            Left = b.X / scale, Top = b.Y / scale, Width = b.Width / scale, Height = b.Height / scale,
+            Maximized = WindowState == WindowState.Maximized,
+        };
+    }
+
+    // Ignored when the saved rectangle is too small or no longer overlaps any screen (e.g. a monitor was unplugged).
+    void RestorePlacement()
+    {
+        if (vm.Window is not { } w || w.Width < MinWidth + 100 || w.Height < MinHeight + 100 || Screens.Primary is not { } primary) return;
+        var scale = primary.Scaling;
+        var bounds = new PixelRect((int)(w.Left * scale), (int)(w.Top * scale), (int)(w.Width * scale), (int)(w.Height * scale));
+        if (!Screens.All.Any(s => s.Bounds.Intersects(bounds))) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = bounds.Position;
+        (Width, Height) = (w.Width, w.Height);
+        if (w.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    // ---- Panes: stacked or side by side, with the split the user dragged (ADR 0039). ----
+
+    internal void RecordSplitRatio()
+    {
+        if (vm.IsSideBySide)
+        {
+            double w0 = RequestPane.Bounds.Width, w2 = ResponsePane.Bounds.Width;
+            if (w0 > 0 && w2 > 0) vm.SideBySideSplitRatio = Math.Clamp(w0 / (w0 + w2), 0.1, 0.9);
+        }
+        else
+        {
+            double h0 = RequestPane.Bounds.Height, h2 = ResponsePane.Bounds.Height;
+            if (h0 > 0 && h2 > 0) vm.StackedSplitRatio = Math.Clamp(h0 / (h0 + h2), 0.1, 0.9);
+        }
+    }
+
+    ResponseViewModel? watchedResponse;
+
+    // Until the user drags the split, the request gets two thirds while there is no response, half once there is one.
+    void WatchResponse()
+    {
+        if (watchedResponse != null) watchedResponse.PropertyChanged -= OnResponseChanged;
+        watchedResponse = vm.Response;
+        watchedResponse.PropertyChanged += OnResponseChanged;
+        ApplyPaneLayout();
+    }
+
+    void OnResponseChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
+    }
+
+    internal void ApplyPaneLayout()
+    {
+        var rows = WorkspaceGrid.RowDefinitions;
+        var cols = WorkspaceGrid.ColumnDefinitions;
+        if (vm.IsSideBySide)
+        {
+            var ratio = vm.SideBySideSplitRatio ?? 0.5;
+            Set(rows[0], new GridLength(1, GridUnitType.Star), 0);
+            Set(rows[1], new GridLength(0), 0);
+            Set(rows[2], new GridLength(0), 0);
+            Set(cols[0], new GridLength(ratio, GridUnitType.Star), 360);
+            Set(cols[1], GridLength.Auto, 0);
+            Set(cols[2], new GridLength(1 - ratio, GridUnitType.Star), 360);
+            Place(ResponseSplitter, 0, 1);
+            Place(ResponsePane, 0, 2);
+            (ResponseSplitter.Width, ResponseSplitter.Height, ResponseSplitter.ResizeDirection) = (8, double.NaN, GridResizeDirection.Columns);
+        }
+        else
+        {
+            var request = vm.StackedSplitRatio ?? (vm.Response.HasResponse ? 0.5 : 2.0 / 3);
+            Set(cols[0], new GridLength(1, GridUnitType.Star), 0);
+            Set(cols[1], new GridLength(0), 0);
+            Set(cols[2], new GridLength(0), 0);
+            Set(rows[0], new GridLength(request, GridUnitType.Star), 120);
+            Set(rows[1], GridLength.Auto, 0);
+            Set(rows[2], new GridLength(1 - request, GridUnitType.Star), 120);
+            Place(ResponseSplitter, 1, 0);
+            Place(ResponsePane, 2, 0);
+            (ResponseSplitter.Width, ResponseSplitter.Height, ResponseSplitter.ResizeDirection) = (double.NaN, 8, GridResizeDirection.Rows);
+        }
+    }
+
+    static void Set(RowDefinition row, GridLength height, double min) => (row.Height, row.MinHeight) = (height, min);
+    static void Set(ColumnDefinition col, GridLength width, double min) => (col.Width, col.MinWidth) = (width, min);
+    static void Place(Control control, int row, int column) { Grid.SetRow(control, row); Grid.SetColumn(control, column); }
 }

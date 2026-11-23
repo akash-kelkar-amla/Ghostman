@@ -10,7 +10,7 @@ A Postman-style HTTP client for Windows, built with WPF on .NET 10, with an opti
 ```bash
 dotnet run --project src/Ghostman.App       # the app
 dotnet run --project src/Ghostman.Server    # the sharing / sync server (optional, see below)
-dotnet run --project src/Ghostman.Desktop   # the Avalonia spike: a demo window of the editors, any OS
+dotnet run --project src/Ghostman.Desktop   # the Avalonia version (in progress): close the WPF app first, both use the same data
 ```
 
 Build: `dotnet build`. Tests: `dotnet test`. The sharing server's PostgreSQL store is tested too when a test database is configured: a connection string in `GHOSTMAN_TEST_PG`, or in `%LOCALAPPDATA%\Ghostman\test-pg.txt` where environment variables cannot be set (rebuild after adding it); each test works in a schema of its own and drops it.
@@ -23,7 +23,7 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 - `src/Ghostman.Presentation` – view models, usable by any front end.
 - `src/Ghostman.App` – WPF views.
 - `src/Ghostman.Server` – the sharing / sync server (ASP.NET Core; PostgreSQL or a JSON file).
-- `src/Ghostman.Desktop` – the Avalonia front end (step 5.1 spike).
+- `src/Ghostman.Desktop` – the Avalonia front end: shell, themes and layout so far; features are being ported one at a time.
 - `tests/Ghostman.Core.Tests` – xUnit tests for Core and the server; run on Windows, macOS and Linux.
 - `tests/Ghostman.Presentation.Tests` – xUnit tests for view models; run on Windows, macOS and Linux.
 - `tests/Ghostman.Tests` – xUnit tests that need WPF; Windows only.

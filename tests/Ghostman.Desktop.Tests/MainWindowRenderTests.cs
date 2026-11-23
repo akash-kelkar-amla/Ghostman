@@ -27,12 +27,12 @@ public class MainWindowRenderTests
     public void Shown_window_templates_the_url_box_and_paints_its_variables()
     {
         Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
-        var window = new MainWindow();
+        var window = TestShell.NewWindow(out var vm);
         window.Show();
 
         var url = window.FindControl<VariableTextBox>("UrlBox")!;
         Assert.NotNull(url.Overlay);
-        Assert.Equal(window.Editor.Url, string.Concat(url.Overlay!.Inlines!.OfType<Run>().Select(r => r.Text)));
+        Assert.Equal(vm.Editor.Url, string.Concat(url.Overlay!.Inlines!.OfType<Run>().Select(r => r.Text)));
         Assert.Equal(ColourOf("VariableBrush", ThemeVariant.Light), FirstVariableRunColour(url));
         Assert.True(url.Bounds.Height > 0);
         window.Close();
@@ -41,11 +41,11 @@ public class MainWindowRenderTests
     [AvaloniaFact]
     public void Shown_window_templates_the_body_editor_and_shows_its_text()
     {
-        var window = new MainWindow();
+        var window = TestShell.NewWindow(out var vm);
         window.Show();
 
         var body = window.FindControl<CodeEditor>("RawBodyBox")!;
-        Assert.Equal(window.Editor.Body, body.Text);
+        Assert.Equal(vm.Editor.Body, body.Text);
         Assert.Contains(body.TextArea, body.GetVisualDescendants());
         Assert.True(body.TextArea.TextView.Bounds.Height > 0);
         window.Close();
@@ -55,7 +55,7 @@ public class MainWindowRenderTests
     public void Theme_switch_repaints_variables_and_editor_background()
     {
         Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
-        var window = new MainWindow();
+        var window = TestShell.NewWindow(out var vm);
         window.Show();
         var url = window.FindControl<VariableTextBox>("UrlBox")!;
         var body = window.FindControl<CodeEditor>("RawBodyBox")!;
@@ -74,7 +74,7 @@ public class VariableSuggestionPopupTests
     [AvaloniaFact]
     public void Typing_double_brace_in_shown_url_box_opens_a_styled_list_of_names()
     {
-        var window = new MainWindow();
+        var window = TestShell.NewWindow(out var vm);
         window.Show();
         var url = window.FindControl<VariableTextBox>("UrlBox")!;
         url.Focus();
@@ -101,7 +101,7 @@ public class VariableSuggestionCommitTests
     [AvaloniaFact]
     public void Committing_a_name_inserts_it_and_closes_the_list()
     {
-        var window = new MainWindow();
+        var window = TestShell.NewWindow(out var vm);
         window.Show();
         var url = window.FindControl<VariableTextBox>("UrlBox")!;
         url.Focus();
@@ -123,7 +123,7 @@ public class VariableTextBoxSelectionTests
     [AvaloniaFact]
     public void Selected_text_is_drawn_in_a_visible_brush_although_the_box_text_is_transparent()
     {
-        var window = new MainWindow();
+        var window = TestShell.NewWindow(out var vm);
         window.Show();
         var url = window.FindControl<VariableTextBox>("UrlBox")!;
         var presenter = url.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().Single();

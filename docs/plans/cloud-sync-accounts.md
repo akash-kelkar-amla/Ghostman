@@ -1,7 +1,7 @@
 # Plan: accounts, cloud sync and cross-platform
 
 Status (2026-11-23): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
-(spike 5.1 done; 5.2 is next). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+(5.1 and 5.2 done; 5.3 is next). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -240,6 +240,13 @@ brace matching, folding, search, variable completion) and an Avalonia `VariableT
 suggestions under the caret), checked in the real window on Windows and by 43 headless tests that run in the
 three-OS CI job. Answer to the spike's question: AvaloniaEdit is the editor package; no other is needed. ADR 0058
 lists four Avalonia pitfalls the spike hit, to apply in 5.2 and 5.3. Not checked: macOS and Linux by hand.
+
+5.2 is done (ADR 0059): the Avalonia shell opens the real profiles and data file (data lock shared with WPF, DPAPI
+key on Windows, session-only secrets elsewhere), with all seven themes as Avalonia theme variants, the sidebar /
+request / response layout stacked or side by side, placement and split remembered, autosave and a safe close.
+The request line and body editor work against the selected tab; every other region is a placeholder naming its
+5.3 PR. Sharing, sign-in, the account menu and the Edge fallback are off in Desktop until their own PRs. 5.3 also
+owns the macOS (Keychain) and Linux (libsecret) key stores (ADR 0031).
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the
 hosted service); phase 5 about 6 to 12 weeks (spike 5.1 found no blocker).
