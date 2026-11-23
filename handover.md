@@ -1,223 +1,227 @@
 # Ghostman – handover
 
-A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is
-deliberately not done yet. Written 2026-10-08 against `main` at `a9e0102` (PR #10 merged).
+A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged), plus the uncommitted step 5.1 spike
+on `feature/step-5-1-avalonia-editor-spike`.
 
-Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10** with **no NuGet packages in
-the app** (xUnit only in tests). 10 pull requests, 10 ADRs, 264 tests, ~2,600 lines of C# source and ~3,800 of tests.
+Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
+**ASP.NET Core** (PostgreSQL or a JSON file), and an **Avalonia** front end being started for macOS and Linux.
+58 ADRs, ~1,965 tests, ~17,000 lines of C# source and ~26,000 of tests.
+
+The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
+roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
 
 ---
 
 ## 1. Run, build, test
 
-Requirements: Windows 10/11, **.NET 10 SDK** (`global.json` pins SDK 10).
+Requirements: Windows 10/11 for the WPF app, **.NET 10 SDK** (`global.json` pins SDK 10).
 
 ```bash
-dotnet run --project src/Ghostman.App     # run the app
-dotnet build                              # build everything
-dotnet test                               # 264 tests, ~15 s
+dotnet run --project src/Ghostman.App       # the WPF app (Windows)
+dotnet run --project src/Ghostman.Desktop   # the Avalonia spike (any OS; demo window only)
+dotnet run --project src/Ghostman.Server    # the sharing / sync server
+dotnet build
+dotnet test                                 # all four test projects, ~3 min
 ```
 
-- **Close the running app before `dotnet build` / `dotnet test`**: the app locks `Ghostman.Core.dll` and the build
-  fails with MSB3021/MSB3027 ("locked by Ghostman").
-- User data: `%APPDATA%\Ghostman\data.json` (collections, environments, history, active environment). Delete it to
-  reset. It is saved when the main window closes.
+| Test project | Count (2026-11-23) | Runs on |
+|---|---|---|
+| `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 591 | Windows, Linux, macOS |
+| `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 37 | any (not yet in CI) |
+
+- **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
+- PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
+  `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
+  Each test uses its own schema and drops it.
+- **CI** (`.github/workflows/ci.yml`) runs Core + Presentation tests on three OSes and the WPF tests on Windows.
+  The Actions quota is exhausted until **1 Dec 2026**: merge on local `dotnet test`, cancel runs that start.
+- Real-window checks and manual runs: point `GHOSTMAN_DATA` (one data file, profiles off) or `GHOSTMAN_HOME`
+  (a scratch profile root) at a scratch folder so autosave never touches your own data. `GHOSTMAN_SHARING` points
+  at a `sharing.json`.
 
 ## 2. Solution layout
 
 ```
-Ghostman.sln
-src/Ghostman.Core   net10.0         UI-free logic, reusable by any front end (no WPF reference)
-  Models/           POCOs + the few that notify (see 4)      Http/        building, sending, formatting, JSON tree/colour tokens
-  Variables/        {{var}} resolution                       Postman/     collection import/export (v2.0/v2.1)
-  Storage/          IAppDataStore, JsonAppDataStore
-src/Ghostman.App    net10.0-windows WPF app, assembly "Ghostman"
-  Views/            XAML + view-only wiring                  ViewModels/  all UI logic, one per feature
-  Mvvm/             ObservableObject, RelayCommand(<T>), AsyncRelayCommand, attached behaviours, converter
-  App.xaml.cs       composition root (the only place that knows concrete types)
-tests/Ghostman.Tests  net10.0-windows xUnit (references both projects)
-docs/adr/           0001..0010 architecture decision records
-CLAUDE.md           working agreement (git rules, workflow)     README.md   user-facing feature list
+src/Ghostman.Core          net10.0  UI-free logic. Package: Jint (ADR 0035), nothing else.
+  Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/
+src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: CommunityToolkit.Mvvm (ADR 0045).
+src/Ghostman.App           net10.0-windows  WPF views, assembly "Ghostman". Packages: AvalonEdit, WebView2.
+  Views/  Mvvm/ (converters, behaviours, ThemeManager)  Themes/  Http/  Storage/  App.xaml.cs (composition root)
+src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server. Packages: JwtBearer, Npgsql.
+src/Ghostman.Desktop       net10.0  Avalonia front end (step 5.1 spike, uncommitted). Avalonia 11.2.5, AvaloniaEdit.
+tests/…                    see the table in section 1
+docs/adr/                  0001..0058 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/plans/                cloud-sync-accounts.md – the roadmap
+docs/legal/                terms of service and privacy policy (ADR 0052)
+qa/                        CHARTER.md, tools (ui.ps1, echo-server.ps1, issues.ps1), reports/ (git-ignored runs)
+.claude/agents/qa-engineer.md  the QA agent
 ```
 
-Rules of thumb (ADR 0001): logic goes in **Core** (or a ViewModel when it is purely UI state); one ViewModel per
-feature wired together in `MainViewModel`, which holds no feature logic itself; Views stay thin; depend on an
-interface (`IAppDataStore`) only at a boundary that does I/O.
+Rules of thumb (ADR 0001, 0032): logic goes in **Core**, UI state in a **view model** in Presentation (one per
+feature, wired in `MainViewModel`, which holds no feature logic). Views stay thin. Dialogs, file pickers and the
+clipboard reach view models as **delegates the window sets** (`Ask…`, `Confirm…`, `SetClipboardText`); tests set
+fakes. Depend on an interface only at an I/O boundary (`IAppDataStore`, `ISharingClient`, `ISharedStore`).
+New packages in `src` need an ADR.
 
 ## 3. How it fits together
 
-**Send path.** `RequestEditorViewModel` edits a *working copy* of a request (`RequestDef.Clone()`) →
-`MainViewModel.SendAsync(tab)` → `RequestExecutor.ExecuteAsync(request, selectedEnvironment)` →
-`RequestBuilder.Build` (variables, params, headers, auth, body) → `HttpClient` → `ResponseResult` (body kept **exactly
-as received**; failures are an error result, never an exception) → `tab.Response.Show(...)` → request cloned into
-history (cap 100). The response goes to the tab that sent it even if the user switched tabs meanwhile.
+**Send path.** `RequestEditorViewModel` edits a working copy (`RequestDef.Clone()`) → `MainViewModel.SendAsync(tab)`
+→ `ScriptedRequest` (collection, folder, then request pre-request scripts in Jint) → `RequestExecutor` →
+`RequestBuilder.Build` (variables from environment → collection → globals, params, headers, inherited auth, body)
+→ `HttpClient` (or the WebView2 fallback for Cloudflare challenges, ADR 0043) → `ResponseResult` (body kept exactly
+as received; failures are a result, never an exception) → post-response scripts and tests → the tab that sent it →
+history (the request as sent, cap 100).
 
-**Tabs.** `TabsViewModel` owns `RequestTabViewModel`s. Each tab bundles `Editor`, `Response`, `Origin` (the stored
-`RequestDef` it came from, or null), and its own `SendCommand`/`CloseCommand` (a slow send does not block other
-tabs). `MainViewModel.Editor`/`Response` forward to the selected tab so the XAML binds to one shared panel.
-Opening a stored request that is already open selects its tab; history opens always make a new tab; closing the last
-tab leaves a blank one. Closing must **move the selection before removing** the tab (TabControl throws otherwise).
+**Tabs.** `TabsViewModel` owns `RequestTabViewModel`s (editor, response, origin, own Send/Cancel). Open tabs, unsaved
+edits and window state are remembered (ADR 0011). Closing must move the selection before removing the tab.
 
-**Save.** `Save` overwrites a stored request silently (`Collections.Overwrite`, which keeps its saved responses);
-otherwise the Save dialog asks for name + collection (or a new collection). `Save as…` always asks. After saving,
-`tab.Origin` points at the stored copy.
+**Persistence (ADR 0022, 0028–0031).** `JsonAppDataStore` autosaves `data.json` a few seconds after a change through
+`SafeMove` (write, then atomic move with retry). The file carries a schema version; migrations run with a backup
+first and a newer file is refused. Every collection, environment, folder, request and saved response has a stable
+id; tabs and the active environment reference ids. Secrets (passwords, tokens, keys, secret variables) are
+encrypted with a key in `data.json.key` that only this Windows user can read (DPAPI). `DataLock` keeps one
+instance per data file.
 
-**Dialogs and OS services reach view models as delegates** set by the window (`MainWindow.xaml.cs`), never as WPF
-calls inside a view model: `MainViewModel.AskSaveTarget / AskFilePath / AskExportPath / AskRename / SetClipboardText`,
-`CollectionsViewModel.AskImportPath / AskExportPath / AskRename / ConfirmDeleteFolder / ConfirmDeleteCollection`,
-`EnvironmentsViewModel.EditRequested / ConfirmDelete`.
-Tests assign fakes. Per-tab objects get them through `MainViewModel.Wire(tab)`.
+**Profiles and accounts (ADR 0030, 0033, 0034).** `Profiles` + `accounts.json`: the local profile at the root, one
+folder per account under `accounts\<key>\`. Sign-in is generic OIDC with PKCE on a loopback port (`OidcSignIn`,
+ports `OidcSignIn.DefaultPorts`); the refresh token lives encrypted in `session.json` beside the data file.
+The account menu in the sidebar switches profile, adds an account and signs out (keep or remove the folder).
+Sharing is configured by `%APPDATA%\Ghostman\sharing.json`; without it the app contacts no server.
 
-**Context menus** are outside the visual tree, so each `TreeViewItem` carries the collections view model in its `Tag`
-and the menu binds through `PlacementTarget.Tag` (nested submenu items go via their parent `MenuItem.Tag`).
+**Sync (ADR 0020, 0049, 0053–0057).** Two engines in Core, one protocol (`/v1`, idempotent pushes with receipts,
+unknown fields kept):
+- `CollectionSync` – shared collections (requests, folders) between members; invites with Accept / Decline,
+  "changed by" marks, Keep mine / Take theirs.
+- `WorkspaceSync` – the signed-in user's **personal workspace** scope: collections, folders, requests,
+  environments and globals across their own devices. Secret values are blanked on the wire and kept per device.
+  Anti-wipe guard: an empty or quarantined local store never deletes server data. First sign-in asks merge /
+  replace / keep local (backup first). Conflicts cover every item kind and keep the losing version recoverable.
+  A pre-upload `TokenScanner` can warn about literal tokens before a push.
+- Both handle full resync after tombstone compaction, a restored (older) server, backoff on errors and 429s, the
+  server's kill switch (503) and minimum client version (426).
+`SharingViewModel` drives both on a 5 s timer and right after Save.
 
-**Empty states and onboarding hints.** Reusable zero-dependency empty state styles in `Themes/Styles.xaml` (`EmptyStatePanel`, `EmptyStateIcon`, `EmptyStateTitle`, `EmptyStateSubtitle`, `EmptyStateActions`) provide consistent onboarding placeholders:
-- Sidebar Collections (`CollectionsEmptyState` when count is 0 with "Create collection" and "Import..." buttons; `CollectionsFilterEmptyState` when filtering with 0 matches with "Clear filter" button).
-- Sidebar History (`HistoryEmptyState` with clock glyph and request history explanation).
-- Response Cookies (`CookiesEmptyState` with cookie/shield glyph and session lifecycle explanation).
-- Environments Dialog (`EnvironmentListEmptyHint` at the top of the environment list when empty; centered `EnvironmentEmptyState` when no environment is selected).
-- Variables Grid (`VariablesEmptyHint` watermark banner above the DataGrid explaining `{{variable_name}}` reference syntax when 0 variables exist).
-All placeholders layer over controls with `Visibility="Collapsed"` triggers (zero layout cost when populated), hit-test transparency for background passthrough, and native Windows glyph fonts (`Segoe Fluent Icons, Segoe MDL2 Assets`).
+**Server (ADR 0046, 0049–0053).** `ISharedStore` with `SharedStore` (JSON file) and `PgSharedStore` (PostgreSQL 16+,
+migrations under `Migrations/`, run at start-up). Issuer allow-list (`Auth:Issuers`), users keyed on issuer +
+subject. Quotas and caps, per-user rate limits, append-only audit table, logs without bodies, `GET /health`,
+`GET /v1/status`, kill switch, account export (`GET /v1/account/export`) and delete with ownership transfer
+(`DELETE /v1/account`). CLI: `backup <file>`, `restore <file>`, `compact-tombstones [--days n]`.
 
-## 4. Feature inventory (what is built)
+**Editors (ADR 0019, 0042).** Multi-line editors are AvalonEdit; colours come from Core / Presentation tokens
+(`JsonHighlighter`, `ScriptSyntax`, `ColouredText`) painted by a view-side `SpanColorizer`. Single-line fields with
+`{{variables}}` use the WPF `VariableTextBox`. The Avalonia spike ports both (ADR 0058).
 
-| Area | What it does | PR / ADR |
-|---|---|---|
-| Structure | Core library + MVVM app + xUnit; ADR habit | #1 / 0001 |
-| Build fix | `.gitignore` had a macOS `*.app` rule that matched the `Ghostman.App` folder (git is case-insensitive on Windows) and silently ignored new files; rule removed | #2 |
-| Request builder | method, URL, query params, headers (each row on/off; bulk edit toggle ADR 0039), auth: None / Bearer / Basic / API key (header or query), `{{variables}}` everywhere | initial, ADR 0039 |
-| Environments | edit dialog, active environment, unknown vars left as `{{name}}`; New > Environment in New dropdown; right-click context menu (Rename, Export, Delete with confirmation popup); import beside Globals button in a single line | initial, ADR 0006/0012/0038 |
-| Request tabs | many open requests, per-tab state, per-tab send, `+` / `×` | #3 / 0002 |
-| Save to collection | dialog (name, collection list, inline new collection), silent overwrite, `Save as…` | #4 / 0003 |
-| Saved responses | many per stored request, picker, rename, delete, opened request shows its latest; export body to a file | #5 / 0004 |
-| Postman import/export | v2.0/v2.1 in, v2.1 out; folders flattened to `Folder / Request`; inherited auth; examples ↔ saved responses; warnings for what is skipped; import never merges (`Name (2)`) | #6 / 0005 |
-| Manage collections | right-click: Rename, Duplicate (deep, with saved responses), Export (collection only), Move to, Delete (asks to type collection name to confirm); open tabs follow a rename | #7 / 0006, ADR 0038 |
-| Sort + filter | collection menu: sort requests by name A–Z/Z–A or method (persisted order); filter box above the tree (name contains, case-insensitive, hides empty collections, expands matches, count) | #7 / 0006, 0007 |
-| Body types | Raw, x-www-form-urlencoded, multipart form-data with file rows (Browse…, streamed from disk, MIME by extension); old data loads as Raw | #8 / 0008 |
-| Response viewer | Pretty / Raw / Tree (expand/collapse all, 5000-node cap), Copy, find in body (next/prev, wrap, count), export what is shown; fixes for wheel scrolling | #9 / 0009 |
-| Coloured JSON | Pretty is colour-coded in a RichTextBox; search match is a yellow background that scrolls into view; readable escapes; bodies > 200k chars fall back to a plain box | #10 / 0010 |
-| Bulk edit | Multi-line plain text editing (`key:value`) for Query Params and Headers; `//` comments disable rows; two-way sync with key-value grid; preserves descriptions | ADR 0039 |
-| Vertical layout optimization | Eliminates editor cramping at 820x520; replaces script banners with info tooltips; conditional Query Params header; adaptive 2:1 empty response split; MinHeight="80" on script/body editors; ScrollViewer fallback | QA-045, ADR 0040 |
+## 4. Feature inventory
 
-Everything above is also described for users in `README.md`.
+The user-facing list is in [`README.md`](README.md); the QA view, with Postman's behaviour as baseline, in
+[`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (params, headers, bulk edit, path variables,
+body types incl. multipart files, beautify), auth (inherit, bearer, basic, API key) with collection / folder
+inheritance, variable scopes with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
+alias, Chai assertions, CryptoJS), response viewer (pretty / raw / tree, find, saved responses), cookies (session),
+code generation, cURL paste, Postman collection and environment import / export, folders with drag and drop,
+history, settings, themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing,
+accounts and personal sync.
 
-## 5. Data model and persistence
+## 5. Data model – things that are easy to get wrong
 
-`AppData` → `Collections` (each `Requests`), `Envs`, `History`, `ActiveEnv`; serialized with `System.Text.Json`
-(indented) by `JsonAppDataStore`. A missing or corrupt file loads as empty data.
-
-`RequestDef`: `Name, Method, Url, Params, Headers, Body, BodyType (Raw|UrlEncoded|FormData), UrlEncodedFields,
-FormDataFields (FormField = KeyValue + IsFile), Auth (AuthDef), SavedResponses`.
-
-Things that are easy to get wrong:
-- **`RequestDef.Clone()` copies only the editable parts and drops `SavedResponses`.** Saved responses belong to the
-  *stored* request; `Collections.Overwrite` hands the stored list to the replacing copy; history entries, "Save as"
-  copies and tab working copies never carry them. `RequestDef.Duplicate()` / `Collection.Duplicate()` are the full deep
-  copies.
-- `Raw` is the first `BodyType` value on purpose: data saved before body types existed has no `BodyType` and must load
-  as Raw with its `Body`. Keep enum order stable (stored as strings, but defaults rely on the first value).
-- The response body is stored **as received** (saved responses and Postman examples too); views indent on demand.
-  Older saved data was already indented, and indenting indented JSON is a no-op.
-- `SavedAt` is UTC; shown with `.ToLocalTime()`.
-- Models that raise `PropertyChanged` (only these): `KeyValue` (all props), `FormField.IsFile`, `Collection.Name`,
-  `RequestDef.Name`, `SavedResponse.Name`, `JsonTreeNode.IsExpanded`. Everything else is a plain POCO.
+- `RequestDef.Clone()` copies only the editable parts and drops `SavedResponses`; `Duplicate()` is the deep copy.
+  `Collections.Overwrite` hands the stored responses to the replacing copy.
+- `Raw` must stay the first `BodyType` value: old data without `BodyType` loads as Raw.
+- Response bodies are stored as received; views indent on demand. `SavedAt` is UTC.
+- A sync item (`ISyncItem`: collection, folder, request, environment, globals) carries `Revision`, `SyncedHash` and
+  a content hash; it is dirty when the hash differs from `SyncedHash`. Secret variables never enter the hash or the
+  wire. Changing what goes into a content hash makes every item look dirty on every device – avoid.
+- Requests and folders keep unknown JSON properties (`[JsonExtensionData]`) and send them back unchanged.
+- A schema change needs a migration step in `DataMigrations` and a new corpus file in
+  `tests/Ghostman.Core.Tests/Corpus` (the corpus test opens every historical shape).
 
 ## 6. Testing – approach and gotchas
 
-- Core logic and view models are tested without a window. `tests/…/UiHarness.cs` shows the **real main window
-  off-screen** (`Left = -30000`, STA thread) for behaviour that needs WPF (colours, marks, scrolling, hit testing).
-- **Hit-test with `Window.InputHitTest`, never `VisualTreeHelper.HitTest`.** The latter ignores `Visibility` and
-  `IsHitTestVisible` and gave a false picture. Raise wheel events on what `InputHitTest` returns (tunnelling
-  `PreviewMouseWheel`, then bubbling `MouseWheel`), at a grid of points. This caught the real bug (below); hand-picked
-  targets hid it.
-- Tests that drive `MainViewModel` must **stay on one thread**: the tree binds to WPF default `CollectionView`s,
-  which throw if the source changes on another thread. `MainViewModelTests.SendOne` waits synchronously instead of
-  awaiting for that reason. In the app everything is on the UI thread.
-- Line endings: indented JSON uses the platform newline (CRLF on Windows); UI tests normalise before comparing.
-- Source files must be **UTF-8** (an en dash saved as cp1252 once made `README.md` invalid UTF-8).
-- UI Automation (used for manual smoke checks) finds controls by `AutomationId` = `x:Name`: `SendButton`, `StatusText`,
-  `NoticeText`, `FilterBox`, `FilterSummary`, `ClearFilterButton`, `ImportButton`,
-  `CollectionsNotice`, `TabStrip`, `NewTabButton`, `SaveAsButton`, `BodyTypePicker`, `FormDataGrid`, `UrlEncodedGrid`,
-  `RawBodyBox`, `ViewModePicker`, `CopyButton`, `SearchBox`, `SearchSummary`, `NextMatchButton`, `PreviousMatchButton`,
-  `ExpandAllButton`, `CollapseAllButton`, `ResponseBodyColoured`, `ResponseBody`, `ResponseTree`, `SavedResponsePicker`,
-  `RenameResponseButton`, `DeleteResponseButton`, `SaveResponseButton`, `ExportResponseButton`. The request URL box has
-  no id (it is the 3rd `Edit` after the filter and request-name boxes) – add one before relying on it.
-- The Windows file dialogs are not practical to automate; their callers are tested through the delegates.
+- Core logic and view models are tested without a window. `tests/Ghostman.Tests/UiHarness.cs` shows the real WPF
+  window off-screen (STA thread) for what needs WPF; `RealWindowChecks.cs` drives full workflows (its 5 MB
+  benchmark has relaxed limits for a busy machine).
+- Sync is tested by `SyncInvariantsTests` (the invariants in plan section 9) and a seeded multi-client
+  `SyncSimulator` with drop / duplicate / reorder / crash faults; `CanarySecretTests` proves a secret never
+  leaves the device; `PgSoakTests` runs many clients against PostgreSQL.
+- Hit-test with `Window.InputHitTest`, never `VisualTreeHelper.HitTest` (it ignores `Visibility` and
+  `IsHitTestVisible`).
+- Tests that drive `MainViewModel` stay on one thread: WPF `CollectionView`s throw on cross-thread changes.
+- Line endings: indented JSON uses CRLF on Windows; normalise before comparing. Source files must be UTF-8.
+- UI Automation finds controls by `AutomationId` = `x:Name`; `qa/tools/ui.ps1` wraps it (`Dump-Ui` lists them).
+- Avalonia tests use `Avalonia.Headless.XUnit` (`[AvaloniaFact]`), no real window.
 
 ## 7. Working agreement (from `CLAUDE.md`)
 
-- **Never commit or push to `main`** unless explicitly asked. Work on `feature/<topic>`, reach `main` through a PR;
-  the owner merges (an automatic merge was blocked by the permission classifier, so Claude does not merge).
-- Per change: architecture decision → ADR in `docs/adr/` (`/senior-architect`), implement small (`/ponytail:ponytail`),
-  tests with xUnit (`/csharp-xunit`), WPF/XAML changes via `/wpf-best-practices`. `/senior-qa` and `/senior-frontend`
-  were replaced because they target React; `csharp-xunit` and `wpf-best-practices` were installed from GitHub into
-  `~/.claude/skills`.
-- A PR is ready when `dotnet test` passes **and the real window was exercised**.
-- After a merge: pull `main`, delete the feature branch (local and remote). One stale local branch,
-  `feature/response-viewer`, is merged and can be deleted.
+- Never commit or push to `main` unless explicitly asked; work on `feature/<topic>` and merge through a PR.
+- Per change: ADR for architecture decisions (`/senior-architect`), smallest working change (`/ponytail:ponytail`),
+  xUnit tests in the matching test project (`/csharp-xunit`), WPF / XAML via `/wpf-best-practices`.
+  A PR is ready when `dotnet test` passes **and the real window was exercised**.
+- Release or big batch: run the `qa-engineer` agent against `qa/CHARTER.md`; keep the charter current.
+  The last QA run was 2026-11-13, before phases 3 and 4 – one is due.
 
 ## 8. Lessons from the build (read before touching the same areas)
 
-1. **The response tree "ignored the wheel" because an empty `TextBlock` ("not JSON" message) was stacked over the
-   whole tree** and swallowed every click and notch (PR #9 follow-up). Anything overlaid on a control needs
-   `IsHitTestVisible="False"`. `ScrollBehavior.WheelScrolls` also covers the tree's border/blank space.
-2. **A `TextBox` cannot colour or mark text**, and its inactive selection is a faint, unstyleable system colour that
-   only shows when the box is unfocused – exactly when the find box has focus. The rich view marks matches with a
-   background on runs instead (`ColouredTextBehavior`), re-splitting only touched segments.
-3. Minified JSON is one long line: text views **wrap**, otherwise the wheel has nothing to scroll.
-4. `TabControl` throws when its selected tab is removed – change selection first (`TabsViewModel.Close`).
-5. `await` after a send continues on the UI thread in the app but not in tests – see §6.
-6. `System.Text.Json`'s default encoder writes `"` and `é`; pretty output and the JSON tree use
-   `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` (safe: the text goes to WPF controls, never HTML).
-7. The upload file streams are owned by the request message: `RequestExecutor` disposes it (`using var message`) and
-   `RequestBuilder` disposes a half-built form when a later file fails to open, so no file stays locked.
-8. A broad `git checkout -- .` once discarded uncommitted work; restore single files explicitly.
-9. **`ScrollViewer` measures children with infinite vertical height.** If an inner multi-line text editor or nested
-   tab control relies on default auto-sizing inside a `ScrollViewer`, it measures to all lines of text and removes its
-   internal scrollbars. Binding `Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"`
-   combined with `MinHeight="80"` (or `120`) ensures the control fits the available viewport and exercises its internal
-   scrolling at standard sizes, while enabling outer scrolling when the viewport drops below usable limits (ADR 0040).
+1. Anything overlaid on a control needs `IsHitTestVisible="False"` – an empty overlay once swallowed every
+   wheel notch of the response tree.
+2. `TabControl` throws when its selected tab is removed – change the selection first.
+3. `ScrollViewer` measures children with infinite height: an editor inside one needs a bound `Height` plus
+   `MinHeight` or it loses its own scrollbars (ADR 0040).
+4. `await` after a send continues on the UI thread in the app but not in tests.
+5. Upload file streams are owned by the request message; dispose it so files are not left locked.
+6. A broad `git checkout -- .` once discarded uncommitted work; restore single files explicitly.
+7. A single `SavedResponse` written by commit `f9e285a` is lost by every later version – recorded in
+   `DataCorpusTests.KnownLosses` (ADR 0028).
+8. Saves on Windows can fail transiently (antivirus, indexer): `SafeMove` retries the final move.
 
-## 9. Known limitations and deliberate omissions
+## 9. What is left
 
-- **Postman:** environments and collection variables are not imported/exported (collection variables are only
-  reported as a warning); binary-file and GraphQL bodies, OAuth/other auth types and scripts are skipped (reported);
-  folders are flattened; response time/size and file paths are not portable across machines.
-- **Bodies:** one file per form-data field; raw body language is guessed from content (JSON / text).
-- **Responses:** no cap on saved-response size (large bodies bloat `data.json`); no image/HTML preview; rich/colour
-  view only up to 200,000 characters; pretty-printing re-runs on each view/response change; tree capped at 5000 nodes;
-  no search inside the tree; colours are a fixed light palette (no dark mode).
-- **UI state is not remembered** between sessions: open tabs, filter text, view mode, window size/position
-  (the active environment *is* saved). Closing a tab with unsaved edits does not prompt.
-- **Collections:** no permanent per-collection sort mode, no
-  duplicate-name checks on rename, right-clicking a request also opens it in a tab.
-- **Not started:** OAuth2, GraphQL, WebSocket,
-  cloud sync, multipart streaming progress, request history search.
-- Windows only. `HttpClient` timeout is 60 s (set in `App.xaml.cs`).
+Status against the plan (details and ADR links in `docs/plans/cloud-sync-accounts.md`):
 
-## 10. Suggested next steps (not committed to)
+**Step 5.1 (in progress, uncommitted).** Spike builds, its 37 tests and the full suite pass. Before the PR: a
+manual run of the Avalonia window, add `Ghostman.Desktop.Tests` to CI, commit, PR.
 
-1. **Remember UI state** (open tabs, filter, view mode, window geometry) + unsaved-edit prompt on tab close – small,
-   removes the most visible rough edge.
-2. **Environments import/export + collection variables → environment** (finishes Postman parity).
-3. **Dark theme** (needs a second palette for `ColouredTextBehavior`, and styles).
-4. **[Completed - ADR 0035] Scripts / tests / chained variables** (Pre-request and Post-response JavaScript powered by Jint, gm APIs, assertions, CryptoJS).
-5. Response extras: image/HTML preview, search in tree, size cap for saved responses.
+**Phase 5 (cross-platform), not started beyond 5.1:** 5.2 Avalonia shell, themes and main layout; 5.3 one feature per
+PR against the charter; 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
+packaging, signing, notarisation, updates; 5.6 retire WPF.
 
-## 11. Where to look for…
+**Open from earlier phases:**
+- **Phase 4 is not reachable in full from the WPF window.** The window never sets
+  `SharingViewModel.AskFirstSyncAction` (so a first sign-in with data on both sides always merges, without asking)
+  or `AskTokenLeakWarning` (so the token scan never runs), and nothing shows `RecoverableVersions` or offers
+  `RestoreVersion`. These need small dialogs / a list in `MainWindow`.
+- **Phase 4 rollout:** the plan says behind a flag, two weeks of dogfood, opt-in beta. There is no flag: personal
+  sync starts for anyone signed in with a `sharing.json`.
+- **2.3 (c) "Sign out everywhere":** not built; needs the broker's management credentials on the server.
+- **2.4 built-in service address:** not built; `sharing.json` is still required.
+- **2.1 loopback-port check** against the real Auth0 tenant: not run (tenant not confirmed to exist).
+- **3.1 step 3, import command for a JSON store into PostgreSQL:** not built (server CLI has backup, restore,
+  compact-tombstones only).
+- **Before real users:** security review, issuer host name (Q8), hosting region in the privacy policy (Q3),
+  a QA agent pass over sync and accounts.
+
+**Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
+field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
+Product gaps vs Postman: OAuth 1/2 and other auth types, GraphQL / binary bodies, collection runner, mock server,
+WebSocket / gRPC, persistent cookies, response preview, proxy settings, `gm.sendRequest`.
+
+## 10. Where to look for…
 
 | I want to change… | Start here |
 |---|---|
 | how a request is turned into HTTP | `Core/Http/RequestBuilder.cs`, `RequestExecutor.cs` |
-| `{{variable}}` rules | `Core/Variables/VariableResolver.cs` |
-| what is persisted | `Core/Models/*`, `Core/Storage/JsonAppDataStore.cs` |
-| Postman mapping | `Core/Postman/PostmanImporter.cs`, `PostmanExporter.cs` |
-| response views / search / copy | `App/ViewModels/ResponseViewModel.cs` |
-| colours and match marking | `Core/Http/JsonHighlighter.cs`, `App/Mvvm/ColouredTextBehavior.cs` |
-| JSON tree | `Core/Http/JsonTreeBuilder.cs`, `JsonTreeNode.cs` |
-| tabs and which request a tab saves to | `TabsViewModel.cs`, `RequestTabViewModel.cs`, `MainViewModel.Save*` |
-| collections tree (rename/move/sort/filter/import) | `CollectionsViewModel.cs` + the tree in `MainWindow.xaml` |
-| body type editors | `RequestEditorViewModel.cs`, Body tab in `MainWindow.xaml` |
-| bulk edit for params and headers | `Core/Http/BulkEdit.cs`, `Presentation/ViewModels/RequestEditorViewModel.cs` |
-| the one big layout | `Views/MainWindow.xaml` (sidebar left; request + response right) |
-| why something is the way it is | `docs/adr/` (one file per decision) |
+| scripts and tests | `Core/Scripting/ScriptRunner.cs`, `ScriptedRequest.cs` |
+| `{{variable}}` rules and scopes | `Core/Variables/VariableResolver.cs`, `VariableScope.cs` |
+| what is persisted, migrations, secrets | `Core/Models/*`, `Core/Storage/JsonAppDataStore.cs`, `DataMigrations.cs`, `Secrets.cs` |
+| profiles, accounts, sign-in | `Core/Storage/Profiles.cs`, `Core/Sharing/OidcSignIn.cs`, `Presentation/ViewModels/AccountViewModel.cs` |
+| sync engines | `Core/Sharing/CollectionSync.cs`, `WorkspaceSync.cs`, `HttpSharingClient.cs` |
+| sync UI, conflicts, status | `Presentation/ViewModels/SharingViewModel.cs`, sync strip in `App/Views/MainWindow.xaml` |
+| the server | `Server/ServerApp.cs` (routes), `PgSharedStore.cs`, `SharedStore.cs`, `Program.cs` (CLI) |
+| Postman mapping | `Core/Postman/*` |
+| response views | `Presentation/ViewModels/ResponseViewModel.cs` |
+| editors and colours | `Core/Http/JsonHighlighter.cs`, `Core/Scripting/ScriptSyntax.cs`, `App/Views/SpanColorizer.cs` |
+| the Avalonia port | `src/Ghostman.Desktop`, ADR 0058 |
+| the main layout | `App/Views/MainWindow.xaml` |
+| why something is the way it is | `docs/adr/` |

@@ -1,6 +1,6 @@
 # ADR 0027: Direction for accounts, cloud sync and cross-platform
 
-Status: proposed (planning only; no code yet)
+Status: accepted (the owner's decisions; delivered through `docs/plans/cloud-sync-accounts.md`, phases 0 to 4 built by 2026-11-21, phase 5 started)
 
 ## Context
 Ghostman is a Windows WPF app whose data lives in one local `data.json`. Sharing (ADR 0020) already gives it Entra
