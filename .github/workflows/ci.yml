@@ -27,6 +27,7 @@ jobs:
           global-json-file: global.json
       - run: dotnet test tests/Ghostman.Core.Tests
       - run: dotnet test tests/Ghostman.Presentation.Tests
+      - run: dotnet test tests/Ghostman.Desktop.Tests
 
   windows-app:
     name: WPF app and view models

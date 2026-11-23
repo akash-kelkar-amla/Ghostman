@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="using:Ghostman.Desktop.Views"
+        xmlns:local="using:Ghostman.Desktop.Views"
+        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="700"
+        x:Class="Ghostman.Desktop.Views.MainWindow"
+        x:DataType="local:MainWindow"
+        Title="Ghostman Desktop - Avalonia Editor Spike (ADR 0058)"
+        Background="{DynamicResource WindowBackground}"
+        Width="1000" Height="750">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16">
+        <!-- Top Toolbar: Theme & Info -->
+        <Border Grid.Row="0" Margin="0,0,0,12" Padding="10" Background="{DynamicResource SurfaceBrush}" CornerRadius="6">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="Avalonia Spike Shell (ADR 0058)" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="•" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Environment: Development" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Right" Name="ThemeToggleBtn" Content="Toggle Theme (Light / Dark)" Click="OnThemeToggleClicked" />
+            </DockPanel>
+        </Border>
+
+        <!-- Request Method & URL with VariableTextBox -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,0,0,10">
+            <ComboBox Grid.Column="0" ItemsSource="{Binding Editor.Methods}" SelectedItem="{Binding Editor.Method}" Margin="0,0,8,0" Width="100" />
+            <views:VariableTextBox Grid.Column="1"
+                                   Name="UrlBox"
+                                   Text="{Binding Editor.Url}"
+                                   Watermark="Enter request URL with {{variables}}" />
+        </Grid>
+
+        <!-- Auth Header / Token with VariableTextBox -->
+        <Grid Grid.Row="2" ColumnDefinitions="140,*" Margin="0,0,0,14">
+            <TextBlock Grid.Column="0" Text="Bearer Token:" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+            <views:VariableTextBox Grid.Column="1"
+                                   Name="AuthTokenBox"
+                                   Text="{Binding Editor.Auth.Token}"
+                                   Watermark="Bearer token with {{token}}" />
+        </Grid>
+
+        <!-- Multi-line Code Editors Tabs (JSON Body & JS Scripts) -->
+        <TabControl Grid.Row="3">
+            <TabItem Header="Body (JSON)">
+                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                    <views:CodeEditor Name="RawBodyBox"
+                                      TextBinding="{Binding Editor.Body}"
+                                      ColouredText="{Binding Editor.BodyColoured}"
+                                      EnableVariableCompletion="True"
+                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace"
+                                      FontSize="13" />
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Pre-request Script (JS)">
+                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                    <views:CodeEditor Name="PreRequestScriptBox"
+                                      TextBinding="{Binding Editor.PreRequestScript}"
+                                      ColouredText="{Binding Editor.PreRequestScriptColoured}"
+                                      EnableVariableCompletion="True"
+                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace"
+                                      FontSize="13" />
+                </Border>
+            </TabItem>
+
+            <TabItem Header="Post-response Script (JS)">
+                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                    <views:CodeEditor Name="PostResponseScriptBox"
+                                      TextBinding="{Binding Editor.PostResponseScript}"
+                                      ColouredText="{Binding Editor.PostResponseScriptColoured}"
+                                      EnableVariableCompletion="True"
+                                      FontFamily="Cascadia Mono, Consolas, Courier New, monospace"
+                                      FontSize="13" />
+                </Border>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

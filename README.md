@@ -91,7 +91,7 @@ Setup needs an OpenID Connect sign-in service and a server. With a Microsoft Ent
 - **Status** under the account menu: Syncing..., Synced <time>, Offline (retrying in Ns) with growing waits, the number of conflicts to resolve, or a maintenance / update-required message from the server. Local work goes on as normal in every state.
 - **Conflicts** (an item changed on two devices) are listed with **Keep mine** / **Take theirs**; a backup is taken before either.
 
-If `dotnet restore` fails on an unreachable private NuGet feed, restore with `--source https://api.nuget.org/v3/index.json`.
+The repository's `nuget.config` restores from nuget.org only, so a private feed configured on your machine is not used.
 
 ## Data
 Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. The file carries a data version: when a newer Ghostman upgrades it, the original is first kept as `data.json.v<old>.<time>.bak` (the five newest are kept), and a file written by a newer Ghostman is refused and left untouched rather than read (ADR 0028). Passwords, tokens, API keys and secret variable values are saved encrypted with a key kept in `data.json.key`, which only your Windows account on this machine can read; a data file copied elsewhere opens without them (ADR 0031). Only one Ghostman works on a data file at a time: a second one started on the same file says so and exits (ADR 0030). Delete the file to reset.

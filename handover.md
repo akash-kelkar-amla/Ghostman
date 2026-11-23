@@ -1,12 +1,12 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged), plus the uncommitted step 5.1 spike
-on `feature/step-5-1-avalonia-editor-spike`.
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); updated the same day for step 5.1
+(the Avalonia spike).
 
 Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
 **ASP.NET Core** (PostgreSQL or a JSON file), and an **Avalonia** front end being started for macOS and Linux.
-58 ADRs, ~1,965 tests, ~17,000 lines of C# source and ~26,000 of tests.
+58 ADRs, ~1,970 tests, ~17,000 lines of C# source and ~26,000 of tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -19,7 +19,7 @@ Requirements: Windows 10/11 for the WPF app, **.NET 10 SDK** (`global.json` pins
 
 ```bash
 dotnet run --project src/Ghostman.App       # the WPF app (Windows)
-dotnet run --project src/Ghostman.Desktop   # the Avalonia spike (any OS; demo window only)
+dotnet run --project src/Ghostman.Desktop   # the Avalonia spike (any OS; a demo window of the editors)
 dotnet run --project src/Ghostman.Server    # the sharing / sync server
 dotnet build
 dotnet test                                 # all four test projects, ~3 min
@@ -30,13 +30,13 @@ dotnet test                                 # all four test projects, ~3 min
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 591 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 37 | any (not yet in CI) |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 43 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
   `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
   Each test uses its own schema and drops it.
-- **CI** (`.github/workflows/ci.yml`) runs Core + Presentation tests on three OSes and the WPF tests on Windows.
+- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests on three OSes and the WPF tests on Windows.
   The Actions quota is exhausted until **1 Dec 2026**: merge on local `dotnet test`, cancel runs that start.
 - Real-window checks and manual runs: point `GHOSTMAN_DATA` (one data file, profiles off) or `GHOSTMAN_HOME`
   (a scratch profile root) at a scratch folder so autosave never touches your own data. `GHOSTMAN_SHARING` points
@@ -51,7 +51,7 @@ src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: Communi
 src/Ghostman.App           net10.0-windows  WPF views, assembly "Ghostman". Packages: AvalonEdit, WebView2.
   Views/  Mvvm/ (converters, behaviours, ThemeManager)  Themes/  Http/  Storage/  App.xaml.cs (composition root)
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server. Packages: JwtBearer, Npgsql.
-src/Ghostman.Desktop       net10.0  Avalonia front end (step 5.1 spike, uncommitted). Avalonia 11.2.5, AvaloniaEdit.
+src/Ghostman.Desktop       net10.0  Avalonia front end (step 5.1 spike: editors and demo window). Avalonia 11.3.23, AvaloniaEdit 11.4.1.
 tests/…                    see the table in section 1
 docs/adr/                  0001..0058 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/plans/                cloud-sync-accounts.md – the roadmap
@@ -151,7 +151,8 @@ accounts and personal sync.
 - Tests that drive `MainViewModel` stay on one thread: WPF `CollectionView`s throw on cross-thread changes.
 - Line endings: indented JSON uses CRLF on Windows; normalise before comparing. Source files must be UTF-8.
 - UI Automation finds controls by `AutomationId` = `x:Name`; `qa/tools/ui.ps1` wraps it (`Dump-Ui` lists them).
-- Avalonia tests use `Avalonia.Headless.XUnit` (`[AvaloniaFact]`), no real window.
+- Avalonia tests use `Avalonia.Headless.XUnit` (`[AvaloniaFact]`). **Show the window** (`window.Show()`) and assert on
+  what is drawn: tests that only constructed controls passed while the real window was blank (ADR 0058, lessons).
 
 ## 7. Working agreement (from `CLAUDE.md`)
 
@@ -175,15 +176,17 @@ accounts and personal sync.
 7. A single `SavedResponse` written by commit `f9e285a` is lost by every later version – recorded in
    `DataCorpusTests.KnownLosses` (ADR 0028).
 8. Saves on Windows can fail transiently (antivirus, indexer): `SafeMove` retries the final move.
+9. Avalonia: a subclassed templated control needs `StyleKeyOverride`, a popup made in code needs to be a logical
+   child, and theme brushes must be looked up with the theme variant and re-applied on a theme switch (ADR 0058).
 
 ## 9. What is left
 
 Status against the plan (details and ADR links in `docs/plans/cloud-sync-accounts.md`):
 
-**Step 5.1 (in progress, uncommitted).** Spike builds, its 37 tests and the full suite pass. Before the PR: a
-manual run of the Avalonia window, add `Ghostman.Desktop.Tests` to CI, commit, PR.
+**Step 5.1 is done** (ADR 0058): AvaloniaEdit is the editor package; `CodeEditor` and `VariableTextBox` work in the
+real window on Windows. Not checked: macOS / Linux by hand, the Ctrl+F search panel, screen-reader names.
 
-**Phase 5 (cross-platform), not started beyond 5.1:** 5.2 Avalonia shell, themes and main layout; 5.3 one feature per
+**Phase 5 (cross-platform), next is 5.2:** 5.2 Avalonia shell, themes and main layout; 5.3 one feature per
 PR against the charter; 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
