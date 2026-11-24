@@ -60,6 +60,7 @@ public partial class MainWindow : Window
         WireResponse();
         WireCollections();
         WireEnvironments();
+        WireSharing();
 
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
 

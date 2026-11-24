@@ -113,3 +113,24 @@ nested message loop to fake a blocking dialog is fragile across platforms. The A
 tabs: `ForceCloseCommand` on that tab). Questions asked together (Close All with several unsaved tabs) are shown one
 after another. Presentation stays unchanged; each 5.3 port that wires such a delegate uses this pattern and tests it
 by answering the dialog in a shown window (`TabStripTests`).
+
+## Amendment 2 (2026-11-24): questions in the middle of an async flow are async
+Amendment 1 re-runs the command once the user has answered. That does not work when the question comes in the middle
+of a longer flow: `AccountViewModel` asks "copy your local data or start empty?" after the browser sign-in has
+finished, and "keep or remove this account's data?" / "remove with unsynced changes?" inside sign-out. Re-running
+would open the browser and sign in again.
+
+Options weighed:
+- **Async delegates in Presentation** (chosen). `AskCopyLocal`, `AskKeep`, `ConfirmRemove`, `AskExportAccountPath`
+  and `ConfirmDeleteAccount` become `Func<…, Task<…>>`; `AccountViewModel.SignedIn` and `SharingViewModel.SignedIn`
+  return `Task<bool>`. The precedent is already there: `SharingViewModel.AskFirstSyncAction` and
+  `AskTokenLeakWarning` are async. WPF wraps its blocking `MessageBox` in `Task.FromResult`, so its behaviour is
+  unchanged.
+- A nested dispatcher loop in Avalonia to block: rejected. The 5 s sync timer and the autosave keep ticking while
+  the question is open and could re-enter sign-in; it is the fragility amendment 1 avoids.
+- Asking "copy or start empty" before the sign-in: rejected. It would ask even when the account already has a folder
+  on this device, before anyone knows which account it is.
+
+Rule from now on: a question asked in the middle of an async flow is an async delegate in the view model; a question
+that guards a single command keeps the re-run pattern of amendment 1. Tests: `AccountViewModelTests` (Presentation)
+with the async delegates; the Avalonia dialogs in the sharing and account port's headless tests.

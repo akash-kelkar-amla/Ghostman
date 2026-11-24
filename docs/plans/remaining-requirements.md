@@ -106,7 +106,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 |---|---|---|
 | RQ-5.3.7.1 | Ctrl+Enter, Esc (cancel), Ctrl+S, Ctrl+Shift+S, Ctrl+T, Ctrl+W, Ctrl+Alt+W, Ctrl+L work as in WPF; on macOS Cmd replaces Ctrl. | Must |
 
-### 3.8 Sharing and account (charter areas 13, 17)
+### 3.8 Sharing and account (charter areas 13, 17) – DONE except RQ-5.3.8.3 (ADR 0059 amendment 2)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.8.1 | Account menu: switch profile, add account (OIDC sign-in in the system browser), sign out (keep / remove). | Must |

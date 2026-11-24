@@ -40,20 +40,23 @@ public class AccountViewModel
         DeleteAccountCommand = new(DeleteAccount, () => current != null);
     }
 
+    // The questions are async (ADR 0059, amendment 2): they come in the middle of a sign-in or sign-out, which a front end
+    // whose dialogs do not block (Avalonia) cannot answer by running the command again.
+
     /// <summary>On an account's first sign-in on this device: start with a copy of the local data (true), empty (false), or cancel (null). Set by the view.</summary>
-    public Func<bool?> AskCopyLocal { get; set; } = () => false;
+    public Func<Task<bool?>> AskCopyLocal { get; set; } = () => Task.FromResult<bool?>(false);
 
     /// <summary>Signing out: keep this account's data on this device (true), remove it (false), or cancel (null). Set by the view.</summary>
-    public Func<bool?> AskKeep { get; set; } = () => null;
+    public Func<Task<bool?>> AskKeep { get; set; } = () => Task.FromResult<bool?>(null);
 
     /// <summary>Removing an account's data with this many changes not yet synced: go ahead (true) or not. Set by the view.</summary>
-    public Func<int, bool> ConfirmRemove { get; set; } = _ => false;
+    public Func<int, Task<bool>> ConfirmRemove { get; set; } = _ => Task.FromResult(false);
 
     /// <summary>Picks a file path to save the exported account data. Null/empty cancels. Set by the view.</summary>
-    public Func<string?> AskExportAccountPath { get; set; } = () => null;
+    public Func<Task<string?>> AskExportAccountPath { get; set; } = () => Task.FromResult<string?>(null);
 
     /// <summary>Confirms deleting the account permanently from the server and this computer. Set by the view.</summary>
-    public Func<bool> ConfirmDeleteAccount { get; set; } = () => false;
+    public Func<Task<bool>> ConfirmDeleteAccount { get; set; } = () => Task.FromResult(false);
 
     /// <summary>Changes made here that the server does not have yet. Set by <see cref="MainViewModel"/>.</summary>
     public Func<int> CountUnsynced { get; set; } = () => 0;
@@ -86,7 +89,7 @@ public class AccountViewModel
     /// Called after this profile's sign-in. Returns true when this window is done with it: the app is restarting on the
     /// account's profile, or the user cancelled. False when the sign-in belongs here (the same account signed in again).
     /// </summary>
-    public bool SignedIn() => MoveTo(signIn);
+    public Task<bool> SignedIn() => MoveTo(signIn);
 
     // Switch account (ADR 0034, point 10): unsaved tab edits are saved by the close that restarts.
     Task Switch(AccountChoice choice)
@@ -104,7 +107,7 @@ public class AccountViewModel
         try
         {
             await other.SignInAsync();
-            MoveTo(other);
+            await MoveTo(other);
         }
         catch (Exception e) when (e is SignInFailedException or HttpRequestException or IOException or UnauthorizedAccessException)
         {
@@ -113,7 +116,7 @@ public class AccountViewModel
         }
     }
 
-    bool MoveTo(ISignIn who)
+    async Task<bool> MoveTo(ISignIn who)
     {
         if (who.Subject is not { } subject)
         {
@@ -126,7 +129,7 @@ public class AccountViewModel
         var copy = false;
         if (!profiles.Exists(key))
         {
-            if (AskCopyLocal() is not { } answer) { who.SignOut(); return true; }
+            if (await AskCopyLocal() is not { } answer) { who.SignOut(); return true; }
             copy = answer;
         }
         profiles.Enter(new(key, who.Issuer, who.Account ?? subject), copy);
@@ -139,8 +142,8 @@ public class AccountViewModel
     // Sign out (ADR 0034, point 9): keep or remove this account's data, revoke at the issuer, restart on the local profile.
     async Task SignOut()
     {
-        if (AskKeep() is not { } keep) return;
-        if (!keep && CountUnsynced() is var unsynced and > 0 && !ConfirmRemove(unsynced)) return;
+        if (await AskKeep() is not { } keep) return;
+        if (!keep && CountUnsynced() is var unsynced and > 0 && !await ConfirmRemove(unsynced)) return;
         await signIn.SignOutAsync();
         profiles.Leave(current!, remove: !keep);
         Restart();
@@ -149,7 +152,7 @@ public class AccountViewModel
     async Task ExportAccount()
     {
         if (client == null || current == null) return;
-        var path = AskExportAccountPath();
+        var path = await AskExportAccountPath();
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
@@ -166,7 +169,7 @@ public class AccountViewModel
     async Task DeleteAccount()
     {
         if (current == null) return;
-        if (!ConfirmDeleteAccount()) return;
+        if (!await ConfirmDeleteAccount()) return;
         try
         {
             if (client != null) await client.DeleteAccountAsync();

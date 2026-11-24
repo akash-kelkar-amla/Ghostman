@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Ghostman.Core.Http;
+using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Desktop.Storage;
 using Ghostman.ViewModels;
@@ -6,9 +8,9 @@ using Ghostman.ViewModels;
 namespace Ghostman.Desktop;
 
 /// <summary>
-/// The composition root (ADR 0059), mirroring Ghostman.App's: the same profiles, data lock and data file as the WPF
-/// app, so the two front ends read the same data (never at the same time). Sharing, sign-in and the account menu
-/// stay off until their 5.3 feature PR: nothing here syncs or touches session.json.
+/// The composition root (ADR 0059), mirroring Ghostman.App's: the same profiles, data lock, data file, sign-in and
+/// sharing as the WPF app, so the two front ends read the same data (never at the same time). Sharing stays off
+/// without a sharing.json, as in WPF.
 /// </summary>
 public sealed class Shell : IDisposable
 {
@@ -22,14 +24,18 @@ public sealed class Shell : IDisposable
     /// <summary>
     /// Opens the data file: <paramref name="dataPath"/> when given, else GHOSTMAN_DATA (one file, profiles off), else
     /// the open profile's (ADR 0034). Null when another Ghostman holds it; <paramref name="lockedPath"/> then names it.
+    /// <paramref name="sharingConfig"/> overrides where sharing.json is read (tests); null reads the default place.
     /// </summary>
-    public static Shell? Open(string? dataPath, out string lockedPath)
+    public static Shell? Open(string? dataPath, out string lockedPath, string? sharingConfig = null)
     {
+        Profiles? profiles = null;
+        string? profile = null;
         if (dataPath == null)
         {
-            var profiles = Environment.GetEnvironmentVariable("GHOSTMAN_DATA") is { Length: > 0 } ? null : new Profiles(Profiles.DefaultRoot);
+            profiles = Environment.GetEnvironmentVariable("GHOSTMAN_DATA") is { Length: > 0 } ? null : new Profiles(Profiles.DefaultRoot);
             profiles?.RemoveMarked(); // accounts signed out with "remove" go before anything is opened (ADR 0034, point 9)
-            dataPath = profiles?.DataPath(profiles.Open) ?? JsonAppDataStore.DefaultPath;
+            profile = profiles?.Open;
+            dataPath = profiles?.DataPath(profile) ?? JsonAppDataStore.DefaultPath;
         }
         lockedPath = dataPath;
 
@@ -37,10 +43,37 @@ public sealed class Shell : IDisposable
 
         // Without the key a secret reads as empty and the next save would drop it, so Windows always uses DPAPI.
         // Elsewhere there is no store yet: secrets live for the session only and the store says so (ADR 0031).
-        IDeviceKeyStore keys = OperatingSystem.IsWindows() ? new DpapiKeyStore(dataPath + ".key") : DeviceKeys.None;
+        IDeviceKeyStore KeysFor(string path) => OperatingSystem.IsWindows() ? new DpapiKeyStore(path) : DeviceKeys.None;
+        var keys = KeysFor(dataPath + ".key");
+
+        // The sign-in is remembered next to the data it belongs to; the local profile is never signed in, and a
+        // session left there is dropped (ADR 0034, point 1 and amendment point 3).
+        string? session = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "session.json");
+        if (profiles != null && profile == null)
+        {
+            try { File.Delete(session); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            session = null;
+        }
+
+        // Sharing is optional: without a valid sharing.json the app stays purely local (no network call).
+        ISharingClient? sharing = null;
+        ISignIn? signIn = null;
+        AccountViewModel? account = null;
+        if (SharingConfig.Load(sharingConfig ?? SharingConfig.DefaultPath) is { } config)
+        {
+            var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); // open / xdg-open elsewhere
+            var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
+            signIn = oidc;
+            var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
+            sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
+            if (profiles != null)
+                account = new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys), KeysFor, sharing);
+        }
 
         // No Edge fallback for bot checks yet: WebView2 is Windows-only and is ported on its own (ADR 0043, 0059).
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), new RequestExecutor());
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), new RequestExecutor(), sharing, signIn, account);
         return new Shell(held, dataPath, vm);
     }
 

@@ -5,6 +5,7 @@
         xmlns:core="using:Ghostman.Core.Models"
         xmlns:http="using:Ghostman.Core.Http"
         xmlns:scripting="using:Ghostman.Core.Scripting"
+        xmlns:sharing="using:Ghostman.Core.Sharing"
         x:Class="Ghostman.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Ghostman"
@@ -189,8 +190,56 @@
                         </ComboBox>
                     </DockPanel>
                 </StackPanel>
-                <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0">
-                    <TextBlock Classes="placeholder" Text="Account menu, sync status, invites and conflicts (5.3: sharing and account)"/>
+                <!-- Sharing and account (ADRs 0020, 0033, 0034): only with a sharing.json, as in WPF. -->
+                <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0" IsVisible="{Binding Sharing.IsConfigured}">
+                    <!-- The open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
+                    <Button Name="AccountButton" Classes="quiet" HorizontalAlignment="Left" Padding="4,0"
+                            IsVisible="{Binding Account, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            AutomationProperties.Name="Account" ToolTip.Tip="Switch account, add an account or sign out">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="👤" VerticalAlignment="Center"/>
+                            <TextBlock Name="AccountName" Text="{Binding Account.Current}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#x25BE;" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button.Flyout><MenuFlyout/></Button.Flyout>
+                    </Button>
+                    <DockPanel>
+                        <Button Name="SignInButton" DockPanel.Dock="Right" Content="Sign in" Margin="4,0,0,0"
+                                Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding !Sharing.IsSignedIn}"/>
+                        <TextBlock Name="SharingStatus" Classes="muted" Text="{Binding Sharing.Status}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <!-- Invites wait for an answer: nothing of the collection reaches this account before Accept (ADR 0033, point 9). -->
+                    <ItemsControl Name="InvitationList" ItemsSource="{Binding Sharing.Invitations}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="sharing:Invitation">
+                                <StackPanel Margin="0,6,0,0">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                                               Text="{Binding InvitedBy, StringFormat='{}{0} invited you to edit this shared collection. Its members can change requests and scripts you run.'}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                                        <Button Name="AcceptInviteButton" Content="Accept"/>
+                                        <Button Name="DeclineInviteButton" Content="Decline"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ScrollViewer MaxHeight="150">
+                        <ItemsControl Name="ConflictList" ItemsSource="{Binding Sharing.Conflicts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ConflictItem">
+                                    <StackPanel Margin="0,6,0,0">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                                            <Button Name="KeepMineButton" Content="Keep mine"/>
+                                            <Button Name="TakeTheirsButton" Content="Take theirs"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </StackPanel>
                 <Grid Name="CollectionsRegion">
                     <TabControl Name="SidebarTabs">
@@ -405,6 +454,18 @@
             <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
                 <!-- Request -->
                 <DockPanel Name="RequestPane" Grid.Row="0" Grid.Column="0">
+                    <!-- A teammate's change pulled into this request since the user last looked (#65): shown until dismissed. -->
+                    <Border Name="ChangedByBar" DockPanel.Dock="Top" DataContext="{Binding Tabs.Selected}" x:DataType="vm:RequestTabViewModel"
+                            Margin="0,0,0,6" Padding="8,4" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
+                            IsVisible="{Binding ChangedBy, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <DockPanel>
+                            <Button Name="DismissChangeButton" DockPanel.Dock="Right" Content="Dismiss" Margin="8,0,0,0"
+                                    Command="{Binding DismissChangeCommand}" ToolTip.Tip="Hide this notice; the request stays as it is"/>
+                            <TextBlock Name="ChangedByText" VerticalAlignment="Center" TextWrapping="Wrap">
+                                <Run Text="Changed by "/><Run Text="{Binding ChangedBy}" FontWeight="SemiBold"/><Run Text=". Check the URL, headers and scripts before you send it."/>
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
                     <!-- Request Name, Breadcrumb and Save buttons -->
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" MinHeight="30">
                         <Button Name="SaveAsButton" DockPanel.Dock="Right" Classes="quiet" Content="Save as..." Margin="4,0,0,0"
