@@ -2,11 +2,11 @@
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
 Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-11-24 against `main`
-at `b9c7d9a` (steps 5.1 and 5.2 done, 5.3 tabs merged, 5.3 request editor done).
+at `a132a02` (steps 5.1 and 5.2 done; 5.3 tabs, request editor, response viewer, collections tree and history done).
 
 Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
 **ASP.NET Core** (PostgreSQL or a JSON file), and an **Avalonia** front end being started for macOS and Linux.
-60 ADRs, ~2,000 tests, ~17,500 lines of C# source and ~26,500 of tests.
+62 ADRs, ~2,020 tests, ~17,500 lines of C# source and ~26,500 of tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -30,7 +30,7 @@ dotnet test                                 # all four test projects, ~3 min
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 592 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 58 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 92 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -54,7 +54,7 @@ src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server. Packages
 src/Ghostman.Desktop       net10.0  Avalonia front end: shell (Shell.cs composition root, Themes/, Views/MainWindow), tab strip, editors,
                                     Storage/DpapiKeyStore. Avalonia 11.3.23, AvaloniaEdit 11.4.1, ProtectedData (ADRs 0058, 0059).
 tests/…                    see the table in section 1
-docs/adr/                  0001..0059 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/adr/                  0001..0062 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/plans/                cloud-sync-accounts.md – the roadmap
 docs/legal/                terms of service and privacy policy (ADR 0052)
 qa/                        CHARTER.md, tools (ui.ps1, echo-server.ps1, issues.ps1), reports/ (git-ignored runs)
@@ -205,8 +205,8 @@ on macOS / Linux secrets are session-only until a Keychain / libsecret key store
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
-placeholder; the checklist is in the plan (tabs and request editor done; next the response viewer, collections
-tree, environments and variables, settings, cookies, code dialog, sharing and account, then the macOS / Linux
+placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history
+done; next environments and variables, settings, cookies, code dialog, sharing and account, then the macOS / Linux
 key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
