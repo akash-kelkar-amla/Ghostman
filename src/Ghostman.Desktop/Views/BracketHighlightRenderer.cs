@@ -104,7 +104,7 @@ public class BracketHighlightRenderer : IBackgroundRenderer
 
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (openBracket == null || closeBracket == null) return;
+        if (openBracket == null || closeBracket == null || !textView.VisualLinesValid) return;
 
         var theme = editor.ActualThemeVariant ?? Application.Current?.ActualThemeVariant ?? ThemeVariant.Default;
         IBrush? brush = null;
@@ -131,11 +131,18 @@ public class BracketHighlightRenderer : IBackgroundRenderer
                 AlignToWholePixels = true,
                 BorderThickness = 1
             };
-            builder.AddSegment(textView, seg);
-            var geometry = builder.CreateGeometry();
-            if (geometry != null)
+            try
             {
-                drawingContext.DrawGeometry(brush, pen, geometry);
+                builder.AddSegment(textView, seg);
+                var geometry = builder.CreateGeometry();
+                if (geometry != null)
+                {
+                    drawingContext.DrawGeometry(brush, pen, geometry);
+                }
+            }
+            catch (VisualLinesInvalidException)
+            {
+                // Visual lines were invalidated during layout
             }
         }
     }

@@ -1,11 +1,15 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.IO;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Themes;
 using Ghostman.ViewModels;
@@ -48,6 +52,7 @@ public partial class MainWindow : Window
         WatchResponse();
         WireTabs();
         WireSave();
+        WireResponse();
 
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
 
@@ -187,6 +192,75 @@ public partial class MainWindow : Window
         finally { answered.SetResult(); }
     }
 
+    // ---- Response Viewer (ADR 0061) ----
+
+    void WireResponse()
+    {
+        vm.SetClipboardText = text =>
+        {
+            if (Clipboard is { } clipboard)
+                Dispatcher.UIThread.Post(async () => await clipboard.SetTextAsync(text));
+        };
+
+        vm.AskRename = current =>
+        {
+            if (vm.Tabs.Selected.Response.SelectedSaved is { } saved)
+            {
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    var newName = await TextPromptDialog.Ask(this, "Rename response", "Name", saved.Name);
+                    if (!string.IsNullOrWhiteSpace(newName) && newName.Trim() != saved.Name)
+                    {
+                        saved.Name = newName.Trim();
+                        vm.Tabs.Selected.Response.Notice = "Renamed.";
+                    }
+                });
+            }
+            return null;
+        };
+
+        vm.AskExportPath = suggested =>
+        {
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (StorageProvider.CanSave)
+                {
+                    var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                    {
+                        Title = "Export response body",
+                        SuggestedFileName = suggested,
+                    });
+                    if (file != null)
+                    {
+                        var path = file.Path.LocalPath;
+                        try
+                        {
+                            ResponseFile.WriteText(path, vm.Response.DisplayText);
+                            vm.Response.Notice = $"Exported to {path}";
+                        }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                        {
+                            vm.Response.Notice = $"Export failed: {e.Message}";
+                        }
+                    }
+                }
+            });
+            return null;
+        };
+
+        SearchBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                    vm.Response.PreviousMatchCommand.Execute(null);
+                else
+                    vm.Response.NextMatchCommand.Execute(null);
+                e.Handled = true;
+            }
+        };
+    }
+
     // ---- Close: save first; if saving fails, ask before anything is lost (ADR 0022). ----
 
     async void OnClosing(object? sender, WindowClosingEventArgs e)
@@ -268,6 +342,10 @@ public partial class MainWindow : Window
     void OnResponseChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
+        if (e.PropertyName is nameof(ResponseViewModel.Status) or null or "")
+        {
+            Dispatcher.UIThread.Post(() => AutomationProperties.SetName(StatusText, vm.Response.Status));
+        }
     }
 
     internal void ApplyPaneLayout()

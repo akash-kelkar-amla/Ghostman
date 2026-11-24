@@ -197,8 +197,9 @@ acceptance criteria and a suggested order, is written up as requirements in
 (never both at once: the data lock refuses the second), with the Windows key so secrets survive. Seven themes,
 stacked / side-by-side layout, placement and split remembered, and a real request can be sent. **5.3 tabs is done**
 (PR #171): tab strip, + and open-tabs drop-down, tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question. **5.3 request editor is done**
-(ADR 0060): Params, Headers, Path Variables grids (`KeyValueGrid`), Bulk edit, Authorization tab (Inherit context note, Basic password Show toggle), Body tab (Raw, Beautify, UrlEncoded, FormData with file picker), Scripts tab (Pre-request, Post-response `CodeEditor`s), Save (Ctrl+S, silent overwrite for stored) and Save As (Ctrl+Shift+S, collection/folder dialog), breadcrumb with inline name edit, and cURL paste in the URL box.
-Every other region (response tabs, sidebar) is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
+(ADR 0060): Params, Headers, Path Variables grids (`KeyValueGrid`), Bulk edit, Authorization tab (Inherit context note, Basic password Show toggle), Body tab (Raw, Beautify, UrlEncoded, FormData with file picker), Scripts tab (Pre-request, Post-response `CodeEditor`s), Save (Ctrl+S, silent overwrite for stored) and Save As (Ctrl+Shift+S, collection/folder dialog), breadcrumb with inline name edit, and cURL paste in the URL box. **5.3 response viewer is done**
+(ADR 0061): Status line coloured by HTTP status class and 'via Edge' notice, Body with Pretty/Raw/Tree views, syntax colouring, Copy, Export, Find in body with wrap/count/next/prev, collapsible JSON tree (capped at 5,000 nodes), Headers tab, Cookies tab (session jar with count badge, delete selected, delete all), Test results tab (PASS/FAIL badges, script error notice), Console tab (warn/error log colouring), saved responses (save, rename via modal prompt, delete), virtualized 5 MB rendering in sub-second, and screen-reader live announcements (#142).
+Every other region (sidebar: collections, environments) is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 

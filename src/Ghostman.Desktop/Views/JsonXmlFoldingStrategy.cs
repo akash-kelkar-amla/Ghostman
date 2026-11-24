@@ -15,7 +15,7 @@ public class JsonXmlFoldingStrategy
 
     public void UpdateFoldings(FoldingManager manager, TextDocument document)
     {
-        if (manager == null || document == null || document.TextLength == 0) return;
+        if (manager == null || document == null || document.TextLength == 0 || document.TextLength > 200_000) return;
 
         var text = document.Text;
         var firstNonWhitespace = text.AsSpan().TrimStart();

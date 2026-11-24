@@ -2,12 +2,21 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="using:Ghostman.Desktop.Views"
         xmlns:vm="using:Ghostman.ViewModels"
+        xmlns:http="using:Ghostman.Core.Http"
+        xmlns:scripting="using:Ghostman.Core.Scripting"
         x:Class="Ghostman.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Ghostman"
         Width="1200" Height="760" MinWidth="820" MinHeight="520" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBackground}"
         Foreground="{DynamicResource TextBrush}">
+
+    <Window.Resources>
+        <views:StatusBrushConverter x:Key="StatusBrush"/>
+        <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
+        <views:PassFailBrushConverter x:Key="PassFailBrush"/>
+        <views:PassFailTextConverter x:Key="PassFailText"/>
+    </Window.Resources>
 
     <!-- Shell of the app (ADR 0059). Regions marked "5.3" are placeholders that one feature PR each replaces. -->
     <Window.Styles>
@@ -51,6 +60,15 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Border.treeMatch">
+            <Setter Property="Background" Value="{DynamicResource MatchBrush}"/>
+        </Style>
+        <Style Selector="Border.treeCurrentMatch">
+            <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+        </Style>
+        <Style Selector="Border.treeCurrentMatch > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
         </Style>
     </Window.Styles>
 
@@ -360,15 +378,255 @@
 
                 <GridSplitter Name="ResponseSplitter" Grid.Row="1" Grid.Column="0" Height="8" Background="Transparent" ResizeDirection="Rows"/>
 
-                <!-- Response -->
+                <!-- Response section: status line + actions header + tabs -->
                 <DockPanel Name="ResponsePane" Grid.Row="2" Grid.Column="0">
-                    <TextBlock Name="StatusText" DockPanel.Dock="Top" Text="{Binding Response.Status}" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBlock Name="ResponseNotice" DockPanel.Dock="Top" Text="{Binding Response.Notice}" Foreground="{DynamicResource MutedBrush}"
-                               TextWrapping="Wrap" IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                    <TextBlock DockPanel.Dock="Bottom" Classes="placeholder" Margin="0,4,0,0"
-                               Text="Pretty, Tree, headers, cookies, tests, console, saved responses (5.3: response viewer)"/>
-                    <TextBox Name="ResponseBody" Text="{Binding Response.Body}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                             FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13"/>
+                    <!-- Status line & Saved response tools -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,4,0,4">
+                        <!-- Right side tools: Export, Save, and (if saved response is selected) Rename and Delete -->
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                            <StackPanel Orientation="Horizontal" Spacing="4"
+                                        IsVisible="{Binding Response.SelectedSaved, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <Button Name="RenameResponseButton" Classes="quiet" Content="Rename"
+                                        Command="{Binding RenameResponseCommand}" ToolTip.Tip="Rename saved response"
+                                        AutomationProperties.Name="Rename saved response"/>
+                                <Button Name="DeleteResponseButton" Classes="quiet" Content="Delete"
+                                        Command="{Binding DeleteResponseCommand}" ToolTip.Tip="Delete saved response"
+                                        AutomationProperties.Name="Delete saved response"/>
+                            </StackPanel>
+                            <Button Name="SaveResponseButton" Classes="quiet" Content="Save response"
+                                    IsEnabled="{Binding Response.CanSave}" Command="{Binding SaveResponseCommand}"
+                                    ToolTip.Tip="Save response (kept with the saved request)"
+                                    AutomationProperties.Name="Save response"/>
+                            <Button Name="ExportResponseButton" Classes="quiet" Content="Export"
+                                    IsEnabled="{Binding Response.HasResponse}" Command="{Binding ExportResponseCommand}"
+                                    ToolTip.Tip="Export the response body to a file"
+                                    AutomationProperties.Name="Export response"/>
+                        </StackPanel>
+
+                        <!-- Status line on the left -->
+                        <TextBlock Name="StatusText" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}"
+                                   Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.Name="{Binding Response.Status}"/>
+                        <TextBlock Name="ResponseNotice" Margin="12,0" Foreground="{DynamicResource MutedBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"
+                                   IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   AutomationProperties.Name="Response notice"/>
+                    </DockPanel>
+
+                    <!-- Response Tabs: Body, Headers, Cookies, Test results, Console -->
+                    <TabControl Name="ResponseTabs">
+                        <!-- Body Tab -->
+                        <TabItem Header="Body" Name="ResponseBodyTab" AutomationProperties.Name="Response body tab">
+                            <DockPanel>
+                                <!-- Body Toolbar: ViewModePicker, Copy, Expand/Collapse (tree), Search -->
+                                <DockPanel DockPanel.Dock="Top" Margin="0,4,0,4">
+                                    <ComboBox Name="ViewModePicker" DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
+                                              ItemsSource="{x:Static vm:ResponseViewModel.ViewModes}"
+                                              SelectedItem="{Binding Response.ViewMode}"
+                                              ToolTip.Tip="Pretty: indented JSON. Raw: exactly as received. Tree: collapsible JSON."
+                                              AutomationProperties.Name="View mode"/>
+                                    <Button Name="CopyResponseButton" Classes="quiet" DockPanel.Dock="Left" Content="Copy" Margin="0,0,4,0"
+                                            IsEnabled="{Binding Response.HasResponse}" Command="{Binding Response.CopyCommand}"
+                                            ToolTip.Tip="Copy the body as shown" AutomationProperties.Name="Copy body"/>
+                                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="4"
+                                                IsVisible="{Binding Response.IsTreeView}">
+                                        <Button Name="ExpandAllButton" Classes="quiet" Content="Expand all"
+                                                Command="{Binding Response.ExpandAllCommand}"
+                                                AutomationProperties.Name="Expand all tree nodes"/>
+                                        <Button Name="CollapseAllButton" Classes="quiet" Content="Collapse all"
+                                                Command="{Binding Response.CollapseAllCommand}"
+                                                AutomationProperties.Name="Collapse all tree nodes"/>
+                                    </StackPanel>
+
+                                    <!-- Search controls on the right -->
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Name="SearchSummary" Foreground="{DynamicResource MutedBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,4,0"
+                                                   Text="{Binding Response.SearchSummary}"/>
+                                        <Button Name="PreviousMatchButton" Classes="quiet" Content="▲"
+                                                Command="{Binding Response.PreviousMatchCommand}"
+                                                ToolTip.Tip="Previous match (Shift+Enter)"
+                                                AutomationProperties.Name="Previous match"/>
+                                        <Button Name="NextMatchButton" Classes="quiet" Content="▼"
+                                                Command="{Binding Response.NextMatchCommand}"
+                                                ToolTip.Tip="Next match (Enter)"
+                                                AutomationProperties.Name="Next match"/>
+                                    </StackPanel>
+                                    <TextBox Name="SearchBox" Margin="0,0,6,0" Watermark="Find in body"
+                                             Text="{Binding Response.SearchText, Mode=TwoWay}"
+                                             ToolTip.Tip="Find in the body (Enter: next, Shift+Enter: previous)"
+                                             AutomationProperties.Name="Find in body"/>
+                                </DockPanel>
+
+                                <!-- Body Content: CodeEditor (Rich/Virtualized) or TreeView -->
+                                <Grid>
+                                    <!-- Text Views (Pretty / Raw) -->
+                                    <Grid IsVisible="{Binding Response.IsTextView}">
+                                        <views:CodeEditor Name="ResponseBody"
+                                                          IsReadOnly="True"
+                                                          ShowLineNumbers="True"
+                                                          AutomationProperties.Name="Response body"
+                                                          TextBinding="{Binding Response.Body, Mode=OneWay}"
+                                                          ColouredText="{Binding Response.Coloured}"
+                                                          HighlightSpan="{Binding Response.HighlightSpan}"
+                                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13"/>
+                                    </Grid>
+
+                                    <!-- Tree View (JSON Tree) -->
+                                    <Grid IsVisible="{Binding Response.IsTreeView}">
+                                        <TreeView Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}"
+                                                  IsVisible="{Binding Response.IsTreeView}"
+                                                  FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                  AutomationProperties.Name="JSON tree">
+                                            <TreeView.Styles>
+                                                <Style Selector="TreeViewItem" x:DataType="http:JsonTreeNode">
+                                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                                </Style>
+                                            </TreeView.Styles>
+                                            <TreeView.ItemTemplate>
+                                                <TreeDataTemplate x:DataType="http:JsonTreeNode" ItemsSource="{Binding Children}">
+                                                    <Border Name="NodeHighlight" CornerRadius="3" Padding="4,1"
+                                                            Classes.treeMatch="{Binding IsMatch}"
+                                                            Classes.treeCurrentMatch="{Binding IsCurrentMatch}">
+                                                        <TextBlock Text="{Binding Display}"/>
+                                                    </Border>
+                                                </TreeDataTemplate>
+                                            </TreeView.ItemTemplate>
+                                        </TreeView>
+                                        <TextBlock Name="TreeMessageText" Text="{Binding Response.TreeMessage}"
+                                                   Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"
+                                                   IsVisible="{Binding Response.TreeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                    </Grid>
+                                </Grid>
+                            </DockPanel>
+                        </TabItem>
+
+                        <!-- Headers Tab -->
+                        <TabItem Header="Headers" Name="ResponseHeadersTab" AutomationProperties.Name="Response headers tab">
+                            <TextBox Name="ResponseHeadersBox" IsReadOnly="True" AcceptsReturn="True"
+                                     Text="{Binding Response.Headers, Mode=OneWay}"
+                                     FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13"
+                                     AutomationProperties.Name="Response headers"/>
+                        </TabItem>
+
+                        <!-- Cookies Tab -->
+                        <TabItem Name="ResponseCookiesTab" Header="{Binding Cookies.Header}" AutomationProperties.Name="Response cookies tab">
+                            <DockPanel Margin="0,4,0,0">
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                        <Button Name="DeleteCookieButton" Classes="quiet" Content="Delete"
+                                                Command="{Binding Cookies.DeleteCommand}"
+                                                CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
+                                                ToolTip.Tip="Delete the selected cookie"
+                                                AutomationProperties.Name="Delete selected cookie"/>
+                                        <Button Name="ClearCookiesButton" Classes="quiet" Content="Delete all"
+                                                Command="{Binding Cookies.ClearCommand}"
+                                                ToolTip.Tip="Delete all cookies in the jar"
+                                                AutomationProperties.Name="Delete all cookies"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Kept from responses and sent with later requests to the same site. Cleared when Ghostman closes."
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                </DockPanel>
+
+                                <Grid>
+                                    <!-- Empty state -->
+                                    <StackPanel Name="CookiesEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                Spacing="6" IsVisible="{Binding !Cookies.Items.Count}">
+                                        <TextBlock Text="No cookies for this session" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Cookies returned by the server (Set-Cookie) will be kept and sent with subsequent requests."
+                                                   Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <!-- Cookie List -->
+                                    <DockPanel IsVisible="{Binding Cookies.Items.Count}">
+                                        <!-- Header Row -->
+                                        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" Padding="8,4" CornerRadius="3" Margin="0,0,0,2">
+                                            <Grid ColumnDefinitions="140,120,*,100,120,60,70">
+                                                <TextBlock Grid.Column="0" Text="Domain" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Grid.Column="2" Text="Value" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Grid.Column="3" Text="Path" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Grid.Column="4" Text="Expires" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Grid.Column="5" Text="Secure" FontWeight="SemiBold" FontSize="12"/>
+                                                <TextBlock Grid.Column="6" Text="HttpOnly" FontWeight="SemiBold" FontSize="12"/>
+                                            </Grid>
+                                        </Border>
+                                        <ListBox Name="CookieList" ItemsSource="{Binding Cookies.Items}"
+                                                 SelectionMode="Single" Background="Transparent">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:CookieRow">
+                                                    <Grid ColumnDefinitions="140,120,*,100,120,60,70">
+                                                        <TextBlock Grid.Column="0" Text="{Binding Domain}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding Value}" TextTrimming="CharacterEllipsis" FontFamily="Cascadia Mono, Consolas, monospace"/>
+                                                        <TextBlock Grid.Column="3" Text="{Binding Path}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Grid.Column="4" Text="{Binding Expires}" TextTrimming="CharacterEllipsis"/>
+                                                        <CheckBox Grid.Column="5" IsChecked="{Binding Secure}" IsEnabled="False" MinWidth="0" VerticalAlignment="Center"/>
+                                                        <CheckBox Grid.Column="6" IsChecked="{Binding HttpOnly}" IsEnabled="False" MinWidth="0" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </DockPanel>
+                                </Grid>
+                            </DockPanel>
+                        </TabItem>
+
+                        <!-- Test Results Tab -->
+                        <TabItem Name="TestResultsTab" Header="{Binding Response.TestsHeader}" AutomationProperties.Name="Test results tab">
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Name="ScriptErrorText" DockPanel.Dock="Top" Margin="2,0,0,8" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource FailBrush}" Text="{Binding Response.ScriptError}"
+                                           IsVisible="{Binding Response.HasScriptError}"/>
+                                <Grid>
+                                    <TextBlock Name="NoTestsText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                               Text="No tests ran. Add gm.test('name', function () { ... }) to the Post-response script."
+                                               IsVisible="{Binding !Response.HasTests}"/>
+                                    <ListBox Name="TestResultsList" ItemsSource="{Binding Response.Tests}" BorderThickness="0" Background="Transparent"
+                                             IsVisible="{Binding Response.HasTests}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="scripting:ScriptTest">
+                                                <DockPanel Margin="0,3">
+                                                    <Border DockPanel.Dock="Left" Width="44" Padding="0,1" Margin="0,0,8,0" CornerRadius="3"
+                                                            Background="Transparent">
+                                                        <TextBlock Text="{Binding Passed, Converter={StaticResource PassFailText}}"
+                                                                   Foreground="{Binding Passed, Converter={StaticResource PassFailBrush}}"
+                                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                                                                   IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </DockPanel>
+                        </TabItem>
+
+                        <!-- Console Tab -->
+                        <TabItem Name="ConsoleTab" Header="{Binding Response.ConsoleHeader}" AutomationProperties.Name="Console tab">
+                            <Grid Margin="0,6,0,0">
+                                <TextBlock Name="NoConsoleText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                           Text="Nothing logged. console.log(...) in a script writes here."
+                                           IsVisible="{Binding !Response.HasConsole}"/>
+                                <ListBox Name="ConsoleList" ItemsSource="{Binding Response.ConsoleLines}" BorderThickness="0" Background="Transparent"
+                                         FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13"
+                                         IsVisible="{Binding Response.HasConsole}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="scripting:ConsoleLine">
+                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                                       Foreground="{Binding Level, Converter={StaticResource ConsoleLevelBrush}}"/>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
                 </DockPanel>
             </Grid>
         </DockPanel>

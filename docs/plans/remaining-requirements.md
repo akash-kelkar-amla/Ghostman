@@ -59,7 +59,7 @@ Source: plan 5.3; ADRs 0019, 0024, 0035, 0042, 0060; WPF `AuthEditor`, `Variable
 AC: every charter area 1–4 and 15 check that passes in WPF passes in Desktop; a request built in Desktop sends the
 same bytes as the same request built in WPF (echo-server comparison); data saved by Desktop opens unchanged in WPF.
 
-### 3.2 Response viewer (charter area 5, part of 14 and 15)
+### 3.2 Response viewer (charter area 5, part of 14 and 15) — DONE (ADR 0061)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.2.1 | Status line: code, reason, time, size, coloured by class; "via Edge" when it applies. | Must |

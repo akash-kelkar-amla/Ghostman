@@ -200,7 +200,7 @@ public class CodeEditor : TextEditor
 
     public void UpdateFoldings()
     {
-        if (Document != null && Document.TextLength > 0)
+        if (Document != null && Document.TextLength > 0 && Document.TextLength <= 200_000)
         {
             try
             {

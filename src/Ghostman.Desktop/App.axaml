@@ -3,6 +3,12 @@
              x:Class="Ghostman.Desktop.App"
              RequestedThemeVariant="Default">
     <!-- The palettes (Themes/*.axaml) are loaded into the theme dictionaries by ThemeVariants.Register (ADR 0059). -->
+    <Application.Resources>
+        <SolidColorBrush x:Key="PassBrush" Color="#2EA043"/>
+        <SolidColorBrush x:Key="FailBrush" Color="#E5484D"/>
+        <SolidColorBrush x:Key="WarnBrush" Color="#E08A00"/>
+        <SolidColorBrush x:Key="RedirectBrush" Color="#2F80ED"/>
+    </Application.Resources>
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
