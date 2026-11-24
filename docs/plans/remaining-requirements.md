@@ -42,8 +42,8 @@ One PR per subsection, each replacing a shell placeholder. Order follows depende
 (it is where most data is entered), the sidebar before environments (the environment picker sits beside it),
 sharing last (it needs the sidebar and dialogs).
 
-### 3.1 Request editor (charter areas 1–4, 15)
-Source: plan 5.3; ADRs 0019, 0024, 0035, 0042; WPF `AuthEditor`, `VariablesGrid`, `VariableTextColumn`, `ScriptTextBox`.
+### 3.1 Request editor (charter areas 1–4, 15) – DONE (ADR 0060)
+Source: plan 5.3; ADRs 0019, 0024, 0035, 0042, 0060; WPF `AuthEditor`, `VariablesGrid`, `VariableTextColumn`, `ScriptTextBox`.
 
 | Id | Requirement | Priority |
 |---|---|---|

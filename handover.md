@@ -2,11 +2,11 @@
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
 Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-11-24 against `main`
-at `b9c7d9a` (steps 5.1 and 5.2 done, 5.3 tabs merged).
+at `b9c7d9a` (steps 5.1 and 5.2 done, 5.3 tabs merged, 5.3 request editor done).
 
 Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
 **ASP.NET Core** (PostgreSQL or a JSON file), and an **Avalonia** front end being started for macOS and Linux.
-59 ADRs, ~1,990 tests, ~17,000 lines of C# source and ~26,000 of tests.
+60 ADRs, ~2,000 tests, ~17,500 lines of C# source and ~26,500 of tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -196,13 +196,14 @@ acceptance criteria and a suggested order, is written up as requirements in
 **Steps 5.1 and 5.2 are done** (ADRs 0058, 0059). The Avalonia app opens the same profiles and data file as WPF
 (never both at once: the data lock refuses the second), with the Windows key so secrets survive. Seven themes,
 stacked / side-by-side layout, placement and split remembered, and a real request can be sent. **5.3 tabs is done**
-(PR #171): tab strip, + and open-tabs drop-down, tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question.
-Every other region (request editor tabs, response tabs, sidebar) is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
+(PR #171): tab strip, + and open-tabs drop-down, tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question. **5.3 request editor is done**
+(ADR 0060): Params, Headers, Path Variables grids (`KeyValueGrid`), Bulk edit, Authorization tab (Inherit context note, Basic password Show toggle), Body tab (Raw, Beautify, UrlEncoded, FormData with file picker), Scripts tab (Pre-request, Post-response `CodeEditor`s), Save (Ctrl+S, silent overwrite for stored) and Save As (Ctrl+Shift+S, collection/folder dialog), breadcrumb with inline name edit, and cURL paste in the URL box.
+Every other region (response tabs, sidebar) is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
-placeholder; the checklist is in the plan (tabs done; next the request editor, response viewer, collections
+placeholder; the checklist is in the plan (tabs and request editor done; next the response viewer, collections
 tree, environments and variables, settings, cookies, code dialog, sharing and account, then the macOS / Linux
 key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.

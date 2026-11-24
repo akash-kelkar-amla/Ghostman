@@ -60,6 +60,8 @@
         <KeyBinding Gesture="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
         <KeyBinding Gesture="Ctrl+W" Command="{Binding Tabs.Selected.CloseCommand}"/>
         <KeyBinding Gesture="Ctrl+Alt+W" Command="{Binding Tabs.ForceCloseCommand}" CommandParameter="{Binding Tabs.Selected}"/>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}"/>
+        <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}"/>
     </Window.KeyBindings>
 
     <Grid ColumnDefinitions="270,Auto,*">
@@ -133,6 +135,34 @@
             <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
                 <!-- Request -->
                 <DockPanel Name="RequestPane" Grid.Row="0" Grid.Column="0">
+                    <!-- Request Name, Breadcrumb and Save buttons -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" MinHeight="30">
+                        <Button Name="SaveAsButton" DockPanel.Dock="Right" Classes="quiet" Content="Save as..." Margin="4,0,0,0"
+                                Command="{Binding SaveAsCommand}" ToolTip.Tip="Save as... (Ctrl+Shift+S)" AutomationProperties.Name="Save as"/>
+                        <Button Name="SaveButton" DockPanel.Dock="Right" Classes="quiet" Content="Save" Margin="4,0,0,0"
+                                Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save request"/>
+                        <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="HTTP" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
+                        </Border>
+                        <ItemsControl Name="Breadcrumb" DockPanel.Dock="Left" ItemsSource="{Binding Breadcrumb}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text=" / " Foreground="{DynamicResource MutedBrush}" Margin="4,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Panel HorizontalAlignment="Left" MinWidth="160">
+                            <TextBox Name="RequestNameBox" Text="{Binding Tabs.Selected.Name}"
+                                     FontWeight="SemiBold" FontSize="14" Padding="4,2" Background="Transparent" BorderThickness="0"
+                                     Watermark="Untitled request" ToolTip.Tip="Request name (press Enter or Ctrl+S to save)"
+                                     AutomationProperties.Name="Request name"/>
+                        </Panel>
+                    </DockPanel>
+
                     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8" MinHeight="34">
                         <ComboBox Name="MethodPicker" Width="100" ItemsSource="{Binding Editor.Methods}" SelectedItem="{Binding Editor.Method}"/>
                         <views:VariableTextBox Name="UrlBox" Grid.Column="1" Margin="6,0,0,0"
@@ -146,21 +176,185 @@
                                     Command="{Binding Tabs.Selected.CancelCommand}" IsVisible="{Binding Tabs.Selected.IsSending}"/>
                         </Panel>
                     </Grid>
-                    <TabControl Name="RequestTabs" SelectedIndex="3">
-                        <TabItem Header="Params"><TextBlock Classes="placeholder" Margin="0,8" Text="Query and path params (5.3: request editor)"/></TabItem>
-                        <TabItem Header="Headers"><TextBlock Classes="placeholder" Margin="0,8" Text="Headers and bulk edit (5.3: request editor)"/></TabItem>
-                        <TabItem Header="Authorization"><TextBlock Classes="placeholder" Margin="0,8" Text="Auth types and inherit (5.3: request editor)"/></TabItem>
-                        <TabItem Header="Body">
-                            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                                <views:CodeEditor Name="RawBodyBox"
-                                                  TextBinding="{Binding Editor.Body}"
-                                                  ColouredText="{Binding Editor.BodyColoured}"
-                                                  EnableVariableCompletion="True"
-                                                  FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
-                                                  FontSize="13"/>
-                            </Border>
+
+                    <TabControl Name="RequestTabs" SelectedIndex="0">
+                        <!-- Params Tab -->
+                        <TabItem AutomationProperties.Name="Params">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Params"/>
+                                    <Ellipse Name="ParamsDot" Width="6" Height="6" VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasParams}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="0,4,0,0" Spacing="8">
+                                    <DockPanel Margin="0,0,0,2">
+                                        <TextBlock Name="QueryParamsHeader" Text="Query Params" Classes="caption" VerticalAlignment="Center"
+                                                   IsVisible="{Binding Editor.HasPathVariables}"/>
+                                        <Button Name="ParamsBulkEditButton" Classes="quiet" Content="{Binding Editor.ParamsBulkButtonText}"
+                                                Command="{Binding Editor.ToggleParamsBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2"/>
+                                    </DockPanel>
+                                    <Panel>
+                                        <views:KeyValueGrid Name="ParamsGrid"
+                                                            ItemsSource="{Binding Editor.Params}"
+                                                            Kind="Standard"
+                                                            AddText="+ Add param"
+                                                            IsVisible="{Binding !Editor.IsParamsBulkEdit}"/>
+                                        <TextBox Name="ParamsBulkTextBox"
+                                                 Text="{Binding Editor.ParamsBulkText}"
+                                                 IsVisible="{Binding Editor.IsParamsBulkEdit}"
+                                                 AcceptsReturn="True" AcceptsTab="True"
+                                                 FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                 FontSize="12" MinHeight="120"/>
+                                    </Panel>
+                                    <StackPanel Name="PathParamsSection" Margin="0,8,0,0" IsVisible="{Binding Editor.HasPathVariables}">
+                                        <TextBlock Name="PathParamsHeader" Text="Path Params" Classes="caption" Margin="0,0,0,4"
+                                                   ToolTip.Tip="Values for the :name segments in the URL; they replace those segments when the request is sent"/>
+                                        <views:KeyValueGrid Name="PathParamsGrid"
+                                                            ItemsSource="{Binding Editor.PathVariables}"
+                                                            Kind="PathVariables"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
                         </TabItem>
-                        <TabItem Header="Scripts"><TextBlock Classes="placeholder" Margin="0,8" Text="Pre-request and post-response scripts (5.3: request editor)"/></TabItem>
+
+                        <!-- Headers Tab -->
+                        <TabItem AutomationProperties.Name="Headers">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Headers"/>
+                                    <Ellipse Name="HeadersDot" Width="6" Height="6" VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasHeaders}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="0,4,0,0" Spacing="8">
+                                    <DockPanel Margin="0,0,0,2">
+                                        <TextBlock Text="Headers" Classes="caption" VerticalAlignment="Center"/>
+                                        <Button Name="HeadersBulkEditButton" Classes="quiet" Content="{Binding Editor.HeadersBulkButtonText}"
+                                                Command="{Binding Editor.ToggleHeadersBulkEditCommand}" HorizontalAlignment="Right" Padding="6,2"/>
+                                    </DockPanel>
+                                    <Panel>
+                                        <views:KeyValueGrid Name="HeadersGrid"
+                                                            ItemsSource="{Binding Editor.Headers}"
+                                                            Kind="Headers"
+                                                            AddText="+ Add header"
+                                                            IsVisible="{Binding !Editor.IsHeadersBulkEdit}"/>
+                                        <TextBox Name="HeadersBulkTextBox"
+                                                 Text="{Binding Editor.HeadersBulkText}"
+                                                 IsVisible="{Binding Editor.IsHeadersBulkEdit}"
+                                                 AcceptsReturn="True" AcceptsTab="True"
+                                                 FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                 FontSize="12" MinHeight="120"/>
+                                    </Panel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </TabItem>
+
+                        <!-- Authorization Tab -->
+                        <TabItem AutomationProperties.Name="Authorization">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Authorization"/>
+                                    <Ellipse Name="AuthDot" Width="6" Height="6" VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasAuth}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <views:AuthEditor Name="RequestAuth" DataContext="{Binding Editor.Auth}" ParentAuthSummary="{Binding Editor.ParentAuthSummary}"/>
+                        </TabItem>
+
+                        <!-- Body Tab -->
+                        <TabItem AutomationProperties.Name="Body">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Body"/>
+                                    <Ellipse Name="BodyDot" Width="6" Height="6" VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasBody}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <DockPanel Margin="0,4,0,0">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+                                        <ComboBox Name="BodyTypePicker" Width="180"
+                                                  ItemsSource="{x:Static vm:RequestEditorViewModel.BodyTypes}"
+                                                  SelectedItem="{Binding Editor.BodyType}"
+                                                  AutomationProperties.Name="Body type"/>
+                                        <ComboBox Name="RawLanguagePicker" Width="120"
+                                                  ItemsSource="{x:Static vm:RequestEditorViewModel.RawLanguages}"
+                                                  SelectedItem="{Binding Editor.RawLanguage}"
+                                                  IsVisible="{Binding Editor.IsRawBody}"
+                                                  AutomationProperties.Name="Raw body language"/>
+                                        <Button Name="BeautifyButton" Content="Beautify"
+                                                Command="{Binding Editor.BeautifyCommand}"
+                                                IsVisible="{Binding Editor.IsRawBody}"
+                                                AutomationProperties.Name="Beautify body"/>
+                                        <TextBlock Name="BeautifyMessage" Text="{Binding Editor.BeautifyMessage}"
+                                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                                   IsVisible="{Binding Editor.IsRawBody}"/>
+                                    </StackPanel>
+                                    <Panel>
+                                        <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4"
+                                                IsVisible="{Binding Editor.IsRawBody}">
+                                            <views:CodeEditor Name="RawBodyBox"
+                                                              IsVisible="{Binding Editor.IsRawBody}"
+                                                              TextBinding="{Binding Editor.Body}"
+                                                              ColouredText="{Binding Editor.BodyColoured}"
+                                                              EnableVariableCompletion="True"
+                                                              FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                              FontSize="13"/>
+                                        </Border>
+                                        <views:KeyValueGrid Name="UrlEncodedGrid"
+                                                            ItemsSource="{Binding Editor.UrlEncodedFields}"
+                                                            Kind="Standard"
+                                                            AddText="+ Add field"
+                                                            IsVisible="{Binding Editor.IsUrlEncodedBody}"/>
+                                        <views:KeyValueGrid Name="FormDataGrid"
+                                                            ItemsSource="{Binding Editor.FormDataFields}"
+                                                            Kind="FormData"
+                                                            AddText="+ Add field"
+                                                            IsVisible="{Binding Editor.IsFormDataBody}"/>
+                                    </Panel>
+                                </DockPanel>
+                            </ScrollViewer>
+                        </TabItem>
+
+                        <!-- Scripts Tab -->
+                        <TabItem AutomationProperties.Name="Scripts">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Scripts"/>
+                                    <Ellipse Name="ScriptsDot" Width="6" Height="6" VerticalAlignment="Center"
+                                             Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasScripts}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <TabControl Name="ScriptKindTabs" Margin="0,4,0,0">
+                                <TabItem Header="Pre-request" Name="PreRequestScriptTab"
+                                         ToolTip.Tip="Runs before the request is sent; variables it sets are used by this request.">
+                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                                        <views:CodeEditor Name="PreRequestScriptBox"
+                                                          AutomationProperties.Name="Pre-request script"
+                                                          TextBinding="{Binding Editor.PreRequestScript}"
+                                                          ColouredText="{Binding Editor.PreRequestScriptColoured}"
+                                                          EnableVariableCompletion="True"
+                                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                          FontSize="13"/>
+                                    </Border>
+                                </TabItem>
+                                <TabItem Header="Post-response" Name="PostResponseScriptTab"
+                                         ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
+                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                                        <views:CodeEditor Name="PostResponseScriptBox"
+                                                          AutomationProperties.Name="Post-response script"
+                                                          TextBinding="{Binding Editor.PostResponseScript}"
+                                                          ColouredText="{Binding Editor.PostResponseScriptColoured}"
+                                                          EnableVariableCompletion="True"
+                                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                          FontSize="13"/>
+                                    </Border>
+                                </TabItem>
+                            </TabControl>
+                        </TabItem>
                     </TabControl>
                 </DockPanel>
 

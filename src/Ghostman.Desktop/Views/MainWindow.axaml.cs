@@ -31,12 +31,23 @@ public partial class MainWindow : Window
         DataContext = vm;
         InitializeComponent();
         VariableTextBox.SetSource(this, vm.Variables);
+        VariableTextBox.SetHeaderNames(this, vm.HeaderNames);
+        UrlBox.ImportCurl = text => vm.Editor.ImportCurl(text);
+        RequestNameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                vm.SaveCommand.Execute(null);
+                e.Handled = true;
+            }
+        };
 
         ThemeVariants.Use(vm.Theme);
         ApplyPaneLayout();
         vm.PropertyChanged += OnViewModelChanged;
         WatchResponse();
         WireTabs();
+        WireSave();
 
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
 
@@ -137,6 +148,43 @@ public partial class MainWindow : Window
                 Item("Force Close All Tabs", tabs.ForceCloseAllCommand, forTab: false),
             },
         };
+    }
+
+    // ---- Save and Save As (ADR 0059 amendment 1, ADR 0060) ----
+
+    Task saveQuestions = Task.CompletedTask;
+
+    /// <summary>Resolves once every save question asked so far has been answered (tests wait on it).</summary>
+    internal Task SaveQuestions => saveQuestions;
+
+    void WireSave()
+    {
+        vm.AskSaveTarget = dialog => { AskSave(dialog, vm.Tabs.Selected); return false; };
+    }
+
+    async void AskSave(SaveRequestViewModel dialog, RequestTabViewModel tab)
+    {
+        var previous = saveQuestions;
+        var answered = new TaskCompletionSource();
+        saveQuestions = answered.Task;
+        try
+        {
+            await previous;
+            if (await SaveRequestDialog.Show(this, dialog))
+            {
+                var target = dialog.NewCollectionName.Trim() != ""
+                    ? vm.Collections.Create(dialog.NewCollectionName)
+                    : dialog.SelectedCollection;
+                if (target != null)
+                {
+                    tab.Editor.Name = dialog.Name.Trim();
+                    tab.Origin = vm.Collections.AddTo(target, tab.Editor.Request.Clone(), dialog.TargetFolder);
+                    tab.Editor.Request.FolderId = tab.Origin.FolderId;
+                    vm.Sharing.SyncSoon();
+                }
+            }
+        }
+        finally { answered.SetResult(); }
     }
 
     // ---- Close: save first; if saving fails, ask before anything is lost (ADR 0022). ----

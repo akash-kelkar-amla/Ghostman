@@ -43,6 +43,8 @@ public class MainWindowRenderTests
     {
         var window = TestShell.NewWindow(out var vm);
         window.Show();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 3;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         var body = window.FindControl<CodeEditor>("RawBodyBox")!;
         Assert.Equal(vm.Editor.Body, body.Text);
@@ -57,6 +59,8 @@ public class MainWindowRenderTests
         Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
         var window = TestShell.NewWindow(out var vm);
         window.Show();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 3;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var url = window.FindControl<VariableTextBox>("UrlBox")!;
         var body = window.FindControl<CodeEditor>("RawBodyBox")!;
 

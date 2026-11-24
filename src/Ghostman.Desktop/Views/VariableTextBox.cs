@@ -48,6 +48,9 @@ public class VariableTextBox : TextBox
 
     public bool OffersHeaderNames { get; set; }
 
+    /// <summary>Optional handler to import a pasted curl command into the request (ADR 0060).</summary>
+    public Func<string, bool>? ImportCurl { get; set; }
+
     bool offeringHeaders;
     bool committing;
     readonly Popup popup = new();
@@ -80,6 +83,11 @@ public class VariableTextBox : TextBox
         PathVariablesProperty.Changed.AddClassHandler<VariableTextBox>((box, _) => box.Paint());
         TextProperty.Changed.AddClassHandler<VariableTextBox>((box, _) =>
         {
+            if (box.ImportCurl != null && box.Text is { Length: > 5 } txt &&
+                (txt.StartsWith("curl ", StringComparison.OrdinalIgnoreCase) || txt.StartsWith("curl.exe ", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (box.ImportCurl(txt)) return;
+            }
             box.Paint();
             box.Suggest();
         });
@@ -355,7 +363,7 @@ public class VariableTextBox : TextBox
         CaretIndex = caret;
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    protected override async void OnKeyDown(KeyEventArgs e)
     {
         if (popup.IsOpen)
         {
@@ -382,6 +390,23 @@ public class VariableTextBox : TextBox
                     popup.IsOpen = false;
                     e.Handled = true;
                     return;
+            }
+        }
+
+        var isPaste = (e.Key == Key.V && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+                   || (e.Key == Key.Insert && e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+
+        if (isPaste && ImportCurl != null)
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.Clipboard != null)
+            {
+                var text = await top.Clipboard.GetTextAsync();
+                if (!string.IsNullOrWhiteSpace(text) && ImportCurl(text))
+                {
+                    e.Handled = true;
+                    return;
+                }
             }
         }
 
