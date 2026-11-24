@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ae="using:AvaloniaEdit"
              x:Class="Ghostman.Desktop.App"
              RequestedThemeVariant="Default">
     <!-- The palettes (Themes/*.axaml) are loaded into the theme dictionaries by ThemeVariants.Register (ADR 0059). -->
@@ -8,9 +9,19 @@
         <SolidColorBrush x:Key="FailBrush" Color="#E5484D"/>
         <SolidColorBrush x:Key="WarnBrush" Color="#E08A00"/>
         <SolidColorBrush x:Key="RedirectBrush" Color="#2F80ED"/>
+        <!-- Code editor font, size and wrap (Settings > Appearance > Editor); MainWindow replaces them from the settings. -->
+        <FontFamily x:Key="EditorFont">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+        <x:Double x:Key="EditorFontSize">13</x:Double>
+        <x:Boolean x:Key="EditorWordWrap">False</x:Boolean>
     </Application.Resources>
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <!-- CodeEditor is styled under its TextEditor key (StyleKeyOverride, ADR 0058); every TextEditor here is a CodeEditor. -->
+        <Style Selector="ae|TextEditor">
+            <Setter Property="FontFamily" Value="{DynamicResource EditorFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}"/>
+            <Setter Property="WordWrap" Value="{DynamicResource EditorWordWrap}"/>
+        </Style>
     </Application.Styles>
 </Application>

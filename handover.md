@@ -30,7 +30,7 @@ dotnet test                                 # all four test projects, ~3 min
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 592 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 98 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 102 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -203,13 +203,15 @@ stacked / side-by-side layout, placement and split remembered, and a real reques
 **5.3 environments and variables is done**: the sidebar picker (x goes back to "No environment", #55), Quick Look
 (three scopes, secrets masked, copy), the Environments dialog (Rename / Export / Delete, Import, Globals, Esc closes) and a
 variables dialog for globals and collection variables (`MainWindow.Environments.cs`, `EnvironmentDialog`, `VariablesDialog`).
+**5.3 settings is done**: `SettingsDialog` (General and Appearance, as WPF) from the ⚙ beside the theme picker; editor
+font, size and wrap are app resources that every Desktop code editor reads (style in `App.axaml`).
 The account region is still a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
-environments and variables done; next settings, cookies, code dialog, sharing and account, then the macOS / Linux
+environments and variables, settings done; next cookies, code dialog, sharing and account, then the macOS / Linux
 key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 

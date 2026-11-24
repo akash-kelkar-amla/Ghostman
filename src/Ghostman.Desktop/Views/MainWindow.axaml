@@ -354,7 +354,7 @@
 
         <!-- Workspace: top bar, then request and response, stacked or side by side (ADR 0039). -->
         <DockPanel Grid.Column="2" Margin="12">
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,8">
                 <!-- Tabs on one line: with too many to fit the strip scrolls (the selected tab is brought into view)
                      and + stays right after the last visible tab; the drop-down lists every tab. -->
                 <DockPanel Name="TabsRegion">
@@ -397,6 +397,9 @@
                         Content="{Binding IsSideBySide, Converter={x:Static views:MainWindow.LayoutLabel}}"
                         Command="{Binding TogglePaneLayoutCommand}"
                         ToolTip.Tip="{Binding PaneLayoutToggleTooltip}"/>
+                <Button Name="SettingsButton" Grid.Column="3" Classes="quiet" Content="⚙" Margin="4,0,0,0"
+                        Command="{Binding SettingsCommand}"
+                        AutomationProperties.Name="Settings" ToolTip.Tip="Settings: requests, editor, security, appearance"/>
             </Grid>
 
             <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
@@ -567,9 +570,7 @@
                                                               IsVisible="{Binding Editor.IsRawBody}"
                                                               TextBinding="{Binding Editor.Body}"
                                                               ColouredText="{Binding Editor.BodyColoured}"
-                                                              EnableVariableCompletion="True"
-                                                              FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
-                                                              FontSize="13"/>
+                                                              EnableVariableCompletion="True"/>
                                         </Border>
                                         <views:KeyValueGrid Name="UrlEncodedGrid"
                                                             ItemsSource="{Binding Editor.UrlEncodedFields}"
@@ -603,9 +604,7 @@
                                                           AutomationProperties.Name="Pre-request script"
                                                           TextBinding="{Binding Editor.PreRequestScript}"
                                                           ColouredText="{Binding Editor.PreRequestScriptColoured}"
-                                                          EnableVariableCompletion="True"
-                                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
-                                                          FontSize="13"/>
+                                                          EnableVariableCompletion="True"/>
                                     </Border>
                                 </TabItem>
                                 <TabItem Header="Post-response" Name="PostResponseScriptTab"
@@ -615,9 +614,7 @@
                                                           AutomationProperties.Name="Post-response script"
                                                           TextBinding="{Binding Editor.PostResponseScript}"
                                                           ColouredText="{Binding Editor.PostResponseScriptColoured}"
-                                                          EnableVariableCompletion="True"
-                                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
-                                                          FontSize="13"/>
+                                                          EnableVariableCompletion="True"/>
                                     </Border>
                                 </TabItem>
                             </TabControl>
@@ -719,8 +716,7 @@
                                                           AutomationProperties.Name="Response body"
                                                           TextBinding="{Binding Response.Body, Mode=OneWay}"
                                                           ColouredText="{Binding Response.Coloured}"
-                                                          HighlightSpan="{Binding Response.HighlightSpan}"
-                                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontSize="13"/>
+                                                          HighlightSpan="{Binding Response.HighlightSpan}"/>
                                     </Grid>
 
                                     <!-- Tree View (JSON Tree) -->

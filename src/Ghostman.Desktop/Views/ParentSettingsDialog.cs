@@ -70,8 +70,6 @@ public sealed class ParentSettingsDialog : Window
             TextBinding = settings.PreRequestScript,
             ColouredText = settings.PreRequestScriptColoured,
             EnableVariableCompletion = true,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"),
-            FontSize = 13,
         };
         preRequestEditor.TextChanged += (_, _) => settings.PreRequestScript = preRequestEditor.TextBinding ?? "";
         preDock.Children.AddRange(new Control[] { preNote, preRequestEditor });
@@ -95,8 +93,6 @@ public sealed class ParentSettingsDialog : Window
             TextBinding = settings.PostResponseScript,
             ColouredText = settings.PostResponseScriptColoured,
             EnableVariableCompletion = true,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"),
-            FontSize = 13,
         };
         postResponseEditor.TextChanged += (_, _) => settings.PostResponseScript = postResponseEditor.TextBinding ?? "";
         postDock.Children.AddRange(new Control[] { postNote, postResponseEditor });

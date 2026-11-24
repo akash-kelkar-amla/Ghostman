@@ -1,7 +1,7 @@
 # Plan: accounts, cloud sync and cross-platform
 
 Status (2026-11-24): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
-(5.1 and 5.2 done; 5.3 under way: tabs, request editor, response viewer, collections tree and environments done). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+(5.1 and 5.2 done; 5.3 under way: tabs, request editor, response viewer, collections tree, environments and settings done). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -262,7 +262,8 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
 - [x] Environments and variables (picker with x for "No environment" (#55), Quick Look with copy and masked secrets,
   Environments dialog with Rename / Export / Delete, Import, Globals, Esc closes (#55); variables dialog for globals and
   collection variables)
-- [ ] Settings
+- [x] Settings (General: timeout, redirects, indent, certificate check, Edge-engine hosts; Appearance: theme, editor
+  font / size / wrap, which now reach every Desktop code editor, pane layout; the shell's theme picker stays in step)
 - [ ] Cookies and code dialog
 - [ ] Sharing and account
 - [ ] macOS / Linux key stores; Edge fallback
