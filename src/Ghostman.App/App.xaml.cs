@@ -78,7 +78,8 @@ public partial class App : Application
         var window = new MainWindow(vm);
         if (account != null)
         {
-            account.AskCopyLocal = () => MessageBox.Show(window,
+            // WPF's message boxes block, so each answer is ready at once (ADR 0059, amendment 2).
+            account.AskCopyLocal = () => Task.FromResult<bool?>(MessageBox.Show(window,
                 "This account is new on this computer.\n\nYes: start it with a copy of your local collections and environments.\nNo: start it empty.\n\n"
                 + "Your local data stays as it is either way, and is what you see again when you are signed out.",
                 "Ghostman", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
@@ -86,8 +87,8 @@ public partial class App : Application
                 MessageBoxResult.Yes => true,
                 MessageBoxResult.No => false,
                 _ => null,
-            };
-            account.AskKeep = () => MessageBox.Show(window,
+            });
+            account.AskKeep = () => Task.FromResult<bool?>(MessageBox.Show(window,
                 $"Sign out of {account.Current}?\n\nYes: keep this account's data on this computer. You see it again when you sign in to it.\n"
                 + "No: remove this account's data from this computer.\n\nEither way Ghostman restarts on your local data.",
                 "Ghostman", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
@@ -95,10 +96,10 @@ public partial class App : Application
                 MessageBoxResult.Yes => true,
                 MessageBoxResult.No => false,
                 _ => null,
-            };
-            account.ConfirmRemove = count => MessageBox.Show(window,
+            });
+            account.ConfirmRemove = count => Task.FromResult(MessageBox.Show(window,
                 $"{count} change(s) in shared collections have not reached the server yet and will be lost.\n\nRemove this account's data anyway?",
-                "Ghostman", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+                "Ghostman", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
             account.ShowMessage = text => MessageBox.Show(window, text, "Ghostman", MessageBoxButton.OK, MessageBoxImage.Warning);
             // Saves through the normal close; restarts only if the close went ahead (ADR 0034, amendment point 2).
             account.Restart = () =>

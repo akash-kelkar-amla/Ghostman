@@ -341,7 +341,7 @@ public partial class SharingViewModel : ObservableObject
     public void SyncSoon() { _ = SyncAsync(); } // SyncAsync handles its own errors
 
     /// <summary>Profiles (ADR 0034): after a sign-in, true when the window is leaving for the account's profile or the user cancelled. Null without profiles (GHOSTMAN_DATA).</summary>
-    public Func<bool>? SignedIn { get; set; }
+    public Func<Task<bool>>? SignedIn { get; set; }
 
     async Task SignIn()
     {
@@ -359,7 +359,7 @@ public partial class SharingViewModel : ObservableObject
         await signIn!.SignInAsync();
         if (SignedIn == null) return true;
         moving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
-        try { return !SignedIn(); }
+        try { return !await SignedIn(); }
         finally { moving = false; }
     }
 

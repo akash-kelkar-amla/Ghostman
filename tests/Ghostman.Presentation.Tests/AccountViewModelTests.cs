@@ -35,9 +35,9 @@ public class AccountViewModelTests : IDisposable
     AccountViewModel Account(string? current = null, Func<bool?>? ask = null) =>
         new(profiles, current, signIn, () => fresh, _ => TestKeys.Fixed)
         {
-            AskCopyLocal = ask ?? (() => true),
-            AskKeep = () => keep,
-            ConfirmRemove = _ => confirmRemove,
+            AskCopyLocal = () => Task.FromResult((ask ?? (() => true))()),
+            AskKeep = () => Task.FromResult(keep),
+            ConfirmRemove = _ => Task.FromResult(confirmRemove),
             CountUnsynced = () => unsynced,
             ShowMessage = m => message = m,
             Restart = () => restarts++,
@@ -227,7 +227,7 @@ public class AccountViewModelTests : IDisposable
         var who = new FakeSignIn(remembered) { Subject = remembered };
         var account = new AccountViewModel(profiles, key, who, () => fresh, _ => TestKeys.Fixed)
         {
-            AskCopyLocal = () => false, AskKeep = () => keep, Restart = () => restarts++,
+            AskCopyLocal = () => Task.FromResult<bool?>(false), AskKeep = () => Task.FromResult(keep), Restart = () => restarts++,
         };
         return (new MainViewModel(new JsonAppDataStore(profiles.DataPath(key), TestKeys.Fixed), new RequestExecutor(new HttpClient()), null, who, account), account);
     }
@@ -293,7 +293,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account(ask: () => true);
         await signIn.SignInAsync();
 
-        Assert.True(account.SignedIn());
+        Assert.True(await account.SignedIn());
 
         Assert.Equal(AnnKey, profiles.Open);
         Assert.Equal("{}", File.ReadAllText(profiles.DataPath(AnnKey))); // copied
@@ -308,7 +308,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account(ask: () => false);
         await signIn.SignInAsync();
 
-        account.SignedIn();
+        await account.SignedIn();
 
         Assert.False(File.Exists(profiles.DataPath(AnnKey)));
         Assert.True(profiles.Exists(AnnKey));
@@ -320,7 +320,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account(ask: () => null);
         await signIn.SignInAsync();
 
-        Assert.True(account.SignedIn());
+        Assert.True(await account.SignedIn());
 
         Assert.False(profiles.Exists(AnnKey));
         Assert.Null(profiles.Open);
@@ -337,7 +337,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account(ask: () => throw new InvalidOperationException("asked"));
         await signIn.SignInAsync();
 
-        Assert.True(account.SignedIn());
+        Assert.True(await account.SignedIn());
 
         Assert.Equal("ann's own", File.ReadAllText(profiles.DataPath(AnnKey)));
         Assert.Equal(1, restarts);
@@ -349,7 +349,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account(current: AnnKey);
         await signIn.SignInAsync();
 
-        Assert.False(account.SignedIn());
+        Assert.False(await account.SignedIn());
 
         Assert.Equal("someone@x.com", signIn.Account);
         Assert.Equal(0, restarts);
@@ -361,7 +361,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account(current: Profiles.Key(signIn.Issuer, "auth0|2"));
         await signIn.SignInAsync();
 
-        Assert.True(account.SignedIn());
+        Assert.True(await account.SignedIn());
 
         Assert.Equal(AnnKey, profiles.Open);
         Assert.Equal(1, restarts);
@@ -374,7 +374,7 @@ public class AccountViewModelTests : IDisposable
         var account = Account();
         await signIn.SignInAsync();
 
-        Assert.Throws<SignInFailedException>(() => account.SignedIn());
+        await Assert.ThrowsAsync<SignInFailedException>(() => account.SignedIn());
 
         Assert.Null(signIn.Account);
         Assert.Null(profiles.Open);
@@ -424,7 +424,7 @@ public class AccountViewModelTests : IDisposable
         var who = new FakeSignIn("user@x.com") { Subject = "s1" };
         var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
         {
-            AskExportAccountPath = () => null,
+            AskExportAccountPath = () => Task.FromResult<string?>(null),
         };
 
         await account.ExportAccountCommand.ExecuteAsync(null);
@@ -442,7 +442,7 @@ public class AccountViewModelTests : IDisposable
             var who = new FakeSignIn("user@x.com") { Subject = "s1" };
             var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
             {
-                AskExportAccountPath = () => tempFile,
+                AskExportAccountPath = () => Task.FromResult<string?>(tempFile),
             };
 
             await account.ExportAccountCommand.ExecuteAsync(null);
@@ -464,7 +464,7 @@ public class AccountViewModelTests : IDisposable
         var who = new FakeSignIn("user@x.com") { Subject = "s1" };
         var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
         {
-            ConfirmDeleteAccount = () => false,
+            ConfirmDeleteAccount = () => Task.FromResult(false),
             Restart = () => restarts++,
         };
 
@@ -485,7 +485,7 @@ public class AccountViewModelTests : IDisposable
 
         var account = new AccountViewModel(profiles, "k1", who, () => fresh, _ => TestKeys.Fixed, client)
         {
-            ConfirmDeleteAccount = () => true,
+            ConfirmDeleteAccount = () => Task.FromResult(true),
             Restart = () => restarts++,
         };
 
