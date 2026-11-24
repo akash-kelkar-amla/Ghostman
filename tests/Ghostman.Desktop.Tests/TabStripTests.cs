@@ -1,0 +1,185 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Shapes;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Ghostman.Desktop.Views;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Desktop.Tests;
+
+/// <summary>Request tabs in the shown window (step 5.3, tabs): strip, +, x, unsaved dot, close question, menus, keys.</summary>
+public class TabStripTests
+{
+    static (MainWindow Window, MainViewModel Vm, ListBox Strip) Shown()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, vm, window.FindControl<ListBox>("TabStrip")!);
+    }
+
+    static ListBoxItem[] Items(ListBox strip)
+    {
+        strip.UpdateLayout();
+        return strip.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
+    }
+
+    static T In<T>(Control item, string? name = null) where T : Control =>
+        item.GetVisualDescendants().OfType<T>().First(c => name == null || c.Name == name);
+
+    /// <summary>What a click does: the bound command, or the Click handlers (the message dialog's buttons).</summary>
+    static void Click(Button button)
+    {
+        if (button.Command is { } command) command.Execute(button.CommandParameter);
+        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    static Button Named(Control root, string name) => root.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
+
+    [AvaloniaFact]
+    public void Strip_shows_each_tab_with_its_method_in_colour_and_plus_opens_a_selected_tab()
+    {
+        var (window, vm, strip) = Shown();
+        vm.Editor.Method = "POST";
+        var item = Items(strip).Single();
+        var badge = In<TextBlock>(item).Inlines!.OfType<Run>().First();
+        Assert.Equal("POST", badge.Text);
+        Assert.Equal(Color.FromRgb(0xE0, 0x8A, 0x00), (badge.Foreground as ISolidColorBrush)?.Color);
+        Assert.Equal(vm.Tabs.Selected.FullTitle, ToolTip.GetTip(item));
+
+        Click(window.FindControl<Button>("NewTabButton")!);
+
+        Assert.Equal(2, vm.Tabs.Items.Count);
+        Assert.Equal(2, Items(strip).Length);
+        Assert.Same(vm.Tabs.Items[1], vm.Tabs.Selected);
+        Assert.Same(vm.Tabs.Selected, strip.SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Selecting_a_tab_in_the_strip_switches_the_request_shown()
+    {
+        var (window, vm, strip) = Shown();
+        var first = vm.Tabs.Selected;
+        vm.Tabs.NewCommand.Execute(null);
+        vm.Editor.Url = "https://second.example";
+
+        strip.SelectedItem = first;
+
+        Assert.Same(first, vm.Tabs.Selected);
+        Assert.Equal(first.Editor.Url, window.FindControl<VariableTextBox>("UrlBox")!.Text);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Unsaved_dot_shows_only_while_the_tab_has_unsaved_edits()
+    {
+        var (window, vm, strip) = Shown();
+        vm.Tabs.NewCommand.Execute(null); // a fresh tab is clean (the test shell edited the first one)
+        var dot = In<Ellipse>(Items(strip)[1], "UnsavedDot");
+        Assert.False(dot.IsVisible);
+
+        vm.Editor.Url = "https://changed.example";
+        Assert.True(dot.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_a_tab_with_unsaved_edits_asks_and_No_keeps_it_Yes_closes_it()
+    {
+        var (window, vm, strip) = Shown();
+        vm.Tabs.NewCommand.Execute(null);
+        var dirty = vm.Tabs.Items[0];
+        Assert.True(dirty.IsDirty);
+
+        foreach (var (answer, stays) in new[] { ("NoButton", true), ("YesButton", false) })
+        {
+            Click(In<Button>(Items(strip)[0], "CloseTabButton"));
+            Dispatcher.UIThread.RunJobs();
+            var dialog = window.OwnedWindows.OfType<MessageDialog>().Single();
+            Assert.Contains("unsaved changes", dialog.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
+            Click(Named(dialog, answer));
+            await window.CloseQuestions;
+            Assert.Equal(stays, vm.Tabs.Items.Contains(dirty));
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Closing_a_clean_tab_asks_nothing_and_the_last_tab_is_replaced_by_a_fresh_one()
+    {
+        var (window, vm, strip) = Shown();
+        vm.Tabs.ForceCloseCommand.Execute(vm.Tabs.Selected); // drop the edited tab: one fresh tab remains
+        var fresh = vm.Tabs.Selected;
+
+        Click(In<Button>(Items(strip).Single(), "CloseTabButton"));
+
+        Assert.Empty(window.OwnedWindows);
+        Assert.Single(vm.Tabs.Items);
+        Assert.NotSame(fresh, vm.Tabs.Selected);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Tab_menu_acts_on_the_tab_that_was_right_clicked()
+    {
+        var (window, vm, strip) = Shown();
+        vm.Tabs.NewCommand.Execute(null);
+        vm.Tabs.NewCommand.Execute(null);
+        var keep = vm.Tabs.Items[1];
+        var menu = Items(strip)[1].ContextMenu!;
+        Assert.Equal(["New Request", "Duplicate Tab", "Close Tab", "Force Close Tab", "Close Other Tabs", "Close All Tabs", "Force Close All Tabs"],
+                     menu.Items.OfType<MenuItem>().Select(i => (string)i.Header!));
+
+        var closeOthers = menu.Items.OfType<MenuItem>().Single(i => (string)i.Header! == "Close Other Tabs");
+        Assert.Same(keep, closeOthers.CommandParameter);
+        closeOthers.Command!.Execute(closeOthers.CommandParameter);
+        Dispatcher.UIThread.RunJobs();
+
+        // The first tab has unsaved edits, so it waits on a question; the clean third one is gone.
+        Assert.DoesNotContain(vm.Tabs.Items, t => t != keep && !t.IsDirty);
+        Assert.Contains(keep, vm.Tabs.Items);
+        window.OwnedWindows.OfType<MessageDialog>().Single().Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Open_tabs_drop_down_lists_every_tab_and_switches_to_the_one_picked()
+    {
+        var (window, vm, _) = Shown();
+        vm.Tabs.NewCommand.Execute(null);
+        var first = vm.Tabs.Items[0];
+        var button = window.FindControl<Button>("TabListButton")!;
+        var flyout = (MenuFlyout)button.Flyout!;
+        flyout.ShowAt(button);
+        Dispatcher.UIThread.RunJobs();
+
+        var entries = flyout.Items.Cast<MenuItem>().ToArray();
+        Assert.Equal(vm.Tabs.Items.Select(t => t.FullTitle), entries.Select(e => (string)e.Header!));
+        entries[0].Command!.Execute(entries[0].CommandParameter);
+        Assert.Same(first, vm.Tabs.Selected);
+        flyout.Hide();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Ctrl_T_opens_a_tab_and_Ctrl_W_closes_the_selected_one()
+    {
+        var (window, vm, _) = Shown();
+        vm.Tabs.ForceCloseCommand.Execute(vm.Tabs.Selected); // start from one clean tab
+
+        window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.Control);
+        Assert.Equal(2, vm.Tabs.Items.Count);
+
+        window.KeyPressQwerty(PhysicalKey.W, RawInputModifiers.Control);
+        Assert.Single(vm.Tabs.Items);
+        window.Close();
+    }
+}

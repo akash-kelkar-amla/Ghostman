@@ -191,9 +191,10 @@ is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are of
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 
-**Phase 5 (cross-platform), next is 5.3:** one feature per PR against the charter, each replacing a shell
-placeholder (collections tree, tabs, request editor, response viewer, environments and variables, settings,
-cookies, code dialog, sharing and account) plus the macOS / Linux key stores and the Edge fallback; 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
+**Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
+placeholder; the checklist is in the plan (tabs done; next the request editor, response viewer, collections
+tree, environments and variables, settings, cookies, code dialog, sharing and account, then the macOS / Linux
+key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
 **Open from earlier phases:**

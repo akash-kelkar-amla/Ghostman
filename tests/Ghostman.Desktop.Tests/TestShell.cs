@@ -15,7 +15,7 @@ public static class TestShell
 
     public static MainViewModel NewViewModel(string? dataPath = null)
     {
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath ?? ScratchDataPath(), DeviceKeys.None), new RequestExecutor());
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath ?? ScratchDataPath(), TestKey.Instance), new RequestExecutor());
         var env = new EnvironmentSet
         {
             Name = "Development",
@@ -31,6 +31,14 @@ public static class TestShell
         vm.Editor.Url = "{{host}}/users/{{userId}}/posts/{{missingId}}";
         vm.Editor.Body = "{\n  \"userId\": {{userId}},\n  \"active\": true\n}";
         return vm;
+    }
+
+    /// <summary>A fixed device key: secrets are kept, so the store raises no start-up warning that would open a dialog.</summary>
+    sealed class TestKey : IDeviceKeyStore
+    {
+        public static readonly TestKey Instance = new();
+        static readonly byte[] Key32 = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
+        public byte[]? Key() => Key32;
     }
 
     public static MainWindow NewWindow(out MainViewModel vm)

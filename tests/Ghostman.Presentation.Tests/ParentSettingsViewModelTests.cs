@@ -55,8 +55,7 @@ public class ParentSettingsViewModelTests
     async Task SendStored()
     {
         vm.Tabs.Open(stored, stored);
-        vm.Tabs.Selected.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && vm.Tabs.Selected.IsSending; i++) await Task.Delay(10);
+        await vm.Tabs.Selected.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
     }
 
     [Fact]
@@ -207,8 +206,7 @@ public class ParentSettingsViewModelTests
 
         vm.Tabs.Open(stored, stored);
         var tab = vm.Tabs.Selected;
-        tab.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+        await tab.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
 
         Assert.Null(http.Sent.Last().Headers.Authorization);
         Assert.False(http.Sent.Last().Headers.Contains("X-Folder"));
@@ -219,8 +217,7 @@ public class ParentSettingsViewModelTests
         Assert.Equal(folder.Id, tab.Editor.Request.FolderId);
         Assert.False(tab.IsDirty);
 
-        tab.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+        await tab.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
 
         var last = http.Sent.Last();
         Assert.NotNull(last.Headers.Authorization);
@@ -245,8 +242,7 @@ public class ParentSettingsViewModelTests
 
         vm.Tabs.Open(stored, stored);
         var tab = vm.Tabs.Selected;
-        tab.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+        await tab.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
 
         Assert.True(http.Sent.Last().Headers.Contains("X-API-Key"));
 
@@ -254,8 +250,7 @@ public class ParentSettingsViewModelTests
         collection.MoveRequest(stored, openFolder);
         Assert.Equal(openFolder.Id, tab.Editor.Request.FolderId);
 
-        tab.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+        await tab.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
 
         Assert.False(http.Sent.Last().Headers.Contains("X-API-Key"));
         Assert.Null(http.Sent.Last().Headers.Authorization);
@@ -285,8 +280,7 @@ public class ParentSettingsViewModelTests
         Assert.Equal(folder.Id, tab.Editor.Request.FolderId);
         Assert.Equal(folder.Id, tab.Origin.FolderId);
 
-        tab.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+        await tab.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
 
         var sent = http.Sent.Last();
         Assert.NotNull(sent.Headers.Authorization);
@@ -320,8 +314,7 @@ public class ParentSettingsViewModelTests
 
         Assert.Equal(folder.Id, tab.Editor.Request.FolderId);
 
-        tab.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && tab.IsSending; i++) await Task.Delay(10);
+        await tab.SendCommand.ExecuteAsync(null); // the whole send, scripts included: no time budget to run out under load
 
         var sent = http.Sent.Last();
         Assert.NotNull(sent.Headers.Authorization);

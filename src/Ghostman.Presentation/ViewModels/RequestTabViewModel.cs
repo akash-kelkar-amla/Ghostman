@@ -116,6 +116,7 @@ public partial class RequestTabViewModel : ObservableObject
     {
         var copy = Editor.Request.Clone();
         copy.FolderId = null;
+        copy.Id = ""; // identity is not an edit: a blank tab restored after a restart carries its old id, not the baseline's new one
         return JsonSerializer.Serialize(copy);
     }
 
