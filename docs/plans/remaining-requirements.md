@@ -89,7 +89,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.4.3 | Variables dialog for an environment and for globals: key, value, enabled, secret (masked). | Must |
 | RQ-5.3.4.4 | Hover over `{{name}}` shows value and scope; an unknown one says where it was looked for. | Must |
 
-### 3.5 Settings (charter areas 10, 14, 16)
+### 3.5 Settings (charter areas 10, 14, 16) – DONE (no new ADR)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.5.1 | Settings dialog with categories: General (timeout, follow redirects, certificate check, Edge-engine hosts), Appearance (theme). Saved in `data.json`, shared with WPF. | Must |

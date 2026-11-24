@@ -49,6 +49,8 @@ public partial class MainWindow : Window
         };
 
         ThemeVariants.Use(vm.Theme);
+        ApplyEditorSettings();
+        vm.SettingsRequested += () => _ = new SettingsDialog(vm).ShowDialog(this);
         ApplyPaneLayout();
         vm.PropertyChanged += OnViewModelChanged;
         WatchResponse();
@@ -77,11 +79,21 @@ public partial class MainWindow : Window
         Closing += OnClosing;
     }
 
+    /// <summary>Code editor font, size and wrap from Settings, for every editor in every window (App.axaml styles read them).</summary>
+    void ApplyEditorSettings()
+    {
+        if (Application.Current is not { } app) return;
+        app.Resources["EditorFont"] = new Avalonia.Media.FontFamily($"{vm.EditorFont}, Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace");
+        app.Resources["EditorFontSize"] = (double)vm.EditorFontSize;
+        app.Resources["EditorWordWrap"] = vm.WordWrap;
+    }
+
     void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
             case nameof(MainViewModel.Theme): ThemeVariants.Use(vm.Theme); break;
+            case nameof(MainViewModel.EditorFont) or nameof(MainViewModel.EditorFontSize) or nameof(MainViewModel.WordWrap): ApplyEditorSettings(); break;
             case nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide): ApplyPaneLayout(); break;
             case nameof(MainViewModel.Response): WatchResponse(); break;
         }
