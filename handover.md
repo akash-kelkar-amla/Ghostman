@@ -28,9 +28,9 @@ dotnet test                                 # all four test projects, ~3 min
 | Test project | Count (2026-11-24) | Runs on |
 |---|---|---|
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 595 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 596 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 245 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 117 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 118 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -210,15 +210,15 @@ font, size and wrap are app resources that every Desktop code editor reads (styl
 **5.3 sharing and account is done**: `Shell.cs` turns sharing on from sharing.json as WPF does; account menu (restart in
 `App.axaml.cs`), sign-in and status, invites, conflicts, changed-by notice, `ShareDialog`, sync every 5 s
 (`MainWindow.Sharing.cs`). The account questions are async in Presentation (ADR 0059, amendment 2). Not checked: a real
-sign-in (no Auth0 tenant yet). The three phase-4 dialogs followed in both front ends. No Edge fallback in Desktop;
+sign-in (no Auth0 tenant yet). The three phase-4 dialogs followed in both front ends. The Edge fallback is in Desktop on Windows (ADR 0064);
 on macOS the key is in the Keychain and on Linux in the Secret Service through `secret-tool` (ADR 0063; tested with
 fakes only, no Secret Service means session-only). Not checked by hand:
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
-environments and variables, settings, cookies and code dialog, sharing and account, the macOS / Linux key stores done;
-next the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
+environments and variables, settings, cookies and code dialog, sharing and account, the macOS / Linux key stores and the Edge fallback done:
+5.3 is complete); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
 **Open from earlier phases:**

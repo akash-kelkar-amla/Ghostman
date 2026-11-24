@@ -1,7 +1,7 @@
 # Plan: accounts, cloud sync and cross-platform
 
 Status (2026-11-24): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
-(5.1 and 5.2 done; 5.3 under way: tabs, request editor, response viewer, collections tree, environments, settings, code dialog and sharing done). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+(5.1 and 5.2 done; 5.3 under way: tabs, request editor, response viewer, collections tree, environments, settings, code dialog, sharing, key stores and Edge fallback done: 5.3 complete). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -273,7 +273,8 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
 - [x] macOS / Linux key stores (ADR 0063: Keychain through Security.framework, Secret Service through `secret-tool`
   with the key on stdin; no key means session-only, as before). Tested on Windows with fakes only: needs a macOS and
   a Linux run before release
-- [ ] Edge fallback
+- [x] Edge fallback (ADR 0064: WebView2 on Windows, a copy of the WPF engine with an Avalonia Bot check window; macOS /
+  Linux and the setting off show a notice that the response is a bot-check page)
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the
 hosted service); phase 5 about 6 to 12 weeks (spike 5.1 found no blocker).

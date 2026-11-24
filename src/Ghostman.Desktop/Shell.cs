@@ -71,10 +71,20 @@ public sealed class Shell : IDisposable
                 account = new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys), KeysFor, sharing);
         }
 
-        // No Edge fallback for bot checks yet: WebView2 is Windows-only and is ported on its own (ADR 0043, 0059).
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), new RequestExecutor(), sharing, signIn, account);
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), NewExecutor(dataPath), sharing, signIn, account);
         return new Shell(held, dataPath, vm);
     }
+
+    /// <summary>
+    /// The request executor: on Windows, hosts behind a bot check are sent through Edge's engine, which keeps its profile
+    /// next to the data (ADR 0043, 0064); elsewhere a blocked request ends with a notice saying why.
+    /// </summary>
+    public static RequestExecutor NewExecutor(string dataPath) => new()
+    {
+        Browser = OperatingSystem.IsWindows()
+            ? new Http.BrowserEngineHandler(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "WebView2"))
+            : null,
+    };
 
     /// <summary>The key store for a key file path on this operating system.</summary>
     public static IDeviceKeyStore KeysFor(string keyPath) =>

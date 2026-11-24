@@ -17,6 +17,8 @@
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="11.4.1" />
     <!-- DPAPI for the device key on Windows (ADR 0059); WPF gets it from the Windows Desktop framework. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+    <!-- Edge fallback for bot checks, Windows only at run time (ADR 0064); same version as Ghostman.App. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,5 +29,13 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ghostman.Desktop.Tests" />
   </ItemGroup>
+
+  <!-- Only WebView2's Core API is used (ADR 0064): its WPF and WinForms assemblies would pull Windows Desktop
+       references into this cross-platform project. -->
+  <Target Name="WebView2CoreOnly" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -114,7 +114,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.8.3 | The three phase-4 dialogs of RQ-4.1 to RQ-4.3, in Desktop too. | Must |
 | RQ-5.3.8.4 | Sharing switched on in `Shell.cs` the same way as in WPF (`sharing.json` / `GHOSTMAN_SHARING`). | Must |
 
-### 3.9 Edge fallback (charter area 16; ADR 0043)
+### 3.9 Edge fallback (charter area 16; ADR 0043) – DONE (ADR 0064)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.9.1 | On Windows, Desktop sends a Cloudflare-challenged request through WebView2 as WPF does, including the "Bot check" window. Needs an ADR, since WebView2 is not yet a Desktop package. | Must |

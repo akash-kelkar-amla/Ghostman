@@ -31,5 +31,5 @@ A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
 Adding a feature: logic goes in Core (or a ViewModel in Presentation if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
 
 ## Stack notes
-- Packages in src are strictly controlled by ADR: Jint in Core (ADR 0035, the only one there); CommunityToolkit.Mvvm in Presentation (ADR 0045); AvalonEdit and WebView2 in App (ADRs 0042, 0043); JwtBearer and Npgsql in Server (ADRs 0020, 0046); Avalonia and AvaloniaEdit in Desktop (ADR 0058). Anything else needs a new ADR.
+- Packages in src are strictly controlled by ADR: Jint in Core (ADR 0035, the only one there); CommunityToolkit.Mvvm in Presentation (ADR 0045); AvalonEdit and WebView2 in App (ADRs 0042, 0043); JwtBearer and Npgsql in Server (ADRs 0020, 0046); Avalonia and AvaloniaEdit in Desktop (ADR 0058), WebView2 in Desktop for the Edge fallback (ADR 0064). Anything else needs a new ADR.
 - Data lives in `%APPDATA%\Ghostman\data.json` (the local profile); each signed-in account has its own folder under `%APPDATA%\Ghostman\accounts\` (ADR 0034).
