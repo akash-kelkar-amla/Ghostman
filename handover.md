@@ -28,9 +28,9 @@ dotnet test                                 # all four test projects, ~3 min
 | Test project | Count (2026-11-24) | Runs on |
 |---|---|---|
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 592 | Windows, Linux, macOS |
-| `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 108 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 595 | Windows, Linux, macOS |
+| `tests/Ghostman.Tests` (WPF only) | 245 | Windows |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 111 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -210,21 +210,20 @@ font, size and wrap are app resources that every Desktop code editor reads (styl
 **5.3 sharing and account is done**: `Shell.cs` turns sharing on from sharing.json as WPF does; account menu (restart in
 `App.axaml.cs`), sign-in and status, invites, conflicts, changed-by notice, `ShareDialog`, sync every 5 s
 (`MainWindow.Sharing.cs`). The account questions are async in Presentation (ADR 0059, amendment 2). Not checked: a real
-sign-in (no Auth0 tenant yet). The three phase-4 dialogs are still missing in both front ends (RQ-4.1 to 4.3). No Edge fallback in Desktop;
+sign-in (no Auth0 tenant yet). The three phase-4 dialogs followed in both front ends. No Edge fallback in Desktop;
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
-environments and variables, settings, cookies and code dialog, sharing and account done; next the phase-4 dialogs in both front ends, then the macOS / Linux
+environments and variables, settings, cookies and code dialog, sharing and account done; next the macOS / Linux
 key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
 **Open from earlier phases:**
-- **Phase 4 is not reachable in full from the WPF window.** The window never sets
-  `SharingViewModel.AskFirstSyncAction` (so a first sign-in with data on both sides always merges, without asking)
-  or `AskTokenLeakWarning` (so the token scan never runs), and nothing shows `RecoverableVersions` or offers
-  `RestoreVersion`. These need small dialogs / a list in `MainWindow`.
+- **Phase 4 dialogs are in both windows** (2026-11-24): the first-sync question (Yes merge / No replace / Cancel keep
+  local), the token warning before an upload, and the recoverable versions list with Restore. Texts live in
+  `SharingViewModel` (`FirstSyncQuestion`, `TokenLeakMessage`). Not yet seen with a real sign-in.
 - **Phase 4 rollout:** the plan says behind a flag, two weeks of dogfood, opt-in beta. There is no flag: personal
   sync starts for anyone signed in with a `sharing.json`.
 - **2.3 (c) "Sign out everywhere":** not built; needs the broker's management credentials on the server.

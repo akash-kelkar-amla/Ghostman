@@ -68,10 +68,51 @@ public partial class SharingViewModel : ObservableObject
     bool syncing;
     bool moving; // a sign-in is on its way to another profile: no sync here with its token (ADR 0034, point 1)
     int consecutiveFailures;
+    // Answers the 5 s sync must not ask again: "keep local only" until the app restarts (ADR 0056), and a declined token
+    // warning until the flagged values change (ADR 0057). Without them the same question would come back every tick.
+    bool keepLocalThisSession;
+    string? declinedLeaks;
 
     public AppData? Data => data;
     public IAppDataStore? Store => store;
+    /// <summary>
+    /// Asked on the first personal sync when this device and the account both have collections (ADR 0056). Both front
+    /// ends show <see cref="FirstSyncQuestion"/> as Yes / No / Cancel and map the answer with <see cref="FirstSyncAnswer"/>.
+    /// </summary>
     public Func<Task<FirstSyncAction>>? AskFirstSyncAction { get; set; }
+
+    public const string FirstSyncQuestion = """
+        Your account already has collections in the cloud, and this computer has collections of its own.
+
+        Yes: merge them. Your local collections are uploaded and kept.
+        No: replace this computer's collections with the account's. A backup is taken first.
+        Cancel: keep local only for now. Nothing is uploaded until Ghostman starts again.
+        """;
+
+    /// <summary>Yes merges, No replaces with the cloud copy, Cancel (or closing) keeps local only, which changes nothing.</summary>
+    public static FirstSyncAction FirstSyncAnswer(bool? yesNoCancel) => yesNoCancel switch
+    {
+        true => FirstSyncAction.MergeAndUpload,
+        false => FirstSyncAction.ReplaceWithCloud,
+        null => FirstSyncAction.KeepLocalOnly,
+    };
+
+    /// <summary>The token warning both front ends show with Yes / No (ADR 0057): masked values only, never the secret.</summary>
+    public static string TokenLeakMessage(IReadOnlyList<TokenScanMatch> leaks)
+    {
+        const int shown = 8;
+        var lines = leaks.Take(shown).Select(l => $"• {l.ItemName}, {l.Location}: {l.Description} ({l.MaskedValue})");
+        var more = leaks.Count > shown ? $"{Environment.NewLine}... and {leaks.Count - shown} more" : "";
+        return $"""
+            These values look like real secrets and would be uploaded as they are:
+
+            {string.Join(Environment.NewLine, lines)}{more}
+
+            Put secrets in {"{{variables}}"} of an environment instead (their secret values never leave this computer).
+
+            Upload anyway?
+            """;
+    }
 
     /// <summary>
     /// Optional delegate invoked when pre-upload scanning detects literal tokens or credentials (ADR 0057, Step 4.7).
@@ -198,12 +239,14 @@ public partial class SharingViewModel : ObservableObject
 
                 if (leaks.Count > 0)
                 {
-                    var proceed = await AskTokenLeakWarning(leaks);
-                    if (!proceed)
+                    var key = string.Join('\n', leaks.Select(l => $"{l.ItemName}|{l.Location}|{l.MaskedValue}"));
+                    if (key == declinedLeaks || !await AskTokenLeakWarning(leaks))
                     {
+                        declinedLeaks = key;
                         Status = "Sync cancelled: potential credential leak detected.";
                         return;
                     }
+                    declinedLeaks = null;
                 }
             }
 
@@ -256,6 +299,7 @@ public partial class SharingViewModel : ObservableObject
 
         if (string.IsNullOrEmpty(data.WorkspaceId))
         {
+            if (keepLocalThisSession) return;
             var ws = await client.GetPersonalWorkspaceAsync();
             var scopeId = ws.Id;
 
@@ -272,6 +316,7 @@ public partial class SharingViewModel : ObservableObject
                 switch (action)
                 {
                     case FirstSyncAction.KeepLocalOnly:
+                        keepLocalThisSession = true;
                         return;
 
                     case FirstSyncAction.ReplaceWithCloud:
@@ -489,6 +534,7 @@ public partial class SharingViewModel : ObservableObject
     public void RestoreVersion(RecoverableVersion version)
     {
         if (data == null) return;
+        RecoverableVersions.Remove(version); // restored once: a second click would add a second copy
         if (version.LocalWon)
         {
             // Local won, so remote was the losing version to restore

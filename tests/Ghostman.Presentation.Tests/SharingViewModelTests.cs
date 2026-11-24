@@ -1062,4 +1062,73 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.StartsWith("Synced", vm.Status);
         Assert.True(col.Revision > 0);
     }
+
+    [Fact]
+    public async Task FirstSignIn_KeepLocalOnly_IsNotAskedAgainByTheNextSyncs()
+    {
+        var client = Client("first-sign-in-keep-local-once");
+        var ws = await client.GetPersonalWorkspaceAsync();
+        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud API", "a0");
+        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
+        var data = new AppData();
+        data.Collections.Add(new Collection { Name = "Private Local API" });
+        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), new MemStore(data));
+        var asked = 0;
+        vm.AskFirstSyncAction = () => { asked++; return Task.FromResult(FirstSyncAction.KeepLocalOnly); };
+
+        await vm.SyncAsync();
+        await vm.SyncAsync(); // the 5 s timer
+        await vm.SyncAsync();
+
+        Assert.Equal(1, asked);
+        Assert.True(string.IsNullOrEmpty(data.WorkspaceId));
+        Assert.Equal(["Private Local API"], data.Collections.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task PreUploadTokenScan_Declined_IsNotAskedAgainUntilTheFlaggedValuesChange()
+    {
+        var data = new AppData();
+        var col = new Collection { Name = "Payment API" };
+        var request = new RequestDef
+        {
+            Name = "Create Charge",
+            Url = "https://api.stripe.com/charges",
+            Headers = new() { new KeyValue { Key = "Authorization", Value = "Bearer sk_live_1234567890abcdef" } }
+        };
+        col.Requests.Add(request);
+        data.Collections.Add(col);
+        var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), new MemStore(data));
+        var asked = 0;
+        var answer = false;
+        vm.AskTokenLeakWarning = _ => { asked++; return Task.FromResult(answer); };
+
+        await vm.SyncAsync();
+        await vm.SyncAsync(); // the 5 s timer: same values, no second warning, still not uploaded
+        Assert.Equal(1, asked);
+        Assert.Equal("Sync cancelled: potential credential leak detected.", vm.Status);
+        Assert.Equal(0, request.Revision);
+
+        request.Headers[0].Value = "Bearer sk_live_abcdef1234567890"; // another token: asked again
+        answer = true;
+        await vm.SyncAsync();
+        Assert.Equal(2, asked);
+        Assert.True(request.Revision > 0);
+    }
+
+    [Fact]
+    public void RestoreVersion_TakesTheVersionOffTheList()
+    {
+        var data = new AppData();
+        var env = new EnvironmentSet { Name = "Mine" };
+        data.Envs.Add(env);
+        var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), new MemStore(data));
+        var version = new RecoverableVersion("Mine", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null, LocalWon: false);
+        vm.RecoverableVersions.Add(version);
+
+        vm.RestoreVersion(version);
+
+        Assert.Empty(vm.RecoverableVersions);
+        Assert.Contains(data.Envs, e => e.Name == "Mine (Restored)");
+    }
 }

@@ -9,7 +9,7 @@ public class AutomationIdTests
     [
         "UrlBox", "MethodPicker", "SendButton", "SaveButton", "SaveAsButton", "RequestNameBox", "NewTabButton", "TabStrip", "TabListButton",
         "EnvironmentPicker", "EditEnvironmentButton", "HistoryList", "Tree", "FilterBox", "ImportButton",
-        "SignInButton", "SharingStatus", "ConflictList", "ParamsGrid", "HeadersGrid", "AuthTypePicker", "AuthTokenBox", "AuthUserBox", "AuthPassBox", "ApiKeyNameBox", "ApiKeyValueBox", "ApiKeyInQueryCheck",
+        "SignInButton", "SharingStatus", "ConflictList", "RecoverableList", "ParamsGrid", "HeadersGrid", "AuthTypePicker", "AuthTokenBox", "AuthUserBox", "AuthPassBox", "ApiKeyNameBox", "ApiKeyValueBox", "ApiKeyInQueryCheck",
         "BodyTypePicker", "RawLanguagePicker", "BeautifyButton", "RawBodyBox", "UrlEncodedGrid", "FormDataGrid",
         "StatusText", "NoticeText", "SaveResponseButton", "ExportResponseButton", "ViewModePicker", "CopyButton", "SearchBox",
         "ResponseBody", "ResponseTree", "ResponseHeadersBox",

@@ -106,7 +106,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 |---|---|---|
 | RQ-5.3.7.1 | Ctrl+Enter, Esc (cancel), Ctrl+S, Ctrl+Shift+S, Ctrl+T, Ctrl+W, Ctrl+Alt+W, Ctrl+L work as in WPF; on macOS Cmd replaces Ctrl. | Must |
 
-### 3.8 Sharing and account (charter areas 13, 17) – DONE except RQ-5.3.8.3 (ADR 0059 amendment 2)
+### 3.8 Sharing and account (charter areas 13, 17) – DONE (ADR 0059 amendment 2; RQ-5.3.8.3 with RQ-4.1 to 4.3)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.8.1 | Account menu: switch profile, add account (OIDC sign-in in the system browser), sign out (keep / remove). | Must |
@@ -134,9 +134,9 @@ AC for 3.10: `CanarySecretTests`-style check per OS that no secret appears in cl
 
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
-| RQ-4.1 | First sign-in with data on both sides asks merge / replace / keep local (backup first) instead of merging silently: the window sets `SharingViewModel.AskFirstSyncAction`. | ADR 0056, 4.3 | Must |
-| RQ-4.2 | Before a push that contains literal tokens, a warning lists them and lets the user cancel: the window sets `AskTokenLeakWarning`. | ADR 0057, 4.7 | Must |
-| RQ-4.3 | The losing versions of resolved conflicts are listed and can be restored (`RecoverableVersions`, `RestoreVersion`). | ADR 0056, 4.6 | Must |
+| RQ-4.1 (DONE) | First sign-in with data on both sides asks merge / replace / keep local (backup first) instead of merging silently: the window sets `SharingViewModel.AskFirstSyncAction`. | ADR 0056, 4.3 | Must |
+| RQ-4.2 (DONE) | Before a push that contains literal tokens, a warning lists them and lets the user cancel: the window sets `AskTokenLeakWarning`. | ADR 0057, 4.7 | Must |
+| RQ-4.3 (DONE) | The losing versions of resolved conflicts are listed and can be restored (`RecoverableVersions`, `RestoreVersion`). | ADR 0056, 4.6 | Must |
 | RQ-4.4 | Personal sync sits behind a flag, off by default; shared collections keep working with it off. Who can turn it on (setting, `sharing.json` field, server-side) is decided in a short ADR. | plan 4, rollout | Must |
 | RQ-4.5 | Two weeks of team dogfood on real data with the flag on, then an opt-in beta; findings filed as issues. | plan 4, rollout | Must |
 | RQ-4.6 | A QA agent pass over areas 13 and 17 (last run 2026-11-13, before phases 3 and 4). | plan §10 gates | Must |

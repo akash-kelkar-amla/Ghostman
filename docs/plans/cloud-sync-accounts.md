@@ -219,9 +219,9 @@ Rollout: behind a flag, team dogfood on real data for two weeks, opt-in beta, th
 
 Phase 4 is built in Core, Presentation and the server (ADRs 0054 to 0057; the ADR numbers in the table above were
 reserved before the numbering moved on). Left before the rollout can start:
-- The WPF window does not set `SharingViewModel.AskFirstSyncAction` (a first sign-in with data on both sides
-  merges without asking) or `AskTokenLeakWarning` (the token scan never runs), and nothing shows
-  `RecoverableVersions` / `RestoreVersion`.
+- ~~The window does not ask the first-sync question, run the token warning or show recoverable versions~~: done
+  2026-11-24 in both front ends (RQ-4.1 to 4.3). A "keep local only" answer and a declined token warning are not asked
+  again by the 5 s sync (until restart, or until the flagged values change). Not checked with a real sign-in.
 - There is no flag: personal sync runs for anyone signed in with a `sharing.json`.
 - No QA agent pass over sync and accounts yet (last run 2026-11-13).
 
@@ -269,7 +269,7 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
 - [x] Sharing and account (sharing on in `Shell.cs` from sharing.json as in WPF, account menu with restart, sign-in
   and status, invites, conflicts, changed-by notice, Share dialog, sync every 5 s; account questions made async in
   Presentation, ADR 0059 amendment 2). The three phase-4 dialogs (first-sync question, token warning, recoverable
-  versions) are still missing in both front ends: RQ-4.1 to 4.3, their own PR
+  versions) came in the next PR, for both front ends
 - [ ] macOS / Linux key stores; Edge fallback
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the

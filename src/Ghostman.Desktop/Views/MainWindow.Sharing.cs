@@ -43,6 +43,15 @@ public partial class MainWindow
             else if (button.Name == "TakeTheirsButton") sharing.TakeTheirsCommand.Execute(conflict);
         });
 
+        RecoverableList.AddHandler(Button.ClickEvent, (_, e) =>
+        {
+            if (e.Source is Button { Name: "RestoreVersionButton", DataContext: RecoverableVersion version }) sharing.RestoreVersion(version);
+        });
+
+        // Personal sync questions (ADRs 0056, 0057), already async in the view model; texts and mapping shared with WPF.
+        sharing.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
+        sharing.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);
+
         if (vm.Account is { } account) WireAccount(account);
 
         if (!sharing.IsConfigured) return; // without sharing.json nothing here makes a network call
