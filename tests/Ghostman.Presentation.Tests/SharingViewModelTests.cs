@@ -83,7 +83,8 @@ public class SharingViewModelTests : IAsyncLifetime
 
     static async Task Eventually(Func<bool> condition)
     {
-        for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(50);
+        // Returns as soon as it holds; the 30 s budget is only for a machine busy with the full test run (5 s was not enough).
+        for (var i = 0; i < 600 && !condition(); i++) await Task.Delay(50);
         Assert.True(condition(), "condition not reached in time");
     }
 

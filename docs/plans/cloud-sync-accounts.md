@@ -1,7 +1,7 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status (2026-11-23): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
-(5.1 and 5.2 done; 5.3 is next). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status (2026-11-24): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
+(5.1 and 5.2 done; 5.3 under way: tabs, request editor, response viewer and collections tree done). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -253,9 +253,12 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
 - [x] Tabs: the strip (method colour, unsaved dot, x, scrolls to the selected tab), + and the open-tabs drop-down,
   the tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question (ADR 0059, amendment 1). Also fixed in the shared
   view model: a blank never-saved tab no longer shows as unsaved after a restart (WPF too).
-- [ ] Request editor (params, headers, bulk edit, auth, body types, scripts)
-- [ ] Response viewer
-- [ ] Collections tree and history
+- [x] Request editor (params, headers, path variables, bulk edit, auth, body types, scripts, Save / Save as, cURL paste;
+  ADR 0060: rows in an `ItemsControl`, no DataGrid package)
+- [x] Response viewer (status line, Pretty / Raw / Tree, find, headers, cookies, test results, console, saved
+  responses; ADR 0061)
+- [x] Collections tree and history (filter, sort, menus, drag and drop, + New, Postman import / export, history,
+  collection / folder settings; ADR 0062)
 - [ ] Environments and variables
 - [ ] Settings
 - [ ] Cookies and code dialog
