@@ -248,7 +248,8 @@ The request line and body editor work against the selected tab; every other regi
 5.3 PR. Sharing, sign-in, the account menu and the Edge fallback are off in Desktop until their own PRs. 5.3 also
 owns the macOS (Keychain) and Linux (libsecret) key stores (ADR 0031).
 
-5.3 progress (one PR per feature, each replacing a shell placeholder):
+5.3 progress (one PR per feature, each replacing a shell placeholder); requirements and acceptance criteria for each, and
+for every other open item, are in [`remaining-requirements.md`](remaining-requirements.md)):
 - [x] Tabs: the strip (method colour, unsaved dot, x, scrolls to the selected tab), + and the open-tabs drop-down,
   the tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question (ADR 0059, amendment 1). Also fixed in the shared
   view model: a blank never-saved tab no longer shows as unsaved after a restart (WPF too).
