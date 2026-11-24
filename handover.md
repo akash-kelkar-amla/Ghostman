@@ -1,12 +1,12 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); updated the same day for step 5.1
-(the Avalonia spike).
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-11-24 against `main`
+at `b9c7d9a` (steps 5.1 and 5.2 done, 5.3 tabs merged).
 
 Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
 **ASP.NET Core** (PostgreSQL or a JSON file), and an **Avalonia** front end being started for macOS and Linux.
-58 ADRs, ~1,970 tests, ~17,000 lines of C# source and ~26,000 of tests.
+59 ADRs, ~1,990 tests, ~17,000 lines of C# source and ~26,000 of tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -25,12 +25,12 @@ dotnet build
 dotnet test                                 # all four test projects, ~3 min
 ```
 
-| Test project | Count (2026-11-23) | Runs on |
+| Test project | Count (2026-11-24) | Runs on |
 |---|---|---|
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 591 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 592 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 50 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 58 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -51,10 +51,10 @@ src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: Communi
 src/Ghostman.App           net10.0-windows  WPF views, assembly "Ghostman". Packages: AvalonEdit, WebView2.
   Views/  Mvvm/ (converters, behaviours, ThemeManager)  Themes/  Http/  Storage/  App.xaml.cs (composition root)
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server. Packages: JwtBearer, Npgsql.
-src/Ghostman.Desktop       net10.0  Avalonia front end: shell (Shell.cs composition root, Themes/, Views/MainWindow), editors,
+src/Ghostman.Desktop       net10.0  Avalonia front end: shell (Shell.cs composition root, Themes/, Views/MainWindow), tab strip, editors,
                                     Storage/DpapiKeyStore. Avalonia 11.3.23, AvaloniaEdit 11.4.1, ProtectedData (ADRs 0058, 0059).
 tests/…                    see the table in section 1
-docs/adr/                  0001..0058 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/adr/                  0001..0059 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/plans/                cloud-sync-accounts.md – the roadmap
 docs/legal/                terms of service and privacy policy (ADR 0052)
 qa/                        CHARTER.md, tools (ui.ps1, echo-server.ps1, issues.ps1), reports/ (git-ignored runs)
@@ -78,6 +78,8 @@ history (the request as sent, cap 100).
 
 **Tabs.** `TabsViewModel` owns `RequestTabViewModel`s (editor, response, origin, own Send/Cancel). Open tabs, unsaved
 edits and window state are remembered (ADR 0011). Closing must move the selection before removing the tab.
+In Desktop a question ("close with unsaved changes?") cannot block: the view answers "not now", shows an async
+`MessageDialog`, and on Yes runs the force action (ADR 0059, amendment 1). Every later port that asks uses this.
 
 **Persistence (ADR 0022, 0028–0031).** `JsonAppDataStore` autosaves `data.json` a few seconds after a change through
 `SafeMove` (write, then atomic move with retry). The file carries a schema version; migrations run with a backup
@@ -154,6 +156,8 @@ accounts and personal sync.
 - UI Automation finds controls by `AutomationId` = `x:Name`; `qa/tools/ui.ps1` wraps it (`Dump-Ui` lists them).
 - Avalonia tests use `Avalonia.Headless.XUnit` (`[AvaloniaFact]`). **Show the window** (`window.Show()`) and assert on
   what is drawn: tests that only constructed controls passed while the real window was blank (ADR 0058, lessons).
+  Raising `Button.ClickEvent` does not run a bound command (run the command); give the test shell a fixed key
+  (`TestShell.TestKey`) or the startup warning dialog appears; await `MainWindow.CloseQuestions` after answering a dialog.
 
 ## 7. Working agreement (from `CLAUDE.md`)
 
@@ -179,15 +183,21 @@ accounts and personal sync.
 8. Saves on Windows can fail transiently (antivirus, indexer): `SafeMove` retries the final move.
 9. Avalonia: a subclassed templated control needs `StyleKeyOverride`, a popup made in code needs to be a logical
    child, and theme brushes must be looked up with the theme variant and re-applied on a theme switch (ADR 0058).
+10. Avalonia dialogs do not block like WPF's `MessageBox`: synchronous view-model questions are answered "not now"
+    and replayed after the async dialog (ADR 0059, amendment 1). Context-menu `Opening` did not fire in headless
+    tests and a `ControlTheme` could not resolve a `vm:` type: build such menus in code with bindings.
 
 ## 9. What is left
 
-Status against the plan (details and ADR links in `docs/plans/cloud-sync-accounts.md`):
+Status against the plan (details and ADR links in `docs/plans/cloud-sync-accounts.md`). Every remaining item, with
+acceptance criteria and a suggested order, is written up as requirements in
+[`docs/plans/remaining-requirements.md`](docs/plans/remaining-requirements.md).
 
 **Steps 5.1 and 5.2 are done** (ADRs 0058, 0059). The Avalonia app opens the same profiles and data file as WPF
 (never both at once: the data lock refuses the second), with the Windows key so secrets survive. Seven themes,
-stacked / side-by-side layout, placement and split remembered, and a real request can be sent; every other region
-is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
+stacked / side-by-side layout, placement and split remembered, and a real request can be sent. **5.3 tabs is done**
+(PR #171): tab strip, + and open-tabs drop-down, tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question.
+Every other region (request editor tabs, response tabs, sidebar) is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 
@@ -211,6 +221,9 @@ packaging, signing, notarisation, updates; 5.6 retire WPF.
   compact-tombstones only).
 - **Before real users:** security review, issuer host name (Q8), hosting region in the privacy policy (Q3),
   a QA agent pass over sync and accounts.
+- **Open GitHub issues (21 on 2026-11-24):** mostly QA findings of severity S3/S4 (#36, #46–#48, #52–#60,
+  #118–#122, #142). Some look already fixed by later work (#45 tab strip, #58 secrets at rest, #68 server quotas)
+  and need re-checking and closing.
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
