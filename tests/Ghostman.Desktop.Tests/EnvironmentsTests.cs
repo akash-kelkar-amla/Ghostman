@@ -1,0 +1,184 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Ghostman.Core.Models;
+using Ghostman.Desktop.Views;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Desktop.Tests;
+
+/// <summary>Environments and variables in the shown window (step 5.3, RQ-5.3.4.1-4): picker, Quick Look, dialogs.</summary>
+public class EnvironmentsTests
+{
+    static (MainWindow Window, MainViewModel Vm) Shown()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, vm);
+    }
+
+    static void Click(Button button)
+    {
+        if (button.Command is { } command) command.Execute(button.CommandParameter);
+        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    static T Named<T>(Control root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+
+    static T Dialog<T>(Window owner) where T : Window
+    {
+        Dispatcher.UIThread.RunJobs();
+        return owner.OwnedWindows.OfType<T>().Single();
+    }
+
+    static async Task Answer(MainWindow window, string text)
+    {
+        var prompt = Dialog<TextPromptDialog>(window.OwnedWindows.OfType<EnvironmentDialog>().FirstOrDefault() ?? (Window)window);
+        Named<TextBox>(prompt, "PromptInput").Text = text;
+        Click(Named<Button>(prompt, "OkButton"));
+        await window.TreeQuestions;
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void Picker_lists_environments_and_the_x_goes_back_to_no_environment()
+    {
+        var (window, vm) = Shown();
+        var picker = window.FindControl<ComboBox>("EnvironmentPicker")!;
+        var none = window.FindControl<Button>("NoEnvironmentButton")!;
+        vm.Environments.Items.Add(new EnvironmentSet { Name = "Staging" });
+
+        Assert.Equal(["Development", "Staging"], picker.Items.Cast<EnvironmentSet>().Select(e => e.Name));
+        Assert.Same(vm.Environments.Selected, picker.SelectedItem);
+        Assert.Equal("No environment", picker.PlaceholderText);
+        Assert.True(none.IsVisible);
+
+        picker.SelectedItem = vm.Environments.Items[1];
+        Assert.Equal("Staging", vm.Environments.Selected!.Name);
+
+        Click(none);
+        Assert.Null(vm.Environments.Selected);
+        Assert.Null(picker.SelectedItem);
+        Assert.False(none.IsVisible);
+        Assert.False(vm.Variables.IsKnown("host")); // no environment: its variables are no longer in scope
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Quick_look_shows_the_three_scopes_masks_secrets_and_copies_a_value()
+    {
+        var (window, vm) = Shown();
+        vm.Environments.Selected!.Vars.Add(new Variable { Key = "apiKey", Value = "hidden", Secret = true });
+        vm.Variables.Globals.Add(new Variable { Key = "region", Value = "eu" });
+        string? copied = null;
+        vm.SetClipboardText = text => copied = text;
+        var button = window.FindControl<Button>("QuickLookButton")!;
+        button.Flyout!.ShowAt(button);
+        Dispatcher.UIThread.RunJobs();
+
+        var panel = (Control)((Flyout)button.Flyout).Content!;
+        var envRows = Named<ItemsControl>(panel, "QuickLookEnvironmentVars");
+        Assert.Equal(["host", "userId", "token", "apiKey"], envRows.Items.Cast<Variable>().Select(v => v.Key));
+        var secretRow = envRows.ContainerFromIndex(3)!;
+        var shown = secretRow.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToArray();
+        Assert.Contains("••••••••", shown);
+        Assert.DoesNotContain("hidden", shown);
+        Assert.Equal(["region"], Named<ItemsControl>(panel, "QuickLookGlobalVars").Items.Cast<Variable>().Select(v => v.Key));
+        Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Unsaved requests have no collection scope." && t.IsEffectivelyVisible);
+
+        var copy = envRows.ContainerFromIndex(0)!.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CopyVariableButton");
+        copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal("https://api.example.com", copied);
+        button.Flyout.Hide();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Manage_opens_the_dialog_on_the_active_environment_and_Esc_closes_it()
+    {
+        var (window, vm) = Shown();
+
+        Click(window.FindControl<Button>("ManageEnvironmentsButton")!);
+        var dialog = Dialog<EnvironmentDialog>(window);
+        var list = Named<ListBox>(dialog, "EnvironmentList");
+        var grid = Named<VariablesGrid>(dialog, "EnvironmentVariables");
+
+        Assert.Same(vm.Environments.Selected, list.SelectedItem);
+        Assert.Same(vm.Environments.Selected!.Vars, grid.ItemsSource);
+        Assert.True(grid.IsVisible);
+        Assert.False(Named<StackPanel>(dialog, "EnvironmentEmptyState").IsVisible);
+
+        dialog.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(window.OwnedWindows);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task New_environment_asks_its_name_adds_it_and_opens_it_in_the_dialog()
+    {
+        var (window, vm) = Shown();
+
+        vm.Environments.NewEnvironmentCommand.Execute(null);
+        await Answer(window, "Staging");
+
+        var created = vm.Environments.Items.Single(e => e.Name == "Staging");
+        Assert.Same(created, vm.Environments.Editing);
+        Assert.Same(created, Named<ListBox>(Dialog<EnvironmentDialog>(window), "EnvironmentList").SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Row_menu_renames_and_delete_asks_first()
+    {
+        var (window, vm) = Shown();
+        var dev = vm.Environments.Selected!;
+        vm.Environments.EditCommand.Execute(dev);
+        var dialog = Dialog<EnvironmentDialog>(window);
+        var row = Named<ListBox>(dialog, "EnvironmentList").ContainerFromIndex(0)!;
+        var menu = row.ContextMenu!.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(["Rename...", "Export...", "Delete"], menu.Select(m => (string)m.Header!));
+
+        menu[0].Command!.Execute(menu[0].CommandParameter);
+        await Answer(window, "Dev");
+        Assert.Equal("Dev", dev.Name);
+
+        foreach (var (answer, kept) in new[] { ("NoButton", true), ("YesButton", false) })
+        {
+            menu[2].Command!.Execute(menu[2].CommandParameter);
+            var question = Dialog<MessageDialog>(dialog);
+            Assert.Contains("Delete the environment \"Dev\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
+            Click(Named<Button>(question, answer));
+            await window.TreeQuestions;
+            Assert.Equal(kept, vm.Environments.Items.Contains(dev));
+        }
+        Assert.Null(vm.Environments.Selected);
+        Assert.True(Named<StackPanel>(dialog, "EnvironmentEmptyState").IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Globals_button_opens_the_global_variables_over_the_environments_dialog()
+    {
+        var (window, vm) = Shown();
+        vm.Environments.EditCommand.Execute(null);
+        var dialog = Dialog<EnvironmentDialog>(window);
+
+        Click(Named<Button>(dialog, "GlobalsButton"));
+
+        var globals = Dialog<VariablesDialog>(dialog);
+        Assert.Equal("Global variables", globals.Title);
+        Assert.Same(vm.Variables.Globals, Named<VariablesGrid>(globals, "VariableList").ItemsSource);
+        globals.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(dialog.OwnedWindows);
+        window.Close();
+    }
+}

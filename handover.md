@@ -30,7 +30,7 @@ dotnet test                                 # all four test projects, ~3 min
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 592 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 243 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 92 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 98 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -200,13 +200,16 @@ stacked / side-by-side layout, placement and split remembered, and a real reques
 (ADR 0060): Params, Headers, Path Variables grids (`KeyValueGrid`), Bulk edit, Authorization tab (Inherit context note, Basic password Show toggle), Body tab (Raw, Beautify, UrlEncoded, FormData with file picker), Scripts tab (Pre-request, Post-response `CodeEditor`s), Save (Ctrl+S, silent overwrite for stored) and Save As (Ctrl+Shift+S, collection/folder dialog), breadcrumb with inline name edit, and cURL paste in the URL box. **5.3 response viewer is done**
 (ADR 0061): Status line coloured by HTTP status class and 'via Edge' notice, Body with Pretty/Raw/Tree views, syntax colouring, Copy, Export, Find in body with wrap/count/next/prev, collapsible JSON tree (capped at 5,000 nodes), Headers tab, Cookies tab (session jar with count badge, delete selected, delete all), Test results tab (PASS/FAIL badges, script error notice), Console tab (warn/error log colouring), saved responses (save, rename via modal prompt, delete), virtualized 5 MB rendering in sub-second, and screen-reader live announcements (#142). **5.3 collections tree and history is done**
 (ADR 0062): Sidebar Collections tab with real-time case-insensitive filtering, auto-expanding matches, count summary, Esc to clear; Collections TreeView with heterogeneous DataTemplates for collections (shared badge), nested folders, requests with HTTP method colour (MethodBrush), and saved responses (e.g. badge); full context menus for every node type (new folder, rename, duplicate, sort requests, settings, share, export, delete with confirmation #47); DeleteCollectionDialog requiring exact name typing; native drag-and-drop (TreeDragDrop) reordering and moving requests/folders; "+ New" drop-down menu with Request, Folder in... (per collection), Collection, Environment; Postman v2.0/v2.1 import/export; History tab listing newest first (cap 100) and opening requests in tabs; ParentSettingsDialog and VariablesGrid for collection/folder auth, scripts, and variables (ADR 0036); and empty states for collections, filtered collections, and history.
-Every other region (sidebar: environments, account) is a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
+**5.3 environments and variables is done**: the sidebar picker (x goes back to "No environment", #55), Quick Look
+(three scopes, secrets masked, copy), the Environments dialog (Rename / Export / Delete, Import, Globals, Esc closes) and a
+variables dialog for globals and collection variables (`MainWindow.Environments.cs`, `EnvironmentDialog`, `VariablesDialog`).
+The account region is still a placeholder naming its 5.3 PR. Sharing, sign-in and the account menu are off in Desktop; no Edge fallback;
 on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
-placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history
-done; next environments and variables, settings, cookies, code dialog, sharing and account, then the macOS / Linux
+placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
+environments and variables done; next settings, cookies, code dialog, sharing and account, then the macOS / Linux
 key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 

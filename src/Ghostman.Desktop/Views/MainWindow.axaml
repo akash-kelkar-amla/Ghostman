@@ -17,6 +17,19 @@
         <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
         <views:PassFailBrushConverter x:Key="PassFailBrush"/>
         <views:PassFailTextConverter x:Key="PassFailText"/>
+        <!-- One variable in Quick Look: key, value (masked when secret), copy. -->
+        <DataTemplate x:Key="QuickLookRow" x:DataType="core:Variable">
+            <DockPanel Margin="0,1">
+                <Button Name="CopyVariableButton" DockPanel.Dock="Right" Classes="quiet" Content="⧉" Margin="4,0,0,0"
+                        AutomationProperties.Name="Copy variable value" ToolTip.Tip="Copy value"/>
+                <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding Key}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Panel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" TextTrimming="CharacterEllipsis" IsVisible="{Binding !Secret}"/>
+                    <TextBlock Classes="muted" Text="••••••••" ToolTip.Tip="Secret masked" IsVisible="{Binding Secret}"/>
+                </Panel>
+            </DockPanel>
+        </DataTemplate>
     </Window.Resources>
 
     <!-- Shell of the app (ADR 0059). Regions marked "5.3" are placeholders that one feature PR each replaces. -->
@@ -56,6 +69,9 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="6,2"/>
             <Setter Property="MinHeight" Value="0"/>
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
         </Style>
         <Style Selector="TextBlock.caption">
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
@@ -105,7 +121,73 @@
                 <TextBlock DockPanel.Dock="Top" Text="Ghostman" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
                 <StackPanel Name="EnvironmentRegion" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
                     <TextBlock Classes="caption" Text="ENVIRONMENT"/>
-                    <TextBlock Classes="placeholder" Text="Environment picker and Quick Look (5.3: environments and variables)"/>
+                    <!-- Active environment (charter area 8): empty selection reads "No environment"; x goes back to none (#55). -->
+                    <DockPanel>
+                        <Button Name="ManageEnvironmentsButton" DockPanel.Dock="Right" Classes="quiet" Content="⚙" Margin="2,0,0,0"
+                                Command="{Binding Environments.EditCommand}"
+                                AutomationProperties.Name="Manage environments"
+                                ToolTip.Tip="Manage environments and globals: add, rename, import, export and edit their variables"/>
+                        <Button Name="QuickLookButton" DockPanel.Dock="Right" Classes="quiet" Content="👁" Margin="2,0,0,0"
+                                AutomationProperties.Name="Environment Quick Look"
+                                ToolTip.Tip="Environment Quick Look: view active environment, collection and global variables">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <ScrollViewer Name="QuickLookPanel" Width="340" MaxHeight="460" HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel Spacing="2">
+                                            <DockPanel>
+                                                <Button Name="QuickLookEditEnvironmentButton" DockPanel.Dock="Right" Classes="quiet" Content="Edit"
+                                                        AutomationProperties.Name="Edit active environment"/>
+                                                <TextBlock Text="{Binding Variables.ActiveEnvironmentTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <TextBlock Classes="muted" Text="No active environment selected." IsVisible="{Binding Variables.IsActiveEnvironmentNone}"/>
+                                            <TextBlock Classes="muted" Text="No variables defined in this environment." IsVisible="{Binding Variables.IsActiveEnvironmentEmpty}"/>
+                                            <ItemsControl Name="QuickLookEnvironmentVars" ItemsSource="{Binding Variables.ActiveEnvironmentVars}"
+                                                          ItemTemplate="{StaticResource QuickLookRow}"/>
+                                            <Border Height="1" Background="{DynamicResource BorderBrushX}" Margin="0,8"/>
+                                            <DockPanel>
+                                                <Button Name="QuickLookEditCollectionButton" DockPanel.Dock="Right" Classes="quiet" Content="Edit"
+                                                        IsVisible="{Binding Variables.Collection, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                        AutomationProperties.Name="Edit collection variables"/>
+                                                <TextBlock Text="{Binding Variables.CollectionScopeTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <TextBlock Classes="muted" Text="Unsaved requests have no collection scope." IsVisible="{Binding Variables.IsCollectionScopeNone}"/>
+                                            <TextBlock Classes="muted" Text="No collection variables." IsVisible="{Binding Variables.IsCollectionScopeEmpty}"/>
+                                            <ItemsControl Name="QuickLookCollectionVars" ItemsSource="{Binding Variables.CollectionScopeVars}"
+                                                          ItemTemplate="{StaticResource QuickLookRow}"/>
+                                            <Border Height="1" Background="{DynamicResource BorderBrushX}" Margin="0,8"/>
+                                            <DockPanel>
+                                                <Button Name="QuickLookEditGlobalsButton" DockPanel.Dock="Right" Classes="quiet" Content="Edit"
+                                                        AutomationProperties.Name="Edit global variables"/>
+                                                <TextBlock Text="Globals" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <TextBlock Classes="muted" Text="No global variables defined." IsVisible="{Binding !Variables.HasGlobals}"/>
+                                            <ItemsControl Name="QuickLookGlobalVars" ItemsSource="{Binding Variables.GlobalVars}"
+                                                          ItemTemplate="{StaticResource QuickLookRow}"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Name="NoEnvironmentButton" DockPanel.Dock="Right" Classes="quiet" Content="✕" Margin="2,0,0,0"
+                                IsVisible="{Binding Environments.Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                AutomationProperties.Name="No environment"
+                                ToolTip.Tip="Use no environment"/>
+                        <ComboBox Name="EnvironmentPicker" HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"
+                                  PlaceholderText="No environment"
+                                  AutomationProperties.Name="Active environment"
+                                  ToolTip.Tip="Active environment: its variables fill {{name}} placeholders in the requests you send">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="core:EnvironmentSet">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   Text="{Binding Vars.Count, StringFormat='{}{0} vars'}"/>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </DockPanel>
                 </StackPanel>
                 <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0">
                     <TextBlock Classes="placeholder" Text="Account menu, sync status, invites and conflicts (5.3: sharing and account)"/>
