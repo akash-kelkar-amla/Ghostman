@@ -95,7 +95,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.5.1 | Settings dialog with categories: General (timeout, follow redirects, certificate check, Edge-engine hosts), Appearance (theme). Saved in `data.json`, shared with WPF. | Must |
 | RQ-5.3.5.2 | The shell's theme picker either moves into Settings or stays and stays in sync with it. | Should |
 
-### 3.6 Cookies and code dialog (charter area 14)
+### 3.6 Cookies and code dialog (charter area 14) – DONE (cookie jar in the response viewer, ADR 0061; no new ADR)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.6.1 | `</>` Code dialog: cURL, PowerShell, C# HttpClient, JavaScript fetch; variables filled in; Copy. | Must |
