@@ -198,4 +198,56 @@ public class SharingAccountTests
         Assert.Null(signIn.Account);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task First_sync_question_offers_merge_replace_or_keep_local()
+    {
+        var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
+        foreach (var (button, expected) in new[] { ("YesButton", FirstSyncAction.MergeAndUpload), ("NoButton", FirstSyncAction.ReplaceWithCloud), ("CancelButton", FirstSyncAction.KeepLocalOnly) })
+        {
+            var asking = vm.Sharing.AskFirstSyncAction!();
+            Dispatcher.UIThread.RunJobs();
+            var question = window.OwnedWindows.OfType<MessageDialog>().Single();
+            Assert.Equal(SharingViewModel.FirstSyncQuestion, question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
+            Click(Named<Button>(question, button));
+            Assert.Equal(expected, await asking);
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Token_warning_lists_masked_values_and_uploads_only_on_Yes()
+    {
+        var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
+        IReadOnlyList<Ghostman.Core.Security.TokenScanMatch> leaks = [new("Create Charge", "Header 'Authorization'", "sk_l…cdef", "Stripe live secret key")];
+        foreach (var (button, upload) in new[] { ("NoButton", false), ("YesButton", true) })
+        {
+            var asking = vm.Sharing.AskTokenLeakWarning!(leaks);
+            Dispatcher.UIThread.RunJobs();
+            var warning = window.OwnedWindows.OfType<MessageDialog>().Single();
+            var text = warning.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text!;
+            Assert.Contains("Create Charge, Header 'Authorization': Stripe live secret key (sk_l…cdef)", text);
+            Click(Named<Button>(warning, button));
+            Assert.Equal(upload, await asking);
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Restore_in_the_list_adds_the_losing_version_back_and_takes_it_off_the_list()
+    {
+        var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
+        var env = new EnvironmentSet { Name = "Staging" };
+        vm.Environments.Items.Add(env);
+        vm.Sharing.RecoverableVersions.Add(new RecoverableVersion("Staging", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null));
+        Dispatcher.UIThread.RunJobs();
+
+        var row = window.FindControl<ItemsControl>("RecoverableList")!.ContainerFromIndex(0)!;
+        Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Accepted remote; local version preserved as backup");
+        Click(Named<Button>(row, "RestoreVersionButton"));
+
+        Assert.Empty(vm.Sharing.RecoverableVersions);
+        Assert.Contains(vm.Environments.Items, e => e.Name == "Staging (Restored)");
+        window.Close();
+    }
 }

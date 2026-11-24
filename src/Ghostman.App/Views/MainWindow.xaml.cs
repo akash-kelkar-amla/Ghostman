@@ -120,6 +120,16 @@ public partial class MainWindow : Window
         vm.SetClipboardText = text => Clipboard.SetText(text);
         vm.ConfirmOverwriteNewer = tab => MessageBox.Show(this, $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        // Personal sync questions (ADRs 0056, 0057); the texts and the answer mapping are shared with Desktop.
+        vm.Sharing.AskFirstSyncAction = () => Task.FromResult(SharingViewModel.FirstSyncAnswer(
+            MessageBox.Show(this, SharingViewModel.FirstSyncQuestion, "Ghostman", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+            {
+                MessageBoxResult.Yes => true,
+                MessageBoxResult.No => false,
+                _ => (bool?)null,
+            }));
+        vm.Sharing.AskTokenLeakWarning = leaks => Task.FromResult(MessageBox.Show(this, SharingViewModel.TokenLeakMessage(leaks), "Ghostman",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
         vm.Tabs.ConfirmClose = tab => MessageBox.Show(this, $"\"{tab.Title}\" has unsaved changes. Close it anyway?", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         RestorePlacement();
@@ -219,6 +229,11 @@ public partial class MainWindow : Window
             QuickLookButton.Focus();
             e.Handled = true;
         }
+    }
+
+    void RestoreVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: Ghostman.Core.Sharing.RecoverableVersion version }) vm.Sharing.RestoreVersion(version);
     }
 
     void QuickLookEditEnvironment_Click(object sender, RoutedEventArgs e)
