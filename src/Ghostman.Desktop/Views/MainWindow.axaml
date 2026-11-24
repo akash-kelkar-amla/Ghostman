@@ -433,7 +433,7 @@
                         </Panel>
                     </DockPanel>
 
-                    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8" MinHeight="34">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,8" MinHeight="34">
                         <ComboBox Name="MethodPicker" Width="100" ItemsSource="{Binding Editor.Methods}" SelectedItem="{Binding Editor.Method}"/>
                         <views:VariableTextBox Name="UrlBox" Grid.Column="1" Margin="6,0,0,0"
                                                Text="{Binding Editor.Url}" PathVariables="{Binding Editor.PathVariables}"
@@ -445,6 +445,10 @@
                             <Button Name="CancelSendButton" Content="Cancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     Command="{Binding Tabs.Selected.CancelCommand}" IsVisible="{Binding Tabs.Selected.IsSending}"/>
                         </Panel>
+                        <Button Name="CodeButton" Grid.Column="3" Classes="quiet" Content="&lt;/&gt;" Width="40" Margin="4,0,0,0"
+                                HorizontalContentAlignment="Center" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
+                                Command="{Binding CodeCommand}"
+                                AutomationProperties.Name="Show as code" ToolTip.Tip="Show as code: cURL, PowerShell, C#, fetch"/>
                     </Grid>
 
                     <TabControl Name="RequestTabs" SelectedIndex="0">
