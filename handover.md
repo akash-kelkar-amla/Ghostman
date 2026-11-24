@@ -30,7 +30,7 @@ dotnet test                                 # all four test projects, ~3 min
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 595 | Windows, Linux, macOS |
 | `tests/Ghostman.Tests` (WPF only) | 245 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 111 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 117 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -52,7 +52,7 @@ src/Ghostman.App           net10.0-windows  WPF views, assembly "Ghostman". Pack
   Views/  Mvvm/ (converters, behaviours, ThemeManager)  Themes/  Http/  Storage/  App.xaml.cs (composition root)
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server. Packages: JwtBearer, Npgsql.
 src/Ghostman.Desktop       net10.0  Avalonia front end: shell (Shell.cs composition root, Themes/, Views/MainWindow), tab strip, editors,
-                                    Storage/DpapiKeyStore. Avalonia 11.3.23, AvaloniaEdit 11.4.1, ProtectedData (ADRs 0058, 0059).
+                                    Storage/ (DPAPI, Keychain, Secret Service key stores). Avalonia 11.3.23, AvaloniaEdit 11.4.1, ProtectedData (ADRs 0058, 0059).
 tests/…                    see the table in section 1
 docs/adr/                  0001..0062 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/plans/                cloud-sync-accounts.md – the roadmap
@@ -211,13 +211,14 @@ font, size and wrap are app resources that every Desktop code editor reads (styl
 `App.axaml.cs`), sign-in and status, invites, conflicts, changed-by notice, `ShareDialog`, sync every 5 s
 (`MainWindow.Sharing.cs`). The account questions are async in Presentation (ADR 0059, amendment 2). Not checked: a real
 sign-in (no Auth0 tenant yet). The three phase-4 dialogs followed in both front ends. No Edge fallback in Desktop;
-on macOS / Linux secrets are session-only until a Keychain / libsecret key store lands. Not checked by hand:
+on macOS the key is in the Keychain and on Linux in the Secret Service through `secret-tool` (ADR 0063; tested with
+fakes only, no Secret Service means session-only). Not checked by hand:
 macOS / Linux, screen-reader names.
 
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
-environments and variables, settings, cookies and code dialog, sharing and account done; next the macOS / Linux
-key stores and the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
+environments and variables, settings, cookies and code dialog, sharing and account, the macOS / Linux key stores done;
+next the Edge fallback); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
 packaging, signing, notarisation, updates; 5.6 retire WPF.
 
 **Open from earlier phases:**

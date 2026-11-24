@@ -120,7 +120,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.9.1 | On Windows, Desktop sends a Cloudflare-challenged request through WebView2 as WPF does, including the "Bot check" window. Needs an ADR, since WebView2 is not yet a Desktop package. | Must |
 | RQ-5.3.9.2 | On macOS / Linux, a challenged request ends with a readable message saying the bot check cannot be passed on this OS (or a platform web view, decided in that ADR). | Must |
 
-### 3.10 macOS and Linux key stores (ADR 0031)
+### 3.10 macOS and Linux key stores (ADR 0031) – DONE (ADR 0063; not yet run on macOS / Linux)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.10.1 | macOS: the device key is held in the Keychain; secrets survive a restart. | Must |

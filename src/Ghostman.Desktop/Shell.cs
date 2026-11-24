@@ -41,9 +41,8 @@ public sealed class Shell : IDisposable
 
         if (DataLock.TryAcquire(dataPath) is not { } held) return null;
 
-        // Without the key a secret reads as empty and the next save would drop it, so Windows always uses DPAPI.
-        // Elsewhere there is no store yet: secrets live for the session only and the store says so (ADR 0031).
-        IDeviceKeyStore KeysFor(string path) => OperatingSystem.IsWindows() ? new DpapiKeyStore(path) : DeviceKeys.None;
+        // The device key from the system's secret store (ADR 0031, 0063): DPAPI, the Keychain, or the Secret Service.
+        // Without one, secrets live for the session only and the store says so at start-up.
         var keys = KeysFor(dataPath + ".key");
 
         // The sign-in is remembered next to the data it belongs to; the local profile is never signed in, and a
@@ -76,6 +75,13 @@ public sealed class Shell : IDisposable
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), new RequestExecutor(), sharing, signIn, account);
         return new Shell(held, dataPath, vm);
     }
+
+    /// <summary>The key store for a key file path on this operating system.</summary>
+    public static IDeviceKeyStore KeysFor(string keyPath) =>
+        OperatingSystem.IsWindows() ? new DpapiKeyStore(keyPath)
+        : OperatingSystem.IsMacOS() ? new MacKeychainKeyStore(keyPath)
+        : OperatingSystem.IsLinux() ? new SecretToolKeyStore(keyPath)
+        : DeviceKeys.None;
 
     public void Dispose() => dataLock.Dispose();
 }
