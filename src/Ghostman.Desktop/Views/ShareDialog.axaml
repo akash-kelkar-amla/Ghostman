@@ -1,0 +1,67 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Ghostman.ViewModels"
+        xmlns:sharing="using:Ghostman.Core.Sharing"
+        x:Class="Ghostman.Desktop.Views.ShareDialog"
+        x:DataType="vm:SharingViewModel"
+        Title="Share collection" Width="440" SizeToContent="Height" MaxHeight="620" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackground}"
+        Foreground="{DynamicResource TextBrush}">
+    <!-- Share a collection (ADR 0020, 0033), as the WPF ShareDialog. Esc or Close closes it. -->
+    <Window.Styles>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+        </Style>
+    </Window.Styles>
+    <StackPanel Margin="14">
+        <TextBlock Name="ShareTitle" Text="{Binding Target.Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Name="ShareMessage" Text="{Binding DialogMessage}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource MissingVariableBrush}"
+                   IsVisible="{Binding DialogMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+        <!-- Not shared yet -->
+        <StackPanel Name="NotSharedPanel" Margin="0,8,0,0" IsVisible="{Binding !Target.IsShared}">
+            <TextBlock Classes="muted" Text="Share this collection to let people you invite see and edit its requests. Their saved changes reach you, and yours reach them, within a few seconds. Environments are not shared."/>
+            <TextBlock Classes="muted" Text="Requests are shared exactly as saved: do not put secrets in them; use {{variables}} from your own environment."/>
+            <TextBlock Classes="muted" Text="Everyone you invite can change the requests, folder auth and scripts that run on your machine; a change by someone else is marked in the tree until you look at it."/>
+            <Button Name="ShareButton" Content="Share this collection" Margin="0,10,0,0" Command="{Binding ShareCommand}"/>
+        </StackPanel>
+
+        <!-- Shared -->
+        <StackPanel Name="SharedPanel" Margin="0,8,0,0" IsVisible="{Binding Target.IsShared}">
+            <TextBlock Text="People with access"/>
+            <ListBox Name="MemberList" ItemsSource="{Binding Members}" Height="130" Margin="0,2,0,8">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="sharing:Member">
+                        <DockPanel>
+                            <Button Name="RemoveMemberButton" DockPanel.Dock="Right" Content="✕" Margin="8,0,0,0" Padding="6,0"
+                                    ToolTip.Tip="Remove member" AutomationProperties.Name="Remove member"
+                                    IsVisible="{ReflectionBinding $parent[Window].DataContext.IsOwner}"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Role}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Email}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <DockPanel IsVisible="{Binding IsOwner}">
+                <Button Name="InviteButton" DockPanel.Dock="Right" Content="Invite" Margin="4,0,0,0" IsDefault="True" Command="{Binding InviteCommand}"/>
+                <TextBox Name="InviteBox" Text="{Binding NewInvite}" Watermark="Work email address" ToolTip.Tip="Work email address of the person to invite"
+                         AutomationProperties.Name="Email address to invite"/>
+            </DockPanel>
+            <Button Name="StopSharingButton" Content="Stop sharing" Margin="0,12,0,0"
+                    ToolTip.Tip="Deletes the shared copy on the server for everyone; you keep a local copy"
+                    Command="{Binding StopSharingCommand}" IsVisible="{Binding IsOwner}"/>
+            <Button Name="LeaveButton" Content="Leave" Margin="0,12,0,0"
+                    ToolTip.Tip="You keep a local copy but no longer receive changes"
+                    Command="{Binding LeaveCommand}" IsVisible="{Binding CanLeave}"/>
+        </StackPanel>
+
+        <Button Name="DisconnectButton" Content="Disconnect" Margin="0,12,0,0"
+                ToolTip.Tip="Stops syncing this collection and keeps your local copy"
+                Command="{Binding DisconnectCommand}" IsVisible="{Binding HasLostAccess}"/>
+
+        <Button Name="CloseButton" Content="Close" MinWidth="80" Margin="0,12,0,0" HorizontalAlignment="Right" IsCancel="True"/>
+    </StackPanel>
+</Window>

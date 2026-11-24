@@ -6,13 +6,14 @@ using Avalonia.Media;
 namespace Ghostman.Desktop.Views;
 
 /// <summary>
-/// A plain message box (Avalonia has none): a message and OK, or Yes / No. Esc and closing the window answer No.
+/// A plain message box (Avalonia has none): a message and OK, Yes / No, or Yes / No / Cancel. Esc and closing the window
+/// answer No, or Cancel when there is one.
 /// </summary>
 public sealed class MessageDialog : Window
 {
-    bool answer;
+    bool? answer; // null: closed or Cancel
 
-    public MessageDialog(string message, bool yesNo)
+    public MessageDialog(string message, bool yesNo, bool cancel = false)
     {
         Title = "Ghostman";
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -25,7 +26,8 @@ public sealed class MessageDialog : Window
         if (yesNo)
         {
             buttons.Children.Add(Button("Yes", true, isDefault: true));
-            buttons.Children.Add(Button("No", false, isCancel: true));
+            buttons.Children.Add(Button("No", false, isCancel: !cancel));
+            if (cancel) buttons.Children.Add(Button("Cancel", null, isCancel: true));
         }
         else buttons.Children.Add(Button("OK", true, isDefault: true, isCancel: true));
 
@@ -41,7 +43,7 @@ public sealed class MessageDialog : Window
         };
     }
 
-    Button Button(string text, bool result, bool isDefault = false, bool isCancel = false)
+    Button Button(string text, bool? result, bool isDefault = false, bool isCancel = false)
     {
         var button = new Button { Content = text, MinWidth = 80, IsDefault = isDefault, IsCancel = isCancel, Name = text + "Button" };
         button.Click += (_, _) => { answer = result; Close(); };
@@ -52,6 +54,14 @@ public sealed class MessageDialog : Window
     public static async Task<bool> Show(Window owner, string message, bool yesNo = false)
     {
         var dialog = new MessageDialog(message, yesNo);
+        await dialog.ShowDialog(owner);
+        return dialog.answer == true;
+    }
+
+    /// <summary>Asks Yes / No / Cancel over <paramref name="owner"/>: true, false, or null for Cancel and closing.</summary>
+    public static async Task<bool?> Ask(Window owner, string message)
+    {
+        var dialog = new MessageDialog(message, yesNo: true, cancel: true);
         await dialog.ShowDialog(owner);
         return dialog.answer;
     }

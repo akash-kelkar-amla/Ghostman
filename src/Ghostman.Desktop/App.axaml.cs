@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -20,8 +21,24 @@ public partial class App : Application
         {
             if (Shell.Open(null, out var lockedPath) is { } shell)
             {
-                desktop.MainWindow = new MainWindow(shell.ViewModel);
-                desktop.Exit += (_, _) => shell.Dispose();
+                var window = new MainWindow(shell.ViewModel);
+                desktop.MainWindow = window;
+                var restarting = false;
+                // Switching, adding an account and signing out restart on the profile accounts.json names (ADR 0034).
+                // The normal close saves first; the restart happens only if the close went ahead (amendment point 2).
+                if (shell.ViewModel.Account is { } account)
+                    account.Restart = () =>
+                    {
+                        foreach (var owned in window.OwnedWindows.ToList()) owned.Close();
+                        restarting = true;
+                        window.Close();
+                        restarting = !window.IsVisible;
+                    };
+                desktop.Exit += (_, _) =>
+                {
+                    shell.Dispose(); // the lock goes before the new process starts, so it never meets its predecessor's
+                    if (restarting) Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false });
+                };
             }
             else
             {

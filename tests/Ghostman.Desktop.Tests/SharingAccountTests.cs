@@ -1,0 +1,201 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Ghostman.Core.Http;
+using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
+using Ghostman.Core.Storage;
+using Ghostman.Desktop.Views;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Desktop.Tests;
+
+/// <summary>Sharing and account in the shown window (step 5.3, RQ-5.3.8.1, 8.2, 8.4).</summary>
+public class SharingAccountTests
+{
+    /// <summary>An in-memory sharing server: what the window calls, and invites it hands out.</summary>
+    sealed class FakeServer : ISharingClient
+    {
+        long revision;
+        public readonly List<Invitation> Invites = new();
+        public readonly List<string> Accepted = new(), Created = new();
+        public readonly List<Member> MemberList = new();
+        public Task<string> CreateAsync(string name) { Created.Add(name); MemberList.Add(new("me@x.com", "owner")); return Task.FromResult("shared-" + Created.Count); }
+        public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() =>
+            Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(Created.Select((n, i) => new SharedCollectionInfo("shared-" + (i + 1), n, "owner")).ToList());
+        public Task InviteAsync(string collectionId, string email) { MemberList.Add(new(email, "invited")); return Task.CompletedTask; }
+        public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => Task.FromResult<IReadOnlyList<Member>>(MemberList.ToList());
+        public Task RemoveMemberAsync(string collectionId, string email) { MemberList.RemoveAll(m => m.Email == email); return Task.CompletedTask; }
+        public Task DeleteAsync(string collectionId) => Task.CompletedTask;
+        public Task<IReadOnlyList<Invitation>> InvitationsAsync() => Task.FromResult<IReadOnlyList<Invitation>>(Invites.ToList());
+        public Task AcceptAsync(string collectionId) { Accepted.Add(collectionId); Invites.RemoveAll(i => i.Id == collectionId); return Task.CompletedTask; }
+        public Task DeclineAsync(string collectionId) { Invites.RemoveAll(i => i.Id == collectionId); return Task.CompletedTask; }
+        public Task<ChangeSet> PullAsync(string collectionId, long since) => Task.FromResult(new ChangeSet(revision, []));
+        public Task<PushResult> PushAsync(string collectionId, IReadOnlyList<ItemChange> changes, string key)
+        {
+            var accepted = changes.Select(c => new RemoteItem(c.Id, ++revision, c.Request, c.Folder, null, c.Collection, c.Environment, c.Globals)).ToList();
+            return Task.FromResult(new PushResult(revision, accepted, []));
+        }
+        public Task<PushResult?> ReceiptAsync(string collectionId, string key) => Task.FromResult<PushResult?>(null);
+    }
+
+    sealed class FakeSignIn(string? account) : ISignIn
+    {
+        public string? Account { get; private set; } = account;
+        public string Issuer => "https://login.example/";
+        public string? Subject { get; private set; } = account == null ? null : "auth0|1";
+        public Task SignInAsync() { Account ??= "me@x.com"; Subject ??= "auth0|1"; return Task.CompletedTask; }
+        public Task<string> TokenAsync() => Account == null ? throw new NotSignedInException() : Task.FromResult("token");
+        public void Remember(string sessionPath, IDeviceKeyStore keys) { }
+        public void SignOut() => (Account, Subject) = (null, null);
+        public Task SignOutAsync() { SignOut(); return Task.CompletedTask; }
+    }
+
+    static (MainWindow Window, MainViewModel Vm) Shown(FakeServer server, FakeSignIn signIn, AccountViewModel? account = null)
+    {
+        var store = new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key);
+        var vm = new MainViewModel(store, new RequestExecutor(), server, signIn, account);
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, vm);
+    }
+
+    static T Named<T>(Control root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+
+    static void Click(Button button)
+    {
+        if (button.Command is { } command) command.Execute(button.CommandParameter);
+        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void Without_a_sharing_server_the_account_region_stays_hidden()
+    {
+        var window = TestShell.NewWindow(out _);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.FindControl<StackPanel>("AccountRegion")!.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Signed_out_shows_Sign_in_and_signing_in_syncs_and_lists_invites_to_accept()
+    {
+        var server = new FakeServer();
+        server.Invites.Add(new Invitation("shared-9", "Team API", "ann@x.com"));
+        var (window, vm) = Shown(server, new FakeSignIn(null));
+        var signIn = window.FindControl<Button>("SignInButton")!;
+        Assert.True(window.FindControl<StackPanel>("AccountRegion")!.IsVisible);
+        Assert.True(signIn.IsVisible);
+        Assert.Equal("Sign in to sync shared collections.", window.FindControl<TextBlock>("SharingStatus")!.Text);
+
+        await vm.Sharing.SignInCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(signIn.IsVisible);
+        var invites = window.FindControl<ItemsControl>("InvitationList")!;
+        var row = invites.ContainerFromIndex(0)!;
+        Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Team API");
+        Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text!.StartsWith("ann@x.com invited you"));
+
+        Click(Named<Button>(row, "AcceptInviteButton"));
+        await Task.Delay(50); // the accept and the sync after it are awaited by the view model, not the click
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["shared-9"], server.Accepted);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Share_dialog_shares_a_collection_lists_members_invites_and_Esc_closes()
+    {
+        var server = new FakeServer();
+        var (window, vm) = Shown(server, new FakeSignIn("me@x.com"));
+        var collection = new Collection { Name = "Shop" };
+        vm.Collections.Items.Add(collection);
+        vm.Collections.Selected = collection;
+
+        vm.Collections.ShareCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var dialog = window.OwnedWindows.OfType<ShareDialog>().Single();
+        Assert.Equal("Shop", dialog.FindControl<TextBlock>("ShareTitle")!.Text);
+        Assert.True(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
+
+        await vm.Sharing.ShareCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Shop"], server.Created);
+        Assert.True(dialog.FindControl<StackPanel>("SharedPanel")!.IsVisible);
+        Assert.False(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
+
+        dialog.FindControl<TextBox>("InviteBox")!.Text = "bob@x.com";
+        await vm.Sharing.InviteCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["me@x.com", "bob@x.com"], dialog.FindControl<ListBox>("MemberList")!.Items.Cast<Member>().Select(m => m.Email));
+
+        dialog.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(window.OwnedWindows);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Changed_by_notice_shows_for_a_teammates_change_until_dismissed()
+    {
+        var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
+        var stored = new RequestDef { Name = "users", Url = "https://x.test/users", ChangedBy = "ann@x.com" };
+        vm.Collections.Items.Add(new Collection { Name = "Shop", Requests = [stored] });
+        vm.Tabs.Open(stored, stored);
+        Dispatcher.UIThread.RunJobs();
+        var bar = window.FindControl<Border>("ChangedByBar")!;
+        Assert.True(bar.IsVisible);
+        Assert.Contains(window.FindControl<TextBlock>("ChangedByText")!.Inlines!.OfType<Avalonia.Controls.Documents.Run>(), r => r.Text == "ann@x.com");
+
+        Click(window.FindControl<Button>("DismissChangeButton")!);
+        Assert.Null(stored.ChangedBy);
+        Assert.False(bar.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Account_menu_offers_switch_add_and_sign_out_and_sign_out_asks_keep_remove_or_cancel()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", Guid.NewGuid().ToString("N"));
+        var profiles = new Profiles(root);
+        var signIn = new FakeSignIn("me@x.com");
+        var key = Profiles.Key(signIn.Issuer, "auth0|1");
+        profiles.Enter(new(key, signIn.Issuer, "me@x.com"), copyLocal: false);
+        var restarts = 0;
+        var account = new AccountViewModel(profiles, key, signIn, () => new FakeSignIn(null), _ => TestShell.Key) { Restart = () => restarts++ };
+        var (window, vm) = Shown(new FakeServer(), signIn, account);
+
+        Assert.Equal("me@x.com", window.FindControl<TextBlock>("AccountName")!.Text);
+        var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
+        MainWindow.FillAccountMenu(menu, account);
+        var items = menu.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(["Switch to", "Add account...", "Sign out..."], items.Select(i => (string)i.Header!));
+        Assert.Equal(["Local only"], items[0].Items.OfType<MenuItem>().Select(i => (string)i.Header!));
+
+        var signingOut = account.SignOutCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        var question = window.OwnedWindows.OfType<MessageDialog>().Single();
+        Assert.Contains("Sign out of me@x.com?", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
+        Click(Named<Button>(question, "CancelButton"));
+        await signingOut;
+        Assert.Equal(0, restarts);
+        Assert.Equal("me@x.com", signIn.Account);
+
+        signingOut = account.SignOutCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+        Click(Named<Button>(window.OwnedWindows.OfType<MessageDialog>().Single(), "YesButton"));
+        await signingOut;
+        Assert.Equal(1, restarts);
+        Assert.Null(signIn.Account);
+        window.Close();
+    }
+}

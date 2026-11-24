@@ -33,6 +33,9 @@ public static class TestShell
         return vm;
     }
 
+    /// <summary>The fixed device key the test shell uses.</summary>
+    public static IDeviceKeyStore Key => TestKey.Instance;
+
     /// <summary>A fixed device key: secrets are kept, so the store raises no start-up warning that would open a dialog.</summary>
     sealed class TestKey : IDeviceKeyStore
     {

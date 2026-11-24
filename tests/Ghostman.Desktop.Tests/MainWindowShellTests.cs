@@ -20,7 +20,8 @@ public class MainWindowShellTests
         var window = TestShell.NewWindow(out _);
         window.Show();
 
-        foreach (var name in new[] { "Sidebar", "EnvironmentRegion", "CollectionsRegion", "AccountRegion", "TabsRegion",
+        // AccountRegion shows only with a sharing server, as in WPF (SharingAccountTests).
+        foreach (var name in new[] { "Sidebar", "EnvironmentRegion", "CollectionsRegion", "TabsRegion",
                                      "ThemePicker", "ToggleLayoutButton", "RequestPane", "MethodPicker", "UrlBox", "SendButton",
                                      "RawBodyBox", "ResponsePane", "StatusText", "ResponseBody" })
         {
