@@ -49,6 +49,7 @@ public class BrowserFallbackTests
 
         Assert.Equal(200, r.Status);
         Assert.True(r.ViaBrowser);
+        Assert.False(r.BotCheckBlocked);
         Assert.Single(browser.Seen);
         Assert.Equal(["api.test"], settings.BrowserHosts);
     }
@@ -129,6 +130,7 @@ public class BrowserFallbackTests
 
         Assert.Equal(403, r.Status);
         Assert.False(r.ViaBrowser);
+        Assert.True(r.BotCheckBlocked); // the view says why it is a check page (ADR 0064)
         Assert.Single(direct.Seen);
         Assert.Empty(browser.Seen);
     }
@@ -142,6 +144,7 @@ public class BrowserFallbackTests
         var r = await ex.ExecuteAsync(Post(), null, settings);
 
         Assert.Equal(403, r.Status);
+        Assert.True(r.BotCheckBlocked);
         Assert.Empty(settings.BrowserHosts);
     }
 

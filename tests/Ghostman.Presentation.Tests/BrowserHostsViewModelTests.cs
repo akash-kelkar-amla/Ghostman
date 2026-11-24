@@ -70,6 +70,17 @@ public class BrowserHostsViewModelTests
     }
 
     [Fact]
+    public void A_bot_check_that_could_not_be_resent_says_why_it_is_a_check_page()
+    {
+        var response = new ResponseViewModel();
+
+        response.Show(new ResponseResult(403, "Forbidden", 40, 30, "", "<title>Just a moment...</title>", null, BotCheckBlocked: true));
+
+        Assert.Equal(ResponseViewModel.BotCheckNotice, response.Notice);
+        Assert.Contains("on macOS and Linux it cannot pass the check", response.Notice);
+    }
+
+    [Fact]
     public void Direct_response_has_no_browser_notice()
     {
         var response = new ResponseViewModel();

@@ -70,7 +70,8 @@ public class RequestExecutor
             var viaBrowser = browserOn && IsBrowserHost(settings, host);
             using var res = await Send(message, viaBrowser);
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
-            if (!browserOn || viaBrowser || !BotCheck.IsChallenge(res, bytes)) return Result(res, bytes, viaBrowser);
+            if (viaBrowser || !BotCheck.IsChallenge(res, bytes)) return Result(res, bytes, viaBrowser);
+            if (!browserOn) return Result(res, bytes, false) with { BotCheckBlocked = true }; // shown as the check page, with a notice why
 
             // Blocked at the edge, so the API never saw it: resending is safe for any method. The first message's
             // content is spent, so the request is built again.

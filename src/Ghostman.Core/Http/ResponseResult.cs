@@ -3,7 +3,9 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Http;
 
 /// <param name="ViaBrowser">Sent through the browser engine because the host has a bot check (ADR 0043).</param>
-public record ResponseResult(int Status, string Reason, long ElapsedMs, long SizeBytes, string Headers, string Body, string? Error, bool ViaBrowser = false)
+/// <param name="BotCheckBlocked">The answer is a bot-check challenge that could not be sent again through a browser engine (none on this OS, or the setting is off; ADR 0064).</param>
+public record ResponseResult(int Status, string Reason, long ElapsedMs, long SizeBytes, string Headers, string Body, string? Error, bool ViaBrowser = false,
+    bool BotCheckBlocked = false)
 {
     /// <summary>True when the server answered; false for network and URL failures.</summary>
     public bool IsHttpResponse => Error == null;

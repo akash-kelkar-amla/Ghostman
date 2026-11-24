@@ -93,6 +93,14 @@ public class OsKeyStoreTests
     }
 
     [Fact]
+    public void On_Windows_the_shell_sends_bot_checked_hosts_through_the_Edge_engine_and_elsewhere_directly()
+    {
+        var executor = Shell.NewExecutor(Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", "data.json"));
+        if (OperatingSystem.IsWindows()) Assert.IsType<Ghostman.Desktop.Http.BrowserEngineHandler>(executor.Browser);
+        else Assert.Null(executor.Browser);
+    }
+
+    [Fact]
     public void The_shell_picks_the_store_of_this_operating_system()
     {
         var keys = Shell.KeysFor(KeyPath);
