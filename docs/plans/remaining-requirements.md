@@ -81,7 +81,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.3.7 | Collection / folder settings dialog (variables, auth, scripts; ADR 0036). | Must |
 | RQ-5.3.3.8 | "Changed by" marks from sync (shown when sharing lands in 3.8; the tree must have the slot). | Should |
 
-### 3.4 Environments and variables (charter area 8)
+### 3.4 Environments and variables (charter area 8) – DONE (no new ADR: no new package or structure)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.4.1 | Active environment picker, including a "No environment" choice (#55). | Must |
