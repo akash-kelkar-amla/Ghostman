@@ -1,7 +1,10 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Data.Converters;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Themes;
@@ -33,6 +36,7 @@ public partial class MainWindow : Window
         ApplyPaneLayout();
         vm.PropertyChanged += OnViewModelChanged;
         WatchResponse();
+        WireTabs();
 
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
 
@@ -61,6 +65,78 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide): ApplyPaneLayout(); break;
             case nameof(MainViewModel.Response): WatchResponse(); break;
         }
+    }
+
+    // ---- Request tabs (ADR 0002) ----
+
+    Task closeQuestions = Task.CompletedTask;
+
+    /// <summary>Resolves once every close question asked so far has been answered (tests wait on it).</summary>
+    internal Task CloseQuestions => closeQuestions;
+
+    void WireTabs()
+    {
+        // The view model asks synchronously; a dialog here is asynchronous. So the answer is "not now", the question
+        // is shown, and Yes closes the tab without asking again. Questions for several tabs come one after another.
+        vm.Tabs.ConfirmClose = tab => { AskClose(tab); return false; };
+
+        TabStrip.SelectionChanged += (_, _) => { if (TabStrip.SelectedItem is { } tab) TabStrip.ScrollIntoView(tab); };
+        TabStrip.ContainerPrepared += (_, e) => e.Container.ContextMenu ??= TabMenu(e.Container);
+        var tabList = (MenuFlyout)TabListButton.Flyout!;
+        tabList.Opening += (_, _) => tabList.ItemsSource = TabList();
+
+        // A new tab (+, Ctrl+T, Duplicate) is for typing a URL.
+        vm.Tabs.Items.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Add) Dispatcher.UIThread.Post(() => UrlBox.Focus(), DispatcherPriority.Input);
+        };
+    }
+
+    async void AskClose(RequestTabViewModel tab)
+    {
+        var previous = closeQuestions;
+        var answered = new TaskCompletionSource();
+        closeQuestions = answered.Task;
+        try
+        {
+            await previous;
+            if (vm.Tabs.Items.Contains(tab) &&
+                await MessageDialog.Show(this, $"\"{tab.FullTitle}\" has unsaved changes. Close it anyway?", yesNo: true))
+                vm.Tabs.ForceCloseCommand.Execute(tab);
+        }
+        finally { answered.SetResult(); }
+    }
+
+    /// <summary>The open-tabs drop-down: every tab by its full title; picking one selects it.</summary>
+    internal MenuItem[] TabList() =>
+        vm.Tabs.Items.Select(tab => new MenuItem { Header = tab.FullTitle, Command = vm.Tabs.SelectCommand, CommandParameter = tab }).ToArray();
+
+    // Right-click a tab: the WPF tab menu, acting on the tab that was clicked (its container's DataContext).
+    ContextMenu TabMenu(Control container)
+    {
+        var tabs = vm.Tabs;
+        MenuItem Item(string header, System.Windows.Input.ICommand? command, string? gesture = null, bool forTab = true)
+        {
+            var item = new MenuItem { Header = header, Command = command, InputGesture = gesture == null ? null : KeyGesture.Parse(gesture) };
+            if (forTab) item.Bind(MenuItem.CommandParameterProperty, new Binding(nameof(DataContext)) { Source = container });
+            return item;
+        }
+        var close = Item("Close Tab", null, "Ctrl+W", forTab: false); // the tab's own Close: it asks about unsaved edits
+        close.Bind(MenuItem.CommandProperty, new Binding($"{nameof(DataContext)}.{nameof(RequestTabViewModel.CloseCommand)}") { Source = container });
+        return new ContextMenu
+        {
+            Items =
+            {
+                Item("New Request", tabs.NewCommand, "Ctrl+T", forTab: false),
+                Item("Duplicate Tab", tabs.DuplicateCommand),
+                new Separator(),
+                close,
+                Item("Force Close Tab", tabs.ForceCloseCommand, "Ctrl+Alt+W"),
+                Item("Close Other Tabs", tabs.CloseOthersCommand),
+                Item("Close All Tabs", tabs.CloseAllCommand, forTab: false),
+                Item("Force Close All Tabs", tabs.ForceCloseAllCommand, forTab: false),
+            },
+        };
     }
 
     // ---- Close: save first; if saving fails, ask before anything is lost (ADR 0022). ----

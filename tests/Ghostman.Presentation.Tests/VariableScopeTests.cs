@@ -64,8 +64,7 @@ public class VariableScopeTests
 
     static async Task SendSelected(MainViewModel vm)
     {
-        vm.Tabs.Selected.SendCommand.Execute(null);
-        for (var i = 0; i < 100 && vm.Tabs.Selected.IsSending; i++) await Task.Delay(10);
+        await vm.Tabs.Selected.SendCommand.ExecuteAsync(null); // the whole send: no time budget to run out under load
     }
 
     [Fact]

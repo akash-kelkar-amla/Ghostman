@@ -104,3 +104,12 @@ For themes:
   and side-by-side layout apply; closing saves theme, layout, split ratio, window placement, the open tab and the
   history entry, and reopening restores them; a second instance on the same file shows "already open" and exits.
 - Not checked: macOS and Linux by hand; screen-reader names of the shell's controls.
+
+## Amendment 1 (2026-11-23): synchronous questions from view models
+The view models ask the view synchronously (`TabsViewModel.ConfirmClose`, `MainViewModel.ConfirmOverwriteNewer`, and
+others): a `Func<…, bool>` the WPF view answers with a modal `MessageBox`. Avalonia's dialogs are asynchronous, and a
+nested message loop to fake a blocking dialog is fragile across platforms. The Avalonia view therefore answers
+**"not now"** at once, shows the question with `MessageDialog`, and on Yes runs the action without asking again (for
+tabs: `ForceCloseCommand` on that tab). Questions asked together (Close All with several unsaved tabs) are shown one
+after another. Presentation stays unchanged; each 5.3 port that wires such a delegate uses this pattern and tests it
+by answering the dialog in a shown window (`TabStripTests`).
