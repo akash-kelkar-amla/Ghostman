@@ -7,8 +7,10 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Themes;
@@ -53,6 +55,7 @@ public partial class MainWindow : Window
         WireTabs();
         WireSave();
         WireResponse();
+        WireCollections();
 
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
 
@@ -383,4 +386,458 @@ public partial class MainWindow : Window
     static void Set(RowDefinition row, GridLength height, double min) => (row.Height, row.MinHeight) = (height, min);
     static void Set(ColumnDefinition col, GridLength width, double min) => (col.Width, col.MinWidth) = (width, min);
     static void Place(Control control, int row, int column) { Grid.SetRow(control, row); Grid.SetColumn(control, column); }
+
+    // ---- Collections and History (ADR 0062) ----
+
+    Task treeQuestions = Task.CompletedTask;
+    internal Task TreeQuestions => treeQuestions;
+
+    Collection? pendingFolderCollection;
+    Folder? pendingFolderParent;
+    Collection? pendingExportCollection;
+
+    void WireCollections()
+    {
+        UpdateEmptyStates();
+        ExpandFilterMatches();
+
+        vm.Collections.Items.CollectionChanged += (_, _) =>
+        {
+            UpdateEmptyStates();
+            UpdateSidebarNewMenu();
+        };
+        vm.Collections.VisibleItems.CollectionChanged += (_, _) =>
+        {
+            UpdateEmptyStates();
+            ExpandFilterMatches();
+        };
+        vm.History.Items.CollectionChanged += (_, _) => UpdateEmptyStates();
+        vm.Collections.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(CollectionsViewModel.IsFiltering) or nameof(CollectionsViewModel.MatchCount) or nameof(CollectionsViewModel.Filter))
+            {
+                UpdateEmptyStates();
+                ExpandFilterMatches();
+            }
+        };
+
+        CollectionsTree.SelectionChanged += (_, _) =>
+        {
+            vm.Collections.OnSelectionChanged(CollectionsTree.SelectedItem);
+        };
+
+        CollectionsTree.AddHandler(InputElement.PointerPressedEvent, (s, e) =>
+        {
+            if (e.GetCurrentPoint(CollectionsTree).Properties.IsRightButtonPressed)
+            {
+                var item = TreeDragDrop.FindItem(e.Source as Visual);
+                if (item?.DataContext != null)
+                {
+                    CollectionsTree.SelectedItem = item.DataContext;
+                    vm.Collections.OnSelectionChanged(item.DataContext);
+                }
+            }
+        }, RoutingStrategies.Tunnel);
+
+        CollectionsTree.ContainerPrepared += (_, e) =>
+        {
+            if (e.Container is TreeViewItem tvi && tvi.DataContext != null)
+            {
+                tvi.ContextMenu ??= NodeContextMenu(tvi.DataContext);
+                if (tvi.DataContext is Collection c)
+                    tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Collection.IsExpanded)) { Source = c, Mode = BindingMode.TwoWay });
+                else if (tvi.DataContext is Folder f)
+                    tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Folder.IsExpanded)) { Source = f, Mode = BindingMode.TwoWay });
+            }
+        };
+
+        FilterBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                vm.Collections.ClearFilterCommand.Execute(null);
+                e.Handled = true;
+            }
+        };
+
+        var newMenu = (MenuFlyout)SidebarNewButton.Flyout!;
+        newMenu.Opening += (_, _) => UpdateSidebarNewMenu();
+        UpdateSidebarNewMenu();
+
+        // View model delegates
+        string? nextCollectionName = null;
+        vm.Collections.AskCollectionName = () =>
+        {
+            if (nextCollectionName != null)
+            {
+                var ans = nextCollectionName;
+                nextCollectionName = null;
+                return ans;
+            }
+            var prev = treeQuestions;
+            var tcs = new TaskCompletionSource();
+            treeQuestions = tcs.Task;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await prev;
+                    var name = await TextPromptDialog.Ask(this, "New collection", "Name", "New collection");
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        nextCollectionName = name.Trim();
+                        vm.Collections.NewCollectionCommand.Execute(null);
+                    }
+                }
+                finally { tcs.SetResult(); }
+            });
+            return null;
+        };
+
+        string? nextFolderName = null;
+        vm.Collections.AskFolderName = () =>
+        {
+            if (nextFolderName != null)
+            {
+                var ans = nextFolderName;
+                nextFolderName = null;
+                return ans;
+            }
+            var target = vm.Collections.Selected;
+            var (col, parent) = target switch
+            {
+                Collection c => (c, (Folder?)null),
+                Folder f => (vm.Collections.OwnerOf(f), f),
+                _ => (null, null),
+            };
+            var targetCol = pendingFolderCollection ?? col;
+            var targetParent = pendingFolderParent ?? parent;
+            pendingFolderCollection = null;
+            pendingFolderParent = null;
+
+            if (targetCol == null) return null;
+
+            var prev = treeQuestions;
+            var tcs = new TaskCompletionSource();
+            treeQuestions = tcs.Task;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await prev;
+                    var name = await TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        nextFolderName = name.Trim();
+                        vm.Collections.NewFolderIn(targetCol, targetParent);
+                    }
+                }
+                finally { tcs.SetResult(); }
+            });
+            return null;
+        };
+
+        string? nextRenameAnswer = null;
+        vm.Collections.AskRename = current =>
+        {
+            if (nextRenameAnswer != null)
+            {
+                var ans = nextRenameAnswer;
+                nextRenameAnswer = null;
+                return ans;
+            }
+            var target = vm.Collections.Selected;
+            if (target == null) return null;
+            var prev = treeQuestions;
+            var tcs = new TaskCompletionSource();
+            treeQuestions = tcs.Task;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await prev;
+                    var name = await TextPromptDialog.Ask(this, "Rename", "Name", current);
+                    if (!string.IsNullOrWhiteSpace(name) && name.Trim() != current)
+                    {
+                        nextRenameAnswer = name.Trim();
+                        vm.Collections.RenameCommand.Execute(null);
+                    }
+                }
+                finally { tcs.SetResult(); }
+            });
+            return null;
+        };
+
+        Collection? nextConfirmedCollection = null;
+        vm.Collections.ConfirmDeleteCollection = c =>
+        {
+            if (nextConfirmedCollection == c)
+            {
+                nextConfirmedCollection = null;
+                return c.Name;
+            }
+            var prev = treeQuestions;
+            var tcs = new TaskCompletionSource();
+            treeQuestions = tcs.Task;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await prev;
+                    var entered = await DeleteCollectionDialog.Ask(this, c.Name);
+                    if (entered == c.Name)
+                    {
+                        nextConfirmedCollection = c;
+                        vm.Collections.DeleteCommand.Execute(null);
+                    }
+                }
+                finally { tcs.SetResult(); }
+            });
+            return null;
+        };
+
+        Folder? nextConfirmedFolder = null;
+        vm.Collections.ConfirmDeleteFolder = (folder, count) =>
+        {
+            if (nextConfirmedFolder == folder)
+            {
+                nextConfirmedFolder = null;
+                return true;
+            }
+            var prev = treeQuestions;
+            var tcs = new TaskCompletionSource();
+            treeQuestions = tcs.Task;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await prev;
+                    if (await MessageDialog.Show(this, $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true))
+                    {
+                        nextConfirmedFolder = folder;
+                        vm.Collections.DeleteCommand.Execute(null);
+                    }
+                }
+                finally { tcs.SetResult(); }
+            });
+            return false;
+        };
+
+        string? nextImportPath = null;
+        vm.Collections.AskImportPath = () =>
+        {
+            if (nextImportPath != null)
+            {
+                var ans = nextImportPath;
+                nextImportPath = null;
+                return ans;
+            }
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (StorageProvider.CanOpen)
+                {
+                    var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                    {
+                        Title = "Import a collection",
+                        AllowMultiple = false,
+                        FileTypeFilter = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
+                    });
+                    if (files.Count > 0)
+                    {
+                        nextImportPath = files[0].Path.LocalPath;
+                        vm.Collections.ImportCommand.Execute(null);
+                    }
+                }
+            });
+            return null;
+        };
+
+        string? nextExportPath = null;
+        vm.Collections.AskExportPath = suggested =>
+        {
+            if (nextExportPath != null)
+            {
+                var ans = nextExportPath;
+                nextExportPath = null;
+                return ans;
+            }
+            var target = pendingExportCollection ?? vm.Collections.Selected as Collection ?? vm.Collections.Items.FirstOrDefault();
+            pendingExportCollection = null;
+            if (target == null) return null;
+
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (StorageProvider.CanSave)
+                {
+                    var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                    {
+                        Title = "Export collection",
+                        SuggestedFileName = suggested,
+                        DefaultExtension = "json",
+                        FileTypeChoices = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
+                    });
+                    if (file != null)
+                    {
+                        nextExportPath = file.Path.LocalPath;
+                        vm.Collections.ExportCommand.Execute(target);
+                    }
+                }
+            });
+            return null;
+        };
+
+        vm.ShowParentSettings = settings =>
+        {
+            var dialog = new ParentSettingsDialog(settings);
+            dialog.ShowDialog(this);
+        };
+    }
+
+    void UpdateSidebarNewMenu()
+    {
+        var flyout = SidebarNewButton.Flyout as MenuFlyout;
+        var folderItem = flyout?.Items.OfType<MenuItem>().FirstOrDefault(i => i.Name == "NewFolderMenuItem");
+        if (folderItem == null) return;
+
+        folderItem.Items.Clear();
+        folderItem.IsEnabled = vm.Collections.Items.Count > 0;
+        foreach (var c in vm.Collections.Items)
+        {
+            var sub = new MenuItem { Header = c.Name };
+            sub.Click += (_, _) =>
+            {
+                pendingFolderCollection = c;
+                pendingFolderParent = null;
+                vm.Collections.NewFolderIn(c, null);
+            };
+            folderItem.Items.Add(sub);
+        }
+    }
+
+    void UpdateEmptyStates()
+    {
+        var count = vm.Collections.Items.Count;
+        var filtering = vm.Collections.IsFiltering;
+        var matches = vm.Collections.MatchCount;
+
+        CollectionsEmptyState.IsVisible = count == 0;
+        CollectionsFilterEmptyState.IsVisible = count > 0 && filtering && matches == 0;
+        HistoryEmptyState.IsVisible = vm.History.Items.Count == 0;
+    }
+
+    void ExpandFilterMatches()
+    {
+        if (vm.Collections.IsFiltering)
+        {
+            foreach (var c in vm.Collections.VisibleItems)
+            {
+                c.IsExpanded = true;
+                foreach (var f in c.Folders) f.IsExpanded = true;
+            }
+        }
+    }
+
+    internal ContextMenu NodeContextMenu(object node)
+    {
+        MenuItem Item(string header, Action execute, string? gesture = null)
+        {
+            var item = new MenuItem
+            {
+                Header = header,
+                Command = new CommunityToolkit.Mvvm.Input.RelayCommand(execute),
+                InputGesture = gesture != null ? KeyGesture.Parse(gesture) : null,
+            };
+            return item;
+        }
+
+        MenuItem MoveToMenu(object item)
+        {
+            var menu = new MenuItem { Header = "Move to" };
+            void RefreshTargets()
+            {
+                menu.Items.Clear();
+                vm.Collections.Selected = item;
+                foreach (var t in vm.Collections.MoveTargets)
+                {
+                    var sub = new MenuItem { Header = t.Label };
+                    sub.Click += (_, _) =>
+                    {
+                        vm.Collections.Selected = item;
+                        vm.Collections.MoveCommand.Execute(t);
+                    };
+                    menu.Items.Add(sub);
+                }
+                menu.IsVisible = menu.Items.Count > 0;
+            }
+            RefreshTargets();
+            return menu;
+        }
+
+        switch (node)
+        {
+            case Collection col:
+                var sortMenu = new MenuItem { Header = "Sort requests" };
+                sortMenu.Items.Add(Item("By name (A to Z)", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.NameAscending); }));
+                sortMenu.Items.Add(Item("By name (Z to A)", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.NameDescending); }));
+                sortMenu.Items.Add(Item("By method", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.Method); }));
+
+                return new ContextMenu
+                {
+                    Items =
+                    {
+                        Item("New folder...", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
+                        Item("Rename...", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
+                        sortMenu,
+                        Item("Auth, scripts, variables...", () => { vm.Collections.Selected = col; vm.Collections.SettingsCommand.Execute(null); }),
+                        Item("Share...", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
+                        Item("Export...", () => { vm.Collections.Selected = col; pendingExportCollection = col; vm.Collections.ExportCommand.Execute(col); }),
+                        new Separator(),
+                        Item("Delete", () => { vm.Collections.Selected = col; vm.Collections.DeleteCommand.Execute(null); }),
+                    },
+                };
+
+            case Folder folder:
+                return new ContextMenu
+                {
+                    Items =
+                    {
+                        Item("New folder...", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
+                        Item("Rename...", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("Duplicate", () => { vm.Collections.Selected = folder; vm.Collections.DuplicateCommand.Execute(null); }),
+                        MoveToMenu(folder),
+                        Item("Auth and scripts...", () => { vm.Collections.Selected = folder; vm.Collections.SettingsCommand.Execute(null); }),
+                        new Separator(),
+                        Item("Delete", () => { vm.Collections.Selected = folder; vm.Collections.DeleteCommand.Execute(null); }),
+                    },
+                };
+
+            case RequestDef req:
+                return new ContextMenu
+                {
+                    Items =
+                    {
+                        Item("Rename...", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("Duplicate", () => { vm.Collections.Selected = req; vm.Collections.DuplicateCommand.Execute(null); }),
+                        MoveToMenu(req),
+                        new Separator(),
+                        Item("Delete", () => { vm.Collections.Selected = req; vm.Collections.DeleteCommand.Execute(null); }),
+                    },
+                };
+
+            case SavedResponse resp:
+                return new ContextMenu
+                {
+                    Items =
+                    {
+                        Item("Rename...", () => { vm.Collections.Selected = resp; vm.Collections.RenameCommand.Execute(null); }),
+                        new Separator(),
+                        Item("Delete", () => { vm.Collections.Selected = resp; vm.Collections.DeleteCommand.Execute(null); }),
+                    },
+                };
+
+            default:
+                return new ContextMenu();
+        }
+    }
 }

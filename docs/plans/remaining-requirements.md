@@ -69,7 +69,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.2.5 | A 5 MB text response renders in under 1 s (virtualised editor); the tree caps at 5 000 nodes. | Must |
 | RQ-5.3.2.6 | Screen readers read the current response, not the first of the session (#142). | Should |
 
-### 3.3 Collections tree and history (charter areas 6–7)
+### 3.3 Collections tree and history (charter areas 6–7) – DONE (ADR 0062)
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.3.1 | Collections tree: collections, nested folders (empty too), requests with method colour, saved responses as children. | Must |
