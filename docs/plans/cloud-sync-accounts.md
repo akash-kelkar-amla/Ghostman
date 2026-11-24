@@ -270,7 +270,10 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
   and status, invites, conflicts, changed-by notice, Share dialog, sync every 5 s; account questions made async in
   Presentation, ADR 0059 amendment 2). The three phase-4 dialogs (first-sync question, token warning, recoverable
   versions) came in the next PR, for both front ends
-- [ ] macOS / Linux key stores; Edge fallback
+- [x] macOS / Linux key stores (ADR 0063: Keychain through Security.framework, Secret Service through `secret-tool`
+  with the key on stdin; no key means session-only, as before). Tested on Windows with fakes only: needs a macOS and
+  a Linux run before release
+- [ ] Edge fallback
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the
 hosted service); phase 5 about 6 to 12 weeks (spike 5.1 found no blocker).
