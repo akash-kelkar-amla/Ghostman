@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Ghostman.Desktop.Automation;
 using Ghostman.Desktop.Themes;
 using Ghostman.Desktop.Views;
 
@@ -19,6 +20,9 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var uiDriver = UiDriverServer.TryStartFromEnvironment(() => desktop.Windows);
+            desktop.Exit += (_, _) => uiDriver?.Dispose();
+
             if (Shell.Open(null, out var lockedPath) is { } shell)
             {
                 var window = new MainWindow(shell.ViewModel);
