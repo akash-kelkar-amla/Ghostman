@@ -17,6 +17,24 @@ public class RequestBuilderTests
         Assert.Equal("http://x.test/a?z=1&q=a%20b", RequestBuilder.Build(r, null).RequestUri!.AbsoluteUri);
     }
 
+    [Theory]   // #121: a param is encoded once: valid %XX escapes and + are kept, as Postman and the URL box do
+    [InlineData("name%20eq%20x", "name%20eq%20x")]
+    [InlineData("a+b", "a+b")]
+    [InlineData("a b", "a%20b")]
+    [InlineData("x&y=z#w", "x%26y%3Dz%23w")]       // would change the query's structure
+    [InlineData("100%", "100%25")]                  // a lone % is text
+    [InlineData("50%off", "50%25off")]              // % not followed by two hex digits
+    [InlineData("東京", "%E6%9D%B1%E4%BA%AC")]
+    [InlineData("😀", "%F0%9F%98%80")]
+    [InlineData("a/b?c:d@e,f;g", "a/b?c:d@e,f;g")]  // allowed in a query as they are
+    public void Param_values_are_encoded_once(string value, string sent)
+    {
+        var r = Req("http://x.test/a");
+        r.Params.Add(new() { Key = "v", Value = value });
+
+        Assert.Equal("http://x.test/a?v=" + sent, RequestBuilder.Build(r, null).RequestUri!.AbsoluteUri);
+    }
+
     [Theory]   // #116: params and an API key in the query go before the #fragment
     [InlineData("http://x.test/a?case=1#section", "http://x.test/a?case=1&page=2&k=v#section")]
     [InlineData("http://x.test/a#section", "http://x.test/a?page=2&k=v#section")]

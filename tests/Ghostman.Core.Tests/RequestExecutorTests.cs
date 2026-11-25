@@ -87,4 +87,32 @@ public class RequestExecutorTests
 
     [Fact]
     public void Pretty_leaves_non_json_unchanged() => Assert.Equal("plain text", BodyFormatter.Pretty("plain text"));
+
+    // #36: like Postman, a User-Agent and Accept: */* go with every request that does not set its own.
+    [Fact]
+    public async Task Sends_a_User_Agent_and_Accept_unless_the_request_sets_them()
+    {
+        HttpRequestMessage? sent = null;
+        var ex = new RequestExecutor(new HttpClient(new StubHandler(r => { sent = r; return new(System.Net.HttpStatusCode.OK); })));
+
+        await ex.ExecuteAsync(new RequestDef { Url = "http://x.test/a" }, null);
+        Assert.Equal(RequestExecutor.UserAgent, string.Join(" ", sent!.Headers.GetValues("User-Agent")));
+        Assert.StartsWith("Ghostman/", RequestExecutor.UserAgent);
+        Assert.Equal("*/*", sent.Headers.GetValues("Accept").Single());
+
+        var own = new RequestDef { Url = "http://x.test/a" };
+        own.Headers.Add(new() { Key = "User-Agent", Value = "MyUA/1" });
+        own.Headers.Add(new() { Key = "Accept", Value = "application/json" });
+        await ex.ExecuteAsync(own, null);
+        Assert.Equal("MyUA/1", string.Join(" ", sent!.Headers.GetValues("User-Agent")));
+        Assert.Equal("application/json", sent.Headers.GetValues("Accept").Single());
+    }
+
+    [Fact]
+    public void The_code_dialog_shows_only_the_headers_the_user_set()
+    {
+        var curl = CodeGenerator.Generate("cURL", new RequestDef { Url = "http://x.test/a" }, null);
+        Assert.DoesNotContain("User-Agent", curl);
+        Assert.DoesNotContain("Accept", curl);
+    }
 }

@@ -95,7 +95,7 @@ public class RequestExecutor
 
         Task<HttpResponseMessage> Send(HttpRequestMessage message, bool viaBrowser)
         {
-            if (!viaBrowser) return clientFor(settings).SendAsync(message, limit.Token);
+            if (!viaBrowser) return clientFor(settings).SendAsync(AddDefaultHeaders(message), limit.Token);
             message.Options.Set(SettingsOption, settings);
             return browserClient!.SendAsync(message, limit.Token);
         }
@@ -104,6 +104,19 @@ public class RequestExecutor
         ResponseResult Result(HttpResponseMessage res, byte[] bytes, bool viaBrowser) =>
             new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, FormatHeaders(res.Headers, res.Content.Headers),
                 Decode(bytes, res.Content.Headers.ContentType?.CharSet), null, viaBrowser);
+    }
+
+    /// <summary>What Ghostman sends as its User-Agent unless the request sets one.</summary>
+    public static readonly string UserAgent = $"Ghostman/{typeof(RequestExecutor).Assembly.GetName().Version?.ToString(3) ?? "1.0.0"}";
+
+    // Like Postman, a User-Agent and Accept: */* go with every request that does not set its own (#36): some APIs
+    // (api.github.com) refuse a request without a User-Agent. Accept-Encoding comes from the handler's decompression.
+    // Added here, not in RequestBuilder, so the code dialog shows only what the user set, as Postman's snippets do.
+    static HttpRequestMessage AddDefaultHeaders(HttpRequestMessage message)
+    {
+        if (!message.Headers.Contains("User-Agent")) message.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+        if (!message.Headers.Contains("Accept")) message.Headers.TryAddWithoutValidation("Accept", "*/*");
+        return message;
     }
 
     static bool IsBrowserHost(RequestSettings settings, string host)
