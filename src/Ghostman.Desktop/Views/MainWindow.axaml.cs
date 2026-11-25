@@ -5,7 +5,6 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -24,7 +23,6 @@ namespace Ghostman.Desktop.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
-    public static readonly FuncValueConverter<bool, string> LayoutLabel = new(sideBySide => sideBySide ? "Stacked" : "Side by side");
 
     readonly MainViewModel vm;
     readonly DispatcherTimer autoSave = new() { Interval = TimeSpan.FromSeconds(3) };

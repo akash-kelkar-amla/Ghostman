@@ -196,8 +196,8 @@ public class TabStripTests
         Assert.True(items.Sum(i => i.Bounds.Width) > strip.Bounds.Width, $"the tabs ({items.Sum(i => i.Bounds.Width)}) must overflow the strip ({strip.Bounds.Width}) for this test to mean anything");
         Assert.True(closeRight <= plusLeft + 0.5, $"selected tab's x ends at {closeRight}, under + which starts at {plusLeft}");
         Assert.True(closeRight <= stripRight + 0.5, $"selected tab's x ends at {closeRight}, past the strip's visible edge {stripRight}");
-        Assert.True(plusLeft < window.FindControl<ComboBox>("ThemePicker")!.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.X,
-            "+ is pushed under the theme picker");
+        Assert.True(plusLeft < window.FindControl<Button>("ToggleLayoutButton")!.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.X,
+            "+ is pushed under the layout toggle");
         window.Close();
     }
 

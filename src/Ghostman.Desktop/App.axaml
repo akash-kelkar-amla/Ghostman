@@ -17,6 +17,7 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <StyleInclude Source="avares://Ghostman.Desktop/Themes/Styles.axaml" />
         <!-- CodeEditor is styled under its TextEditor key (StyleKeyOverride, ADR 0058); every TextEditor here is a CodeEditor. -->
         <Style Selector="ae|TextEditor">
             <Setter Property="FontFamily" Value="{DynamicResource EditorFont}"/>

@@ -57,7 +57,7 @@ public class KeyValueGrid : UserControl
         set => SetValue(AddTextProperty, value);
     }
 
-    readonly StackPanel rowsPanel = new() { Spacing = 4 };
+    readonly StackPanel rowsPanel = new();
     readonly Button addButton = new()
     {
         Classes = { "quiet" },
@@ -81,10 +81,9 @@ public class KeyValueGrid : UserControl
 
         var mainStack = new StackPanel
         {
-            Spacing = 4,
             Children =
             {
-                headerGrid,
+                Ruled(headerGrid, 30),
                 rowsPanel,
                 addButton
             }
@@ -128,11 +127,11 @@ public class KeyValueGrid : UserControl
         TextBlock Col(string title) => new()
         {
             Text = title,
-            FontSize = 11,
+            FontSize = 12,
             FontWeight = FontWeight.SemiBold,
-            Foreground = this.FindResource("MutedBrush") as IBrush,
+            [!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding(),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(4, 0)
+            Margin = new Thickness(8, 0)
         };
 
         if (Kind == KeyValueGridKind.PathVariables)
@@ -182,8 +181,16 @@ public class KeyValueGrid : UserControl
         foreach (var item in ItemsSource)
         {
             if (item is KeyValue kv)
-                rowsPanel.Children.Add(CreateRow(kv));
+                rowsPanel.Children.Add(Ruled(CreateRow(kv), 34));
         }
+    }
+
+    /// <summary>A table line (WPF's DataGrid look): a hairline under the row, cells borderless until hovered or focused (Styles.axaml).</summary>
+    Border Ruled(Control row, double height)
+    {
+        var line = new Border { Child = row, MinHeight = height, BorderThickness = new Thickness(0, 0, 0, 1) };
+        line[!Border.BorderBrushProperty] = this.GetResourceObservable("BorderBrushX").ToBinding();
+        return line;
     }
 
     Control CreateRow(KeyValue item)
@@ -199,7 +206,7 @@ public class KeyValueGrid : UserControl
             var keyBlock = new TextBlock
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(4, 0),
+                Margin = new Thickness(8, 0),
                 FontWeight = FontWeight.SemiBold
             };
             keyBlock.Bind(TextBlock.TextProperty, new Binding(nameof(KeyValue.Key)));
@@ -300,7 +307,7 @@ public class KeyValueGrid : UserControl
             var delBtn = new Button
             {
                 Classes = { "quiet" },
-                Content = "✕",
+                Content = new Icon { Data = Application.Current?.FindResource("CloseIcon") as Geometry, Width = 12, Height = 12 },
                 Width = 24,
                 Height = 24,
                 Padding = new Thickness(0),
@@ -361,7 +368,7 @@ public class KeyValueGrid : UserControl
             var delBtn = new Button
             {
                 Classes = { "quiet" },
-                Content = "✕",
+                Content = new Icon { Data = Application.Current?.FindResource("CloseIcon") as Geometry, Width = 12, Height = 12 },
                 Width = 24,
                 Height = 24,
                 Padding = new Thickness(0),
