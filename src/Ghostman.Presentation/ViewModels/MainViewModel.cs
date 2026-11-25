@@ -74,7 +74,27 @@ public partial class MainViewModel : ObservableObject
         RenameResponseCommand = new(RenameResponse);
         DeleteResponseCommand = new(DeleteResponse);
         ExportResponseCommand = new(ExportResponse);
+        if (store.ReadOnly) readOnlyStart = Fingerprint();
     }
+
+    // A read-only store (a newer or unreadable file kept as it was, ADR 0028) saves nothing. What the session started
+    // with, so closing asks only when something was changed that will be lost (#186).
+    string? readOnlyStart;
+
+    /// <summary>The user's data and open tabs, without window placement or splitter positions (those are not work).</summary>
+    string Fingerprint()
+    {
+        CaptureUi();
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            data.Collections, data.Envs, data.Globals, data.History, data.Settings, data.Theme,
+            ActiveEnvId = Environments.Selected?.Id, data.Ui.Tabs, data.Ui.SelectedTab,
+        });
+    }
+
+    /// <summary>The message closing shows when a read-only store would lose changes made in this session.</summary>
+    public const string ReadOnlyChangesLost =
+        "This data file is kept as it was at start-up (Ghostman said why when it started), so the changes made in this session cannot be saved.";
 
     public TabsViewModel Tabs { get; }
     public CollectionsViewModel Collections { get; }
@@ -311,9 +331,13 @@ public partial class MainViewModel : ObservableObject
 
     bool autoSaveFailing;
 
-    /// <summary>Saves everything. Never throws for I/O problems: returns a message for the user instead, and the data stays in memory.</summary>
+    /// <summary>
+    /// Saves everything. Never throws for I/O problems: returns a message for the user instead, and the data stays in
+    /// memory. A read-only store saves nothing: no message when nothing was changed, otherwise <see cref="ReadOnlyChangesLost"/>.
+    /// </summary>
     public string? Persist()
     {
+        if (readOnlyStart != null) return Fingerprint() == readOnlyStart ? null : ReadOnlyChangesLost;
         data.ActiveEnvId = Environments.Selected?.Id;
         CaptureUi();
         try { store.Save(data); return null; }
