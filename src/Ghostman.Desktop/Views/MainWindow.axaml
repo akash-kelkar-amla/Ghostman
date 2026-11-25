@@ -294,11 +294,11 @@
                                 </StackPanel>
                                 <!-- Tree + Empty States -->
                                 <Grid>
-                                    <TreeView Name="CollectionsTree"
+                                    <views:AccessibleTreeView Name="CollectionsTree"
                                               ItemsSource="{Binding Collections.VisibleItems}"
                                               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                               views:TreeDragDrop.IsEnabled="True">
-                                        <TreeView.DataTemplates>
+                                        <views:AccessibleTreeView.DataTemplates>
                                             <!-- Collection -->
                                             <TreeDataTemplate DataType="core:Collection" ItemsSource="{Binding Children}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
@@ -346,8 +346,8 @@
                                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </DataTemplate>
-                                        </TreeView.DataTemplates>
-                                    </TreeView>
+                                        </views:AccessibleTreeView.DataTemplates>
+                                    </views:AccessibleTreeView>
                                     <!-- Empty state: No collections yet -->
                                     <StackPanel Name="CollectionsEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
                                         <TextBlock Classes="emptyTitle" Text="No collections yet"/>
@@ -649,7 +649,7 @@
                                     <Panel>
                                         <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4"
                                                 IsVisible="{Binding Editor.IsRawBody}">
-                                            <views:CodeEditor Name="RawBodyBox"
+                                            <views:CodeEditor Name="RawBodyBox" AutomationProperties.Name="Request body"
                                                               IsVisible="{Binding Editor.IsRawBody}"
                                                               TextBinding="{Binding Editor.Body}"
                                                               ColouredText="{Binding Editor.BodyColoured}"
@@ -804,16 +804,16 @@
 
                                     <!-- Tree View (JSON Tree) -->
                                     <Grid IsVisible="{Binding Response.IsTreeView}">
-                                        <TreeView Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}"
+                                        <views:AccessibleTreeView Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}"
                                                   IsVisible="{Binding Response.IsTreeView}"
                                                   FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                                   AutomationProperties.Name="JSON tree">
-                                            <TreeView.Styles>
+                                            <views:AccessibleTreeView.Styles>
                                                 <Style Selector="TreeViewItem" x:DataType="http:JsonTreeNode">
                                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
                                                 </Style>
-                                            </TreeView.Styles>
-                                            <TreeView.ItemTemplate>
+                                            </views:AccessibleTreeView.Styles>
+                                            <views:AccessibleTreeView.ItemTemplate>
                                                 <TreeDataTemplate x:DataType="http:JsonTreeNode" ItemsSource="{Binding Children}">
                                                     <Border Name="NodeHighlight" CornerRadius="3" Padding="4,1"
                                                             Classes.treeMatch="{Binding IsMatch}"
@@ -821,8 +821,8 @@
                                                         <TextBlock Text="{Binding Display}"/>
                                                     </Border>
                                                 </TreeDataTemplate>
-                                            </TreeView.ItemTemplate>
-                                        </TreeView>
+                                            </views:AccessibleTreeView.ItemTemplate>
+                                        </views:AccessibleTreeView>
                                         <TextBlock Name="TreeMessageText" Text="{Binding Response.TreeMessage}"
                                                    Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"
                                                    IsVisible="{Binding Response.TreeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
