@@ -160,9 +160,12 @@ public class TabStripTests
         var button = window.FindControl<Button>("TabListButton")!;
         var flyout = (MenuFlyout)button.Flyout!;
         flyout.ShowAt(button);
+        window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
 
-        var entries = flyout.Items.Cast<MenuItem>().ToArray();
+        // What the popup shows, not just the flyout's list: filled only on opening, the first show stayed blank.
+        var entries = window.GetVisualDescendants().OfType<MenuFlyoutPresenter>().Single()
+            .GetVisualDescendants().OfType<MenuItem>().ToArray();
         Assert.Equal(vm.Tabs.Items.Select(t => t.FullTitle), entries.Select(e => (string)e.Header!));
         entries[0].Command!.Execute(entries[0].CommandParameter);
         Assert.Same(first, vm.Tabs.Selected);

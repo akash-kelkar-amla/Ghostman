@@ -124,7 +124,15 @@ public partial class MainWindow : Window
             e.Container.SizeChanged += (_, _) => { if (e.Container is ListBoxItem { IsSelected: true }) ShowSelectedTab(); };
         };
         var tabList = (MenuFlyout)TabListButton.Flyout!;
-        tabList.Opening += (_, _) => tabList.ItemsSource = TabList();
+        // Fill Items now and again on each opening. A MenuFlyout first shown empty makes a presenter that never shows
+        // items added later (Avalonia 11.3), so filling only in Opening left the drop-down blank. There is always a tab.
+        void FillTabList()
+        {
+            tabList.Items.Clear();
+            foreach (var item in TabList()) tabList.Items.Add(item);
+        }
+        FillTabList();
+        tabList.Opening += (_, _) => FillTabList();
 
         // A new tab (+, Ctrl+T, Duplicate) is for typing a URL.
         vm.Tabs.Items.CollectionChanged += (_, e) =>
