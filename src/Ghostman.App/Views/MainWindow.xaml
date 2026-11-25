@@ -586,7 +586,7 @@
                     </TabControl.Template>
                     <TabControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" SizeChanged="TabHeader_SizeChanged">
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource TabTitle}"/>
                                 <Button Content="&#215;" Margin="8,0,0,0" Padding="4,0" MinHeight="0" BorderThickness="0" Background="Transparent" ToolTip="Close tab" Command="{Binding CloseCommand}"/>
                             </StackPanel>

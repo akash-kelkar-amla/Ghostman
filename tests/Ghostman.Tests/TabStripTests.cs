@@ -59,6 +59,23 @@ public class TabStripTests
     });
 
     [Fact]
+    public void A_new_tab_whose_title_grows_after_it_is_shown_stays_fully_in_view_left_of_plus() => UiHarness.InWindow((w, vm) => // #184
+    {
+        var strip = (TabControl)w.FindName("TabStrip");
+        var plus = (Button)w.FindName("NewTabButton");
+        OpenMany(w, vm);
+        vm.Tabs.NewCommand.Execute(null);
+        UiHarness.Pump(w);   // shown, and scrolled to, as "New request" ...
+        vm.Tabs.Selected.Editor.Url = "https://a-rather-long-host-name.example/with/a/long/path";   // ... then its title grows
+        UiHarness.Pump(w);
+
+        var selected = Container(strip, vm.Tabs.Selected);
+        var right = selected.TranslatePoint(new Point(selected.ActualWidth, 0), w).X;
+        Assert.True(right <= strip.TranslatePoint(new Point(strip.ActualWidth, 0), w).X + 0.5, $"the selected tab ends at {right}, past the strip");
+        Assert.True(right <= plus.TranslatePoint(new Point(0, 0), w).X + 0.5, $"the selected tab ends at {right}, under the +");
+    });
+
+    [Fact]
     public void Hovering_a_tab_shows_the_full_name_its_title_cuts_short() => UiHarness.InWindow((w, vm) =>
     {
         var name = "Bulk Update Cart Custom Data by Parent Order Number";
