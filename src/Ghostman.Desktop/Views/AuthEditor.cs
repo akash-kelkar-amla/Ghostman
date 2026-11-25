@@ -129,6 +129,7 @@ public class AuthEditor : UserControl
         apiKeyValueBox.Bind(TextBox.TextProperty, new Binding(nameof(AuthDef.KeyValue)) { Mode = BindingMode.TwoWay });
         AutomationProperties.SetName(apiKeyInQueryCheck, "Send in query");
         apiKeyInQueryCheck.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(AuthDef.InQuery)) { Mode = BindingMode.TwoWay });
+        apiKeySection.Children.AddRange(new Control[] { keyLabel, apiKeyNameBox, valLabel, apiKeyValueBox, apiKeyInQueryCheck }); // #183
 
         var main = new StackPanel
         {

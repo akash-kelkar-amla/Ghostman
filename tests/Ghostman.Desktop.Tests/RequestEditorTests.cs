@@ -239,6 +239,28 @@ public class RequestEditorTests
     }
 
     [AvaloniaFact]
+    public void Api_Key_auth_shows_its_name_value_and_query_fields_and_they_edit_the_request() // #183
+    {
+        var (window, vm) = Shown();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 2; // Authorization
+        Dispatcher.UIThread.RunJobs();
+        var authEditor = window.FindControl<AuthEditor>("RequestAuth")!;
+        authEditor.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "AuthTypePicker").SelectedItem = AuthType.ApiKey;
+        Dispatcher.UIThread.RunJobs();
+
+        T Field<T>(string name) where T : Control =>
+            authEditor.GetVisualDescendants().OfType<T>().SingleOrDefault(c => c.Name == name && c.IsEffectivelyVisible)
+            ?? throw new Xunit.Sdk.XunitException($"{name} is not shown for API Key auth");
+        Field<VariableTextBox>("ApiKeyNameBox").Text = "X-Api-Key";
+        Field<VariableTextBox>("ApiKeyValueBox").Text = "k-123";
+        Field<CheckBox>("ApiKeyInQueryCheck").IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(("X-Api-Key", "k-123", true), (vm.Editor.Auth.KeyName, vm.Editor.Auth.KeyValue, vm.Editor.Auth.InQuery));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Body_tab_switches_between_raw_urlencoded_and_formdata_without_losing_data()
     {
         var (window, vm) = Shown();
