@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Ghostman.Core.Models;
 using static Ghostman.Core.Variables.VariableResolver;
@@ -112,8 +111,7 @@ public static class CodeGenerator
 
     // ---- C# and JavaScript: a JSON string literal is a valid literal in both ----
 
-    static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    static string Str(string s) => JsonSerializer.Serialize(s, Relaxed);
+    static string Str(string s) => ReadableJson.Serialize(s);
 
     static string CSharp(Plan p)
     {
