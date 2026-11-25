@@ -4,7 +4,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.Controls.Presenters;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Storage;
 using Ghostman.Desktop.Themes;
@@ -22,7 +24,7 @@ public class MainWindowShellTests
 
         // AccountRegion shows only with a sharing server, as in WPF (SharingAccountTests).
         foreach (var name in new[] { "Sidebar", "EnvironmentRegion", "CollectionsRegion", "TabsRegion",
-                                     "ThemePicker", "ToggleLayoutButton", "RequestPane", "MethodPicker", "UrlBox", "SendButton",
+                                     "ToggleLayoutButton", "RequestPane", "MethodPicker", "UrlBox", "SendButton",
                                      "RawBodyBox", "ResponsePane", "StatusText", "ResponseBody" })
         {
             var control = window.FindControl<Control>(name);
@@ -94,6 +96,24 @@ public class MainWindowShellTests
 
         vm.Theme = ThemeChoice.System;
         Assert.Equal(ThemeVariant.Default, Application.Current!.RequestedThemeVariant);
+        vm.Theme = ThemeChoice.Light;
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Send_is_filled_with_the_palette_accent_not_the_system_one()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var send = window.FindControl<Button>("SendButton")!;
+        foreach (var choice in new[] { ThemeChoice.Light, ThemeChoice.Midnight, ThemeChoice.Sakura })
+        {
+            vm.Theme = choice;
+            window.UpdateLayout();
+            // Fluent paints accent buttons on the template part, so that is where the colour must land.
+            var face = send.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+            Assert.Equal(Brush(window, "AccentFill"), ((ISolidColorBrush)face.Background!).Color);
+        }
         vm.Theme = ThemeChoice.Light;
         window.Close();
     }

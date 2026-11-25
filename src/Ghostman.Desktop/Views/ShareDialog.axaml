@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Ghostman.ViewModels"
+        xmlns:views="using:Ghostman.Desktop.Views"
         xmlns:sharing="using:Ghostman.Core.Sharing"
         x:Class="Ghostman.Desktop.Views.ShareDialog"
         x:DataType="vm:SharingViewModel"
@@ -36,9 +37,9 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="sharing:Member">
                         <DockPanel>
-                            <Button Name="RemoveMemberButton" DockPanel.Dock="Right" Content="✕" Margin="8,0,0,0" Padding="6,0"
+                            <Button Name="RemoveMemberButton" DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" Padding="6"
                                     ToolTip.Tip="Remove member" AutomationProperties.Name="Remove member"
-                                    IsVisible="{ReflectionBinding $parent[Window].DataContext.IsOwner}"/>
+                                    IsVisible="{ReflectionBinding $parent[Window].DataContext.IsOwner}"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Role}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding Email}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                         </DockPanel>

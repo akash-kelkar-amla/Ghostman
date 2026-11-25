@@ -68,7 +68,7 @@ public class RequestEditorTests
         Assert.True(vm.Editor.Params[1].Enabled);
 
         // Find and click delete on the second row
-        var delButtons = paramsGrid.GetVisualDescendants().OfType<Button>().Where(b => b.Content as string == "✕").ToArray();
+        var delButtons = paramsGrid.GetVisualDescendants().OfType<Button>().Where(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Delete row").ToArray();
         Assert.Equal(2, delButtons.Length);
         Click(delButtons[1]);
 

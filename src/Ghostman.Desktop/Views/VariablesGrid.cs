@@ -26,7 +26,7 @@ public class VariablesGrid : UserControl
         set => SetValue(ItemsSourceProperty, value);
     }
 
-    readonly StackPanel rowsPanel = new() { Spacing = 4 };
+    readonly StackPanel rowsPanel = new();
     readonly Border emptyHint = new()
     {
         Name = "VariablesEmptyHint",
@@ -82,8 +82,7 @@ public class VariablesGrid : UserControl
 
         var mainStack = new StackPanel
         {
-            Spacing = 4,
-            Children = { emptyHint, header, rowsPanel, addButton },
+            Children = { emptyHint, Ruled(header, 30), rowsPanel, addButton },
         };
 
         Content = new ScrollViewer
@@ -94,11 +93,18 @@ public class VariablesGrid : UserControl
         };
     }
 
+    /// <summary>A table line, as in KeyValueGrid: a hairline under the row, cells borderless until hovered or focused (Styles.axaml).</summary>
+    Border Ruled(Control row, double height)
+    {
+        var line = new Border { Child = row, MinHeight = height, BorderThickness = new Thickness(0, 0, 0, 1) };
+        line[!Border.BorderBrushProperty] = this.GetResourceObservable("BorderBrushX").ToBinding();
+        return line;
+    }
+
     Grid BuildHeader()
     {
         var grid = new Grid
         {
-            Margin = new Thickness(0, 0, 0, 4),
             ColumnDefinitions = new ColumnDefinitions("32,180,*,70,*,32"),
         };
 
@@ -123,18 +129,18 @@ public class VariablesGrid : UserControl
             {
                 Text = text,
                 FontWeight = FontWeight.SemiBold,
-                FontSize = 11,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(4, 0),
+                Margin = new Thickness(8, 0),
             };
             tb[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
             return tb;
         }
 
-        var colKey = HeaderText("VARIABLE"); Grid.SetColumn(colKey, 1);
-        var colVal = HeaderText("VALUE"); Grid.SetColumn(colVal, 2);
-        var colSec = HeaderText("SECRET"); Grid.SetColumn(colSec, 3);
-        var colDesc = HeaderText("DESCRIPTION"); Grid.SetColumn(colDesc, 4);
+        var colKey = HeaderText("Variable"); Grid.SetColumn(colKey, 1);
+        var colVal = HeaderText("Value"); Grid.SetColumn(colVal, 2);
+        var colSec = HeaderText("Secret"); Grid.SetColumn(colSec, 3);
+        var colDesc = HeaderText("Description"); Grid.SetColumn(colDesc, 4);
 
         grid.Children.AddRange(new Control[] { allCheck, colKey, colVal, colSec, colDesc });
         return grid;
@@ -159,7 +165,7 @@ public class VariablesGrid : UserControl
 
         foreach (var v in ItemsSource)
         {
-            rowsPanel.Children.Add(BuildRow(v));
+            rowsPanel.Children.Add(Ruled(BuildRow(v), 34));
         }
     }
 
@@ -168,7 +174,6 @@ public class VariablesGrid : UserControl
         var grid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("32,180,*,70,*,32"),
-            Margin = new Thickness(0, 1),
         };
 
         var check = new CheckBox
@@ -228,13 +233,14 @@ public class VariablesGrid : UserControl
 
         var deleteBtn = new Button
         {
-            Content = "✕",
+            Content = new Icon { Data = Application.Current?.FindResource("CloseIcon") as Geometry, Width = 12, Height = 12 },
             Classes = { "quiet" },
-            Padding = new Thickness(4, 2),
+            Padding = new Thickness(6),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
         ToolTip.SetTip(deleteBtn, "Delete variable");
+        AutomationProperties.SetName(deleteBtn, "Delete variable");
         deleteBtn[!Button.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
         deleteBtn.Click += (_, _) => ItemsSource?.Remove(v);
         Grid.SetColumn(deleteBtn, 5);

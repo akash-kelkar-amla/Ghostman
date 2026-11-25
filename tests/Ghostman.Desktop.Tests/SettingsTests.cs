@@ -56,18 +56,18 @@ public class SettingsTests
     }
 
     [AvaloniaFact]
-    public void Theme_in_settings_and_the_shell_picker_stay_in_step()
+    public void Theme_is_picked_in_settings()
     {
+        // The only theme picker, as in WPF: the shell bar has none.
         var (window, vm, dialog) = Opened();
         var inSettings = Named<ComboBox>(dialog, "SettingsThemePicker");
-        var inShell = window.FindControl<ComboBox>("ThemePicker")!;
+        Assert.Null(window.FindControl<ComboBox>("ThemePicker"));
 
         inSettings.SelectedItem = ThemeChoice.Mocha;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(ThemeChoice.Mocha, vm.Theme);
-        Assert.Equal(ThemeChoice.Mocha, inShell.SelectedItem);
 
-        inShell.SelectedItem = ThemeChoice.Paper;
+        vm.Theme = ThemeChoice.Paper;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(ThemeChoice.Paper, inSettings.SelectedItem);
         dialog.Close();

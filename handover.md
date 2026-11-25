@@ -249,9 +249,12 @@ packaging, signing, notarisation, updates; 5.6 retire WPF.
   - Still reproducible: #36 (no default User-Agent / Accept), #46 (screen-reader names, e.g. UrlBox and MethodPicker
     in both apps), #48, #52, #53, #54, #59, #118, #121, #122; #55 is fixed in Desktop but still open in WPF.
   - Not retested (need context menus or a real paste): #47, #56, #57, #119, #120. #60 tracks the known gaps.
-- **Desktop differences from WPF the QA run recorded but did not file** (cosmetic): no title-bar icon, text
-  buttons instead of icons, Settings has no Close button, "No response yet" not drawn before the first send,
-  code-fold markers bright in Dark.
+- **Desktop differences from WPF the QA run recorded but did not file** (cosmetic): no title-bar icon, Settings has
+  no Close button, "No response yet" not drawn before the first send, code-fold markers bright in Dark, no
+  collapse-sidebar button. The look itself now follows WPF (`Themes/Styles.axaml`: tonal buttons, palette accent,
+  underline tabs, ruled tables; outline icons are `Views/Icon.cs` geometries, since macOS / Linux have no Segoe icon
+  font). The theme is picked in Settings only, as in WPF. Fluent reads the system accent statically, so the accent
+  of each control is set by a style there, not by a `SystemAccentColor` resource.
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
