@@ -185,8 +185,26 @@ public class StorageSafetyTests : IDisposable
 
         Assert.Contains("newer version", vm.StartupWarning);
         Assert.Equal(0, shown);                                              // no "will keep trying": it will not
-        Assert.StartsWith("Could not save your data", vm.Persist());         // what the close question is built on
+        Assert.Equal(MainViewModel.ReadOnlyChangesLost, vm.Persist());       // what the close question is built on: why, not "could not save"
         Assert.Equal($$"""{"SchemaVersion":{{DataMigrations.Current + 1}}}""", File.ReadAllText(FilePath));
+    }
+
+    // #186: nothing was changed, so there is nothing to lose: closing does not ask (window placement is not work).
+    [Fact]
+    public void Closing_a_newer_file_that_was_not_changed_asks_nothing_and_leaves_the_file_alone()
+    {
+        var newer = $$"""{"SchemaVersion":{{DataMigrations.Current + 1}},"Collections":[]}""";
+        File.WriteAllText(FilePath, newer);
+        var vm = Vm(new JsonAppDataStore(FilePath, TestKeys.Fixed));
+
+        vm.Window = new() { Left = 10, Top = 20, Width = 900, Height = 700 };   // what every close records first
+
+        Assert.Null(vm.Persist());
+        Assert.Equal(newer, File.ReadAllText(FilePath));
+
+        vm.Editor.Url = "https://typed.example";                                // an edit in a tab is work
+        Assert.Equal(MainViewModel.ReadOnlyChangesLost, vm.Persist());
+        Assert.Equal(newer, File.ReadAllText(FilePath));
     }
 
     [Fact]
