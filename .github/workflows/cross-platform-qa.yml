@@ -1,0 +1,86 @@
+name: Cross-Platform QA & Packaging Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_packaging:
+        description: 'Also run unsigned packaging smoke checks (.dmg, .deb, AppImage, Inno Setup)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-runner:
+    name: Linux (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install Linux desktop & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus-x11 libsecret-tools dpkg imagemagick libfuse2
+      - name: Run Desktop headless tests
+        run: dotnet test tests/Ghostman.Desktop.Tests -c Release
+      - name: Run real-window QA verification (Xvfb)
+        shell: bash
+        run: |
+          dotnet build src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Debug
+          xvfb-run -a dbus-run-session -- pwsh -NoProfile -File qa/tools/verify-real-window.ps1
+      - name: Smoke-test .deb and AppImage packaging
+        if: ${{ inputs.run_packaging }}
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Release -r linux-x64 --self-contained true -p:Version=1.0.0 -o artifacts/publish-linux-x64
+          chmod +x packaging/linux/build-deb.sh packaging/linux/build-appimage.sh
+          ./packaging/linux/build-deb.sh 1.0.0 artifacts/publish-linux-x64 artifacts/packages
+          ./packaging/linux/build-appimage.sh 1.0.0 artifacts/publish-linux-x64 artifacts/packages
+          ls -lh artifacts/packages
+
+  macos-runner:
+    name: macOS (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Run Desktop headless tests
+        run: dotnet test tests/Ghostman.Desktop.Tests -c Release
+      - name: Run real-window QA verification
+        shell: pwsh
+        run: |
+          dotnet build src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Debug
+          ./qa/tools/verify-real-window.ps1
+      - name: Smoke-test .app and .dmg packaging (unsigned)
+        if: ${{ inputs.run_packaging }}
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Release -r osx-arm64 --self-contained true -p:Version=1.0.0 -o artifacts/publish-osx-arm64
+          chmod +x packaging/macos/build-dmg.sh
+          ./packaging/macos/build-dmg.sh 1.0.0 osx-arm64 artifacts/publish-osx-arm64 artifacts/packages
+          ls -lh artifacts/packages
+
+  windows-runner:
+    name: Windows (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Run Desktop headless tests
+        run: dotnet test tests/Ghostman.Desktop.Tests -c Release
+      - name: Run real-window QA verification
+        shell: pwsh
+        run: |
+          dotnet build src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Debug
+          ./qa/tools/verify-real-window.ps1
+      - name: Smoke-test Windows installer packaging (unsigned)
+        if: ${{ inputs.run_packaging }}
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Version=1.0.0 -o artifacts/publish-win-x64
+          iscc /DVersion=1.0.0 /DRid=win-x64 /DPublishDir=..\..\artifacts\publish-win-x64 /DOutputDir=..\..\artifacts\packages packaging\windows\ghostman.iss
+          Get-ChildItem artifacts/packages
