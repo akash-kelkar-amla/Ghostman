@@ -1,0 +1,100 @@
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Ghostman.Core.Http;
+using Ghostman.Core.Models;
+using Ghostman.Desktop.Views;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Desktop.Tests;
+
+/// <summary>#185: what screen readers and UI Automation get from the editors, the trees and the masked password.</summary>
+public class AccessibilityTests
+{
+    static (MainWindow Window, MainViewModel Vm) Shown()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, vm);
+    }
+
+    static AutomationPeer Peer(Control c) => ControlAutomationPeer.CreatePeerForElement(c);
+
+    [AvaloniaFact]
+    public void Code_editors_are_named_documents_with_their_text_and_the_response_is_read_only()
+    {
+        var (window, vm) = Shown();
+        vm.Response.Show(new ResponseResult(200, "OK", 5, 20, "", "{\"answer\":42}", null));
+        Dispatcher.UIThread.RunJobs();
+
+        var body = Peer(window.FindControl<CodeEditor>("RawBodyBox")!);
+        Assert.Equal(AutomationControlType.Document, body.GetAutomationControlType());
+        Assert.Equal("Request body", body.GetName());
+        Assert.True(body.IsControlElement());
+        Assert.Equal(vm.Editor.Body, ((IValueProvider)body).Value);
+
+        foreach (var (name, label) in new[] { ("PreRequestScriptBox", "Pre-request script"), ("PostResponseScriptBox", "Post-response script") })
+            Assert.Equal(label, Peer(window.FindControl<CodeEditor>(name)!).GetName());
+
+        var response = (IValueProvider)Peer(window.FindControl<CodeEditor>("ResponseBody")!);
+        Assert.Contains("\"answer\"", response.Value);
+        Assert.True(response.IsReadOnly);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Collection_tree_items_are_named_and_can_be_expanded_and_selected()
+    {
+        var (window, vm) = Shown();
+        var collection = new Collection { Name = "Shop" };
+        collection.Requests.Add(new RequestDef { Name = "users", Method = "GET", Url = "https://x.test/users" });
+        vm.Collections.Items.Add(collection);
+        Dispatcher.UIThread.RunJobs();
+        var tree = window.FindControl<TreeView>("CollectionsTree")!;
+        tree.UpdateLayout();
+
+        var item = (AccessibleTreeViewItem)tree.ContainerFromIndex(0)!;
+        var peer = Peer(item);
+        Assert.Equal("Shop", peer.GetName());
+        Assert.Equal(AutomationControlType.TreeItem, peer.GetAutomationControlType());
+
+        ((IExpandCollapseProvider)peer).Collapse();
+        Assert.Equal(ExpandCollapseState.Collapsed, ((IExpandCollapseProvider)peer).ExpandCollapseState);
+        ((IExpandCollapseProvider)peer).Expand();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(item.IsExpanded);
+
+        item.UpdateLayout();
+        var request = Peer((Control)item.ContainerFromIndex(0)!);
+        Assert.Equal("GET users", request.GetName());
+        ((ISelectionItemProvider)request).Select();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(collection.Requests[0], tree.SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_masked_password_never_gives_its_text_to_ui_automation()
+    {
+        var (window, vm) = Shown();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 2; // Authorization
+        Dispatcher.UIThread.RunJobs();
+        var auth = window.FindControl<AuthEditor>("RequestAuth")!;
+        auth.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "AuthTypePicker").SelectedItem = AuthType.Basic;
+        Dispatcher.UIThread.RunJobs();
+        var masked = auth.GetVisualDescendants().OfType<PasswordTextBox>().Single(b => b.Name == "AuthPassMasked");
+        masked.Text = "pw-CANARY";
+
+        var value = (IValueProvider)Peer(masked);
+        Assert.Equal("", value.Value);
+
+        value.SetValue("typed-by-a-tool"); // a tool or screen reader can still type a password
+        Assert.Equal("typed-by-a-tool", vm.Editor.Auth.Pass);
+        window.Close();
+    }
+}

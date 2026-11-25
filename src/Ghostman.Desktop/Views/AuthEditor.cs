@@ -38,7 +38,7 @@ public class AuthEditor : UserControl
     readonly StackPanel basicSection = new() { Name = "BasicSection", Margin = new Thickness(0, 12, 0, 0), Spacing = 6 };
     readonly VariableTextBox authUserBox = new() { Name = "AuthUserBox", Watermark = "Username" };
     readonly CheckBox showPasswordCheck = new() { Name = "ShowPasswordCheck", Content = "Show", Margin = new Thickness(8, 0, 0, 0) };
-    readonly TextBox authPassMasked = new() { Name = "AuthPassMasked", PasswordChar = '•', Watermark = "Password" };
+    readonly PasswordTextBox authPassMasked = new() { Name = "AuthPassMasked", PasswordChar = '•', Watermark = "Password" };
     readonly VariableTextBox authPassBox = new() { Name = "AuthPassBox", Watermark = "Password" };
 
     readonly StackPanel apiKeySection = new() { Name = "ApiKeySection", Margin = new Thickness(0, 12, 0, 0), Spacing = 6 };

@@ -141,6 +141,14 @@ public class CodeEditor : TextEditor
     // Without this a subclass finds no TextEditor style, so it has no template and draws nothing.
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
+    // AvaloniaEdit has no automation peer: without this the editor is invisible to screen readers (#185).
+    protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+    {
+        var peer = new CodeEditorAutomationPeer(this);
+        TextChanged += (_, _) => peer.RaiseTextChanged(null, Text);
+        return peer;
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
