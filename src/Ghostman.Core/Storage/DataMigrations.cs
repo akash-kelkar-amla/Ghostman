@@ -27,10 +27,11 @@ public static class DataMigrations
         _ => { }, // 11 -> 12: Settings.EditorFont, EditorFontSize and WordWrap; an older file has none and gets Cascadia Mono, 12, wrap on
         _ => { }, // 12 -> 13: Collection.OrderKey (ADR 0054); an older file has none and gets default "a0"
         _ => { }, // 13 -> 14: EnvironmentSet.Revision and SyncedHash (ADR 0055); an older file has none and gets default 0 and ""
+        _ => { }, // 14 -> 15: Settings.CheckForUpdates and SkippedUpdateVersion (ADR 0066); an older file has none and gets default true and ""
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 14;
+    public const int Current = 15;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

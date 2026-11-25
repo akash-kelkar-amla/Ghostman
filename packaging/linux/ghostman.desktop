@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ghostman
+Comment=Cross-platform HTTP client and API workbench
+Exec=/usr/bin/ghostman %U
+Icon=ghostman
+Terminal=false
+Categories=Development;WebDevelopment;
+StartupWMClass=Ghostman.Desktop

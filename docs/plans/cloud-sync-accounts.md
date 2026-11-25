@@ -231,8 +231,8 @@ reserved before the numbering moved on). Left before the rollout can start:
 | 5.1 | Spike: `VariableTextBox` and one coloured editor in Avalonia; decides whether an editor package is needed | M | 1.7 | 0042 |
 | 5.2 | Avalonia shell, themes, main layout | L | 5.1 | 0042 |
 | 5.3 | One feature per PR against the QA charter: collections tree, request editor, response viewer, tabs, environments and variables, settings, cookies, code dialog, sharing and account UI | L in total | 5.2 | 0042 |
-| 5.4 | Cross-platform UI test driver; QA charter and agent tooling off Windows UI Automation | L | 5.2 | 0042 |
-| 5.5 | Packaging, signing, notarisation, updates per OS | M | 5.3 | 0043 |
+| 5.4 | Cross-platform UI test driver; QA charter and agent tooling off Windows UI Automation | L | 5.2 | 0065 |
+| 5.5 | Packaging, signing, notarisation, updates per OS | M | 5.3 | 0066 |
 | 5.6 | Retire WPF; update README, CLAUDE.md, handover and charter | S | 5.3, 5.4 | 0042 |
 
 5.1 is done (ADR 0058): `src/Ghostman.Desktop` on Avalonia 11.3 with an AvaloniaEdit `CodeEditor` (shared colouring,
@@ -275,6 +275,8 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
   a Linux run before release
 - [x] Edge fallback (ADR 0064: WebView2 on Windows, a copy of the WPF engine with an Avalonia Bot check window; macOS /
   Linux and the setting off show a notice that the response is a bot-check page)
+
+5.5 is done (ADR 0066): `Directory.Build.props` single-source versioning, `packaging/` scripts and `.github/workflows/release.yml` (Inno Setup + Authenticode on Windows, `.app`/`.dmg` + `codesign`/`notarytool` on macOS, `.deb` + `AppImage` on Linux; signing/notarisation runs when CI secrets are configured), and non-intrusive in-app update check via GitHub Releases (`UpdateChecker` in Core, `UpdatesViewModel` in Presentation, banner + Settings → General → Updates in Desktop).
 
 Rough effort: phases 0 to 4 about 10 to 12 weeks (phase 3 is larger than the self-hosted estimate because of the
 hosted service); phase 5 about 6 to 12 weeks (spike 5.1 found no blocker).

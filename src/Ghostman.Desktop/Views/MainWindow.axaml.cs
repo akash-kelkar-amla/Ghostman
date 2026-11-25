@@ -67,10 +67,12 @@ public partial class MainWindow : Window
         Resized += (_, _) => RememberNormalBounds();
 
         vm.ShowSaveError = message => _ = MessageDialog.Show(this, message);
+        vm.Updates.OpenUrl = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         Opened += async (_, _) =>
         {
             RememberNormalBounds();
             if (vm.StartupWarning is { } warning) await MessageDialog.Show(this, warning);
+            _ = vm.Updates.CheckOnStartupAsync();
         };
 
         // Autosave (ADR 0022): the store skips the write when nothing changed.

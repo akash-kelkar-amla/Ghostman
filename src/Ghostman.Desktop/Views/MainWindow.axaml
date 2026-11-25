@@ -109,6 +109,21 @@
         <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}"/>
     </Window.KeyBindings>
 
+    <DockPanel>
+        <!-- Non-intrusive update banner (ADR 0066) -->
+        <Border Name="UpdateBanner" DockPanel.Dock="Top" IsVisible="{Binding Updates.IsBannerVisible}"
+                Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,0,1"
+                Padding="12,6">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Name="UpdateDownloadButton" Classes="accent" Content="Download" Command="{Binding Updates.DownloadUpdateCommand}"/>
+                    <Button Name="UpdateSkipButton" Classes="quiet" Content="Skip version" Command="{Binding Updates.SkipVersionCommand}"/>
+                    <Button Name="UpdateDismissButton" Classes="quiet" Content="Dismiss" Command="{Binding Updates.DismissBannerCommand}"/>
+                </StackPanel>
+                <TextBlock Name="UpdateBannerText" Text="{Binding Updates.BannerText}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </DockPanel>
+        </Border>
+
     <Grid ColumnDefinitions="270,Auto,*">
         <!-- Sidebar -->
         <Border Name="Sidebar" Grid.Column="0" Background="{DynamicResource SidebarBackground}" Padding="12">
@@ -954,4 +969,5 @@
             </Grid>
         </DockPanel>
     </Grid>
+    </DockPanel>
 </Window>

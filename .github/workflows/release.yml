@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            TAG="${GITHUB_REF#refs/tags/v}"
+            echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          fi
+
+  package-windows:
+    needs: resolve-version
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        rid: [win-x64, win-arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish Ghostman.Desktop (${{ matrix.rid }})
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj `
+            -c Release -r ${{ matrix.rid }} --self-contained true `
+            -p:Version=${{ needs.resolve-version.outputs.version }} `
+            -p:SourceRevisionId=${{ github.sha }} `
+            -o artifacts/publish-${{ matrix.rid }}
+      - name: Sign executable (if certificate configured)
+        env:
+          WIN_CERT_PFX: ${{ secrets.WIN_CERT_PFX }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:WIN_CERT_PFX)) {
+            $pfx = "$env:RUNNER_TEMP\cert.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_CERT_PFX))
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /f $pfx /p $env:WIN_CERT_PASSWORD /tr http://timestamp.digicert.com /td sha256 /fd sha256 "artifacts/publish-${{ matrix.rid }}/Ghostman.Desktop.exe"
+          } else {
+            Write-Host "WIN_CERT_PFX not set; skipping Authenticode signing"
+          }
+      - name: Build Inno Setup installer
+        run: |
+          iscc /DVersion=${{ needs.resolve-version.outputs.version }} /DRid=${{ matrix.rid }} /DPublishDir=..\..\artifacts\publish-${{ matrix.rid }} /DOutputDir=..\..\artifacts\packages packaging\windows\ghostman.iss
+      - name: Sign installer (if certificate configured)
+        env:
+          WIN_CERT_PFX: ${{ secrets.WIN_CERT_PFX }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:WIN_CERT_PFX)) {
+            $pfx = "$env:RUNNER_TEMP\cert.pfx"
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            & $signtool.FullName sign /f $pfx /p $env:WIN_CERT_PASSWORD /tr http://timestamp.digicert.com /td sha256 /fd sha256 "artifacts/packages/Ghostman-Setup-${{ needs.resolve-version.outputs.version }}-${{ matrix.rid }}.exe"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows-${{ matrix.rid }}
+          path: artifacts/packages/*.exe
+
+  package-macos:
+    needs: resolve-version
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        rid: [osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish Ghostman.Desktop (${{ matrix.rid }})
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj \
+            -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:Version=${{ needs.resolve-version.outputs.version }} \
+            -p:SourceRevisionId=${{ github.sha }} \
+            -o artifacts/publish-${{ matrix.rid }}
+      - name: Import signing certificate (if configured)
+        env:
+          APPLE_SIGNING_CERT: ${{ secrets.APPLE_SIGNING_CERT }}
+          APPLE_SIGNING_PASSWORD: ${{ secrets.APPLE_SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$APPLE_SIGNING_CERT" ]; then
+            KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+            security create-keychain -p "temp" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "temp" "$KEYCHAIN"
+            echo "$APPLE_SIGNING_CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_SIGNING_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+            security list-keychains -d user -s "$KEYCHAIN"
+          fi
+      - name: Build .app and .dmg
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          chmod +x packaging/macos/build-dmg.sh
+          ./packaging/macos/build-dmg.sh "${{ needs.resolve-version.outputs.version }}" "${{ matrix.rid }}" "artifacts/publish-${{ matrix.rid }}" "artifacts/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos-${{ matrix.rid }}
+          path: artifacts/packages/*.dmg
+
+  package-linux:
+    needs: resolve-version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y dpkg imagemagick libfuse2
+      - name: Publish Ghostman.Desktop (linux-x64)
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj \
+            -c Release -r linux-x64 --self-contained true \
+            -p:Version=${{ needs.resolve-version.outputs.version }} \
+            -p:SourceRevisionId=${{ github.sha }} \
+            -o artifacts/publish-linux-x64
+      - name: Build .deb and AppImage
+        run: |
+          chmod +x packaging/linux/build-deb.sh packaging/linux/build-appimage.sh
+          ./packaging/linux/build-deb.sh "${{ needs.resolve-version.outputs.version }}" "artifacts/publish-linux-x64" "artifacts/packages"
+          ./packaging/linux/build-appimage.sh "${{ needs.resolve-version.outputs.version }}" "artifacts/publish-linux-x64" "artifacts/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-linux
+          path: |
+            artifacts/packages/*.deb
+            artifacts/packages/*.AppImage
+
+  publish-release:
+    needs: [resolve-version, package-windows, package-macos, package-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        run: (cd dist && sha256sum * > SHA256SUMS.txt)
+      - name: Upload checksums artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: dist/SHA256SUMS.txt
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

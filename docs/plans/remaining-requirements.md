@@ -167,8 +167,8 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
-| RQ-5.4 | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 | Must |
-| RQ-5.5 | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5, ADR 0043 | Must |
+| RQ-5.4 | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, ADR 0065) | Must |
+| RQ-5.5 | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, ADR 0066) | Must |
 | RQ-5.6 | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
 | RQ-5.7 | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 | Must |
 | RQ-5.8 | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note | Must |
@@ -223,5 +223,5 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 | OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | RQ-4.4 |
 | OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
 | OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | RQ-3.1 |
-| OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | RQ-5.5 |
+| OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
 | OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | §8 |
