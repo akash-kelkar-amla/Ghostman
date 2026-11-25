@@ -287,6 +287,12 @@ public partial class MainWindow : Window
         () => (TabStrip.ItemContainerGenerator.ContainerFromItem(TabStrip.SelectedItem) as FrameworkElement)?.BringIntoView(),
         System.Windows.Threading.DispatcherPriority.Loaded);
 
+    // The selected tab grew (a new tab's title fills in as its URL is typed): keep all of it in view (#184).
+    void TabHeader_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: var tab } && tab == TabStrip.SelectedItem) TabStrip_ShowSelected(sender, e);
+    }
+
     void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         vm.Collections.OnSelectionChanged(e.NewValue);
 

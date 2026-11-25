@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Shapes;
@@ -166,6 +167,37 @@ public class TabStripTests
         entries[0].Command!.Execute(entries[0].CommandParameter);
         Assert.Same(first, vm.Tabs.Selected);
         flyout.Hide();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void With_more_tabs_than_fit_the_selected_tab_and_its_x_are_fully_visible_left_of_plus() // #184
+    {
+        var (window, vm, strip) = Shown();
+        for (var i = 0; i < 12; i++)
+        {
+            vm.Tabs.NewCommand.Execute(null);
+            window.UpdateLayout(); // the new tab is laid out (and scrolled to) as "New request", as in the app ...
+            Dispatcher.UIThread.RunJobs();
+            vm.Editor.Url = $"https://a-rather-long-host-name-{i}.example/with/a/long/path"; // ... then its title grows
+        }
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+
+        var plus = window.FindControl<Button>("NewTabButton")!;
+        var selected = Items(strip).Single(i => i.IsSelected);
+        var close = In<Button>(selected, "CloseTabButton");
+        var closeRight = close.TranslatePoint(new Avalonia.Point(close.Bounds.Width, 0), window)!.Value.X;
+        var plusLeft = plus.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.X;
+        var stripRight = strip.TranslatePoint(new Avalonia.Point(strip.Bounds.Width, 0), window)!.Value.X;
+
+        var items = Items(strip);
+        Assert.True(items.Sum(i => i.Bounds.Width) > strip.Bounds.Width, $"the tabs ({items.Sum(i => i.Bounds.Width)}) must overflow the strip ({strip.Bounds.Width}) for this test to mean anything");
+        Assert.True(closeRight <= plusLeft + 0.5, $"selected tab's x ends at {closeRight}, under + which starts at {plusLeft}");
+        Assert.True(closeRight <= stripRight + 0.5, $"selected tab's x ends at {closeRight}, past the strip's visible edge {stripRight}");
+        Assert.True(plusLeft < window.FindControl<ComboBox>("ThemePicker")!.TranslatePoint(new Avalonia.Point(0, 0), window)!.Value.X,
+            "+ is pushed under the theme picker");
         window.Close();
     }
 

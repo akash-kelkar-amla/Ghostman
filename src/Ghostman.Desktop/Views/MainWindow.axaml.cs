@@ -114,8 +114,17 @@ public partial class MainWindow : Window
         // is shown, and Yes closes the tab without asking again. Questions for several tabs come one after another.
         vm.Tabs.ConfirmClose = tab => { AskClose(tab); return false; };
 
-        TabStrip.SelectionChanged += (_, _) => { if (TabStrip.SelectedItem is { } tab) TabStrip.ScrollIntoView(tab); };
-        TabStrip.ContainerPrepared += (_, e) => e.Container.ContextMenu ??= TabMenu(e.Container);
+        // One scrolling line: keep the whole selected tab in view when the selection changes, when the strip's width
+        // changes, and when the selected tab itself grows (a new tab's title fills in as its URL is typed, #184).
+        void ShowSelectedTab() => Dispatcher.UIThread.Post(() => { if (TabStrip.SelectedItem is { } tab) TabStrip.ScrollIntoView(tab); });
+        TabStrip.SelectionChanged += (_, _) => ShowSelectedTab();
+        TabStrip.SizeChanged += (_, _) => ShowSelectedTab();
+        TabStrip.ContainerPrepared += (_, e) =>
+        {
+            if (e.Container.ContextMenu != null) return; // a recycled container is wired already
+            e.Container.ContextMenu = TabMenu(e.Container);
+            e.Container.SizeChanged += (_, _) => { if (e.Container is ListBoxItem { IsSelected: true }) ShowSelectedTab(); };
+        };
         var tabList = (MenuFlyout)TabListButton.Flyout!;
         tabList.Opening += (_, _) => tabList.ItemsSource = TabList();
 
