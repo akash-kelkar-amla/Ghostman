@@ -226,8 +226,8 @@ macOS / Linux, screen-reader names.
 **Phase 5 (cross-platform), now in 5.3:** one feature per PR against the charter, each replacing a shell
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
 environments and variables, settings, cookies and code dialog, sharing and account, the macOS / Linux key stores and the Edge fallback done:
-5.3 is complete); 5.4 cross-platform UI test driver (QA tooling is Windows UI Automation today); 5.5
-packaging, signing, notarisation, updates; 5.6 retire WPF.
+5.3 is complete); 5.4 cross-platform UI test driver (done, ADR 0065); 5.5
+packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured); 5.6 retire WPF.
 
 **Open from earlier phases:**
 - **Phase 4 dialogs are in both windows** (2026-11-24): the first-sync question (Yes merge / No replace / Cancel keep

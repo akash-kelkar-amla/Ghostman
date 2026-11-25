@@ -21,4 +21,8 @@ public class RequestSettings
     public bool BrowserFallback { get; set; } = true;
     /// <summary>Hosts sent straight through the browser engine; a host is added when it challenges (ADR 0043).</summary>
     public List<string> BrowserHosts { get; set; } = [];
+    /// <summary>Check GitHub Releases on startup for a newer version of Ghostman (ADR 0066).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Version tag the user chose to skip in the update banner (ADR 0066).</summary>
+    public string SkippedUpdateVersion { get; set; } = "";
 }

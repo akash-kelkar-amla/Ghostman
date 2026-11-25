@@ -7,6 +7,7 @@ using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
+using Ghostman.Core.Updates;
 using Ghostman.Core.Variables;
 
 namespace Ghostman.ViewModels;
@@ -19,7 +20,7 @@ public partial class MainViewModel : ObservableObject
     readonly RequestExecutor executor;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null)
     {
         Account = account;
         this.store = store;
@@ -38,6 +39,7 @@ public partial class MainViewModel : ObservableObject
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
         }
         Cookies = new(executor.Cookies);
+        Updates = new(data.Settings, updateChecker);
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
         CodeCommand = new(() =>
@@ -106,6 +108,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Profiles and moving between them (ADR 0034); null when GHOSTMAN_DATA names the data file.</summary>
     public AccountViewModel? Account { get; }
     public CookiesViewModel Cookies { get; }
+    public UpdatesViewModel Updates { get; }
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;

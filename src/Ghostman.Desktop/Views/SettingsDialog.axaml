@@ -121,6 +121,40 @@
                                      AutomationProperties.Name="Hosts sent through the Edge engine"/>
                         </StackPanel>
                     </Border>
+
+                    <!-- ADR 0066: in-app update check (GitHub Releases, non-intrusive) -->
+                    <TextBlock Classes="section" Text="Updates"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="CheckForUpdatesCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding Settings.CheckForUpdates}"
+                                          AutomationProperties.Name="Check for updates automatically"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Check for updates automatically"/>
+                                <TextBlock Classes="help" Text="Check GitHub Releases when Ghostman starts and show a banner when a newer version is available."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Name="SettingsDownloadUpdateButton" Content="Download"
+                                        Command="{Binding Updates.DownloadUpdateCommand}"
+                                        IsVisible="{Binding Updates.AvailableUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                <Button Name="CheckForUpdatesButton" Content="Check for updates"
+                                        Command="{Binding Updates.CheckForUpdatesCommand}"
+                                        IsEnabled="{Binding !Updates.IsChecking}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Classes="name" Text="Current version"/>
+                                    <TextBlock Name="AppVersionText" Text="{Binding Updates.CurrentVersion}" Foreground="{DynamicResource MutedBrush}"/>
+                                </StackPanel>
+                                <TextBlock Name="UpdateStatusText" Classes="help" Text="{Binding Updates.StatusMessage}"
+                                           IsVisible="{Binding Updates.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
