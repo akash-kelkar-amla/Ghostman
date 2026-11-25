@@ -1,12 +1,12 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-11-24 against `main`
-at `a132a02` (steps 5.1 and 5.2 done; 5.3 tabs, request editor, response viewer, collections tree and history done).
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-11-25 against `main`
+at `0d5cf21` (5.1 to 5.3 done; QA pass of 2026-11-25 and its six fixes merged).
 
 Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
 **ASP.NET Core** (PostgreSQL or a JSON file), and an **Avalonia** front end being started for macOS and Linux.
-62 ADRs, ~2,020 tests, ~17,500 lines of C# source and ~26,500 of tests.
+64 ADRs, ~2,070 tests, ~17,500 lines of C# source and ~26,500 of tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -27,10 +27,10 @@ dotnet test                                 # all four test projects, ~3 min
 
 | Test project | Count (2026-11-24) | Runs on |
 |---|---|---|
-| `tests/Ghostman.Core.Tests` (Core + Server) | 1094 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 596 | Windows, Linux, macOS |
-| `tests/Ghostman.Tests` (WPF only) | 245 | Windows |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 118 | Windows, Linux, macOS |
+| `tests/Ghostman.Core.Tests` (Core + Server) | 1099 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 597 | Windows, Linux, macOS |
+| `tests/Ghostman.Tests` (WPF only) | 247 | Windows |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 123 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -166,7 +166,10 @@ accounts and personal sync.
   xUnit tests in the matching test project (`/csharp-xunit`), WPF / XAML via `/wpf-best-practices`.
   A PR is ready when `dotnet test` passes **and the real window was exercised**.
 - Release or big batch: run the `qa-engineer` agent against `qa/CHARTER.md`; keep the charter current.
-  The last QA run was 2026-11-13, before phases 3 and 4 – one is due.
+  The last QA run was 2026-11-25 over both front ends (report: `qa/reports/2026-11-25-1016/report.md`, git-ignored;
+  artifacts on branch `qa-artifacts/2026-11-25-1016`). It filed #181-#186 (one S2, four S3, one S4), all fixed the same
+  day (PRs #187-#192), and the charter was updated (#193). Not covered: sign-in and sync (no Auth0 tenant), anything
+  needing a real keyboard or mouse (context menus, drag and drop, shortcuts, cURL paste), macOS / Linux.
 
 ## 8. Lessons from the build (read before touching the same areas)
 
@@ -186,6 +189,11 @@ accounts and personal sync.
 10. Avalonia dialogs do not block like WPF's `MessageBox`: synchronous view-model questions are answered "not now"
     and replayed after the async dialog (ADR 0059, amendment 1). Context-menu `Opening` did not fire in headless
     tests and a `ControlTheme` could not resolve a `vm:` type: build such menus in code with bindings.
+11. Avalonia accessibility is not automatic: AvaloniaEdit's editor has no automation peer, the tree item peer has no
+    ExpandCollapse / SelectionItem, and a `TextBox` with `PasswordChar` gives its text to UI Automation. Desktop's
+    `Views/Accessibility.cs` adds them (#185); new controls need a check through UI Automation, not only a headless test.
+12. Layout tests must let the window lay out between steps the user does one after another (open a tab, then type
+    into it): a test that does everything before the first layout pass hid #184 in both apps.
 
 ## 9. What is left
 
@@ -233,10 +241,17 @@ packaging, signing, notarisation, updates; 5.6 retire WPF.
 - **3.1 step 3, import command for a JSON store into PostgreSQL:** not built (server CLI has backup, restore,
   compact-tombstones only).
 - **Before real users:** security review, issuer host name (Q8), hosting region in the privacy policy (Q3),
-  a QA agent pass over sync and accounts.
-- **Open GitHub issues (21 on 2026-11-24):** mostly QA findings of severity S3/S4 (#36, #46–#48, #52–#60,
-  #118–#122, #142). Some look already fixed by later work (#45 tab strip, #58 secrets at rest, #68 server quotas)
-  and need re-checking and closing.
+  a QA agent pass over sync and accounts once a sign-in service exists.
+- **Open GitHub issues (21 on 2026-11-25), all from earlier QA runs:**
+  - Confirmed fixed by the 2026-11-25 run, to be closed by the owner: #45 (tab strip on one line), #58 (secrets
+    encrypted at rest and masked; export not retested), #68 (server size caps and 429), #142 (screen readers in WPF;
+    Desktop fixed by #185).
+  - Still reproducible: #36 (no default User-Agent / Accept), #46 (screen-reader names, e.g. UrlBox and MethodPicker
+    in both apps), #48, #52, #53, #54, #59, #118, #121, #122; #55 is fixed in Desktop but still open in WPF.
+  - Not retested (need context menus or a real paste): #47, #56, #57, #119, #120. #60 tracks the known gaps.
+- **Desktop differences from WPF the QA run recorded but did not file** (cosmetic): no title-bar icon, text
+  buttons instead of icons, Settings has no Close button, "No response yet" not drawn before the first send,
+  code-fold markers bright in Dark.
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
