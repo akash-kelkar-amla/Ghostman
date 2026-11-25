@@ -1050,13 +1050,21 @@
                                               mvvm:AvalonEditBehavior.HighlightSpan="{Binding Response.HighlightSpan}"
                                               Visibility="{Binding Response.IsTextView, Converter={StaticResource BoolToVisibility}}"/>
                             <Grid Visibility="{Binding Response.IsTreeView, Converter={StaticResource BoolToVisibility}}">
+                                <!-- Virtualized (#182): only the rows on screen get containers. Without it a large response's tree
+                                     (up to 5,000 nodes, two levels open) built every row, and one automation peer each when a screen
+                                     reader listened, freezing the window. Pixel scrolling keeps ScrollBehavior's pixel offsets right. -->
                                 <TreeView x:Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}" FontFamily="{DynamicResource MonoFont}"
+                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                          VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
                                           mvvm:ScrollBehavior.WheelScrolls="True"
                                           mvvm:TreeHighlight.CurrentNode="{Binding Response.CurrentTreeMatch}">
                                     <TreeView.ItemContainerStyle>
                                         <Style TargetType="TreeViewItem">
                                             <Setter Property="Template" Value="{DynamicResource TreeNodeTemplate}"/>
                                             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                            <Setter Property="ItemsPanel">
+                                                <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></Setter.Value>
+                                            </Setter>
                                         </Style>
                                     </TreeView.ItemContainerStyle>
                                     <TreeView.ItemTemplate>

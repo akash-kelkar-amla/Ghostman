@@ -68,4 +68,49 @@ public class TreeHighlightTests
         Assert.NotNull(vm.Response.CurrentTreeMatch);
         Assert.Equal("name", vm.Response.CurrentTreeMatch!.Label);
     });
+
+    static int Count<T>(DependencyObject root) where T : DependencyObject
+    {
+        var n = 0;
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T) n++;
+            n += Count<T>(child);
+        }
+        return n;
+    }
+
+    // #182: a large response's tree (5,000 nodes, two levels open) built a row for every node and froze the window,
+    // far worse with a screen reader. Only the rows on screen exist now, and Find still reaches a match far down.
+    [Fact]
+    public void A_large_tree_builds_only_the_rows_on_screen_and_find_still_scrolls_to_a_match_far_down() => InWindow((window, vm) =>
+    {
+        vm.Response.ViewMode = ResponseView.Tree;
+        Pump(window);
+        var tree = (TreeView)window.FindName("ResponseTree");
+
+        var rows = Count<TreeViewItem>(tree);
+        Assert.True(rows < 300, $"{rows} tree rows were built for a window that shows a few dozen");
+
+        vm.Response.SearchText = "user number 1200";   // near the end of what the 5,000-node tree holds
+        Pump(window);
+        var match = vm.Response.CurrentTreeMatch;
+        Assert.NotNull(match);
+        var item = FindItem(tree, match!);
+        Assert.NotNull(item);
+        var top = item!.TranslatePoint(new Point(0, 0), tree).Y;
+        Assert.InRange(top, 0, tree.ActualHeight);
+    }, BigJson(41_000));
+
+    static TreeViewItem? FindItem(DependencyObject root, JsonTreeNode node)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is TreeViewItem { DataContext: var dc } tvi && dc == node) return tvi;
+            if (FindItem(child, node) is { } found) return found;
+        }
+        return null;
+    }
 }

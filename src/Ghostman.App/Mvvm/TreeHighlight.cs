@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Ghostman.Core.Http;
 
@@ -48,18 +49,38 @@ public static class TreeHighlight
 
         foreach (var item in path)
         {
-            current.UpdateLayout();
-            if (current.ItemContainerGenerator.ContainerFromItem(item) is not TreeViewItem tvi)
-            {
-                current.ApplyTemplate();
-                current.UpdateLayout();
-                tvi = current.ItemContainerGenerator.ContainerFromItem(item) as TreeViewItem;
-                if (tvi == null) return;
-            }
+            if (Realize(current, item) is not { } tvi) return;
             targetItem = tvi;
             current = tvi;
         }
 
         targetItem?.BringIntoView();
+    }
+
+    // The container of `item` under `parent`. The tree is virtualized (#182): a row off screen has no container
+    // until its panel scrolls it into existence.
+    static TreeViewItem? Realize(ItemsControl parent, object item)
+    {
+        parent.ApplyTemplate();
+        parent.UpdateLayout();
+        if (parent.ItemContainerGenerator.ContainerFromItem(item) is TreeViewItem found) return found;
+        if (ItemsHost(parent) is VirtualizingStackPanel panel && parent.Items.IndexOf(item) is >= 0 and var index)
+        {
+            panel.BringIndexIntoViewPublic(index);
+            parent.UpdateLayout();
+        }
+        return parent.ItemContainerGenerator.ContainerFromItem(item) as TreeViewItem;
+    }
+
+    static Panel? ItemsHost(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ItemsPresenter presenter)
+                return VisualTreeHelper.GetChildrenCount(presenter) > 0 ? VisualTreeHelper.GetChild(presenter, 0) as Panel : null;
+            if (ItemsHost(child) is { } found) return found;
+        }
+        return null;
     }
 }
