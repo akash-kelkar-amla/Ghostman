@@ -27,9 +27,9 @@ public static partial class RequestBuilder
         var query = new List<string>();
         foreach (var p in r.Params)
             if (p.Enabled && p.Key.Length > 0)
-                query.Add(Uri.EscapeDataString(Resolve(p.Key, env)) + "=" + Uri.EscapeDataString(Resolve(p.Value, env)));
+                query.Add(QueryPart(Resolve(p.Key, env)) + "=" + QueryPart(Resolve(p.Value, env)));
         if (auth.Type == AuthType.ApiKey && auth.InQuery)
-            query.Add(Uri.EscapeDataString(Resolve(auth.KeyName, env)) + "=" + Uri.EscapeDataString(Resolve(auth.KeyValue, env)));
+            query.Add(QueryPart(Resolve(auth.KeyName, env)) + "=" + QueryPart(Resolve(auth.KeyValue, env)));
         url = AppendQuery(url, string.Join('&', query));
 
         var req = new HttpRequestMessage(new HttpMethod(r.Method), url);
@@ -44,6 +44,38 @@ public static partial class RequestBuilder
 
         ApplyAuth(req, auth, env);
         return req;
+    }
+
+    /// <summary>
+    /// A param key or value as it goes into the query string (#121): encoded once, like Postman and like the URL box.
+    /// A valid %XX escape is kept (an imported "name%20eq%20x" is not sent as %2520), and so is +; spaces, non-ASCII and
+    /// the characters that would change the query's structure (&amp; = # %) or are not allowed in it are percent-encoded.
+    /// </summary>
+    public static string QueryPart(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        var i = 0;
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '%' && i + 2 < text.Length && Uri.IsHexDigit(text[i + 1]) && Uri.IsHexDigit(text[i + 2]))
+            {
+                sb.Append(text, i, 3);   // already encoded: kept
+                i += 3;
+            }
+            else if (char.IsAsciiLetterOrDigit(c) || "-._~!$'()*+,;:@/?".Contains(c))
+            {
+                sb.Append(c);            // allowed in a query as it is
+                i++;
+            }
+            else
+            {
+                var length = char.IsHighSurrogate(c) && i + 1 < text.Length ? 2 : 1;   // an emoji is two chars, one character
+                foreach (var b in System.Text.Encoding.UTF8.GetBytes(text.Substring(i, length))) sb.Append('%').Append(b.ToString("X2"));
+                i += length;
+            }
+        }
+        return sb.ToString();
     }
 
     /// <summary>Appends <paramref name="query"/> to the URL's query string, before any #fragment (#116).</summary>
