@@ -1,4 +1,3 @@
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Ghostman.Core.Http;
@@ -11,7 +10,6 @@ public static class JsonTreeBuilder
 
     // Readable strings: quotes as \" and non-ASCII kept (the default encoder writes " and é). Shown in a
     // TextBlock, never as HTML, so the relaxed escaping is safe.
-    static readonly JsonSerializerOptions Quoted = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>
     /// The tree for <paramref name="json"/>, or null when it is not JSON. Very large documents are cut off
@@ -61,7 +59,7 @@ public static class JsonTreeBuilder
                 }
                 return arr;
             case JsonValueKind.String:
-                return new JsonTreeNode(label, e.ValueKind, JsonSerializer.Serialize(e.GetString(), Quoted));
+                return new JsonTreeNode(label, e.ValueKind, ReadableJson.Serialize(e.GetString()));
             default:   // number, true, false, null
                 return new JsonTreeNode(label, e.ValueKind, e.GetRawText());
         }
