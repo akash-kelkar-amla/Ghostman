@@ -164,6 +164,7 @@ public partial class SharingViewModel : ObservableObject
 
     public bool IsConfigured => client != null;
     public bool IsSignedIn => signIn?.Account != null;
+    public bool ShowSignIn => IsConfigured && !IsSignedIn;
     public string? Account => signIn?.Account;
     public ObservableCollection<ConflictItem> Conflicts { get; } = new();
     public ObservableCollection<Member> Members { get; } = new();
@@ -288,6 +289,7 @@ public partial class SharingViewModel : ObservableObject
             syncing = false;
             OnPropertyChanged(nameof(Account));
             OnPropertyChanged(nameof(IsSignedIn));
+            OnPropertyChanged(nameof(ShowSignIn));
             SignInCommand.NotifyCanExecuteChanged();
             RaiseTarget();
         }
@@ -466,6 +468,7 @@ public partial class SharingViewModel : ObservableObject
         if (IsSignedIn) return true;
         if (!await SignInHere()) return false;
         OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(ShowSignIn));
         OnPropertyChanged(nameof(Account));
         return IsSignedIn;
     }

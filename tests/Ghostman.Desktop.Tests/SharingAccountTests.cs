@@ -94,7 +94,7 @@ public class SharingAccountTests
         var signIn = window.FindControl<Button>("SignInButton")!;
         Assert.True(window.FindControl<StackPanel>("AccountRegion")!.IsVisible);
         Assert.True(signIn.IsVisible);
-        Assert.Equal("Sign in to sync shared collections.", window.FindControl<TextBlock>("SharingStatus")!.Text);
+        Assert.Equal("Sign in to sync shared collections.", vm.Sharing.Status);
 
         await vm.Sharing.SignInCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
@@ -174,10 +174,12 @@ public class SharingAccountTests
         var account = new AccountViewModel(profiles, key, signIn, () => new FakeSignIn(null), _ => TestShell.Key) { Restart = () => restarts++ };
         var (window, vm) = Shown(new FakeServer(), signIn, account);
 
-        Assert.Equal("me@x.com", window.FindControl<TextBlock>("AccountName")!.Text);
         var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
-        MainWindow.FillAccountMenu(menu, account);
-        var items = menu.Items.OfType<MenuItem>().ToArray();
+        MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+        var header = (StackPanel)menu.Items.OfType<MenuItem>().First().Header!;
+        Assert.Equal("me@x.com", header.Children.OfType<TextBlock>().First(t => t.Name == "AccountName").Text);
+        Assert.Equal(vm.Sharing.Status, header.Children.OfType<TextBlock>().First(t => t.Name == "SharingStatus").Text);
+        var items = menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).ToArray();
         Assert.Equal(["Switch to", "Add account...", "Sign out..."], items.Select(i => (string)i.Header!));
         Assert.Equal(["Local only"], items[0].Items.OfType<MenuItem>().Select(i => (string)i.Header!));
 

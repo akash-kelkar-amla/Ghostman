@@ -280,38 +280,6 @@
                        Text="{Binding Collections.Notice}"/>
             <StackPanel x:Name="SharingPanel" DockPanel.Dock="Bottom" Margin="0,6,0,0"
                         Visibility="{Binding Sharing.IsConfigured, Converter={StaticResource BoolToVisibility}}">
-                <!-- Account menu (ADR 0034): the open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
-                <Button x:Name="AccountButton" Style="{DynamicResource QuietButton}" HorizontalAlignment="Left" Padding="4,0" Margin="0,0,0,4"
-                        Click="DropDownButton_Click" Visibility="{Binding Account, Converter={StaticResource NotNull}}"
-                        AutomationProperties.Name="Account" ToolTip="Switch account, add an account or sign out">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,1,6,0"/>
-                        <TextBlock x:Name="AccountName" Text="{Binding Account.Current}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="180"/>
-                        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="8" VerticalAlignment="Center" Margin="6,2,0,0"/>
-                    </StackPanel>
-                    <Button.ContextMenu>
-                        <ContextMenu x:Name="AccountMenu">
-                            <!-- One entry per other profile; a signed-out account opens by signing in to it again. -->
-                            <MenuItem x:Name="SwitchAccountMenuItem" Header="Switch to" ItemsSource="{Binding Account.Choices}" DisplayMemberPath="Label"
-                                      Tag="{Binding Account}" IsEnabled="{Binding HasItems, RelativeSource={RelativeSource Self}}">
-                                <MenuItem.ItemContainerStyle>
-                                    <Style TargetType="MenuItem">
-                                        <Setter Property="Command" Value="{Binding Tag.SwitchCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
-                                        <Setter Property="CommandParameter" Value="{Binding}"/>
-                                    </Style>
-                                </MenuItem.ItemContainerStyle>
-                            </MenuItem>
-                            <MenuItem x:Name="AddAccountMenuItem" Header="Add account..." Command="{Binding Account.AddAccountCommand}"/>
-                            <MenuItem x:Name="SignOutMenuItem" Header="Sign out..." Command="{Binding Account.SignOutCommand}"
-                                      Visibility="{Binding Account.IsAccount, Converter={StaticResource BoolToVisibility}}"/>
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
-                <DockPanel>
-                    <Button x:Name="SignInButton" DockPanel.Dock="Right" Content="Sign in" Padding="8,0" Margin="4,0,0,0" Command="{Binding Sharing.SignInCommand}"
-                            Visibility="{Binding Sharing.IsSignedIn, Converter={StaticResource InvertedBool}}"/>
-                    <TextBlock x:Name="SharingStatus" Text="{Binding Sharing.Status}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-                </DockPanel>
                 <!-- Invites wait for an answer: nothing of the collection reaches this account before Accept (ADR 0033, point 9). -->
                 <ItemsControl x:Name="InvitationList" ItemsSource="{Binding Sharing.Invitations}">
                     <ItemsControl.ItemTemplate>
@@ -564,6 +532,41 @@
                 <StackPanel Grid.Row="0">
                 <DockPanel Margin="0,0,0,4">
                     <Button DockPanel.Dock="Right" x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="4,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
+                    <Button DockPanel.Dock="Right" x:Name="SignInButton" Content="Sign in" Padding="8,0" Margin="4,0,0,0" Command="{Binding Sharing.SignInCommand}"
+                            Visibility="{Binding Sharing.ShowSignIn, Converter={StaticResource BoolToVisibility}}"/>
+                    <!-- Account menu (ADR 0034): the open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
+                    <Button DockPanel.Dock="Right" x:Name="AccountButton" Style="{DynamicResource IconButton}" Content="&#xE77B;" Margin="4,0,0,0"
+                            Click="DropDownButton_Click" Visibility="{Binding Account, Converter={StaticResource NotNull}}"
+                            AutomationProperties.Name="Account" ToolTip="{Binding Account.Current}">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="AccountMenu">
+                                <MenuItem IsEnabled="False">
+                                    <MenuItem.Header>
+                                        <StackPanel>
+                                            <TextBlock x:Name="AccountName" Text="{Binding Account.Current}" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="SharingStatus" Text="{Binding Sharing.Status}" TextWrapping="Wrap" MaxWidth="220"
+                                                       Foreground="{DynamicResource MutedBrush}"
+                                                       Visibility="{Binding Sharing.IsConfigured, Converter={StaticResource BoolToVisibility}}"/>
+                                        </StackPanel>
+                                    </MenuItem.Header>
+                                </MenuItem>
+                                <Separator/>
+                                <!-- One entry per other profile; a signed-out account opens by signing in to it again. -->
+                                <MenuItem x:Name="SwitchAccountMenuItem" Header="Switch to" ItemsSource="{Binding Account.Choices}" DisplayMemberPath="Label"
+                                          Tag="{Binding Account}" IsEnabled="{Binding HasItems, RelativeSource={RelativeSource Self}}">
+                                    <MenuItem.ItemContainerStyle>
+                                        <Style TargetType="MenuItem">
+                                            <Setter Property="Command" Value="{Binding Tag.SwitchCommand, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                            <Setter Property="CommandParameter" Value="{Binding}"/>
+                                        </Style>
+                                    </MenuItem.ItemContainerStyle>
+                                </MenuItem>
+                                <MenuItem x:Name="AddAccountMenuItem" Header="Add account..." Command="{Binding Account.AddAccountCommand}"/>
+                                <MenuItem x:Name="SignOutMenuItem" Header="Sign out..." Command="{Binding Account.SignOutCommand}"
+                                          Visibility="{Binding Account.IsAccount, Converter={StaticResource BoolToVisibility}}"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Button DockPanel.Dock="Right" x:Name="ToggleLayoutButton" Style="{DynamicResource IconButton}" Margin="4,0,0,0" Command="{Binding TogglePaneLayoutCommand}"
                             Content="{Binding PaneLayoutToggleGlyph}" ToolTip="{Binding PaneLayoutToggleTooltip}" AutomationProperties.Name="{Binding PaneLayoutToggleTooltip}"/>
                 <!-- Every open tab by name: the way to a tab that is scrolled out of the single-line strip. -->

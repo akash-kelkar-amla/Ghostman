@@ -200,22 +200,6 @@
                 </StackPanel>
                 <!-- Sharing and account (ADRs 0020, 0033, 0034): only with a sharing.json, as in WPF. -->
                 <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0" IsVisible="{Binding Sharing.IsConfigured}">
-                    <!-- The open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
-                    <Button Name="AccountButton" Classes="quiet" HorizontalAlignment="Left" Padding="4,0"
-                            IsVisible="{Binding Account, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            AutomationProperties.Name="Account" ToolTip.Tip="Switch account, add an account or sign out">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <views:Icon Data="{StaticResource UserIcon}" VerticalAlignment="Center"/>
-                            <TextBlock Name="AccountName" Text="{Binding Account.Current}" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                            <views:Icon Data="{StaticResource ChevronDownIcon}" Width="12" Height="12" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Button.Flyout><MenuFlyout/></Button.Flyout>
-                    </Button>
-                    <DockPanel>
-                        <Button Name="SignInButton" DockPanel.Dock="Right" Content="Sign in" Margin="4,0,0,0"
-                                Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding !Sharing.IsSignedIn}"/>
-                        <TextBlock Name="SharingStatus" Classes="muted" Text="{Binding Sharing.Status}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    </DockPanel>
                     <!-- Invites wait for an answer: nothing of the collection reaches this account before Accept (ADR 0033, point 9). -->
                     <ItemsControl Name="InvitationList" ItemsSource="{Binding Sharing.Invitations}">
                         <ItemsControl.ItemTemplate>
@@ -429,7 +413,7 @@
 
         <!-- Workspace: top bar, then request and response, stacked or side by side (ADR 0039). -->
         <DockPanel Grid.Column="2" Margin="12">
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,8">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,8">
                 <!-- Tabs on one line: with too many to fit the strip scrolls (the selected tab is brought into view)
                      and + stays right after the last visible tab; the drop-down lists every tab. -->
                 <DockPanel Name="TabsRegion">
@@ -474,7 +458,16 @@
                         <views:Icon Data="{StaticResource StackedIcon}" IsVisible="{Binding IsSideBySide}"/>
                     </Panel>
                 </Button>
-                <Button Name="SettingsButton" Grid.Column="2" Classes="quiet" Margin="4,0,0,0"
+                <!-- The open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
+                <Button Name="AccountButton" Grid.Column="2" Classes="quiet" Margin="4,0,0,0"
+                        IsVisible="{Binding Account, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        AutomationProperties.Name="Account" ToolTip.Tip="{Binding Account.Current}">
+                    <views:Icon Data="{StaticResource UserIcon}"/>
+                    <Button.Flyout><MenuFlyout/></Button.Flyout>
+                </Button>
+                <Button Name="SignInButton" Grid.Column="3" Content="Sign in" Margin="4,0,0,0"
+                        Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding Sharing.ShowSignIn}"/>
+                <Button Name="SettingsButton" Grid.Column="4" Classes="quiet" Margin="4,0,0,0"
                         Command="{Binding SettingsCommand}"
                         AutomationProperties.Name="Settings" ToolTip.Tip="Settings: requests, editor, security, appearance"><views:Icon Data="{StaticResource GearIcon}"/></Button>
             </Grid>
