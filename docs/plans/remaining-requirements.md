@@ -148,7 +148,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
-| RQ-2.1 | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 | Must |
+| RQ-2.1 | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 (done 2026-11-26) | Must |
 | RQ-2.2 | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 | Should |
 | RQ-2.3 | Built-in service address and client id: the app reaches the hosted service with no `sharing.json`; the file stays as an override (self-hosting, Q2). | 2.4, ADR 0033 | Must |
 | RQ-3.1 | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. | 3.1 step 3, ADR 0046 | Should |
@@ -219,7 +219,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 
 | # | Question | Needed by |
 |---|---|---|
-| OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (Blocks RQ-2.1, RQ-2.3, RQ-L3.) | M3 |
+| OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service address still pending and blocks RQ-2.3, RQ-L3.) | M3 |
 | OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | RQ-4.4 |
 | OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
 | OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | RQ-3.1 |

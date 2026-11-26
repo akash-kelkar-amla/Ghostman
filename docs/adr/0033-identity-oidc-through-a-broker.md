@@ -153,3 +153,8 @@ network call (plan principle 1); the server must not depend on which broker stan
   content hash. The tree marks such items; an open request tab shows who changed it until **Dismiss**; selecting a
   folder clears its mark. Tabs still reload a teammate's change when they have no unsaved edits, as before.
 - Not done here: a per-change diff, and holding back a reload of a tab that was sent or has focus (#65 ideas).
+
+## Amendment (2026-11-26): loopback-port check against the Auth0 tenant (RQ-2.1)
+- Checked `OidcSignIn.DefaultPorts` (`17823`, `27823`, `37823`, registered as `http://127.0.0.1:<port>/callback`) against the Auth0 tenant (`dev-odfsvxv3n6n4zi14.us.auth0.com`) with a real window sign-in and a local `Ghostman.Server` instance.
+- Real sign-in succeeded using the registered loopback callback URL. Point 4's fixed port list stands as decided.
+- Also noted during setup: Auth0 requires an `audience` (API identifier) to issue JWT access tokens rather than opaque tokens, and a `post-login` Action to include `email` and `email_verified` as namespaced claims on the access token (`Auth:Issuers:0:EmailClaim` / `EmailVerifiedClaim`).

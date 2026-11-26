@@ -4,7 +4,8 @@ Postman clone on .NET 10: a WPF app, a sharing / sync server, and an Avalonia fr
 
 ## Git rules
 - **Never commit or push to `main`** unless the user explicitly asks for it in that message.
-- All implementation happens on a feature branch (`feature/<topic>`) and reaches `main` only through a pull request.
+- All new branches must be derived from `dev`, and all implementation happens on a feature branch (`feature/<topic>`) and is merged into `dev` rather than `main`.
+- Changes should be pushed/merged to `main` only when the user explicitly asks for it.
 - Check `git branch --show-current` before the first commit of a session.
 
 ## Workflow for every change
