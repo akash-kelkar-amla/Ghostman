@@ -64,6 +64,7 @@ public class CanarySecretTests : IDisposable
             store,
             TestAuth.Issuers,
             auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: new SyncState { PersonalSyncEnabled = true },
             configureLogging: logging =>
             {
                 logging.ClearProviders();

@@ -222,11 +222,17 @@ public partial class SharingViewModel : ObservableObject
         Status = "Syncing...";
         try
         {
+            ScopeInfo? personalWs = null;
+            if (data != null)
+            {
+                personalWs = await client.GetPersonalWorkspaceAsync();
+            }
+
             // Pre-upload token scan & leak warning (ADR 0057, Step 4.7)
             if (AskTokenLeakWarning != null)
             {
                 var leaks = new List<TokenScanMatch>();
-                if (data != null)
+                if (data != null && personalWs is { Enabled: true })
                 {
                     leaks.AddRange(TokenScanner.ScanDirty(data));
                 }
@@ -251,10 +257,10 @@ public partial class SharingViewModel : ObservableObject
                 }
             }
 
-            // Personal Workspace Sync (Steps 4.1 - 4.6)
-            if (data != null)
+            // Personal Workspace Sync (Steps 4.1 - 4.6, gated by ADR 0068)
+            if (data != null && personalWs is { Enabled: true })
             {
-                await HandlePersonalWorkspaceSyncAsync();
+                await HandlePersonalWorkspaceSyncAsync(personalWs);
             }
 
             var before = items.Where(c => c.IsShared).SelectMany(c => c.Requests).ToDictionary(r => r, r => r.Revision);
@@ -295,14 +301,13 @@ public partial class SharingViewModel : ObservableObject
         }
     }
 
-    async Task HandlePersonalWorkspaceSyncAsync()
+    async Task HandlePersonalWorkspaceSyncAsync(ScopeInfo ws)
     {
         if (data == null || client == null) return;
 
         if (string.IsNullOrEmpty(data.WorkspaceId))
         {
             if (keepLocalThisSession) return;
-            var ws = await client.GetPersonalWorkspaceAsync();
             var scopeId = ws.Id;
 
             var preview = await client.PullScopeAsync(scopeId, 0);

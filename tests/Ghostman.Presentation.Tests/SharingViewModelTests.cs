@@ -53,7 +53,8 @@ public class SharingViewModelTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(limits: new(100_000, 1_000_000, 10_000_000)), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: new SyncState { PersonalSyncEnabled = true });
         await app.StartAsync();
     }
 
@@ -1130,5 +1131,44 @@ public class SharingViewModelTests : IAsyncLifetime
 
         Assert.Empty(vm.RecoverableVersions);
         Assert.Contains(data.Envs, e => e.Name == "Mine (Restored)");
+    }
+
+    [Fact]
+    public async Task PersonalSync_WhenDisabledByServer_SkipsPersonalSyncAndStillSyncsSharedCollections()
+    {
+        await using var defaultApp = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await defaultApp.StartAsync();
+
+        var client = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(defaultApp.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));
+        var sharedId = await client.CreateAsync("Team API");
+
+        var data = new AppData();
+        var localCol = new Collection { Name = "Personal Draft" };
+        localCol.Requests.Add(new RequestDef
+        {
+            Name = "Local Secret",
+            Url = "https://api.example.com",
+            Headers = { new() { Key = "Authorization", Value = "Bearer ghp_1234567890abcdef1234567890abcdef1234", Enabled = true } }
+        });
+        data.Collections.Add(localCol);
+
+        var sharedCol = new Collection { Name = "Team API", SharedId = sharedId };
+        sharedCol.Requests.Add(new RequestDef { Name = "Ping", Url = "https://team.example.com/ping" });
+        data.Collections.Add(sharedCol);
+
+        var vm = new SharingViewModel(data, client, new FakeSignIn("alice@x.com"), new MemStore(data));
+        var askedFirstSync = false;
+        var askedLeak = false;
+        vm.AskFirstSyncAction = () => { askedFirstSync = true; return Task.FromResult(FirstSyncAction.MergeAndUpload); };
+        vm.AskTokenLeakWarning = _ => { askedLeak = true; return Task.FromResult(true); };
+
+        await vm.SyncAsync();
+
+        Assert.True(string.IsNullOrEmpty(data.WorkspaceId));
+        Assert.False(askedFirstSync);
+        Assert.False(askedLeak);
+        Assert.True(sharedCol.Requests[0].Revision > 0);
+        Assert.Equal(0, localCol.Revision);
     }
 }

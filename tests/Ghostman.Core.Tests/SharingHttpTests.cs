@@ -484,9 +484,45 @@ public class SharingHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Workspace_personal_is_off_by_default_and_can_be_enabled_per_user()
+    {
+        var defaultHttp = new HttpClient { BaseAddress = new Uri(url) };
+        defaultHttp.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var offRes = await defaultHttp.GetAsync("v1/workspace/personal");
+        Assert.Equal(HttpStatusCode.OK, offRes.StatusCode);
+        var offScope = await offRes.Content.ReadFromJsonAsync<ScopeInfo>();
+        Assert.NotNull(offScope);
+        Assert.False(offScope.Enabled);
+        Assert.Equal("", offScope.Id);
+
+        var state = new SyncState();
+        state.PersonalSyncUsers.Add("alice@x.com");
+        await using var perUser = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null), syncState: state);
+        await perUser.StartAsync();
+
+        var aliceHttp = new HttpClient { BaseAddress = new Uri(perUser.Urls.First()) };
+        aliceHttp.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var aliceScope = await (await aliceHttp.GetAsync("v1/workspace/personal")).Content.ReadFromJsonAsync<ScopeInfo>();
+        Assert.NotNull(aliceScope);
+        Assert.True(aliceScope.Enabled);
+        Assert.False(string.IsNullOrEmpty(aliceScope.Id));
+
+        var bobHttp = new HttpClient { BaseAddress = new Uri(perUser.Urls.First()) };
+        bobHttp.DefaultRequestHeaders.Authorization = new("Bearer", "b|bob@x.com");
+        var bobScope = await (await bobHttp.GetAsync("v1/workspace/personal")).Content.ReadFromJsonAsync<ScopeInfo>();
+        Assert.NotNull(bobScope);
+        Assert.False(bobScope.Enabled);
+    }
+
+    [Fact]
     public async Task Workspace_personal_returns_id_name_revision_and_uniform_scope_routes()
     {
-        var http = new HttpClient { BaseAddress = new Uri(url) };
+        await using var personalApp = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: new SyncState { PersonalSyncEnabled = true });
+        await personalApp.StartAsync();
+        var http = new HttpClient { BaseAddress = new Uri(personalApp.Urls.First()) };
         http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
 
         // 1. GET /v1/workspace/personal
@@ -574,7 +610,11 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Scopes_endpoint_syncs_environment_and_globals_to_personal_workspace_and_rejects_on_shared()
     {
-        var alice = As("a", "alice@x.com");
+        await using var personalApp = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: new SyncState { PersonalSyncEnabled = true });
+        await personalApp.StartAsync();
+        var alice = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(personalApp.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));
         var scope = await alice.GetPersonalWorkspaceAsync();
 
         // Push environment and globals to personal workspace -> succeeds
