@@ -35,8 +35,8 @@ public record Member(string Email, string Role);
 /// <summary>An invite to a shared collection, waiting for the signed-in user to accept or decline it (ADR 0033, point 9).</summary>
 public record Invitation(string Id, string Name, string InvitedBy);
 
-/// <summary>Metadata for a sync scope (a personal workspace or shared collection) (ADR 0054).</summary>
-public record ScopeInfo(string Id, string Name, long Revision = 0);
+/// <summary>Metadata for a sync scope (a personal workspace or shared collection) (ADR 0054, ADR 0068).</summary>
+public record ScopeInfo(string Id, string Name, long Revision = 0, bool Enabled = true);
 
 /// <summary>A losing version of an item from conflict resolution, preserved for recovery (ADR 0056).</summary>
 public record RecoverableVersion(string Title, string Description, DateTime Timestamp, ISyncItem? Local, RemoteItem? Remote, bool LocalWon = false);

@@ -25,6 +25,21 @@ public class SyncState
 {
     public bool KillSwitch { get; set; }
     public string? MinClientVersion { get; set; }
+    /// <summary>Global override enabling personal workspace sync for all authenticated accounts (ADR 0068). Off by default.</summary>
+    public bool PersonalSyncEnabled { get; set; }
+    /// <summary>Per-account allow-list (user key or verified email, or "*") for personal workspace sync (ADR 0068).</summary>
+    public HashSet<string> PersonalSyncUsers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsPersonalSyncEnabledFor(User user)
+    {
+        if (PersonalSyncEnabled) return true;
+        if (PersonalSyncUsers.Count == 0) return false;
+        if (PersonalSyncUsers.Contains("*")) return true;
+        if (PersonalSyncUsers.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")) return true;
+        if (PersonalSyncUsers.Contains(user.Subject)) return true;
+        if (user.EmailVerified && !string.IsNullOrWhiteSpace(user.Email) && PersonalSyncUsers.Contains(user.Email)) return true;
+        return false;
+    }
 }
 
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
@@ -61,8 +76,23 @@ public static class ServerApp
         var sync = syncState ?? new SyncState
         {
             KillSwitch = killSwitch ?? (bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks),
-            MinClientVersion = !string.IsNullOrWhiteSpace(minClientVersion) ? minClientVersion : builder.Configuration["Sync:MinClientVersion"]
+            MinClientVersion = !string.IsNullOrWhiteSpace(minClientVersion) ? minClientVersion : builder.Configuration["Sync:MinClientVersion"],
+            PersonalSyncEnabled = bool.TryParse(builder.Configuration["Sync:PersonalSyncEnabled"], out var pse) && pse
         };
+        if (syncState == null)
+        {
+            foreach (var entry in builder.Configuration.GetSection("Sync:PersonalSyncUsers").GetChildren())
+            {
+                if (!string.IsNullOrWhiteSpace(entry.Value))
+                    sync.PersonalSyncUsers.Add(entry.Value.Trim());
+            }
+            var rawUsers = builder.Configuration["Sync:PersonalSyncUsers"];
+            if (!string.IsNullOrWhiteSpace(rawUsers))
+            {
+                foreach (var entry in rawUsers.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    sync.PersonalSyncUsers.Add(entry);
+            }
+        }
         builder.Services.AddSingleton(sync);
 
         // Zero-body logging & sanitized headers (ADR 0050, ADR 0057):
@@ -244,8 +274,11 @@ public static class ServerApp
         var workspace = root.MapGroup("/workspace").RequireAuthorization();
         workspace.MapGet("/personal", (ClaimsPrincipal p) =>
         {
-            var scope = store.EnsurePersonalScope(Who(p));
-            return Results.Ok(new { id = scope.Id, name = scope.Name, revision = scope.Revision });
+            var user = Who(p);
+            if (!sync.IsPersonalSyncEnabledFor(user))
+                return Results.Ok(new { id = "", name = "Personal Workspace", revision = 0L, enabled = false });
+            var scope = store.EnsurePersonalScope(user);
+            return Results.Ok(new { id = scope.Id, name = scope.Name, revision = scope.Revision, enabled = true });
         });
 
         var scopes = root.MapGroup("/scopes").RequireAuthorization();

@@ -137,7 +137,7 @@ AC for 3.10: `CanarySecretTests`-style check per OS that no secret appears in cl
 | RQ-4.1 (DONE) | First sign-in with data on both sides asks merge / replace / keep local (backup first) instead of merging silently: the window sets `SharingViewModel.AskFirstSyncAction`. | ADR 0056, 4.3 | Must |
 | RQ-4.2 (DONE) | Before a push that contains literal tokens, a warning lists them and lets the user cancel: the window sets `AskTokenLeakWarning`. | ADR 0057, 4.7 | Must |
 | RQ-4.3 (DONE) | The losing versions of resolved conflicts are listed and can be restored (`RecoverableVersions`, `RestoreVersion`). | ADR 0056, 4.6 | Must |
-| RQ-4.4 | Personal sync sits behind a flag, off by default; shared collections keep working with it off. Who can turn it on (setting, `sharing.json` field, server-side) is decided in a short ADR. | plan 4, rollout | Must |
+| RQ-4.4 (DONE) | Personal sync sits behind a flag, off by default; shared collections keep working with it off. Who can turn it on (setting, `sharing.json` field, server-side) is decided in a short ADR. | plan 4, rollout, ADR 0068 | Must |
 | RQ-4.5 | Two weeks of team dogfood on real data with the flag on, then an opt-in beta; findings filed as issues. | plan 4, rollout | Must |
 | RQ-4.6 | A QA agent pass over areas 13 and 17 (last run 2026-11-13, before phases 3 and 4). | plan §10 gates | Must |
 
@@ -220,7 +220,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 | # | Question | Needed by |
 |---|---|---|
 | OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service address still pending and blocks RQ-2.3, RQ-L3.) | M3 |
-| OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | RQ-4.4 |
+| OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | **Answered 2026-11-27 (ADR 0068):** Server-side per account (`Sync:PersonalSyncUsers` / `Sync:PersonalSyncEnabled`), off by default, reported by `GET /v1/workspace/personal`. |
 | OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
 | OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | RQ-3.1 |
 | OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
