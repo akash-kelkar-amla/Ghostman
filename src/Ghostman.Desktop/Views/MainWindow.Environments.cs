@@ -12,7 +12,7 @@ public partial class MainWindow
     void WireEnvironments()
     {
         var envs = vm.Environments;
-        envs.EditRequested = () => _ = new EnvironmentDialog(envs).ShowDialog(TopWindow());
+        envs.EditRequested = () => vm.Tabs.OpenEnvironments();
         vm.Variables.EditRequested = (title, list) => _ = new VariablesDialog(title, list).ShowDialog(TopWindow());
 
         NoEnvironmentButton.Click += (_, _) => envs.Selected = null;

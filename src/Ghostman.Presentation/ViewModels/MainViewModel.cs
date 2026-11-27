@@ -289,28 +289,33 @@ public partial class MainViewModel : ObservableObject
 
     void RestoreUi() => RestoreUiState();
 
-    public void CaptureUiState() => data.Ui = new()
+    public void CaptureUiState()
     {
-        PaneLayout = PaneLayout,
-        StackedSplitRatio = data.Ui.StackedSplitRatio,
-        SideBySideSplitRatio = data.Ui.SideBySideSplitRatio,
-        Filter = Collections.Filter,
-        SelectedTab = Tabs.Items.IndexOf(Tabs.Selected),
-        Window = data.Ui.Window,
-        Tabs = Tabs.Items.Select(t =>
+        var requestTabs = Tabs.Items.Where(t => t.IsRequest).ToList();
+        var selectedIndex = Tabs.Selected.IsRequest ? requestTabs.IndexOf(Tabs.Selected) : 0;
+        data.Ui = new()
         {
-            var stored = t.Origin != null && data.Collections.Any(c => c.Requests.Contains(t.Origin)); // not a request that was deleted under the tab
-            if (stored) t.Editor.Request.FolderId = t.Origin!.FolderId;
-            return new TabState
+            PaneLayout = PaneLayout,
+            StackedSplitRatio = data.Ui.StackedSplitRatio,
+            SideBySideSplitRatio = data.Ui.SideBySideSplitRatio,
+            Filter = Collections.Filter,
+            SelectedTab = Math.Max(0, selectedIndex),
+            Window = data.Ui.Window,
+            Tabs = requestTabs.Select(t =>
             {
-                Request = t.Editor.Request,
-                RequestId = stored ? t.Origin!.Id : null,
-                ViewMode = t.Response.ViewMode.ToString(),
-                Stale = t.IsStale,
-                ExampleId = stored && t.Example is { } e && t.Origin!.SavedResponses.Contains(e) ? e.Id : null,
-            };
-        }).ToList(),
-    };
+                var stored = t.Origin != null && data.Collections.Any(c => c.Requests.Contains(t.Origin)); // not a request that was deleted under the tab
+                if (stored) t.Editor.Request.FolderId = t.Origin!.FolderId;
+                return new TabState
+                {
+                    Request = t.Editor.Request,
+                    RequestId = stored ? t.Origin!.Id : null,
+                    ViewMode = t.Response.ViewMode.ToString(),
+                    Stale = t.IsStale,
+                    ExampleId = stored && t.Example is { } e && t.Origin!.SavedResponses.Contains(e) ? e.Id : null,
+                };
+            }).ToList(),
+        };
+    }
 
     void CaptureUi() => CaptureUiState();
 

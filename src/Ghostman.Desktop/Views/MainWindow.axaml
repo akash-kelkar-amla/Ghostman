@@ -476,6 +476,7 @@
             <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
                 <!-- Request -->
                 <Border Name="RequestPane" Grid.Row="0" Grid.Column="0"
+                        IsVisible="{Binding Tabs.Selected.IsRequest}"
                         BorderBrush="{DynamicResource ThumbBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
                 <DockPanel>
                     <!-- A teammate's change pulled into this request since the user last looked (#65): shown until dismissed. -->
@@ -712,10 +713,12 @@
                 </DockPanel>
                 </Border>
 
-                <GridSplitter Name="ResponseSplitter" Grid.Row="1" Grid.Column="0" Height="8" ResizeDirection="Rows" ToolTip.Tip="Drag to resize the response pane"/>
+                <GridSplitter Name="ResponseSplitter" Grid.Row="1" Grid.Column="0" Height="8" ResizeDirection="Rows"
+                              IsVisible="{Binding Tabs.Selected.IsRequest}" ToolTip.Tip="Drag to resize the response pane"/>
 
                 <!-- Response section: status line + actions header + tabs -->
                 <Border Name="ResponsePane" Grid.Row="2" Grid.Column="0"
+                        IsVisible="{Binding Tabs.Selected.IsRequest}"
                         BorderBrush="{DynamicResource ThumbBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
                 <DockPanel>
                     <!-- Status line & Saved response tools -->
@@ -966,6 +969,12 @@
                     </TabControl>
                 </DockPanel>
                 </Border>
+
+                <Panel Grid.RowSpan="3" Grid.ColumnSpan="3" IsVisible="{Binding Tabs.Selected.IsEnvironments}">
+                    <views:EnvironmentsView Name="EnvironmentsTabView" DataContext="{Binding Environments}"/>
+                </Panel>
+                <views:SettingsView Name="SettingsTabView" Grid.RowSpan="3" Grid.ColumnSpan="3"
+                                  IsVisible="{Binding Tabs.Selected.IsSettings}"/>
             </Grid>
         </DockPanel>
     </Grid>

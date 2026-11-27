@@ -34,7 +34,7 @@ public partial class MainWindow : Window
         };
         ResponseSplitter.DragDelta += (_, _) => RecordSplitRatio();
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
-        vm.Environments.EditRequested = () => new EnvironmentDialog(vm.Environments) { Owner = this }.ShowDialog();
+        vm.Environments.EditRequested = () => vm.Tabs.OpenEnvironments();
         // Globals open from the Environments dialog, so the owner is whichever window is active.
         vm.Variables.EditRequested = (title, list) =>
             new VariablesDialog(title, list) { Owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this }.ShowDialog();
@@ -56,7 +56,7 @@ public partial class MainWindow : Window
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         vm.ShowParentSettings = settings => new ParentSettingsDialog(settings) { Owner = this }.ShowDialog();
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
-        vm.SettingsRequested += () => new SettingsDialog(vm) { Owner = this }.ShowDialog();
+        vm.SettingsRequested += () => vm.Tabs.OpenSettings();
         vm.CodeRequested += code => new CodeDialog(code) { Owner = this }.ShowDialog();
         // A curl command pasted into the URL box fills the whole request, as in Postman; anything else pastes as usual.
         DataObject.AddPastingHandler(UrlBox, (_, e) =>

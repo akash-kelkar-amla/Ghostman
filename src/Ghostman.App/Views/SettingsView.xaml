@@ -1,0 +1,221 @@
+<UserControl x:Class="Ghostman.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mvvm="clr-namespace:Ghostman.Mvvm"
+             xmlns:vm="clr-namespace:Ghostman.ViewModels;assembly=Ghostman.Presentation"
+             Background="{DynamicResource WindowBackground}">
+    <UserControl.Resources>
+        <mvvm:PaneLayoutConverter x:Key="PaneLayoutConverter"/>
+        <Style x:Key="Category" TargetType="TabItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Item" Background="Transparent" CornerRadius="5" Padding="10,7" Margin="0,1">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="13" Width="20" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        </Style>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,14,0,2"/>
+        </Style>
+        <Style x:Key="Row" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,12,0,0"/>
+        </Style>
+        <Style x:Key="RowRule" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="RowName" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="RowHelp" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,24,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <TabControl x:Name="Categories" TabStripPlacement="Left" ItemContainerStyle="{StaticResource Category}">
+        <TabControl.Template>
+            <ControlTemplate TargetType="TabControl">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,1,0">
+                        <StackPanel IsItemsHost="True" Margin="10,14"/>
+                    </Border>
+                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="24,18,24,24"/>
+                    </ScrollViewer>
+                </Grid>
+            </ControlTemplate>
+        </TabControl.Template>
+
+        <TabItem x:Name="GeneralCategory" Header="General" Tag="&#xE713;">
+            <StackPanel>
+                <TextBlock Text="General" Style="{StaticResource PageTitle}"/>
+
+                <TextBlock Text="Request" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <Border DockPanel.Dock="Right" VerticalAlignment="Center" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="5" Background="{DynamicResource InputBackground}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox x:Name="TimeoutBox" Width="70" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Request timeout in seconds"
+                                         Text="{Binding Settings.TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"/>
+                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1,0,0,0" Padding="8,0">
+                                    <TextBlock Text="s" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="Request timeout" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="How long a request waits for a response before it gives up. To never time out, set 0." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="FollowRedirectsCheck" DockPanel.Dock="Right" Style="{DynamicResource Switch}" AutomationProperties.Name="Follow redirects"
+                                  IsChecked="{Binding Settings.FollowRedirects}"/>
+                        <StackPanel>
+                            <TextBlock Text="Follow redirects" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Follow 3xx responses to their new location. Off shows the redirect response itself." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Editor" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="BeautifyIndentPicker" DockPanel.Dock="Right" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Indent size in spaces"
+                                  ItemsSource="{x:Static vm:MainViewModel.IndentSizes}" SelectedItem="{Binding IndentSize}"/>
+                        <StackPanel>
+                            <TextBlock Text="Indent size" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Spaces per indent level when Beautify formats a request body, and in the response's Pretty view." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Security" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="VerifyTlsCheck" DockPanel.Dock="Right" Style="{DynamicResource Switch}" AutomationProperties.Name="SSL certificate verification"
+                                  IsChecked="{Binding Settings.VerifyTls}"/>
+                        <StackPanel>
+                            <TextBlock Text="SSL certificate verification" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Check server certificates (TLS). Turn off only for development servers you trust, e.g. with a self-signed certificate; it applies to every request until you turn it back on."
+                                       Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Bot checks" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="BrowserFallbackCheck" DockPanel.Dock="Right" Style="{DynamicResource Switch}" AutomationProperties.Name="Send through the Edge engine when a bot check blocks a request"
+                                  IsChecked="{Binding Settings.BrowserFallback}"/>
+                        <StackPanel>
+                            <TextBlock Text="Send through the Edge engine" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="When a bot check such as Cloudflare's blocks a request, send it again through Microsoft Edge's engine, which can pass the check. The host is added to the list below. Off sends every request directly."
+                                       Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <StackPanel Margin="0,12,0,0">
+                        <TextBlock Text="Hosts sent through the Edge engine" Style="{StaticResource RowName}"/>
+                        <TextBlock Text="One host per line, e.g. api.example.com. Requests to these hosts skip the direct attempt. Add a host before its first request to save that attempt; remove one to send it directly again."
+                                   Style="{StaticResource RowHelp}"/>
+                        <TextBox x:Name="BrowserHostsBox" Margin="0,8,0,0" MinHeight="72" MaxHeight="160" AcceptsReturn="True" TextWrapping="NoWrap" VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas"
+                                 AutomationProperties.Name="Hosts sent through the Edge engine"
+                                 IsEnabled="{Binding Settings.BrowserFallback}"
+                                 Text="{Binding BrowserHostsText}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
+
+        <TabItem x:Name="AppearanceCategory" Header="Appearance" Tag="&#xE790;">
+            <StackPanel>
+                <TextBlock Text="Appearance" Style="{StaticResource PageTitle}"/>
+
+                <TextBlock Text="Theme" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="ThemePicker" DockPanel.Dock="Right" Width="130" VerticalAlignment="Center" AutomationProperties.Name="Theme"
+                                  ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}"/>
+                        <StackPanel>
+                            <TextBlock Text="Theme" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Light or Dark, or System to follow the Windows app mode." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Editor" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="EditorFontPicker" DockPanel.Dock="Right" Width="160" VerticalAlignment="Center" IsEditable="True" AutomationProperties.Name="Editor font"
+                                  ItemsSource="{x:Static vm:MainViewModel.EditorFonts}" Text="{Binding EditorFont, UpdateSourceTrigger=PropertyChanged}"/>
+                        <StackPanel>
+                            <TextBlock Text="Font" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Font of request bodies, responses and scripts. Pick one or type the name of any installed font; Consolas stands in if it is missing." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="EditorFontSizePicker" DockPanel.Dock="Right" Width="70" VerticalAlignment="Center" AutomationProperties.Name="Editor font size"
+                                  ItemsSource="{x:Static vm:MainViewModel.EditorFontSizes}" SelectedItem="{Binding EditorFontSize}"/>
+                        <StackPanel>
+                            <TextBlock Text="Font size" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Text size in the code editors." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <CheckBox x:Name="WordWrapCheck" DockPanel.Dock="Right" Style="{DynamicResource Switch}" AutomationProperties.Name="Word wrap"
+                                  IsChecked="{Binding WordWrap}"/>
+                        <StackPanel>
+                            <TextBlock Text="Word wrap" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Wrap long lines in the code editors. Off scrolls sideways instead." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Pane layout" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="PaneLayoutPicker" DockPanel.Dock="Right" Width="130" VerticalAlignment="Center" AutomationProperties.Name="Pane layout"
+                                  ItemsSource="{x:Static vm:MainViewModel.PaneLayouts}" SelectedItem="{Binding PaneLayout, Converter={StaticResource PaneLayoutConverter}}"/>
+                        <StackPanel>
+                            <TextBlock Text="Pane layout" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Arrange the request and response side-by-side or stacked vertically." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
+    </TabControl>
+</UserControl>

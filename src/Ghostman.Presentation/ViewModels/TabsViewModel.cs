@@ -62,6 +62,27 @@ public partial class TabsViewModel : ObservableObject
         return Selected = tab;
     }
 
+    /// <summary>Opens the single Environments tab, or selects it if already open.</summary>
+    public RequestTabViewModel OpenEnvironments()
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Environments);
+        return Selected = existing ?? AddSpecial(TabKind.Environments);
+    }
+
+    /// <summary>Opens the single Settings tab, or selects it if already open.</summary>
+    public RequestTabViewModel OpenSettings()
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Settings);
+        return Selected = existing ?? AddSpecial(TabKind.Settings);
+    }
+
+    RequestTabViewModel AddSpecial(TabKind kind)
+    {
+        var tab = new RequestTabViewModel(send, Close, kind: kind);
+        Items.Add(tab);
+        return tab;
+    }
+
     /// <summary>Replaces the tabs with restored ones; each keeps its stored request as the baseline, so unsaved edits stay unsaved.</summary>
     public void Restore(IList<(RequestDef Working, RequestDef? Origin)> tabs, int selected)
     {

@@ -48,7 +48,7 @@ public partial class MainWindow : Window
 
         ThemeVariants.Use(vm.Theme);
         ApplyEditorSettings();
-        vm.SettingsRequested += () => _ = new SettingsDialog(vm).ShowDialog(this);
+        vm.SettingsRequested += () => vm.Tabs.OpenSettings();
         vm.CodeRequested += code => _ = new CodeDialog(code).ShowDialog(this);
         ApplyPaneLayout();
         vm.PropertyChanged += OnViewModelChanged;

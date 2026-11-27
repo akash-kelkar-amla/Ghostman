@@ -6,7 +6,9 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-/// <summary>One open request: its editor, its last response, and the saved request it came from.</summary>
+public enum TabKind { Request, Environments, Settings }
+
+/// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
 {
     const int MaxTitleLength = 28;
@@ -17,8 +19,9 @@ public partial class RequestTabViewModel : ObservableObject
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Action<RequestTabViewModel> close,
-        RequestDef? request = null, RequestDef? origin = null)
+        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request)
     {
+        Kind = kind;
         Editor = new();
         if (request != null) Editor.Load(request);
         Response = new();
@@ -42,6 +45,10 @@ public partial class RequestTabViewModel : ObservableObject
         if (origin?.SavedResponses.LastOrDefault() is { } latest) Response.ShowSaved(latest);
     }
 
+    public TabKind Kind { get; }
+    public bool IsRequest => Kind == TabKind.Request;
+    public bool IsEnvironments => Kind == TabKind.Environments;
+    public bool IsSettings => Kind == TabKind.Settings;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -110,7 +117,7 @@ public partial class RequestTabViewModel : ObservableObject
     public void MarkStale() => staleBefore = origin != null;
 
     /// <summary>True when the editor differs from what was loaded or last saved; the tab shows a dot.</summary>
-    public bool IsDirty => Snapshot() != baseline;
+    public bool IsDirty => IsRequest && Snapshot() != baseline;
 
     string Snapshot()
     {
@@ -166,20 +173,18 @@ public partial class RequestTabViewModel : ObservableObject
     public string Title => FullTitle.Length <= MaxTitleLength ? FullTitle : FullTitle[..(MaxTitleLength - 1)] + "…";
 
     /// <summary>The uncut label, shown when hovering a tab or its entry in the open-tabs list.</summary>
-    public string FullTitle
+    public string FullTitle => Kind switch
     {
-        get
-        {
-            var label = Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request";
-            return $"{Badge} {example?.Name ?? label}";
-        }
-    }
+        TabKind.Environments => "Environments",
+        TabKind.Settings => "Settings",
+        _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
+    };
 
     /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
-    public string Badge => example != null ? "e.g." : Editor.Method;
+    public string Badge => !IsRequest ? "" : example != null ? "e.g." : Editor.Method;
 
     /// <summary>The rest of <see cref="Title"/> after the <see cref="Badge"/>.</summary>
-    public string Label => Title[(Badge.Length + 1)..];
+    public string Label => Badge == "" ? Title : Title[(Badge.Length + 1)..];
 
     void RaiseTitle()
     {

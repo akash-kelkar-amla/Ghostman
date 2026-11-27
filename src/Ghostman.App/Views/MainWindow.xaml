@@ -524,7 +524,8 @@
             </Grid.ColumnDefinitions>
 
             <!-- Request section: request line + tabs -->
-            <Grid x:Name="RequestPane" Grid.Row="0" Grid.Column="0">
+            <Grid x:Name="RequestPane" Grid.Row="0" Grid.Column="0"
+                  Visibility="{Binding Tabs.Selected.IsRequest, Converter={StaticResource BoolToVisibility}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -955,10 +956,12 @@
                           Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                           ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                           Cursor="SizeNS"
+                          Visibility="{Binding Tabs.Selected.IsRequest, Converter={StaticResource BoolToVisibility}}"
                           ToolTip="Drag to resize the response pane"/>
 
             <!-- Response section: status header + tabs -->
-            <Grid x:Name="ResponsePane" Grid.Row="2" Grid.Column="0">
+            <Grid x:Name="ResponsePane" Grid.Row="2" Grid.Column="0"
+                  Visibility="{Binding Tabs.Selected.IsRequest, Converter={StaticResource BoolToVisibility}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -1198,6 +1201,12 @@
                 </TabItem>
             </TabControl>
             </Grid>
+
+            <views:EnvironmentsView x:Name="EnvironmentsTabView" Grid.RowSpan="3" Grid.ColumnSpan="3"
+                                    DataContext="{Binding Environments}"
+                                    Visibility="{Binding DataContext.Tabs.Selected.IsEnvironments, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
+            <views:SettingsView x:Name="SettingsTabView" Grid.RowSpan="3" Grid.ColumnSpan="3"
+                                Visibility="{Binding Tabs.Selected.IsSettings, Converter={StaticResource BoolToVisibility}}"/>
         </Grid>
     </Grid>
 </Window>

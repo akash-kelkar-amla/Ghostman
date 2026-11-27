@@ -13,7 +13,7 @@ namespace Ghostman.Desktop.Tests;
 /// <summary>Settings in the shown window (step 5.3, RQ-5.3.5.1-2): the dialog, live values, editor font, theme sync.</summary>
 public class SettingsTests
 {
-    static (MainWindow Window, MainViewModel Vm, SettingsDialog Dialog) Opened()
+    static (MainWindow Window, MainViewModel Vm, SettingsView View) Opened()
     {
         var window = TestShell.NewWindow(out var vm);
         window.Show();
@@ -21,22 +21,24 @@ public class SettingsTests
         var button = window.FindControl<Button>("SettingsButton")!;
         button.Command!.Execute(null);
         Dispatcher.UIThread.RunJobs();
-        return (window, vm, window.OwnedWindows.OfType<SettingsDialog>().Single());
+        return (window, vm, window.FindControl<SettingsView>("SettingsTabView")!);
     }
 
-    static T Named<T>(Window dialog, string name) where T : Control => dialog.FindControl<T>(name)!;
+    static T Named<T>(Control view, string name) where T : Control => view.FindControl<T>(name)!;
 
     [AvaloniaFact]
-    public void General_edits_the_live_request_settings_and_Esc_closes()
+    public void General_edits_the_live_request_settings_and_reclicking_focuses_single_tab()
     {
-        var (window, vm, dialog) = Opened();
-        Assert.Equal(["General", "Appearance"], Named<TabControl>(dialog, "Categories").Items.Cast<TabItem>().Select(t => (string)t.Header!));
+        var (window, vm, view) = Opened();
+        Assert.True(view.IsVisible);
+        Assert.True(vm.Tabs.Selected.IsSettings);
+        Assert.Equal(["General", "Appearance"], Named<TabControl>(view, "Categories").Items.Cast<TabItem>().Select(t => (string)t.Header!));
 
-        Named<TextBox>(dialog, "TimeoutBox").Text = "5";
-        Named<ToggleSwitch>(dialog, "FollowRedirectsCheck").IsChecked = false;
-        Named<ToggleSwitch>(dialog, "VerifyTlsCheck").IsChecked = false;
-        Named<ComboBox>(dialog, "BeautifyIndentPicker").SelectedItem = 4;
-        Named<TextBox>(dialog, "BrowserHostsBox").Text = "https://a.example/x\nb.example\nb.example";
+        Named<TextBox>(view, "TimeoutBox").Text = "5";
+        Named<ToggleSwitch>(view, "FollowRedirectsCheck").IsChecked = false;
+        Named<ToggleSwitch>(view, "VerifyTlsCheck").IsChecked = false;
+        Named<ComboBox>(view, "BeautifyIndentPicker").SelectedItem = 4;
+        Named<TextBox>(view, "BrowserHostsBox").Text = "https://a.example/x\nb.example\nb.example";
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(5, vm.Settings.TimeoutSeconds);
@@ -45,13 +47,17 @@ public class SettingsTests
         Assert.Equal(4, vm.IndentSize);
         Assert.Equal(["a.example", "b.example"], vm.Settings.BrowserHosts);
 
-        Named<ToggleSwitch>(dialog, "BrowserFallbackCheck").IsChecked = false;
+        Named<ToggleSwitch>(view, "BrowserFallbackCheck").IsChecked = false;
         Assert.False(vm.Settings.BrowserFallback);
-        Assert.False(Named<TextBox>(dialog, "BrowserHostsBox").IsEnabled);
+        Assert.False(Named<TextBox>(view, "BrowserHostsBox").IsEnabled);
 
-        dialog.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        var count = vm.Tabs.Items.Count;
+        vm.Tabs.Selected = vm.Tabs.Items[0];
         Dispatcher.UIThread.RunJobs();
-        Assert.Empty(window.OwnedWindows);
+        window.FindControl<Button>("SettingsButton")!.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.Tabs.Selected.IsSettings);
+        Assert.Equal(count, vm.Tabs.Items.Count);
         window.Close();
     }
 
@@ -70,7 +76,6 @@ public class SettingsTests
         vm.Theme = ThemeChoice.Paper;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(ThemeChoice.Paper, inSettings.SelectedItem);
-        dialog.Close();
         window.Close();
     }
 
@@ -97,7 +102,6 @@ public class SettingsTests
             vm.EditorFont = defaults.EditorFont;
             vm.EditorFontSize = defaults.EditorFontSize;
             vm.WordWrap = defaults.WordWrap;
-            dialog.Close();
             window.Close();
         }
     }
@@ -111,7 +115,6 @@ public class SettingsTests
 
         picker.SelectedItem = "Side-by-side";
         Assert.True(vm.IsSideBySide);
-        dialog.Close();
         window.Close();
     }
 }

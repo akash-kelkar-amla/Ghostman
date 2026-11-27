@@ -40,7 +40,7 @@ public class EnvironmentsTests
 
     static async Task Answer(MainWindow window, string text)
     {
-        var prompt = Dialog<TextPromptDialog>(window.OwnedWindows.OfType<EnvironmentDialog>().FirstOrDefault() ?? (Window)window);
+        var prompt = Dialog<TextPromptDialog>(window);
         Named<TextBox>(prompt, "PromptInput").Text = text;
         Click(Named<Button>(prompt, "OkButton"));
         await window.TreeQuestions;
@@ -101,28 +101,36 @@ public class EnvironmentsTests
     }
 
     [AvaloniaFact]
-    public void Manage_opens_the_dialog_on_the_active_environment_and_Esc_closes_it()
+    public void Manage_opens_a_single_environments_tab_on_the_active_environment()
     {
         var (window, vm) = Shown();
+        var envTabCountBefore = vm.Tabs.Items.Count;
 
         Click(window.FindControl<Button>("ManageEnvironmentsButton")!);
-        var dialog = Dialog<EnvironmentDialog>(window);
-        var list = Named<ListBox>(dialog, "EnvironmentList");
-        var grid = Named<VariablesGrid>(dialog, "EnvironmentVariables");
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
+        Assert.True(view.IsVisible);
+        Assert.True(vm.Tabs.Selected.IsEnvironments);
+        Assert.Equal(envTabCountBefore + 1, vm.Tabs.Items.Count);
+
+        var list = Named<ListBox>(view, "EnvironmentList");
+        var grid = Named<VariablesGrid>(view, "EnvironmentVariables");
 
         Assert.Same(vm.Environments.Selected, list.SelectedItem);
         Assert.Same(vm.Environments.Selected!.Vars, grid.ItemsSource);
         Assert.True(grid.IsVisible);
-        Assert.False(Named<StackPanel>(dialog, "EnvironmentEmptyState").IsVisible);
+        Assert.False(Named<StackPanel>(view, "EnvironmentEmptyState").IsVisible);
 
-        dialog.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        // Switching to another tab and clicking Manage again focuses the existing Environments tab.
+        vm.Tabs.Selected = vm.Tabs.Items[0];
         Dispatcher.UIThread.RunJobs();
-        Assert.Empty(window.OwnedWindows);
+        Click(window.FindControl<Button>("ManageEnvironmentsButton")!);
+        Assert.True(vm.Tabs.Selected.IsEnvironments);
+        Assert.Equal(envTabCountBefore + 1, vm.Tabs.Items.Count);
         window.Close();
     }
 
     [AvaloniaFact]
-    public async Task New_environment_asks_its_name_adds_it_and_opens_it_in_the_dialog()
+    public async Task New_environment_asks_its_name_adds_it_and_opens_it_in_the_tab()
     {
         var (window, vm) = Shown();
 
@@ -131,7 +139,9 @@ public class EnvironmentsTests
 
         var created = vm.Environments.Items.Single(e => e.Name == "Staging");
         Assert.Same(created, vm.Environments.Editing);
-        Assert.Same(created, Named<ListBox>(Dialog<EnvironmentDialog>(window), "EnvironmentList").SelectedItem);
+        Assert.True(vm.Tabs.Selected.IsEnvironments);
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
+        Assert.Same(created, Named<ListBox>(view, "EnvironmentList").SelectedItem);
         window.Close();
     }
 
@@ -141,8 +151,10 @@ public class EnvironmentsTests
         var (window, vm) = Shown();
         var dev = vm.Environments.Selected!;
         vm.Environments.EditCommand.Execute(dev);
-        var dialog = Dialog<EnvironmentDialog>(window);
-        var row = Named<ListBox>(dialog, "EnvironmentList").ContainerFromIndex(0)!;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
+        var row = Named<ListBox>(view, "EnvironmentList").ContainerFromIndex(0)!;
         var menu = row.ContextMenu!.Items.OfType<MenuItem>().ToArray();
         Assert.Equal(["Rename...", "Export...", "Delete"], menu.Select(m => (string)m.Header!));
 
@@ -153,32 +165,34 @@ public class EnvironmentsTests
         foreach (var (answer, kept) in new[] { ("NoButton", true), ("YesButton", false) })
         {
             menu[2].Command!.Execute(menu[2].CommandParameter);
-            var question = Dialog<MessageDialog>(dialog);
+            var question = Dialog<MessageDialog>(window);
             Assert.Contains("Delete the environment \"Dev\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
             Click(Named<Button>(question, answer));
             await window.TreeQuestions;
             Assert.Equal(kept, vm.Environments.Items.Contains(dev));
         }
         Assert.Null(vm.Environments.Selected);
-        Assert.True(Named<StackPanel>(dialog, "EnvironmentEmptyState").IsVisible);
+        Assert.True(Named<StackPanel>(view, "EnvironmentEmptyState").IsVisible);
         window.Close();
     }
 
     [AvaloniaFact]
-    public void Globals_button_opens_the_global_variables_over_the_environments_dialog()
+    public void Globals_button_opens_the_global_variables_over_the_environments_tab()
     {
         var (window, vm) = Shown();
         vm.Environments.EditCommand.Execute(null);
-        var dialog = Dialog<EnvironmentDialog>(window);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
 
-        Click(Named<Button>(dialog, "GlobalsButton"));
+        Click(Named<Button>(view, "GlobalsButton"));
 
-        var globals = Dialog<VariablesDialog>(dialog);
+        var globals = Dialog<VariablesDialog>(window);
         Assert.Equal("Global variables", globals.Title);
         Assert.Same(vm.Variables.Globals, Named<VariablesGrid>(globals, "VariableList").ItemsSource);
         globals.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
-        Assert.Empty(dialog.OwnedWindows);
+        Assert.Empty(window.OwnedWindows);
         window.Close();
     }
 }

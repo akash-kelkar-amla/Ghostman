@@ -1,0 +1,222 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Ghostman.ViewModels"
+             x:Class="Ghostman.Desktop.Views.SettingsView"
+             x:DataType="vm:MainViewModel"
+             Background="{DynamicResource WindowBackground}"
+             Foreground="{DynamicResource TextBrush}">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.page">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,16,0,0"/>
+        </Style>
+        <Style Selector="Border.row">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="0,12"/>
+        </Style>
+        <Style Selector="TextBlock.name">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.help">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,24,0"/>
+        </Style>
+        <Style Selector="TabControl#Categories > TabItem">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
+    </UserControl.Styles>
+
+    <TabControl Name="Categories" TabStripPlacement="Left" Padding="24,12,24,24">
+        <TabItem Name="GeneralCategory" Header="General">
+            <ScrollViewer>
+                <StackPanel Margin="0,0,18,0">
+                    <TextBlock Classes="page" Text="General"/>
+
+                    <TextBlock Classes="section" Text="Request"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBox Name="TimeoutBox" Width="80" Text="{Binding Settings.TimeoutSeconds}"
+                                         AutomationProperties.Name="Request timeout in seconds"/>
+                                <TextBlock Text="s" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Request timeout"/>
+                                <TextBlock Classes="help" Text="How long a request waits for a response before it gives up. To never time out, set 0."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="FollowRedirectsCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding Settings.FollowRedirects}" AutomationProperties.Name="Follow redirects"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Follow redirects"/>
+                                <TextBlock Classes="help" Text="Follow 3xx responses to their new location. Off shows the redirect response itself."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Editor"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="BeautifyIndentPicker" DockPanel.Dock="Right" Width="80" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:MainViewModel.IndentSizes}" SelectedItem="{Binding IndentSize}"
+                                      AutomationProperties.Name="Indent size in spaces"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Indent size"/>
+                                <TextBlock Classes="help" Text="Spaces per indent level when Beautify formats a request body, and in the response's Pretty view."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Security"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="VerifyTlsCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding Settings.VerifyTls}" AutomationProperties.Name="SSL certificate verification"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="SSL certificate verification"/>
+                                <TextBlock Classes="help" Text="Check server certificates (TLS). Turn off only for development servers you trust, e.g. with a self-signed certificate; it applies to every request until you turn it back on."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Bot checks"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="BrowserFallbackCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding Settings.BrowserFallback}"
+                                          AutomationProperties.Name="Send through the Edge engine when a bot check blocks a request"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Send through the Edge engine"/>
+                                <TextBlock Classes="help" Text="When a bot check such as Cloudflare's blocks a request, send it again through Microsoft Edge's engine, which can pass the check. The host is added to the list below. Off sends every request directly."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Classes="row">
+                        <StackPanel>
+                            <TextBlock Classes="name" Text="Hosts sent through the Edge engine"/>
+                            <TextBlock Classes="help" Text="One host per line, e.g. api.example.com. Requests to these hosts skip the direct attempt. Add a host before its first request to save that attempt; remove one to send it directly again."/>
+                            <TextBox Name="BrowserHostsBox" Margin="0,8,0,0" MinHeight="72" MaxHeight="160" AcceptsReturn="True" TextWrapping="NoWrap"
+                                     FontFamily="{DynamicResource EditorFont}"
+                                     IsEnabled="{Binding #BrowserFallbackCheck.IsChecked}"
+                                     Text="{Binding BrowserHostsText}"
+                                     AutomationProperties.Name="Hosts sent through the Edge engine"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Updates"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="CheckForUpdatesCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding Settings.CheckForUpdates}"
+                                          AutomationProperties.Name="Check for updates automatically"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Check for updates automatically"/>
+                                <TextBlock Classes="help" Text="Check GitHub Releases when Ghostman starts and show a banner when a newer version is available."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Name="SettingsDownloadUpdateButton" Content="Download"
+                                        Command="{Binding Updates.DownloadUpdateCommand}"
+                                        IsVisible="{Binding Updates.AvailableUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                <Button Name="CheckForUpdatesButton" Content="Check for updates"
+                                        Command="{Binding Updates.CheckForUpdatesCommand}"
+                                        IsEnabled="{Binding !Updates.IsChecking}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Classes="name" Text="Current version"/>
+                                    <TextBlock Name="AppVersionText" Text="{Binding Updates.CurrentVersion}" Foreground="{DynamicResource MutedBrush}"/>
+                                </StackPanel>
+                                <TextBlock Name="UpdateStatusText" Classes="help" Text="{Binding Updates.StatusMessage}"
+                                           IsVisible="{Binding Updates.StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <TabItem Name="AppearanceCategory" Header="Appearance">
+            <ScrollViewer>
+                <StackPanel Margin="0,0,18,0">
+                    <TextBlock Classes="page" Text="Appearance"/>
+
+                    <TextBlock Classes="section" Text="Theme"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="SettingsThemePicker" DockPanel.Dock="Right" Width="140" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:MainViewModel.Themes}" SelectedItem="{Binding Theme}"
+                                      AutomationProperties.Name="Theme"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Theme"/>
+                                <TextBlock Classes="help" Text="Light or Dark, a named palette, or System to follow the operating system's app mode."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Editor"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <AutoCompleteBox Name="EditorFontPicker" DockPanel.Dock="Right" Width="180" VerticalAlignment="Center" MinimumPrefixLength="0"
+                                             ItemsSource="{x:Static vm:MainViewModel.EditorFonts}" Text="{Binding EditorFont}"
+                                             AutomationProperties.Name="Editor font"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Font"/>
+                                <TextBlock Classes="help" Text="Font of request bodies, responses and scripts. Pick one or type the name of any installed font; a standard monospace font stands in if it is missing."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="EditorFontSizePicker" DockPanel.Dock="Right" Width="80" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:MainViewModel.EditorFontSizes}" SelectedItem="{Binding EditorFontSize}"
+                                      AutomationProperties.Name="Editor font size"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Font size"/>
+                                <TextBlock Classes="help" Text="Text size in the code editors."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="WordWrapCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding WordWrap}" AutomationProperties.Name="Word wrap"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Word wrap"/>
+                                <TextBlock Classes="help" Text="Wrap long lines in the code editors. Off scrolls sideways instead."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Pane layout"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="PaneLayoutPicker" DockPanel.Dock="Right" Width="140" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:MainViewModel.PaneLayouts}"
+                                      AutomationProperties.Name="Pane layout"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Pane layout"/>
+                                <TextBlock Classes="help" Text="Arrange the request and response side-by-side or stacked vertically."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
+</UserControl>
