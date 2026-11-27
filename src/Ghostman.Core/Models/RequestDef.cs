@@ -92,6 +92,15 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>Fields sent when <see cref="BodyType"/> is UrlEncoded. Kept apart from <see cref="FormDataFields"/> so switching type loses nothing.</summary>
     public ObservableCollection<KeyValue> UrlEncodedFields { get; set; } = new();
     public ObservableCollection<FormField> FormDataFields { get; set; } = new();
+    string? graphQLQuery, graphQLVariables;
+
+    /// <summary>GraphQL query sent when <see cref="BodyType"/> is GraphQL. Null when empty so non-GraphQL requests hash identically.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GraphQLQuery { get => graphQLQuery; set => graphQLQuery = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>GraphQL variables JSON sent when <see cref="BodyType"/> is GraphQL. Null when empty so non-GraphQL requests hash identically.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GraphQLVariables { get => graphQLVariables; set => graphQLVariables = string.IsNullOrEmpty(value) ? null : value; }
     /// <summary>A new request inherits from its folder or collection, as in Postman (ADR 0036); a stored one keeps the type it was saved with.</summary>
     public AuthDef Auth { get; set; } = new() { Type = AuthType.Inherit };
     string? preRequestScript, postResponseScript;
@@ -129,6 +138,8 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             Body = Body,
             BodyType = BodyType,
             RawLanguage = RawLanguage,
+            GraphQLQuery = GraphQLQuery,
+            GraphQLVariables = GraphQLVariables,
             PreRequestScript = PreRequestScript,
             PostResponseScript = PostResponseScript,
             Auth = Auth?.Clone() ?? new() { Type = AuthType.Inherit },
@@ -199,6 +210,8 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Body = o.Body;
         BodyType = o.BodyType;
         RawLanguage = o.RawLanguage;
+        GraphQLQuery = o.GraphQLQuery;
+        GraphQLVariables = o.GraphQLVariables;
         UrlEncodedFields = o.UrlEncodedFields;
         FormDataFields = o.FormDataFields;
         Auth = o.Auth;

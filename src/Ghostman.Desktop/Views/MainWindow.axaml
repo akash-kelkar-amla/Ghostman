@@ -647,11 +647,11 @@
                                                   AutomationProperties.Name="Raw body language"/>
                                         <Button Name="BeautifyButton" Content="Beautify"
                                                 Command="{Binding Editor.BeautifyCommand}"
-                                                IsVisible="{Binding Editor.IsRawBody}"
+                                                IsVisible="{Binding Editor.ShowBeautify}"
                                                 AutomationProperties.Name="Beautify body"/>
                                         <TextBlock Name="BeautifyMessage" Text="{Binding Editor.BeautifyMessage}"
                                                    Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
-                                                   IsVisible="{Binding Editor.IsRawBody}"/>
+                                                   IsVisible="{Binding Editor.ShowBeautify}"/>
                                     </StackPanel>
                                     <Panel>
                                         <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4"
@@ -672,6 +672,27 @@
                                                             Kind="FormData"
                                                             AddText="+ Add field"
                                                             IsVisible="{Binding Editor.IsFormDataBody}"/>
+                                        <Grid Name="GraphQLPanel" ColumnDefinitions="2*,8,*" IsVisible="{Binding Editor.IsGraphQLBody}">
+                                            <DockPanel Grid.Column="0">
+                                                <TextBlock DockPanel.Dock="Top" Classes="caption" Text="QUERY" Margin="0,0,0,4"/>
+                                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                                                    <views:CodeEditor Name="GraphQLQueryBox"
+                                                                      AutomationProperties.Name="GraphQL query"
+                                                                      TextBinding="{Binding Editor.GraphQLQuery}"
+                                                                      EnableVariableCompletion="True"/>
+                                                </Border>
+                                            </DockPanel>
+                                            <DockPanel Grid.Column="2">
+                                                <TextBlock DockPanel.Dock="Top" Classes="caption" Text="GRAPHQL VARIABLES" Margin="0,0,0,4"/>
+                                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                                                    <views:CodeEditor Name="GraphQLVariablesBox"
+                                                                      AutomationProperties.Name="GraphQL variables"
+                                                                      TextBinding="{Binding Editor.GraphQLVariables}"
+                                                                      ColouredText="{Binding Editor.GraphQLVariablesColoured}"
+                                                                      EnableVariableCompletion="True"/>
+                                                </Border>
+                                            </DockPanel>
+                                        </Grid>
                                     </Panel>
                                 </DockPanel>
                             </ScrollViewer>

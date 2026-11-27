@@ -353,12 +353,31 @@ public class BodyTypesTests : IDisposable
     }
 
     [Fact]
-    public void Postman_binary_and_graphql_bodies_are_still_reported_as_skipped()
+    public void Postman_binary_bodies_are_still_reported_as_skipped()
     {
-        var json = """{ "info": { "name": "x" }, "item": [ { "name": "g", "request": { "method": "POST", "url": "http://a", "body": { "mode": "graphql" } } } ] }""";
+        var json = """{ "info": { "name": "x" }, "item": [ { "name": "g", "request": { "method": "POST", "url": "http://a", "body": { "mode": "file" } } } ] }""";
 
         var result = PostmanImporter.Import(json);
 
-        Assert.Contains(result.Warnings, w => w.Contains("binary-file or graphql"));
+        Assert.Contains(result.Warnings, w => w.Contains("binary-file"));
+    }
+
+    [Fact]
+    public void Postman_graphql_import_and_export_round_trip()
+    {
+        var json = """{ "info": { "name": "x" }, "item": [ { "name": "g", "request": { "method": "POST", "url": "http://a", "body": { "mode": "graphql", "graphql": { "query": "{ user { id } }", "variables": "{\"id\":1}" } } } } ] }""";
+
+        var imported = PostmanImporter.Import(json);
+        Assert.Empty(imported.Warnings);
+        var req = imported.Collection.Requests.Single();
+        Assert.Equal(BodyType.GraphQL, req.BodyType);
+        Assert.Equal("{ user { id } }", req.GraphQLQuery);
+        Assert.Equal("{\"id\":1}", req.GraphQLVariables);
+
+        using var doc = System.Text.Json.JsonDocument.Parse(PostmanExporter.Export(imported.Collection));
+        var body = doc.RootElement.GetProperty("item")[0].GetProperty("request").GetProperty("body");
+        Assert.Equal("graphql", body.GetProperty("mode").GetString());
+        Assert.Equal("{ user { id } }", body.GetProperty("graphql").GetProperty("query").GetString());
+        Assert.Equal("{\"id\":1}", body.GetProperty("graphql").GetProperty("variables").GetString());
     }
 }
