@@ -134,6 +134,15 @@ public static class PostmanExporter
                 w.WriteEndObject();
                 w.WriteEndObject();
                 break;
+            case BodyType.GraphQL when !string.IsNullOrEmpty(r.GraphQLQuery) || !string.IsNullOrEmpty(r.GraphQLVariables):
+                w.WriteStartObject("body");
+                w.WriteString("mode", "graphql");
+                w.WriteStartObject("graphql");
+                w.WriteString("query", r.GraphQLQuery ?? "");
+                w.WriteString("variables", r.GraphQLVariables ?? "");
+                w.WriteEndObject();
+                w.WriteEndObject();
+                break;
         }
     }
 

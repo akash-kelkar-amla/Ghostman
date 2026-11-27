@@ -7,4 +7,4 @@ namespace Ghostman.Core.Models;
 /// which only has a raw <c>Body</c> string, keeps working unchanged.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum BodyType { Raw, UrlEncoded, FormData }
+public enum BodyType { Raw, UrlEncoded, FormData, GraphQL }

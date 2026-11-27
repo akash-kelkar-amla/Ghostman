@@ -852,10 +852,10 @@
                                           Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
                                           ToolTip="Language of the raw body; sets its Content-Type. Auto picks JSON or text from the content."/>
                                 <Button x:Name="BeautifyButton" Content="Beautify" Margin="6,0,0,0" Command="{Binding Editor.BeautifyCommand}"
-                                        Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"
+                                        Visibility="{Binding Editor.ShowBeautify, Converter={StaticResource BoolToVisibility}}"
                                         ToolTip="Indent the body (JSON or XML). {{variables}} are kept."/>
                                 <TextBlock x:Name="BeautifyMessage" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
-                                           Text="{Binding Editor.BeautifyMessage}" Visibility="{Binding Editor.IsRawBody, Converter={StaticResource BoolToVisibility}}"/>
+                                           Text="{Binding Editor.BeautifyMessage}" Visibility="{Binding Editor.ShowBeautify, Converter={StaticResource BoolToVisibility}}"/>
                             </StackPanel>
                         <Grid>
                             <views:CodeEditor x:Name="RawBodyBox"
@@ -893,6 +893,30 @@
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
+                            <Grid x:Name="GraphQLPanel" Visibility="{Binding Editor.IsGraphQLBody, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <DockPanel Grid.Column="0">
+                                    <TextBlock DockPanel.Dock="Top" Text="QUERY" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4"/>
+                                    <views:CodeEditor x:Name="GraphQLQueryBox"
+                                                      MinHeight="80"
+                                                      EnableVariableCompletion="True"
+                                                      AutomationProperties.Name="GraphQL query"
+                                                      mvvm:AvalonEditBehavior.Text="{Binding Editor.GraphQLQuery}"/>
+                                </DockPanel>
+                                <DockPanel Grid.Column="2">
+                                    <TextBlock DockPanel.Dock="Top" Text="GRAPHQL VARIABLES" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4"/>
+                                    <views:CodeEditor x:Name="GraphQLVariablesBox"
+                                                      MinHeight="80"
+                                                      EnableVariableCompletion="True"
+                                                      AutomationProperties.Name="GraphQL variables"
+                                                      mvvm:AvalonEditBehavior.Text="{Binding Editor.GraphQLVariables}"
+                                                      mvvm:AvalonEditBehavior.ColouredText="{Binding Editor.GraphQLVariablesColoured}"/>
+                                </DockPanel>
+                            </Grid>
                         </Grid>
                     </DockPanel>
                     </ScrollViewer>

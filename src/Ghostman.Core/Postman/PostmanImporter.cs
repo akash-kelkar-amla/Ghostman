@@ -175,7 +175,13 @@ public static class PostmanImporter
                             def.FormDataFields.Add(new FormField { Key = key, IsFile = isFile, Enabled = !Bool(f, "disabled"), Value = value, Description = desc });
                     }
                 break;
-            default:   // binary file, graphql
+            case "graphql":
+                var gql = Prop(b, "graphql");
+                def.BodyType = BodyType.GraphQL;
+                def.GraphQLQuery = Str(gql, "query");
+                def.GraphQLVariables = Str(gql, "variables");
+                break;
+            default:   // binary file
                 skipped.Bodies++;
                 break;
         }

@@ -148,6 +148,7 @@ public static partial class RequestBuilder
         {
             BodyType.UrlEncoded => UrlEncoded(r, env),
             BodyType.FormData => FormData(r, env),
+            BodyType.GraphQL => GraphQL(r, env),
             _ => Raw(r, env),
         };
 
@@ -176,6 +177,37 @@ public static partial class RequestBuilder
         if (r.Body == "") return null;
         var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
         SetContentType(content, r.RawLanguage.ContentType(r.Body));
+        return content;
+    }
+
+    static HttpContent? GraphQL(RequestDef r, EnvironmentSet? env)
+    {
+        var query = Resolve(r.GraphQLQuery ?? "", env);
+        var varsText = Resolve(r.GraphQLVariables ?? "", env);
+        if (string.IsNullOrWhiteSpace(query) && string.IsNullOrWhiteSpace(varsText)) return null;
+
+        using var ms = new MemoryStream();
+        using (var w = new System.Text.Json.Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("query", query);
+            if (!string.IsNullOrWhiteSpace(varsText))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(varsText);
+                    w.WritePropertyName("variables");
+                    doc.RootElement.WriteTo(w);
+                }
+                catch (System.Text.Json.JsonException ex)
+                {
+                    throw new InvalidOperationException("GraphQL variables must be valid JSON.", ex);
+                }
+            }
+            w.WriteEndObject();
+        }
+        var content = new StringContent(Encoding.UTF8.GetString(ms.ToArray()), Encoding.UTF8);
+        SetContentType(content, "application/json");
         return content;
     }
 

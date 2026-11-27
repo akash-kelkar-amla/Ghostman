@@ -51,6 +51,7 @@ public partial class RequestEditorViewModel : ObservableObject
     {
         BodyType.UrlEncoded => UrlEncodedFields.Any(HasKey),
         BodyType.FormData => FormDataFields.Any(HasKey),
+        BodyType.GraphQL => !string.IsNullOrWhiteSpace(GraphQLQuery) || !string.IsNullOrWhiteSpace(GraphQLVariables),
         _ => !string.IsNullOrWhiteSpace(Body),
     };
     static bool HasKey(KeyValue row) => row.Key != "";
@@ -101,6 +102,7 @@ public partial class RequestEditorViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(BodyColoured));
         OnPropertyChanged(nameof(UseColouredBody));
+        OnPropertyChanged(nameof(GraphQLVariablesColoured));
     }
     public ObservableCollection<KeyValue> Params => Request.Params;
 
@@ -292,6 +294,8 @@ public partial class RequestEditorViewModel : ObservableObject
             OnPropertyChanged(nameof(IsRawBody));
             OnPropertyChanged(nameof(IsUrlEncodedBody));
             OnPropertyChanged(nameof(IsFormDataBody));
+            OnPropertyChanged(nameof(IsGraphQLBody));
+            OnPropertyChanged(nameof(ShowBeautify));
             OnPropertyChanged(nameof(HasBody));
         }
     }
@@ -300,6 +304,25 @@ public partial class RequestEditorViewModel : ObservableObject
     public bool IsRawBody => BodyType == BodyType.Raw;
     public bool IsUrlEncodedBody => BodyType == BodyType.UrlEncoded;
     public bool IsFormDataBody => BodyType == BodyType.FormData;
+    public bool IsGraphQLBody => BodyType == BodyType.GraphQL;
+    public bool ShowBeautify => IsRawBody || IsGraphQLBody;
+
+    public string GraphQLQuery
+    {
+        get => Request.GraphQLQuery ?? "";
+        set { if (GraphQLQuery == value) return; Request.GraphQLQuery = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasBody)); }
+    }
+
+    public string GraphQLVariables
+    {
+        get => Request.GraphQLVariables ?? "";
+        set { if (GraphQLVariables == value) return; Request.GraphQLVariables = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasBody)); OnPropertyChanged(nameof(GraphQLVariablesColoured)); BeautifyMessage = ""; }
+    }
+
+    public ColouredText? GraphQLVariablesColoured =>
+        BodyHighlighter.Tokenize(GraphQLVariables, RawLanguage.Json) is { Count: > 0 } tokens
+            ? new(GraphQLVariables, VariableScanner.Flag(tokens, GraphQLVariables, IsKnownVariable ?? (_ => true)))
+            : null;
 
     public ObservableCollection<KeyValue> UrlEncodedFields => Request.UrlEncodedFields;
     public ObservableCollection<FormField> FormDataFields => Request.FormDataFields;
@@ -334,9 +357,16 @@ public partial class RequestEditorViewModel : ObservableObject
 
     void Beautify()
     {
-        var result = BodyBeautifier.Beautify(Body, RawLanguage, BeautifyIndent?.Invoke() ?? 2);
-        if (result.Text != Body) Body = result.Text;
-        BeautifyMessage = result.Message;
+        if (IsGraphQLBody)
+        {
+            var result = BodyBeautifier.Beautify(GraphQLVariables, RawLanguage.Json, BeautifyIndent?.Invoke() ?? 2);
+            if (result.Text != GraphQLVariables) GraphQLVariables = result.Text;
+            BeautifyMessage = result.Message;
+            return;
+        }
+        var raw = BodyBeautifier.Beautify(Body, RawLanguage, BeautifyIndent?.Invoke() ?? 2);
+        if (raw.Text != Body) Body = raw.Text;
+        BeautifyMessage = raw.Message;
     }
 
     /// <summary>
