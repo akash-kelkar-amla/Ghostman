@@ -293,6 +293,13 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement { DataContext: var tab } && tab == TabStrip.SelectedItem) TabStrip_ShowSelected(sender, e);
     }
 
+    // Show the open-tabs drop-down only when tabs spill past the viewable strip.
+    void TabStripScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (sender is ScrollViewer sv)
+            TabListButton.Visibility = sv.ExtentWidth > sv.ViewportWidth + 0.5 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         vm.Collections.OnSelectionChanged(e.NewValue);
 

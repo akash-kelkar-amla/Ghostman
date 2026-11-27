@@ -421,6 +421,8 @@ public class CollectionsTreeTests
         Assert.True(folderItem.IsEnabled);
         var subHeaders = folderItem.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Equal(["Frontend API", "Backend API"], subHeaders);
+        Assert.IsType<Separator>(flyout.Items[^2]);
+        Assert.Equal("Import...", ((MenuItem)flyout.Items[^1]!).Header);
 
         window.Close();
     }

@@ -294,7 +294,33 @@
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
     </Style>
 
+    <Style Selector="Separator">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Margin" Value="4,3"/>
+        <Setter Property="Background" Value="{DynamicResource ThumbBrush}"/>
+    </Style>
+
     <Style Selector="GridSplitter">
-        <Setter Property="Background" Value="{DynamicResource BorderBrushX}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="Transparent">
+                    <Border Name="Line" Background="{DynamicResource ThumbBrush}"/>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Rows] /template/ Border#Line">
+        <Setter Property="Height" Value="2"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Columns] /template/ Border#Line">
+        <Setter Property="Width" Value="2"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="GridSplitter:pointerover /template/ Border#Line">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
     </Style>
 </Styles>

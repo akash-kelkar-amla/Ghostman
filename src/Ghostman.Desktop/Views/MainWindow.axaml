@@ -272,14 +272,8 @@
                                            Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                            Text="{Binding Collections.MatchCount, StringFormat='{}{0} matching request(s)'}"
                                            IsVisible="{Binding Collections.IsFiltering}"/>
-                                <!-- Bottom controls: Import and Notice -->
+                                <!-- Bottom controls: Notice -->
                                 <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,6,0,0">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Button Name="ImportButton" Classes="quiet"
-                                                Command="{Binding Collections.ImportCommand}"
-                                                ToolTip.Tip="Import a collection (v2.0/v2.1 JSON)"
-                                                AutomationProperties.Name="Import collection"><StackPanel Orientation="Horizontal" Spacing="6"><views:Icon Data="{StaticResource ImportIcon}"/><TextBlock Text="Import..." VerticalAlignment="Center"/></StackPanel></Button>
-                                    </StackPanel>
                                     <TextBlock Name="CollectionsNotice" Text="{Binding Collections.Notice}"
                                                Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11"
                                                IsVisible="{Binding Collections.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -402,6 +396,8 @@
                                 <MenuItem Name="NewFolderMenuItem" Header="Folder in..."/>
                                 <MenuItem Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
                                 <MenuItem Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}"/>
+                                <Separator/>
+                                <MenuItem Name="ImportButton" Header="Import..." Command="{Binding Collections.ImportCommand}" ToolTip.Tip="Import a collection (v2.0/v2.1 JSON)"/>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -409,15 +405,15 @@
             </DockPanel>
         </Border>
 
-        <GridSplitter Name="SidebarSplitter" Grid.Column="1" Width="5" Background="Transparent" ResizeDirection="Columns"/>
+        <GridSplitter Name="SidebarSplitter" Grid.Column="1" Width="8" ResizeDirection="Columns" ToolTip.Tip="Drag to resize the sidebar"/>
 
         <!-- Workspace: top bar, then request and response, stacked or side by side (ADR 0039). -->
         <DockPanel Grid.Column="2" Margin="12">
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="0,0,0,8">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                 <!-- Tabs on one line: with too many to fit the strip scrolls (the selected tab is brought into view)
                      and + stays right after the last visible tab; the drop-down lists every tab. -->
                 <DockPanel Name="TabsRegion">
-                    <Button Name="TabListButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
+                    <Button Name="TabListButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0" IsVisible="False"
                             ToolTip.Tip="Open tabs" AutomationProperties.Name="Open tabs"><views:Icon Data="{StaticResource ChevronDownIcon}"/>
                         <!-- Entries are made when it opens (MainWindow.TabList): one per open tab. -->
                         <Button.Flyout><MenuFlyout/></Button.Flyout>
@@ -449,32 +445,39 @@
                         </ListBox>
                     </DockPanel>
                 </DockPanel>
-                <!-- The theme is chosen in Settings > Appearance, as in WPF; the bar keeps only the layout toggle and Settings. -->
-                <Button Name="ToggleLayoutButton" Grid.Column="1" Classes="quiet" Margin="8,0,0,0"
-                        Command="{Binding TogglePaneLayoutCommand}"
-                        AutomationProperties.Name="Toggle layout" ToolTip.Tip="{Binding PaneLayoutToggleTooltip}">
-                    <Panel>
-                        <views:Icon Data="{StaticResource SideBySideIcon}" IsVisible="{Binding !IsSideBySide}"/>
-                        <views:Icon Data="{StaticResource StackedIcon}" IsVisible="{Binding IsSideBySide}"/>
-                    </Panel>
-                </Button>
-                <!-- The open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
-                <Button Name="AccountButton" Grid.Column="2" Classes="quiet" Margin="4,0,0,0"
-                        IsVisible="{Binding Account, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        AutomationProperties.Name="Account" ToolTip.Tip="{Binding Account.Current}">
-                    <views:Icon Data="{StaticResource UserIcon}"/>
-                    <Button.Flyout><MenuFlyout/></Button.Flyout>
-                </Button>
-                <Button Name="SignInButton" Grid.Column="3" Content="Sign in" Margin="4,0,0,0"
-                        Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding Sharing.ShowSignIn}"/>
-                <Button Name="SettingsButton" Grid.Column="4" Classes="quiet" Margin="4,0,0,0"
-                        Command="{Binding SettingsCommand}"
-                        AutomationProperties.Name="Settings" ToolTip.Tip="Settings: requests, editor, security, appearance"><views:Icon Data="{StaticResource GearIcon}"/></Button>
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                        BorderThickness="1" CornerRadius="6" Padding="3,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Name="ToggleLayoutButton" Classes="quiet"
+                                Command="{Binding TogglePaneLayoutCommand}"
+                                AutomationProperties.Name="Toggle layout" ToolTip.Tip="{Binding PaneLayoutToggleTooltip}">
+                            <Panel>
+                                <views:Icon Data="{StaticResource SideBySideIcon}" IsVisible="{Binding !IsSideBySide}"/>
+                                <views:Icon Data="{StaticResource StackedIcon}" IsVisible="{Binding IsSideBySide}"/>
+                            </Panel>
+                        </Button>
+                        <!-- The open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
+                        <Button Name="AccountButton" Classes="quiet"
+                                IsVisible="{Binding Account, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                AutomationProperties.Name="Account" ToolTip.Tip="{Binding Account.Current}">
+                            <views:Icon Data="{StaticResource UserIcon}"/>
+                            <Button.Flyout><MenuFlyout/></Button.Flyout>
+                        </Button>
+                        <Button Name="SignInButton" Classes="quiet" Content="Sign in" Padding="6,2"
+                                Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"
+                                Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding Sharing.ShowSignIn}"/>
+                        <Button Name="SettingsButton" Classes="quiet"
+                                Command="{Binding SettingsCommand}"
+                                AutomationProperties.Name="Settings" ToolTip.Tip="Settings: requests, editor, security, appearance"><views:Icon Data="{StaticResource GearIcon}"/></Button>
+                    </StackPanel>
+                </Border>
             </Grid>
 
             <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
                 <!-- Request -->
-                <DockPanel Name="RequestPane" Grid.Row="0" Grid.Column="0">
+                <Border Name="RequestPane" Grid.Row="0" Grid.Column="0"
+                        BorderBrush="{DynamicResource ThumbBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
+                <DockPanel>
                     <!-- A teammate's change pulled into this request since the user last looked (#65): shown until dismissed. -->
                     <Border Name="ChangedByBar" DockPanel.Dock="Top" DataContext="{Binding Tabs.Selected}" x:DataType="vm:RequestTabViewModel"
                             Margin="0,0,0,6" Padding="8,4" CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}"
@@ -707,11 +710,14 @@
                         </TabItem>
                     </TabControl>
                 </DockPanel>
+                </Border>
 
-                <GridSplitter Name="ResponseSplitter" Grid.Row="1" Grid.Column="0" Height="8" Background="Transparent" ResizeDirection="Rows"/>
+                <GridSplitter Name="ResponseSplitter" Grid.Row="1" Grid.Column="0" Height="8" ResizeDirection="Rows" ToolTip.Tip="Drag to resize the response pane"/>
 
                 <!-- Response section: status line + actions header + tabs -->
-                <DockPanel Name="ResponsePane" Grid.Row="2" Grid.Column="0">
+                <Border Name="ResponsePane" Grid.Row="2" Grid.Column="0"
+                        BorderBrush="{DynamicResource ThumbBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
+                <DockPanel>
                     <!-- Status line & Saved response tools -->
                     <DockPanel DockPanel.Dock="Top" Margin="0,4,0,4">
                         <!-- Right side tools: Export, Save, and (if saved response is selected) Rename and Delete -->
@@ -959,6 +965,7 @@
                         </TabItem>
                     </TabControl>
                 </DockPanel>
+                </Border>
             </Grid>
         </DockPanel>
     </Grid>

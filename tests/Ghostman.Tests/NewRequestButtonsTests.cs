@@ -47,7 +47,8 @@ public class NewRequestButtonsTests
             var row = ((TabControl)((Grid)button.Parent).Children[0]).Items.Cast<TabItem>().Select(t => (string)t.Header);
             Assert.Equal(["Collections", "History"], row);   // it sits on that tab row
             Assert.True(menu.IsOpen);
-            Assert.Equal(["Request", "Folder in", "Collection", "Environment"], menu.Items.OfType<MenuItem>().Select(m => (string)m.Header));
+            Assert.Equal(["Request", "Folder in", "Collection", "Environment", "Import..."], menu.Items.OfType<MenuItem>().Select(m => (string)m.Header));
+            Assert.IsType<Separator>(menu.Items[^2]);
             Assert.False(Item(menu, "Folder in").IsEnabled);   // no collection yet: nothing to add a folder to
 
             Item(menu, "Request").Command.Execute(null);

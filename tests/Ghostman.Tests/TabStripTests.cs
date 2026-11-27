@@ -39,9 +39,11 @@ public class TabStripTests
         var plus = (Button)w.FindName("NewTabButton");
         var list = (Button)w.FindName("TabListButton");
         var oneLine = strip.ActualHeight;
+        Assert.Equal(Visibility.Collapsed, list.Visibility);
 
         OpenMany(w, vm);
 
+        Assert.Equal(Visibility.Visible, list.Visibility);
         Assert.Equal(oneLine, strip.ActualHeight);
         double Left(FrameworkElement e) => e.TranslatePoint(new Point(0, 0), w).X;
         Assert.True(Left(plus) + plus.ActualWidth <= Left(list), "the + is pushed off the row");

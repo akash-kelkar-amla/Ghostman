@@ -333,7 +333,28 @@
     </Style>
 
     <Style TargetType="GridSplitter">
-        <Setter Property="Background" Value="{DynamicResource BorderBrushX}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="Transparent">
+                        <Border x:Name="Line" Background="{DynamicResource ThumbBrush}"
+                                Height="2" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ResizeDirection" Value="Columns">
+                            <Setter TargetName="Line" Property="Height" Value="NaN"/>
+                            <Setter TargetName="Line" Property="Width" Value="2"/>
+                            <Setter TargetName="Line" Property="HorizontalAlignment" Value="Center"/>
+                            <Setter TargetName="Line" Property="VerticalAlignment" Value="Stretch"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Line" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ComboBox (read-only pick lists only; none of the app's boxes are editable) -->
@@ -612,7 +633,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">
-                    <Border Height="1" Margin="4,3" Background="{DynamicResource BorderBrushX}"/>
+                    <Border Height="1" Margin="4,3" Background="{DynamicResource ThumbBrush}"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

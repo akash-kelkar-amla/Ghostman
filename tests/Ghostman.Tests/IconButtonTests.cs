@@ -19,7 +19,7 @@ public class IconButtonTests
     [Fact]
     public void Text_buttons_in_the_main_window_now_show_icons_with_a_tooltip() => UiHarness.InWindow((window, _) =>
     {
-        foreach (var name in new[] { "SaveButton", "SaveAsButton", "ImportButton", "CopyButton", "ExportResponseButton" })
+        foreach (var name in new[] { "SaveButton", "SaveAsButton", "CopyButton", "ExportResponseButton" })
         {
             var button = (Button)window.FindName(name);
             Assert.Equal(window.FindResource("IconButton"), button.Style);

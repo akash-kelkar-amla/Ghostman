@@ -152,12 +152,20 @@ public class TabStripTests
     }
 
     [AvaloniaFact]
-    public void Open_tabs_drop_down_lists_every_tab_and_switches_to_the_one_picked()
+    public void Open_tabs_drop_down_is_hidden_when_tabs_fit_and_lists_every_tab_when_overflowing()
     {
         var (window, vm, _) = Shown();
-        vm.Tabs.NewCommand.Execute(null);
-        var first = vm.Tabs.Items[0];
         var button = window.FindControl<Button>("TabListButton")!;
+        Assert.False(button.IsVisible);
+
+        for (var i = 0; i < 20; i++) vm.Tabs.NewCommand.Execute(null);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(button.IsVisible);
+
+        var first = vm.Tabs.Items[0];
+        first.Editor.Method = "POST";
+        first.Editor.Name = "Customer Create";
         var flyout = (MenuFlyout)button.Flyout!;
         flyout.ShowAt(button);
         window.UpdateLayout();
@@ -166,7 +174,10 @@ public class TabStripTests
         // What the popup shows, not just the flyout's list: filled only on opening, the first show stayed blank.
         var entries = window.GetVisualDescendants().OfType<MenuFlyoutPresenter>().Single()
             .GetVisualDescendants().OfType<MenuItem>().ToArray();
-        Assert.Equal(vm.Tabs.Items.Select(t => t.FullTitle), entries.Select(e => (string)e.Header!));
+        Assert.Equal(vm.Tabs.Items.Select(t => t.Title), entries.Select(e => string.Concat(((TextBlock)e.Header!).Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text))));
+        var postRun = ((TextBlock)entries[0].Header!).Inlines!.OfType<Avalonia.Controls.Documents.Run>().First();
+        Assert.Equal("POST", postRun.Text);
+        Assert.Equal(MethodBrush.Instance.Convert("POST", typeof(Avalonia.Media.IBrush), null, System.Globalization.CultureInfo.InvariantCulture), postRun.Foreground);
         entries[0].Command!.Execute(entries[0].CommandParameter);
         Assert.Same(first, vm.Tabs.Selected);
         flyout.Hide();

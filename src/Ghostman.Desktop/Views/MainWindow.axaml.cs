@@ -116,7 +116,21 @@ public partial class MainWindow : Window
 
         // One scrolling line: keep the whole selected tab in view when the selection changes, when the strip's width
         // changes, and when the selected tab itself grows (a new tab's title fills in as its URL is typed, #184).
-        void ShowSelectedTab() => Dispatcher.UIThread.Post(() => { if (TabStrip.SelectedItem is { } tab) TabStrip.ScrollIntoView(tab); });
+        void UpdateTabListVisibility()
+        {
+            if (TabStrip.Scroll is ScrollViewer sv)
+                TabListButton.IsVisible = sv.Extent.Width > sv.Viewport.Width + 0.5;
+        }
+        void ShowSelectedTab() => Dispatcher.UIThread.Post(() =>
+        {
+            if (TabStrip.SelectedItem is { } tab) TabStrip.ScrollIntoView(tab);
+            UpdateTabListVisibility();
+        });
+        TabStrip.TemplateApplied += (_, e) =>
+        {
+            if (e.NameScope.Find<ScrollViewer>("PART_ScrollViewer") is { } sv)
+                sv.ScrollChanged += (_, _) => UpdateTabListVisibility();
+        };
         TabStrip.SelectionChanged += (_, _) => ShowSelectedTab();
         TabStrip.SizeChanged += (_, _) => ShowSelectedTab();
         TabStrip.ContainerPrepared += (_, e) =>
@@ -158,9 +172,20 @@ public partial class MainWindow : Window
         finally { answered.SetResult(); }
     }
 
-    /// <summary>The open-tabs drop-down: every tab by its full title; picking one selects it.</summary>
-    internal MenuItem[] TabList() =>
-        vm.Tabs.Items.Select(tab => new MenuItem { Header = tab.FullTitle, Command = vm.Tabs.SelectCommand, CommandParameter = tab }).ToArray();
+    /// <summary>The open-tabs drop-down: every tab with its coloured HTTP verb; picking one selects it.</summary>
+    internal MenuItem[] TabList() => vm.Tabs.Items.Select(tab =>
+    {
+        var badge = new Avalonia.Controls.Documents.Run(tab.Badge) { FontWeight = Avalonia.Media.FontWeight.Bold, FontSize = 11 };
+        if (MethodBrush.Instance.Convert(tab.Badge, typeof(Avalonia.Media.IBrush), null, System.Globalization.CultureInfo.InvariantCulture) is Avalonia.Media.IBrush brush)
+            badge.Foreground = brush;
+        var header = new TextBlock { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        header.Inlines!.Add(badge);
+        header.Inlines.Add(new Avalonia.Controls.Documents.Run(" "));
+        header.Inlines.Add(new Avalonia.Controls.Documents.Run(tab.Label));
+        var item = new MenuItem { Header = header, Command = vm.Tabs.SelectCommand, CommandParameter = tab };
+        ToolTip.SetTip(item, tab.FullTitle);
+        return item;
+    }).ToArray();
 
     // Right-click a tab: the WPF tab menu, acting on the tab that was clicked (its container's DataContext).
     ContextMenu TabMenu(Control container)
