@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -20,7 +21,7 @@ public partial class MainViewModel : ObservableObject
     readonly RequestExecutor executor;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null)
     {
         Account = account;
         this.store = store;
@@ -40,6 +41,7 @@ public partial class MainViewModel : ObservableObject
         }
         Cookies = new(executor.Cookies);
         Updates = new(data.Settings, updateChecker);
+        Gemini = new(data.Settings, () => Tabs.Selected, geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
         CodeCommand = new(() =>
@@ -109,6 +111,8 @@ public partial class MainViewModel : ObservableObject
     public AccountViewModel? Account { get; }
     public CookiesViewModel Cookies { get; }
     public UpdatesViewModel Updates { get; }
+    public GeminiViewModel Gemini { get; }
+    public static IReadOnlyList<string> GeminiModels => GeminiClient.SupportedModels;
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;

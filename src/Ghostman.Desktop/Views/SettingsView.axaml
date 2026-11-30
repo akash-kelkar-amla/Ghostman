@@ -218,5 +218,37 @@
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
+
+        <TabItem Name="GeminiCategory" Header="Gemini AI">
+            <ScrollViewer>
+                <StackPanel Margin="0,0,18,0">
+                    <TextBlock Classes="page" Text="Gemini AI"/>
+
+                    <TextBlock Classes="section" Text="Model"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="GeminiModelSettingsPicker" DockPanel.Dock="Right" Width="185" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:MainViewModel.GeminiModels}" SelectedItem="{Binding Gemini.SelectedModel}"
+                                      AutomationProperties.Name="Gemini model"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Default model"/>
+                                <TextBlock Classes="help" Text="Gemini model used to explain responses, generate Post-response tests, and build requests from prompts."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Authentication"/>
+                    <Border Classes="row">
+                        <StackPanel>
+                            <TextBlock Classes="name" Text="Gemini API key"/>
+                            <TextBlock Classes="help" Text="Stored encrypted on this device. Leave blank to use the GEMINI_API_KEY environment variable."/>
+                            <TextBox Name="GeminiApiKeyBox" Margin="0,8,0,0" PasswordChar="●"
+                                     Text="{Binding Settings.GeminiApiKey}"
+                                     AutomationProperties.Name="Gemini API key"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
     </TabControl>
 </UserControl>

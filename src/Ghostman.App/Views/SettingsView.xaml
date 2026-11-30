@@ -217,5 +217,33 @@
                 </Border>
             </StackPanel>
         </TabItem>
+
+        <TabItem x:Name="GeminiCategory" Header="Gemini AI" Tag="&#xE945;">
+            <StackPanel>
+                <TextBlock Text="Gemini AI" Style="{StaticResource PageTitle}"/>
+
+                <TextBlock Text="Model" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox x:Name="GeminiModelSettingsPicker" DockPanel.Dock="Right" Width="185" VerticalAlignment="Center" AutomationProperties.Name="Gemini model"
+                                  ItemsSource="{x:Static vm:MainViewModel.GeminiModels}" SelectedItem="{Binding Gemini.SelectedModel}"/>
+                        <StackPanel>
+                            <TextBlock Text="Default model" Style="{StaticResource RowName}"/>
+                            <TextBlock Text="Gemini model used to explain responses, generate Post-response tests, and build requests from prompts." Style="{StaticResource RowHelp}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <TextBlock Text="Authentication" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource RowRule}">
+                    <StackPanel Margin="0,12,0,0">
+                        <TextBlock Text="Gemini API key" Style="{StaticResource RowName}"/>
+                        <TextBlock Text="Stored encrypted on this device. Leave blank to use the GEMINI_API_KEY environment variable." Style="{StaticResource RowHelp}"/>
+                        <TextBox x:Name="GeminiApiKeyBox" Margin="0,8,0,0" AutomationProperties.Name="Gemini API key"
+                                 Text="{Binding Settings.GeminiApiKey, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </TabItem>
     </TabControl>
 </UserControl>

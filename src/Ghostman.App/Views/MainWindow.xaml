@@ -1218,6 +1218,55 @@
                         </ListBox>
                     </Grid>
                 </TabItem>
+                <TabItem x:Name="GeminiTab" Header="Gemini">
+                    <DockPanel Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <ComboBox x:Name="GeminiModelPicker" Width="165" Margin="0,0,6,0"
+                                              ItemsSource="{Binding Gemini.Models}"
+                                              SelectedItem="{Binding Gemini.SelectedModel}"
+                                              IsEnabled="{Binding Gemini.IsNotBusy}"
+                                              AutomationProperties.Name="Gemini model"/>
+                                    <Button x:Name="GeminiCopyButton" Content="Copy" Margin="0,0,6,0"
+                                            Command="{Binding Gemini.CopyResultCommand}"
+                                            IsEnabled="{Binding Gemini.HasResult}"/>
+                                    <Button x:Name="GeminiClearButton" Content="Clear"
+                                            Command="{Binding Gemini.ClearCommand}"/>
+                                </StackPanel>
+                                <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                                           Text="{Binding Gemini.StatusText}"/>
+                            </DockPanel>
+                            <TextBox x:Name="GeminiPromptBox" Height="56" AcceptsReturn="True" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                     Text="{Binding Gemini.Prompt, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding Gemini.IsNotBusy}"
+                                     AutomationProperties.Name="Gemini prompt"
+                                     ToolTip="Optional question about the response, or describe an HTTP request to build"/>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button x:Name="GeminiExplainButton" Content="Explain response" Margin="0,0,6,0"
+                                        Command="{Binding Gemini.ExplainResponseCommand}"
+                                        IsEnabled="{Binding Gemini.IsNotBusy}"/>
+                                <Button x:Name="GeminiGenerateTestsButton" Content="Generate tests" Margin="0,0,6,0"
+                                        Command="{Binding Gemini.GenerateTestsCommand}"
+                                        IsEnabled="{Binding Gemini.IsNotBusy}"/>
+                                <Button x:Name="GeminiBuildRequestButton" Content="Build request from prompt" Margin="0,0,6,0"
+                                        Command="{Binding Gemini.BuildRequestCommand}"
+                                        IsEnabled="{Binding Gemini.IsNotBusy}"/>
+                                <Button x:Name="GeminiInsertTestsButton" Content="Insert into Post-response"
+                                        Command="{Binding Gemini.InsertTestsCommand}"
+                                        Visibility="{Binding Gemini.CanInsertTests, Converter={StaticResource BoolToVisibility}}"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="GeminiErrorText" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource FailBrush}"
+                                       Text="{Binding Gemini.ErrorMessage}"
+                                       Visibility="{Binding Gemini.HasError, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                        <TextBox x:Name="GeminiResultBox" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Top" FontFamily="{DynamicResource MonoFont}"
+                                 Text="{Binding Gemini.ResultText, Mode=OneWay}"
+                                 AutomationProperties.Name="Gemini output"/>
+                    </DockPanel>
+                </TabItem>
             </TabControl>
             </Grid>
 

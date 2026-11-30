@@ -25,4 +25,8 @@ public class RequestSettings
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>Version tag the user chose to skip in the update banner (ADR 0066).</summary>
     public string SkippedUpdateVersion { get; set; } = "";
+    /// <summary>Gemini API key for AI features; encrypted at rest by Secrets.Transform. Falls back to GEMINI_API_KEY env var when empty.</summary>
+    public string GeminiApiKey { get; set; } = "";
+    /// <summary>Gemini model used by the AI assistant.</summary>
+    public string GeminiModel { get; set; } = Ai.GeminiClient.DefaultModel;
 }
