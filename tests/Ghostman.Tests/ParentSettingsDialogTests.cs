@@ -97,14 +97,29 @@ public class ParentSettingsDialogTests
     }
 
     [Fact]
-    public void TreeMenu_OffersTheDialogForACollectionAndForAFolder() => UiHarness.InWindow((w, _) =>
+    public void TreeMenu_DoesNotOfferAuthOrScriptsMenuItems() => UiHarness.InWindow((w, _) =>
     {
         var menu = (ContextMenu)((Style)w.FindResource("PlainNode")).Setters.OfType<Setter>().Single(s => s.Property == FrameworkElement.ContextMenuProperty).Value;
 
         var headers = menu.Items.OfType<MenuItem>().Select(i => i.Header).ToList();
 
-        Assert.Contains("Auth, scripts, variables...", headers);
-        Assert.Contains("Auth and scripts...", headers);
+        Assert.DoesNotContain("Auth, scripts, variables...", headers);
+        Assert.DoesNotContain("Auth and scripts...", headers);
         Assert.DoesNotContain("Variables...", headers);
+    });
+
+    [Fact]
+    public void ClickingFolder_OpensParentSettingsTabInMainWindow() => UiHarness.InWindow((w, vm) =>
+    {
+        var col = new Collection { Name = "Shop" };
+        var folder = col.AddFolder("Admin");
+        vm.Collections.Items.Add(col);
+
+        vm.Collections.OnSelectionChanged(folder);
+        UiHarness.Pump(w);
+
+        Assert.True(vm.Tabs.Selected.IsParentSettings);
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)w.FindName("ParentSettingsTabView")).Visibility);
+        Assert.Equal(Visibility.Visible, ((FrameworkElement)w.FindName("TabStrip")).Visibility);
     });
 }

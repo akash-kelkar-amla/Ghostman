@@ -54,7 +54,6 @@ public partial class MainWindow : Window
             Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this,
             $"Delete the environment \"{env.Name}\"? This cannot be undone.", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
-        vm.ShowParentSettings = settings => new ParentSettingsDialog(settings) { Owner = this }.ShowDialog();
         vm.Sharing.DialogRequested += () => new ShareDialog(vm.Sharing) { Owner = this }.ShowDialog();
         vm.SettingsRequested += () => vm.Tabs.OpenSettings();
         vm.CodeRequested += code => new CodeDialog(code) { Owner = this }.ShowDialog();

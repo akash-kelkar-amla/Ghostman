@@ -175,8 +175,14 @@ public partial class CollectionsViewModel : ObservableObject
         Selected = node;
         switch (node)
         {
-            case Collection c: current = c; currentFolder = null; break;
-            case Folder f: current = OwnerOf(f); currentFolder = f; f.ChangedBy = null; break; // selecting it is seeing the change (#65)
+            case Collection c:
+                current = c; currentFolder = null;
+                SettingsRequested?.Invoke(c, c);
+                break;
+            case Folder f:
+                current = OwnerOf(f); currentFolder = f; f.ChangedBy = null; // selecting it is seeing the change (#65)
+                if (current != null) SettingsRequested?.Invoke(current, f);
+                break;
             case RequestDef r:
                 current = OwnerOf(r);
                 currentFolder = r.FolderId is { } id ? current?.Folders.FirstOrDefault(x => x.Id == id) : null;

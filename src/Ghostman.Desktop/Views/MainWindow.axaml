@@ -996,6 +996,9 @@
                 </Panel>
                 <views:SettingsView Name="SettingsTabView" Grid.RowSpan="3" Grid.ColumnSpan="3"
                                   IsVisible="{Binding Tabs.Selected.IsSettings}"/>
+                <Panel Grid.RowSpan="3" Grid.ColumnSpan="3" IsVisible="{Binding Tabs.Selected.IsParentSettings}">
+                    <views:ParentSettingsView Name="ParentSettingsTabView" DataContext="{Binding Tabs.Selected.ParentSettings}"/>
+                </Panel>
             </Grid>
         </DockPanel>
     </Grid>

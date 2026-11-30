@@ -223,7 +223,7 @@ public class CollectionsTreeTests
         Assert.Contains("Rename...", colHeaders);
         Assert.Contains("Duplicate", colHeaders);
         Assert.Contains("Sort requests", colHeaders);
-        Assert.Contains("Auth, scripts, variables...", colHeaders);
+        Assert.DoesNotContain("Auth, scripts, variables...", colHeaders);
         Assert.Contains("Share...", colHeaders);
         Assert.Contains("Export...", colHeaders);
         Assert.Contains("Delete", colHeaders);
@@ -235,7 +235,7 @@ public class CollectionsTreeTests
         Assert.Contains("Rename...", folderHeaders);
         Assert.Contains("Duplicate", folderHeaders);
         Assert.Contains("Move to", folderHeaders);
-        Assert.Contains("Auth and scripts...", folderHeaders);
+        Assert.DoesNotContain("Auth and scripts...", folderHeaders);
         Assert.Contains("Delete", folderHeaders);
 
         var reqMenu = window.NodeContextMenu(req);

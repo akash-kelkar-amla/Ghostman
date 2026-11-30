@@ -430,19 +430,27 @@ public partial class MainViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>Set by the view: shows the auth, scripts and variables dialog of a collection or folder and returns when it is closed.</summary>
-    public Action<ParentSettingsViewModel>? ShowParentSettings { get; set; }
-
-    // The dialog's {{variable}} and completion names are those of the collection being edited, not of the selected tab's.
-    // ponytail: a VariablesViewModel per opening stays subscribed to the environments; reuse one if that ever shows.
+    // Opens a normal tab for a collection or folder's auth, scripts and variables (ADR 0036).
+    // Changes apply live so any request send or code preview immediately uses them.
     void EditParent(Collection owner, IRequestParent parent)
     {
-        if (ShowParentSettings == null) return;
-        var settings = new ParentSettingsViewModel(parent, new VariablesViewModel(Environments, data.Globals) { Collection = owner });
-        ShowParentSettings(settings);
-        settings.Apply();
-        Sharing.SyncSoon();   // a folder's auth and scripts reach teammates right away
-        foreach (var tab in Tabs.Items) tab.Editor.RefreshParentAuthSummary();
+        Tabs.OpenParentSettings(parent, () =>
+        {
+            var settings = new ParentSettingsViewModel(parent, new VariablesViewModel(Environments, data.Globals) { Collection = owner });
+            void ApplyLive()
+            {
+                settings.Apply();
+                Sharing.SyncSoon();   // a folder's auth and scripts reach teammates right away
+                foreach (var tab in Tabs.Items) tab.Editor.RefreshParentAuthSummary();
+            }
+            settings.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(ParentSettingsViewModel.PreRequestScript) or nameof(ParentSettingsViewModel.PostResponseScript))
+                    ApplyLive();
+            };
+            settings.Auth.PropertyChanged += (_, _) => ApplyLive();
+            return settings;
+        });
     }
 
     /// <summary>The collection that stores the tab's request; null for an unsaved or history tab.</summary>

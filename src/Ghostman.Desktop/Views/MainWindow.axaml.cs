@@ -742,12 +742,6 @@ public partial class MainWindow : Window
             });
             return null;
         };
-
-        vm.ShowParentSettings = settings =>
-        {
-            var dialog = new ParentSettingsDialog(settings);
-            dialog.ShowDialog(this);
-        };
     }
 
     void UpdateSidebarNewMenu()
@@ -846,7 +840,6 @@ public partial class MainWindow : Window
                         Item("Rename...", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
                         sortMenu,
-                        Item("Auth, scripts, variables...", () => { vm.Collections.Selected = col; vm.Collections.SettingsCommand.Execute(null); }),
                         Item("Share...", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
                         Item("Export...", () => { vm.Collections.Selected = col; pendingExportCollection = col; vm.Collections.ExportCommand.Execute(col); }),
                         new Separator(),
@@ -863,7 +856,6 @@ public partial class MainWindow : Window
                         Item("Rename...", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = folder; vm.Collections.DuplicateCommand.Execute(null); }),
                         MoveToMenu(folder),
-                        Item("Auth and scripts...", () => { vm.Collections.Selected = folder; vm.Collections.SettingsCommand.Execute(null); }),
                         new Separator(),
                         Item("Delete", () => { vm.Collections.Selected = folder; vm.Collections.DeleteCommand.Execute(null); }),
                     },
