@@ -30,7 +30,7 @@ Implemented in `Ghostman.Core.Security.TokenScanner`:
   - **Hardcoded Authorization Headers**: `Authorization: Bearer <token>` or `Proxy-Authorization: Bearer <token>` containing literal tokens.
   - **PEM Private Key Blocks**: `-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----` (e.g. RSA, EC, OpenSSH, DSA, Encrypted).
   - **Sensitive Query Parameters & Params**: Parameters named `api_key`, `apikey`, `access_token`, `token`, `secret`, `client_secret`, `key`, or `auth_token` with literal values >= 8 characters.
-  - **Auth Definitions**: `AuthDef` configurations with literal `Bearer`, `ApiKey`, or `Basic` credentials.
+  - **Auth Definitions**: `AuthDef` configurations with literal `Bearer`, `ApiKey`, `Basic`, `OAuth1`, `OAuth2`, `Digest`, `Aws`, `Ntlm`, or `Hawk` credentials.
 
 ### 2. Variable References Are Protected
 Ghostman supports environment and collection variables via `{{variable_name}}` syntax.

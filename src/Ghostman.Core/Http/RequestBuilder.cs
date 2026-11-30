@@ -42,7 +42,7 @@ public static partial class RequestBuilder
             AddHeader(req, Resolve(h.Key, env), Resolve(h.Value, env));
         }
 
-        ApplyAuth(req, auth, env);
+        ApplyAuth(req, r, auth, env);
         return req;
     }
 
@@ -123,7 +123,7 @@ public static partial class RequestBuilder
         return value;
     }
 
-    static void ApplyAuth(HttpRequestMessage req, AuthDef a, EnvironmentSet? env)
+    static void ApplyAuth(HttpRequestMessage req, RequestDef r, AuthDef a, EnvironmentSet? env)
     {
         switch (a.Type)
         {
@@ -138,6 +138,16 @@ public static partial class RequestBuilder
                 req.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Resolve(a.User, env)}:{Resolve(a.Pass, env)}"))); break;
             case AuthType.ApiKey when !a.InQuery && a.KeyName != "":
                 AddHeader(req, Resolve(a.KeyName, env), Resolve(a.KeyValue, env)); break;
+            case AuthType.OAuth1:
+                AuthSigner.ApplyOAuth1(req, r, a, env); break;
+            case AuthType.OAuth2:
+                AuthSigner.ApplyOAuth2(req, a, env); break;
+            case AuthType.Digest:
+                AuthSigner.TryApplyDigest(req, a, env); break;
+            case AuthType.Aws:
+                AuthSigner.ApplyAwsSigV4(req, a, env); break;
+            case AuthType.Hawk:
+                AuthSigner.ApplyHawk(req, a, env); break;
         }
     }
 

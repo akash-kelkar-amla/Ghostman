@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Ghostman.Core.Models;
+using static Ghostman.Core.Variables.VariableResolver;
 
 namespace Ghostman.Core.Http;
 
@@ -12,6 +14,7 @@ namespace Ghostman.Core.Http;
 public class RequestExecutor
 {
     readonly Func<RequestSettings, HttpClient> clientFor;
+    readonly bool hasCustomClient;
     readonly Dictionary<(bool, bool), HttpClient> clients = new();
 
     public RequestExecutor()
@@ -22,21 +25,27 @@ public class RequestExecutor
             lock (clients)
             {
                 if (clients.TryGetValue(key, out var client)) return client;
-                var handler = new HttpClientHandler
-                {
-                    AutomaticDecompression = System.Net.DecompressionMethods.All,
-                    AllowAutoRedirect = key.FollowRedirects,
-                    CookieContainer = Cookies,
-                    UseCookies = true,
-                };
-                if (!key.VerifyTls) handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-                return clients[key] = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };   // the timeout is a token, see ExecuteAsync
+                return clients[key] = new HttpClient(CreateHandler(s, credentials: null)) { Timeout = Timeout.InfiniteTimeSpan };   // the timeout is a token, see ExecuteAsync
             }
         };
     }
 
+    HttpClientHandler CreateHandler(RequestSettings s, ICredentials? credentials)
+    {
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            AllowAutoRedirect = s.FollowRedirects,
+            CookieContainer = Cookies,
+            UseCookies = true,
+        };
+        if (credentials != null) handler.Credentials = credentials;
+        if (!s.VerifyTls) handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        return handler;
+    }
+
     /// <summary>Sends everything through <paramref name="http"/> whatever the settings say (tests); the timeout still applies.</summary>
-    public RequestExecutor(HttpClient http) => clientFor = _ => http;
+    public RequestExecutor(HttpClient http) { clientFor = _ => http; hasCustomClient = true; }
 
     /// <summary>Cookies kept from responses and sent with later requests. In memory only.</summary>
     public System.Net.CookieContainer Cookies { get; } = new();
@@ -69,6 +78,20 @@ public class RequestExecutor
             var browserOn = browserClient != null && settings.BrowserFallback;
             var viaBrowser = browserOn && IsBrowserHost(settings, host);
             using var res = await Send(message, viaBrowser);
+            if (!viaBrowser && request.Auth.Type == AuthType.Digest && !request.Auth.DigestDisableRetry && res.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                var digestHeader = FindDigestChallenge(res);
+                if (digestHeader != null)
+                {
+                    using var digestMsg = RequestBuilder.Build(request, env);
+                    if (AuthSigner.TryApplyDigest(digestMsg, request.Auth, env, digestHeader))
+                    {
+                        using var digestRes = await Send(digestMsg, false);
+                        var digestBytes = await digestRes.Content.ReadAsByteArrayAsync(limit.Token);
+                        return Result(digestRes, digestBytes, false);
+                    }
+                }
+            }
             var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
             if (viaBrowser || !BotCheck.IsChallenge(res, bytes)) return Result(res, bytes, viaBrowser);
             if (!browserOn) return Result(res, bytes, false) with { BotCheckBlocked = true }; // shown as the check page, with a notice why
@@ -93,12 +116,29 @@ public class RequestExecutor
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
         }
 
-        Task<HttpResponseMessage> Send(HttpRequestMessage message, bool viaBrowser)
+        async Task<HttpResponseMessage> Send(HttpRequestMessage message, bool viaBrowser)
         {
-            if (!viaBrowser) return clientFor(settings).SendAsync(AddDefaultHeaders(message), limit.Token);
-            message.Options.Set(SettingsOption, settings);
-            return browserClient!.SendAsync(message, limit.Token);
+            if (viaBrowser)
+            {
+                message.Options.Set(SettingsOption, settings);
+                return await browserClient!.SendAsync(message, limit.Token);
+            }
+            if (!hasCustomClient && request.Auth.Type == AuthType.Ntlm)
+            {
+                var creds = new NetworkCredential(
+                    Resolve(request.Auth.User, env),
+                    Resolve(request.Auth.Pass, env),
+                    Resolve(request.Auth.NtlmDomain, env));
+                using var ntlmClient = new HttpClient(CreateHandler(settings, creds)) { Timeout = Timeout.InfiniteTimeSpan };
+                return await ntlmClient.SendAsync(AddDefaultHeaders(message), limit.Token);
+            }
+            return await clientFor(settings).SendAsync(AddDefaultHeaders(message), limit.Token);
         }
+
+        static string? FindDigestChallenge(HttpResponseMessage res) =>
+            res.Headers.TryGetValues("WWW-Authenticate", out var values)
+                ? values.FirstOrDefault(v => v.TrimStart().StartsWith("Digest ", StringComparison.OrdinalIgnoreCase))
+                : null;
 
         // One line per header value: joining would garble values that contain commas (Set-Cookie expiry dates).
         ResponseResult Result(HttpResponseMessage res, byte[] bytes, bool viaBrowser) =>

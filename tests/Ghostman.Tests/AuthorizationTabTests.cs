@@ -7,7 +7,11 @@ namespace Ghostman.Tests;
 /// <summary>The Authorization tab shows only the selected method's fields; No Auth shows none.</summary>
 public class AuthorizationTabTests
 {
-    static readonly string[] Sections = ["BearerSection", "BasicSection", "ApiKeySection"];
+    static readonly string[] Sections =
+    [
+        "BearerSection", "BasicSection", "ApiKeySection",
+        "OAuth1Section", "OAuth2Section", "DigestSection", "AwsSection", "NtlmSection", "HawkSection"
+    ];
 
     static string[] Visible(Window w) =>
         [.. Sections.Where(n => ((FrameworkElement)UiHarness.Find(w, n)).Visibility == Visibility.Visible)];
@@ -33,6 +37,12 @@ public class AuthorizationTabTests
     [InlineData(AuthType.Bearer, new[] { "BearerSection" })]
     [InlineData(AuthType.Basic, new[] { "BasicSection" })]
     [InlineData(AuthType.ApiKey, new[] { "ApiKeySection" })]
+    [InlineData(AuthType.OAuth1, new[] { "OAuth1Section" })]
+    [InlineData(AuthType.OAuth2, new[] { "OAuth2Section" })]
+    [InlineData(AuthType.Digest, new[] { "DigestSection" })]
+    [InlineData(AuthType.Aws, new[] { "AwsSection" })]
+    [InlineData(AuthType.Ntlm, new[] { "NtlmSection" })]
+    [InlineData(AuthType.Hawk, new[] { "HawkSection" })]
     public void Only_the_selected_methods_fields_show(AuthType type, string[] expected) => UiHarness.InWindow((w, _) =>
     {
         ((ComboBox)UiHarness.Find(w, "AuthTypePicker")).SelectedItem = type;
@@ -40,6 +50,7 @@ public class AuthorizationTabTests
 
         Assert.Equal(expected, Visible(w));
         Assert.Equal(type == AuthType.None ? Visibility.Visible : Visibility.Collapsed, ((FrameworkElement)UiHarness.Find(w, "NoAuthNote")).Visibility);
+        Assert.False(string.IsNullOrWhiteSpace(((TextBlock)UiHarness.Find(w, "AuthTypeDescriptionText")).Text));
     });
 
     [Fact]

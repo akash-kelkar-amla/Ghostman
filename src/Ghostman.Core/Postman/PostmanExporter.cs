@@ -180,6 +180,61 @@ public static class PostmanExporter
                 w.WriteString("type", "apikey");
                 WriteAuthPairs(w, "apikey", ("key", a.KeyName), ("value", a.KeyValue), ("in", a.InQuery ? "query" : "header"));
                 break;
+            case AuthType.OAuth1:
+                w.WriteString("type", "oauth1");
+                WriteAuthPairs(w, "oauth1",
+                    ("consumerKey", a.OAuth1ConsumerKey), ("consumerSecret", a.OAuth1ConsumerSecret),
+                    ("token", a.OAuth1Token), ("tokenSecret", a.OAuth1TokenSecret),
+                    ("signatureMethod", a.OAuth1SignatureMethod), ("timestamp", a.OAuth1Timestamp),
+                    ("nonce", a.OAuth1Nonce), ("version", a.OAuth1Version), ("realm", a.OAuth1Realm),
+                    ("callback", a.OAuth1CallbackUrl), ("verifier", a.OAuth1Verifier),
+                    ("addParamsToHeader", a.OAuth1AddParamsToHeader ? "true" : "false"),
+                    ("addEmptyParamsToSign", a.OAuth1AddEmptyParamsToSign ? "true" : "false"),
+                    ("includeBodyHash", a.OAuth1IncludeBodyHash ? "true" : "false"));
+                break;
+            case AuthType.OAuth2:
+                w.WriteString("type", "oauth2");
+                WriteAuthPairs(w, "oauth2",
+                    ("accessToken", a.OAuth2AccessToken), ("headerPrefix", a.OAuth2HeaderPrefix),
+                    ("addTokenTo", string.Equals(a.OAuth2AddTokenTo, "Query", StringComparison.OrdinalIgnoreCase) ? "queryParams" : "header"),
+                    ("grant_type", a.OAuth2GrantType), ("authUrl", a.OAuth2AuthUrl),
+                    ("accessTokenUrl", a.OAuth2TokenUrl), ("clientId", a.OAuth2ClientId),
+                    ("clientSecret", a.OAuth2ClientSecret), ("scope", a.OAuth2Scope),
+                    ("redirect_uri", a.OAuth2RedirectUrl), ("state", a.OAuth2State),
+                    ("username", a.OAuth2Username), ("password", a.OAuth2Password),
+                    ("client_authentication", a.OAuth2ClientAuth), ("refreshToken", a.OAuth2RefreshToken));
+                break;
+            case AuthType.Digest:
+                w.WriteString("type", "digest");
+                WriteAuthPairs(w, "digest",
+                    ("username", a.User), ("password", a.Pass), ("realm", a.DigestRealm),
+                    ("nonce", a.DigestNonce), ("algorithm", a.DigestAlgorithm), ("qop", a.DigestQop),
+                    ("nonceCount", a.DigestNonceCount), ("clientNonce", a.DigestClientNonce),
+                    ("opaque", a.DigestOpaque),
+                    ("disableRetryRequest", a.DigestDisableRetry ? "true" : "false"));
+                break;
+            case AuthType.Aws:
+                w.WriteString("type", "awsv4");
+                WriteAuthPairs(w, "awsv4",
+                    ("accessKey", a.AwsAccessKey), ("secretKey", a.AwsSecretKey),
+                    ("region", a.AwsRegion), ("service", a.AwsService),
+                    ("sessionToken", a.AwsSessionToken),
+                    ("addAuthDataToQuery", a.AwsAddToQuery ? "true" : "false"));
+                break;
+            case AuthType.Ntlm:
+                w.WriteString("type", "ntlm");
+                WriteAuthPairs(w, "ntlm",
+                    ("username", a.User), ("password", a.Pass),
+                    ("domain", a.NtlmDomain), ("workstation", a.NtlmWorkstation));
+                break;
+            case AuthType.Hawk:
+                w.WriteString("type", "hawk");
+                WriteAuthPairs(w, "hawk",
+                    ("authId", a.HawkId), ("authKey", a.HawkKey), ("algorithm", a.HawkAlgorithm),
+                    ("user", a.HawkUser), ("nonce", a.HawkNonce), ("extraData", a.HawkExt),
+                    ("app", a.HawkApp), ("delegation", a.HawkDlg), ("timestamp", a.HawkTimestamp),
+                    ("includePayloadHash", a.HawkIncludePayloadHash ? "true" : "false"));
+                break;
         }
         w.WriteEndObject();
     }

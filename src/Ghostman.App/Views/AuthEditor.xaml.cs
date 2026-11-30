@@ -32,4 +32,22 @@ public partial class AuthEditor : UserControl
 
     public IEnumerable Types { get => (IEnumerable)GetValue(TypesProperty); set => SetValue(TypesProperty, value); }
     public string? ParentAuthSummary { get => (string?)GetValue(ParentAuthSummaryProperty); set => SetValue(ParentAuthSummaryProperty, value); }
+
+    async void OnGetOAuth2TokenClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AuthDef auth) return;
+        OAuth2TokenStatus.Text = "Requesting token...";
+        var result = await Ghostman.Core.Http.OAuth2TokenClient.RequestTokenAsync(auth, null);
+        if (result.Success)
+        {
+            auth.OAuth2AccessToken = result.AccessToken;
+            if (!string.IsNullOrWhiteSpace(result.TokenType)) auth.OAuth2HeaderPrefix = result.TokenType;
+            if (!string.IsNullOrWhiteSpace(result.RefreshToken)) auth.OAuth2RefreshToken = result.RefreshToken;
+            OAuth2TokenStatus.Text = "Token updated.";
+        }
+        else
+        {
+            OAuth2TokenStatus.Text = result.Error;
+        }
+    }
 }

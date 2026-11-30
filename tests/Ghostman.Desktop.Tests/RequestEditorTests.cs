@@ -449,4 +449,37 @@ public class RequestEditorTests
 
         window.Close();
     }
+
+    [AvaloniaTheory]
+    [InlineData(AuthType.OAuth1, "OAuth1Section")]
+    [InlineData(AuthType.OAuth2, "OAuth2Section")]
+    [InlineData(AuthType.Digest, "DigestSection")]
+    [InlineData(AuthType.Aws, "AwsSection")]
+    [InlineData(AuthType.Ntlm, "NtlmSection")]
+    [InlineData(AuthType.Hawk, "HawkSection")]
+    public void Authorization_tab_shows_new_auth_sections(AuthType type, string expectedSection)
+    {
+        var (window, _) = Shown();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 2;
+        Dispatcher.UIThread.RunJobs();
+
+        var authEditor = window.FindControl<AuthEditor>("RequestAuth")!;
+        var authDot = window.FindControl<Ellipse>("AuthDot")!;
+        var typePicker = authEditor.GetVisualDescendants().OfType<ComboBox>().First(c => c.Name == "AuthTypePicker");
+
+        typePicker.SelectedItem = type;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(authDot.IsVisible);
+        var desc = authEditor.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "AuthTypeDescriptionText");
+        Assert.False(string.IsNullOrWhiteSpace(desc.Text));
+        string[] allSections = ["BearerSection", "BasicSection", "ApiKeySection", "OAuth1Section", "OAuth2Section", "DigestSection", "AwsSection", "NtlmSection", "HawkSection"];
+        foreach (var name in allSections)
+        {
+            var sec = authEditor.GetVisualDescendants().OfType<StackPanel>().First(p => p.Name == name);
+            Assert.Equal(name == expectedSection, sec.IsVisible);
+        }
+
+        window.Close();
+    }
 }

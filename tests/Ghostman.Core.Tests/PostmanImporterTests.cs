@@ -165,7 +165,7 @@ public class PostmanImporterTests
         var json = """
         { "info": { "name": "x" }, "item": [
           { "name": "form", "event": [ { "listen": "test", "script": { "exec": [ "x" ] } } ],
-            "request": { "method": "POST", "url": "http://a", "body": { "mode": "file", "file": {} }, "auth": { "type": "oauth2" } } },
+            "request": { "method": "POST", "url": "http://a", "body": { "mode": "file", "file": {} }, "auth": { "type": "edgegrid" } } },
           { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "file", "file": {} } } }
         ] }
         """;
@@ -175,7 +175,7 @@ public class PostmanImporterTests
         Assert.Equal(2, result.RequestCount);
         Assert.All(result.Collection.Requests, r => Assert.Equal("", r.Body));
         Assert.Contains(result.Warnings, w => w.StartsWith("2 request(s)"));
-        Assert.Contains(result.Warnings, w => w.Contains("oauth2"));
+        Assert.Contains(result.Warnings, w => w.Contains("edgegrid"));
         Assert.Contains(result.Warnings, w => w.Contains("scripts in 1 item"));
     }
 

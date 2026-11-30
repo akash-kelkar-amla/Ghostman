@@ -113,9 +113,40 @@ public static class TokenScanner
             if (JwtRegex.IsMatch(auth.KeyValue)) desc = "JSON Web Token (JWT)";
             matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} (API key '{auth.KeyName}')", Mask(auth.KeyValue), desc));
         }
-        else if (auth.Type == AuthType.Basic && !string.IsNullOrWhiteSpace(auth.Pass) && !IsVariableReference(auth.Pass))
+        else if (auth.Type is AuthType.Basic or AuthType.Digest or AuthType.Ntlm && !string.IsNullOrWhiteSpace(auth.Pass) && !IsVariableReference(auth.Pass))
         {
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} (Basic password)", Mask(auth.Pass), "Hardcoded Basic authentication password"));
+            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} ({auth.Type} password)", Mask(auth.Pass), $"Hardcoded {auth.Type} authentication password"));
+        }
+        else if (auth.Type == AuthType.OAuth1)
+        {
+            CheckLiteral(auth.OAuth1ConsumerSecret, "OAuth 1.0 consumer secret", "Hardcoded OAuth 1.0 consumer secret");
+            CheckLiteral(auth.OAuth1TokenSecret, "OAuth 1.0 token secret", "Hardcoded OAuth 1.0 token secret");
+        }
+        else if (auth.Type == AuthType.OAuth2)
+        {
+            CheckLiteral(auth.OAuth2AccessToken, "OAuth 2.0 access token", "Hardcoded OAuth 2.0 access token");
+            CheckLiteral(auth.OAuth2ClientSecret, "OAuth 2.0 client secret", "Hardcoded OAuth 2.0 client secret");
+            CheckLiteral(auth.OAuth2Password, "OAuth 2.0 password", "Hardcoded OAuth 2.0 password");
+            CheckLiteral(auth.OAuth2RefreshToken, "OAuth 2.0 refresh token", "Hardcoded OAuth 2.0 refresh token");
+        }
+        else if (auth.Type == AuthType.Aws)
+        {
+            CheckLiteral(auth.AwsAccessKey, "AWS access key", "Hardcoded AWS access key");
+            CheckLiteral(auth.AwsSecretKey, "AWS secret key", "Hardcoded AWS secret key");
+            CheckLiteral(auth.AwsSessionToken, "AWS session token", "Hardcoded AWS session token");
+        }
+        else if (auth.Type == AuthType.Hawk)
+        {
+            CheckLiteral(auth.HawkKey, "Hawk auth key", "Hardcoded Hawk auth key");
+        }
+
+        void CheckLiteral(string value, string loc, string defaultDesc)
+        {
+            if (string.IsNullOrWhiteSpace(value) || IsVariableReference(value)) return;
+            var desc = defaultDesc;
+            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(value)) { desc = d; break; }
+            if (JwtRegex.IsMatch(value)) desc = "JSON Web Token (JWT)";
+            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} ({loc})", Mask(value), desc));
         }
     }
 
