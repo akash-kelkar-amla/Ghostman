@@ -124,6 +124,9 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Set by the view: asked before deleting a folder that has requests or folders in it (the folder, how many items it holds); false keeps it.</summary>
     public Func<Folder, int, bool>? ConfirmDeleteFolder { get; set; }
 
+    /// <summary>Set by the view: asked before deleting a request (#47); false keeps it.</summary>
+    public Func<RequestDef, bool>? ConfirmDeleteRequest { get; set; }
+
     /// <summary>Set by the view: asks user to type the collection name to confirm deletion; returns the entered text or null if cancelled.</summary>
     public Func<Collection, string?>? ConfirmDeleteCollection { get; set; }
 
@@ -625,7 +628,10 @@ public partial class CollectionsViewModel : ObservableObject
                 if (ConfirmDeleteCollection != null && ConfirmDeleteCollection(c) != c.Name) return;
                 Items.Remove(c);
                 break;
-            case RequestDef r: Items.First(c => c.Requests.Contains(r)).RemoveRequest(r); break;
+            case RequestDef r:
+                if (ConfirmDeleteRequest?.Invoke(r) == false) return;
+                Items.First(c => c.Requests.Contains(r)).RemoveRequest(r);
+                break;
             case SavedResponse s when OwnerOfExample(s) is { } owner:
                 owner.SavedResponses.Remove(s);
                 ExampleDeleted?.Invoke(owner, s);

@@ -137,6 +137,7 @@ public partial class MainWindow : Window
         {
             if (e.Container.ContextMenu != null) return; // a recycled container is wired already
             e.Container.ContextMenu = TabMenu(e.Container);
+            e.Container.Bind(AutomationProperties.NameProperty, new Binding(nameof(RequestTabViewModel.FullTitle))); // #46
             e.Container.SizeChanged += (_, _) => { if (e.Container is ListBoxItem { IsSelected: true }) ShowSelectedTab(); };
         };
         var tabList = (MenuFlyout)TabListButton.Flyout!;
@@ -672,6 +673,33 @@ public partial class MainWindow : Window
                     if (await MessageDialog.Show(this, $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true))
                     {
                         nextConfirmedFolder = folder;
+                        vm.Collections.DeleteCommand.Execute(null);
+                    }
+                }
+                finally { tcs.SetResult(); }
+            });
+            return false;
+        };
+
+        RequestDef? nextConfirmedRequest = null;
+        vm.Collections.ConfirmDeleteRequest = request =>
+        {
+            if (nextConfirmedRequest == request)
+            {
+                nextConfirmedRequest = null;
+                return true;
+            }
+            var prev = treeQuestions;
+            var tcs = new TaskCompletionSource();
+            treeQuestions = tcs.Task;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try
+                {
+                    await prev;
+                    if (await MessageDialog.Show(this, $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true))
+                    {
+                        nextConfirmedRequest = request;
                         vm.Collections.DeleteCommand.Execute(null);
                     }
                 }

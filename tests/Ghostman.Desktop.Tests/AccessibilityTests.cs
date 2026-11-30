@@ -79,6 +79,21 @@ public class AccessibilityTests
     }
 
     [AvaloniaFact]
+    public void Method_url_and_request_tabs_have_screen_reader_names()   // #46
+    {
+        var (window, vm) = Shown();
+        vm.Tabs.Selected.Editor.Url = "http://x.test";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Method", Peer(window.FindControl<ComboBox>("MethodPicker")!).GetName());
+        Assert.Equal("URL", Peer(window.FindControl<Control>("UrlBox")!).GetName());
+        var strip = window.FindControl<ListBox>("TabStrip")!;
+        strip.UpdateLayout();
+        Assert.Equal("GET http://x.test", Peer((Control)strip.ContainerFromItem(vm.Tabs.Selected)!).GetName());
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_masked_password_never_gives_its_text_to_ui_automation()
     {
         var (window, vm) = Shown();

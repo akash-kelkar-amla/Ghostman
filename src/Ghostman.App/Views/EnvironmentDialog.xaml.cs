@@ -27,6 +27,13 @@ public partial class EnvironmentDialog : Window
             if (node is ListBoxItem item) { item.IsSelected = true; return; }
     }
 
+    // Esc closes the dialog (#55); bubbling, so a cell being edited cancels its own edit first.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { Close(); e.Handled = true; }
+        base.OnKeyDown(e);
+    }
+
     // Commit a half-typed cell so closing the dialog does not drop it.
     protected override void OnClosing(CancelEventArgs e) { VarGrid.CommitEdit(); base.OnClosing(e); }
 }

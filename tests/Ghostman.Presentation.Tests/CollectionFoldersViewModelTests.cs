@@ -154,6 +154,28 @@ public class CollectionFoldersViewModelTests
         Assert.Empty(c.Folders);
     }
 
+    [Fact]
+    public void Deleting_a_request_asks_first_and_declining_keeps_it()
+    {
+        var r = Req("login");
+        var c = Col("API");
+        c.Requests.Add(r);
+        var vm = Vm(c);
+        vm.OnSelectionChanged(r);
+        RequestDef? asked = null;
+        vm.ConfirmDeleteRequest = req => { asked = req; return false; };
+
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Same(r, asked);
+        Assert.Single(c.Requests);
+
+        vm.ConfirmDeleteRequest = _ => true;
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Empty(c.Requests);
+    }
+
     // ---- move ----
 
     [Fact]

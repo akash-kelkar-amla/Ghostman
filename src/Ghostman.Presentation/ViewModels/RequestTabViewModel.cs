@@ -195,6 +195,9 @@ public partial class RequestTabViewModel : ObservableObject
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 
+    /// <summary>Screen readers and UI Automation fall back to this for an item's name (#46).</summary>
+    public override string ToString() => FullTitle;
+
     /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
     public string Badge => !IsRequest ? "" : example != null ? "e.g." : Editor.Method;
 

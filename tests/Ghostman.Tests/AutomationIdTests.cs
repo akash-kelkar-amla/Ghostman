@@ -24,4 +24,42 @@ public class AutomationIdTests
 
         Assert.True(missing.Count == 0, "missing: " + string.Join(", ", missing));
     });
+
+    [Theory]   // #46: inputs a screen reader announced without a name
+    [InlineData("MethodPicker", "Method")]
+    [InlineData("UrlBox", "URL")]
+    [InlineData("FilterBox", "Filter requests")]
+    [InlineData("BodyTypePicker", "Body type")]
+    [InlineData("RawLanguagePicker", "Raw body language")]
+    [InlineData("ViewModePicker", "Response view mode")]
+    [InlineData("SearchBox", "Find in body")]
+    [InlineData("PreviousMatchButton", "Previous match")]
+    [InlineData("NextMatchButton", "Next match")]
+    [InlineData("NoEnvironmentButton", "No environment")]
+    public void Inputs_have_a_screen_reader_name(string control, string name) => UiHarness.InWindow((window, _) =>
+        Assert.Equal(name, System.Windows.Automation.AutomationProperties.GetName((DependencyObject)UiHarness.Find(window, control))));
+
+    [Fact]
+    public void Request_tabs_and_their_close_buttons_are_named_by_what_they_are() => UiHarness.InWindow((window, vm) =>
+    {
+        vm.Tabs.Selected.Editor.Url = "http://x.test";
+        UiHarness.Pump(window);
+        var strip = (System.Windows.Controls.TabControl)UiHarness.Find(window, "TabStrip");
+        var item = (System.Windows.Controls.TabItem)strip.ItemContainerGenerator.ContainerFromItem(vm.Tabs.Selected);
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(item);
+
+        Assert.Equal("GET http://x.test", peer.GetName());
+        var close = Descendants(item).OfType<System.Windows.Controls.Button>().Single();
+        Assert.Equal("Close tab", System.Windows.Automation.AutomationProperties.GetName(close));
+    });
+
+    static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var d in Descendants(child)) yield return d;
+        }
+    }
 }

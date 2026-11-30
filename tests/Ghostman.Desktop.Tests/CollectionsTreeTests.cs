@@ -339,6 +339,30 @@ public class CollectionsTreeTests
     }
 
     [AvaloniaFact]
+    public async Task Delete_request_asks_first_and_keeps_it_until_confirmed()   // #47
+    {
+        var (window, vm) = Shown();
+        var col = new Collection { Name = "API" };
+        var req = new RequestDef { Name = "Endpoint", Method = "GET" };
+        col.Requests.Add(req);
+        vm.Collections.Items.Add(col);
+        Dispatcher.UIThread.RunJobs();
+
+        foreach (var (answer, kept) in new[] { ("NoButton", true), ("YesButton", false) })
+        {
+            vm.Collections.Selected = req;
+            vm.Collections.DeleteCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var question = window.OwnedWindows.OfType<MessageDialog>().Single();
+            Assert.Contains("Delete the request \"Endpoint\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
+            Click(question.GetVisualDescendants().OfType<Button>().First(b => b.Name == answer));
+            await window.TreeQuestions;
+            Assert.Equal(kept, col.Requests.Contains(req));
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Drag_and_drop_reorders_and_moves_requests_and_folders()
     {
         var (window, vm) = Shown();
