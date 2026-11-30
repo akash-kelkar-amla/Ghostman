@@ -36,6 +36,7 @@ public class RequestExecutor
         {
             AutomaticDecompression = DecompressionMethods.All,
             AllowAutoRedirect = s.FollowRedirects,
+            MaxAutomaticRedirections = MaxRedirects,
             CookieContainer = Cookies,
             UseCookies = true,
         };
@@ -71,10 +72,12 @@ public class RequestExecutor
         var sw = Stopwatch.StartNew();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (settings.TimeoutSeconds > 0) limit.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
+        Uri? sent = null;
         try
         {
             using var message = RequestBuilder.Build(request, env);   // disposing it also releases any uploaded file streams
-            var host = message.RequestUri!.Host;
+            sent = message.RequestUri!;
+            var host = sent.Host;
             var browserOn = browserClient != null && settings.BrowserFallback;
             var viaBrowser = browserOn && IsBrowserHost(settings, host);
             using var res = await Send(message, viaBrowser);
@@ -141,9 +144,30 @@ public class RequestExecutor
                 : null;
 
         // One line per header value: joining would garble values that contain commas (Set-Cookie expiry dates).
-        ResponseResult Result(HttpResponseMessage res, byte[] bytes, bool viaBrowser) =>
-            new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, FormatHeaders(res.Headers, res.Content.Headers),
-                Decode(bytes, res.Content.Headers.ContentType?.CharSet), null, viaBrowser);
+        ResponseResult Result(HttpResponseMessage res, byte[] bytes, bool viaBrowser)
+        {
+            if (!viaBrowser && settings.FollowRedirects && UnfollowedRedirect(res) is { } next)
+                return new(0, "", sw.ElapsedMilliseconds, 0, "", "", $"Exceeded {MaxRedirects} redirects. Probably stuck in a redirect loop: {next}");
+            var final = res.RequestMessage?.RequestUri;
+            return new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, FormatHeaders(res.Headers, res.Content.Headers),
+                Decode(bytes, res.Content.Headers.ContentType?.CharSet), null, viaBrowser,
+                RedirectedTo: final != null && final != sent ? final.AbsoluteUri : null);
+        }
+    }
+
+    /// <summary>Redirects followed before giving up, like Postman's default (#54).</summary>
+    public const int MaxRedirects = 10;
+
+    // A redirect the handler would have followed but did not, so the limit was hit. The handler does not follow
+    // https -> http or non-http targets; those are returned as they are.
+    // ponytail: inferred from the last response, no hop count; a counting handler if redirects ever need a setting.
+    static Uri? UnfollowedRedirect(HttpResponseMessage res)
+    {
+        if ((int)res.StatusCode is not (300 or 301 or 302 or 303 or 307 or 308) || res.Headers.Location is not { } location
+            || res.RequestMessage?.RequestUri is not { } from) return null;
+        var next = location.IsAbsoluteUri ? location : new Uri(from, location);
+        var followable = next.Scheme == Uri.UriSchemeHttps || next.Scheme == Uri.UriSchemeHttp && from.Scheme == Uri.UriSchemeHttp;
+        return followable ? next : null;
     }
 
     /// <summary>

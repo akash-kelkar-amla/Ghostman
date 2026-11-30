@@ -34,7 +34,7 @@ public static class CodeGenerator
     static Plan PlanFor(RequestDef r, EnvironmentSet? env)
     {
         var copy = r.Clone();
-        var multipart = r.BodyType == BodyType.FormData && r.Method is not ("GET" or "HEAD");
+        var multipart = r.BodyType == BodyType.FormData;
         if (multipart) { copy.BodyType = BodyType.Raw; copy.Body = ""; }   // no content: files stay unopened, the tool sets the boundary
         using var m = RequestBuilder.Build(copy, env);
 
@@ -61,7 +61,7 @@ public static class CodeGenerator
         var parts = new List<string> { "curl --location" + p.Method switch
         {
             "HEAD" => " --head",
-            "GET" when p.Body == null => "",
+            "GET" when p.Body == null && p.Form is not { Count: > 0 } => "",
             "POST" when p.Body != null || p.Form is { Count: > 0 } => "",   // implied by the data
             var m => " --request " + m,
         } + " " + Sh(p.Url) };

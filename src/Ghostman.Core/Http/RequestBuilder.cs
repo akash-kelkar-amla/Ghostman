@@ -153,7 +153,6 @@ public static partial class RequestBuilder
 
     static void ApplyBody(HttpRequestMessage req, RequestDef r, EnvironmentSet? env)
     {
-        if (r.Method is "GET" or "HEAD") return;
         var content = r.BodyType switch
         {
             BodyType.UrlEncoded => UrlEncoded(r, env),
@@ -238,14 +237,16 @@ public static partial class RequestBuilder
         var fields = r.FormDataFields.Where(f => f.Enabled && f.Key != "").ToList();
         if (fields.Count == 0) return null;
 
-        var form = new MultipartFormDataContent();
+        var boundary = "--------------------------" + Guid.NewGuid().ToString("N")[..24];
+        var form = new MultipartFormDataContent(boundary);
+        form.Headers.ContentType!.Parameters.First(p => p.Name == "boundary").Value = boundary;   // .NET quotes it; Postman does not (#53)
         try
         {
             foreach (var f in fields)
             {
                 var name = Resolve(f.Key, env);
                 var value = Resolve(f.Value, env);
-                if (!f.IsFile) { form.Add(new StringContent(value, Encoding.UTF8), name); continue; }
+                if (!f.IsFile) { form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(value)), name); continue; }   // no per-part Content-Type, like Postman (#53)
                 if (string.IsNullOrWhiteSpace(value)) throw new IOException($"Form-data field '{name}' is marked File but no file is chosen.");
 
                 var file = new StreamContent(File.OpenRead(value));

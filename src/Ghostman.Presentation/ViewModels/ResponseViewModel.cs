@@ -395,5 +395,5 @@ public partial class ResponseViewModel : ObservableObject
 
     static string Describe(ResponseResult r) => r.Error != null
         ? $"Error: {r.Error}"   // no timing: a failed send has nothing worth timing (#59)
-        : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B{(r.ViaBrowser ? "   via Edge" : "")}";
+        : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B{(r.ViaBrowser ? "   via Edge" : "")}{(r.RedirectedTo != null ? "   from " + r.RedirectedTo : "")}";
 }
