@@ -11,10 +11,25 @@ namespace Ghostman.Core.Http;
 public static class CurlImporter
 {
     // Options whose value is not part of the request; the value is skipped so it is not taken for the URL.
+    // Any other option is read as a flag, so a value-taking option missing here would turn its value into the URL.
     static readonly HashSet<string> SkipWithValue =
     [
         "-o", "--output", "-m", "--max-time", "--connect-timeout", "-x", "--proxy", "--retry", "-w", "--write-out", "--cacert", "--cert",
         "--key", "--resolve", "--max-redirs", "--limit-rate", "-c", "--cookie-jar", "-K", "--config", "--proto", "-E", "-r", "--range",
+        "-D", "--dump-header", "-U", "--proxy-user", "-Y", "--speed-limit", "-y", "--speed-time", "-z", "--time-cond", "-t", "--telnet-option",
+        "-P", "--ftp-port", "-Q", "--quote", "--abstract-unix-socket", "--alt-svc", "--aws-sigv4", "--capath", "--cert-type", "--ciphers",
+        "--connect-to", "--create-file-mode", "--crlfile", "--curves", "--delegation", "--dns-interface", "--dns-ipv4-addr", "--dns-ipv6-addr",
+        "--dns-servers", "--doh-url", "--egd-file", "--engine", "--etag-compare", "--etag-save", "--expect100-timeout", "--ftp-account",
+        "--ftp-alternative-to-user", "--ftp-method", "--ftp-ssl-ccc-mode", "--happy-eyeballs-timeout-ms", "--haproxy-clientip", "--hostpubmd5",
+        "--hostpubsha256", "--hsts", "--interface", "--ip-tos", "--keepalive-time", "--key-type", "--krb", "--libcurl", "--local-port",
+        "--login-options", "--mail-auth", "--mail-from", "--mail-rcpt", "--max-filesize", "--netrc-file", "--noproxy", "--output-dir",
+        "--parallel-max", "--pass", "--pinnedpubkey", "--preproxy", "--proto-default", "--proto-redir", "--proxy-cacert", "--proxy-capath",
+        "--proxy-cert", "--proxy-cert-type", "--proxy-ciphers", "--proxy-crlfile", "--proxy-header", "--proxy-key", "--proxy-key-type",
+        "--proxy-pass", "--proxy-pinnedpubkey", "--proxy-service-name", "--proxy-tls13-ciphers", "--proxy-tlsauthtype", "--proxy-tlspassword",
+        "--proxy-tlsuser", "--proxy1.0", "--pubkey", "--random-file", "--rate", "--request-target", "--retry-delay", "--retry-max-time",
+        "--sasl-authzid", "--service-name", "--socks4", "--socks4a", "--socks5", "--socks5-gssapi-service", "--socks5-hostname", "--stderr",
+        "--tls-max", "--tls13-ciphers", "--tlsauthtype", "--tlspassword", "--tlsuser", "--trace", "--trace-ascii", "--trace-config",
+        "--unix-socket", "--url-query", "--variable", "--ech", "--vlan-priority",
     ];
 
     /// <summary>The request, or null when <paramref name="text"/> is not a curl command with a URL.</summary>
@@ -27,7 +42,7 @@ public static class CurlImporter
         var r = new RequestDef();
         string? method = null, url = null;
         var data = new List<string>();
-        bool head = false, get = false;
+        bool head = false, get = false, json = false, upload = false;
 
         for (var i = 1; i < args.Count; i++)
         {
@@ -56,14 +71,26 @@ public static class CurlImporter
                     var cookie = Next();
                     if (cookie.Contains('=')) r.Headers.Add(new() { Key = "Cookie", Value = cookie });   // otherwise a cookie file
                     break;
+                case "--json": data.Add(Next()); json = true; break;
+                case "--oauth2-bearer": r.Auth.Type = AuthType.Bearer; r.Auth.Token = Next(); break;
+                // ponytail: the file is not attached (no binary body type); the method and URL are right, the user picks the body.
+                case "-T" or "--upload-file": Next(); upload = true; break;
                 case "-I" or "--head": head = true; break;
                 case "-G" or "--get": get = true; break;
                 case "--url": url = Next(); break;
                 case var s when SkipWithValue.Contains(s): Next(); break;
                 case var s when s.StartsWith("--"): break;   // --location, --compressed, --insecure, ...
                 case var s when s.Length > 1 && s[0] == '-':   // a cluster of flags such as -sSL or -sI
-                    head |= s.Contains('I');
-                    get |= s.Contains('G');
+                    // As curl reads it: the first option that takes a value ends the cluster (-ofile, -sSo file).
+                    for (var k = 1; k < s.Length; k++)
+                    {
+                        head |= s[k] == 'I';
+                        get |= s[k] == 'G';
+                        upload |= s[k] == 'T';
+                        if (s[k] != 'T' && !SkipWithValue.Contains("-" + s[k])) continue;
+                        if (k == s.Length - 1) Next();
+                        break;
+                    }
                     break;
                 default: url ??= a; break;
             }
@@ -76,7 +103,15 @@ public static class CurlImporter
             data.Clear();
         }
         r.Url = url;
-        r.Method = head ? "HEAD" : method ?? (data.Count > 0 || r.FormDataFields.Count > 0 ? "POST" : "GET");
+        r.Method = head ? "HEAD" : method ?? (upload ? "PUT" : data.Count > 0 || r.FormDataFields.Count > 0 ? "POST" : "GET");
+
+        // --json is -d plus these two headers unless the command sets its own (curl 7.82+).
+        if (json)
+        {
+            r.RawLanguage = RawLanguage.Json;
+            foreach (var (key, value) in new[] { ("Content-Type", "application/json"), ("Accept", "application/json") })
+                if (!r.Headers.Any(h => h.Key.Equals(key, StringComparison.OrdinalIgnoreCase))) r.Headers.Add(new() { Key = key, Value = value });
+        }
 
         if (r.FormDataFields.Count > 0) r.BodyType = BodyType.FormData;
         else if (data.Count > 0) SetData(r, string.Join("&", data));
