@@ -76,6 +76,23 @@ public partial class TabsViewModel : ObservableObject
         return Selected = existing ?? AddSpecial(TabKind.Settings);
     }
 
+    /// <summary>Opens a tab for a collection or folder's auth, scripts and variables, or selects it if already open.</summary>
+    public RequestTabViewModel OpenParentSettings(IRequestParent target, Func<ParentSettingsViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.ParentSettings && t.ParentSettings?.Target == target);
+        if (existing != null) return Selected = existing;
+        var tab = new RequestTabViewModel(send, Close, kind: TabKind.ParentSettings, parentSettings: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open ParentSettings tab for <paramref name="target"/> (e.g. when deleted).</summary>
+    public void CloseParentSettings(IRequestParent target)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.ParentSettings && t.ParentSettings?.Target == target).ToList())
+            Close(tab, force: true);
+    }
+
     RequestTabViewModel AddSpecial(TabKind kind)
     {
         var tab = new RequestTabViewModel(send, Close, kind: kind);

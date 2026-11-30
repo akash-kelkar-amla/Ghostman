@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings }
+public enum TabKind { Request, Environments, Settings, ParentSettings }
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -19,9 +19,11 @@ public partial class RequestTabViewModel : ObservableObject
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Action<RequestTabViewModel> close,
-        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request)
+        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null)
     {
         Kind = kind;
+        ParentSettings = parentSettings;
+        if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
         Editor = new();
         if (request != null) Editor.Load(request);
         Response = new();
@@ -46,9 +48,11 @@ public partial class RequestTabViewModel : ObservableObject
     }
 
     public TabKind Kind { get; }
+    public ParentSettingsViewModel? ParentSettings { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
+    public bool IsParentSettings => Kind == TabKind.ParentSettings;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -93,11 +97,21 @@ public partial class RequestTabViewModel : ObservableObject
         }
     }
 
+    void OnParentSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ParentSettingsViewModel.Name) or "" or null) RaiseTitle();
+    }
+
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
     public void Unhook()
     {
         if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
         if (example != null) example.PropertyChanged -= OnExampleRenamed;
+        if (ParentSettings != null)
+        {
+            ParentSettings.PropertyChanged -= OnParentSettingsPropertyChanged;
+            ParentSettings.Unhook();
+        }
     }
 
     /// <summary>
@@ -177,6 +191,7 @@ public partial class RequestTabViewModel : ObservableObject
     {
         TabKind.Environments => "Environments",
         TabKind.Settings => "Settings",
+        TabKind.ParentSettings => ParentSettings?.Name ?? "Folder",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 

@@ -44,12 +44,12 @@ public class ParentSettingsViewModelTests
 
     ParentSettingsViewModel Settings(IRequestParent target) => new(target, vm.Variables);
 
-    // Opens the settings of a tree node through its context-menu command; the "dialog" is what the test does to the view model.
-    void Edit(object node, Action<ParentSettingsViewModel> dialog)
+    // Opens the settings of a tree node by selecting it (or invoking SettingsCommand); the callback edits the tab's view model.
+    void Edit(object node, Action<ParentSettingsViewModel> edit)
     {
-        vm.ShowParentSettings = dialog;
         vm.Collections.OnSelectionChanged(node);
-        vm.Collections.SettingsCommand.Execute(null);
+        if (node is IRequestParent && vm.Tabs.Selected.ParentSettings is { } settings)
+            edit(settings);
     }
 
     async Task SendStored()
@@ -145,6 +145,22 @@ public class ParentSettingsViewModelTests
         Assert.Equal(["Collection \"Shop\"", "Folder \"Admin\""], titles);
         Assert.Equal("{{token}}", collection.Auth!.Token);
         Assert.NotNull(folder.PostResponseScript);
+    }
+
+    [Fact]
+    public void SelectingFolder_OpensParentSettingsTab_AndReusesExistingTab()
+    {
+        vm.Collections.OnSelectionChanged(folder);
+        var tab = vm.Tabs.Selected;
+        Assert.Equal(TabKind.ParentSettings, tab.Kind);
+        Assert.True(tab.IsParentSettings);
+        Assert.Equal("Admin", tab.FullTitle);
+
+        vm.Tabs.NewCommand.Execute(null);
+        Assert.Equal(TabKind.Request, vm.Tabs.Selected.Kind);
+
+        vm.Collections.OnSelectionChanged(folder);
+        Assert.Same(tab, vm.Tabs.Selected);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ghostman.Core.Models;
 
@@ -6,8 +7,8 @@ namespace Ghostman.ViewModels;
 
 /// <summary>
 /// The auth and scripts of a collection or folder, which the requests inside inherit (ADR 0036), and for a
-/// collection its variables. Auth and scripts are a working copy, written back by <see cref="Apply"/> when the
-/// dialog closes; variables are edited in place, as before (ADR 0024).
+/// collection its variables. Auth and scripts are a working copy, written back by <see cref="Apply"/>;
+/// variables are edited in place, as before (ADR 0024).
 /// </summary>
 public partial class ParentSettingsViewModel : ObservableObject
 {
@@ -29,11 +30,28 @@ public partial class ParentSettingsViewModel : ObservableObject
         Auth = target.Auth?.Clone() ?? new AuthDef { Type = NotSet };
         preRequestScript = target.PreRequestScript ?? "";
         postResponseScript = target.PostResponseScript ?? "";
+        if (target is INotifyPropertyChanged npc) npc.PropertyChanged += OnTargetPropertyChanged;
     }
 
+    public IRequestParent Target => target;
+    public string Name => target.Name;
     public bool IsCollection => target is Collection;
     public string Title => RequestParents.Label(target);
     public VariablesViewModel Scope { get; }
+
+    void OnTargetPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(IRequestParent.Name) or "" or null)
+        {
+            OnPropertyChanged(nameof(Name));
+            OnPropertyChanged(nameof(Title));
+        }
+    }
+
+    public void Unhook()
+    {
+        if (target is INotifyPropertyChanged npc) npc.PropertyChanged -= OnTargetPropertyChanged;
+    }
 
     /// <summary>A collection's own variables; null for a folder, which has none.</summary>
     public ObservableCollection<Variable>? Variables => (target as Collection)?.Variables;
