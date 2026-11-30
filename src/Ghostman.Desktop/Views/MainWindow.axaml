@@ -737,7 +737,7 @@
 
                         <!-- Status line on the left -->
                         <TextBlock Name="StatusText" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}"
+                                   TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}" ToolTip.Tip="{Binding Response.Status}"
                                    Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"
                                    AutomationProperties.LiveSetting="Polite"
                                    AutomationProperties.Name="{Binding Response.Status}"/>

@@ -35,6 +35,18 @@ public class ResponseViewModelTests
         Assert.StartsWith("200 OK", vm.Status);
     }
 
+    [Fact]   // #54
+    public void Status_line_names_the_final_url_after_a_redirect()
+    {
+        var vm = new ResponseViewModel();
+
+        vm.Show(Ok() with { RedirectedTo = "http://x.test/final" });
+        Assert.EndsWith("   from http://x.test/final", vm.Status);
+
+        vm.Show(Ok());
+        Assert.DoesNotContain("from", vm.Status);
+    }
+
     [Fact]
     public void An_error_result_is_shown_but_cannot_be_saved()
     {

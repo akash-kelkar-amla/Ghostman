@@ -390,5 +390,5 @@ public partial class ResponseViewModel : ObservableObject
 
     static string Describe(ResponseResult r) => r.Error != null
         ? $"Error: {r.Error}  ({r.ElapsedMs} ms)"
-        : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B{(r.ViaBrowser ? "   via Edge" : "")}";
+        : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B{(r.ViaBrowser ? "   via Edge" : "")}{(r.RedirectedTo != null ? "   from " + r.RedirectedTo : "")}";
 }

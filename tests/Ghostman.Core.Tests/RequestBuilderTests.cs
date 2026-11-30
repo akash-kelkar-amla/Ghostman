@@ -180,11 +180,11 @@ public class RequestBuilderTests
     }
 
     [Fact]
-    public void Get_never_sends_a_body()
+    public void Get_sends_its_body()   // #48, like Postman
     {
-        var r = Req(); r.Body = "ignored";
+        var r = Req(); r.Body = "sent";
 
-        Assert.Null(RequestBuilder.Build(r, null).Content);
+        Assert.Equal("sent", RequestBuilder.Build(r, null).Content!.ReadAsStringAsync().Result);
     }
 
     [Theory]   // #113
