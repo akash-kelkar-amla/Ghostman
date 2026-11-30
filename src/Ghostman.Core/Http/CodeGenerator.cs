@@ -46,7 +46,8 @@ public static class CodeGenerator
             ? r.FormDataFields.Where(f => f.Enabled && f.Key != "").Select(f => new Field(Resolve(f.Key, env), Resolve(f.Value, env), f.IsFile)).ToList()
             : null;
         // The content is a string or url-encoded pairs already in memory (multipart was left out above), so this read is synchronous.
-        return new(m.Method.Method, m.RequestUri!.OriginalString, headers, m.Content?.ReadAsStringAsync().GetAwaiter().GetResult(), form);
+        // AbsoluteUri is the escaped URL HttpClient sends (a b -> a%20b); OriginalString kept spaces, which curl rejects.
+        return new(m.Method.Method, m.RequestUri!.AbsoluteUri, headers, m.Content?.ReadAsStringAsync().GetAwaiter().GetResult(), form);
     }
 
     static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
