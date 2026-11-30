@@ -218,5 +218,66 @@
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
+
+        <TabItem Name="GeminiCategory">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Viewbox Width="14" Height="14" VerticalAlignment="Center">
+                        <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                    <GradientStop Color="#4285F4" Offset="0"/>
+                                    <GradientStop Color="#9B72CB" Offset="0.55"/>
+                                    <GradientStop Color="#D96570" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                    </Viewbox>
+                    <TextBlock Text="Gemini AI" VerticalAlignment="Center"/>
+                </StackPanel>
+            </TabItem.Header>
+            <ScrollViewer>
+                <StackPanel Margin="0,0,18,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                        <Viewbox Width="20" Height="20" VerticalAlignment="Center">
+                            <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                        <GradientStop Color="#4285F4" Offset="0"/>
+                                        <GradientStop Color="#9B72CB" Offset="0.55"/>
+                                        <GradientStop Color="#D96570" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                        </Viewbox>
+                        <TextBlock Classes="page" Text="Gemini AI" Margin="0"/>
+                    </StackPanel>
+
+                    <TextBlock Classes="section" Text="Model"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="GeminiModelSettingsPicker" DockPanel.Dock="Right" Width="185" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:MainViewModel.GeminiModels}" SelectedItem="{Binding Gemini.SelectedModel}"
+                                      AutomationProperties.Name="Gemini model"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Default model"/>
+                                <TextBlock Classes="help" Text="Gemini model used to explain responses, generate Post-response tests, and build requests from prompts."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Classes="section" Text="Authentication"/>
+                    <Border Classes="row">
+                        <StackPanel>
+                            <TextBlock Classes="name" Text="Gemini API key"/>
+                            <TextBlock Classes="help" Text="Stored encrypted on this device. Leave blank to use the GEMINI_API_KEY environment variable."/>
+                            <TextBox Name="GeminiApiKeyBox" Margin="0,8,0,0" PasswordChar="●"
+                                     Text="{Binding Settings.GeminiApiKey}"
+                                     AutomationProperties.Name="Gemini API key"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
     </TabControl>
 </UserControl>

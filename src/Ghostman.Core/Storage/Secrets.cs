@@ -104,6 +104,7 @@ public static class Secrets
         foreach (var request in DataMigrations.Objects(root["History"])) Request(request);
         foreach (var tab in DataMigrations.Objects((root["Ui"] as JsonObject)?["Tabs"]))
             if (tab["Request"] is JsonObject request) Request(request);
+        if (root["Settings"] is JsonObject settings) Field(settings, "GeminiApiKey");
         return count;
     }
 }
