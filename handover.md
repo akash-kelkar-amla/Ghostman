@@ -236,7 +236,8 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 - **Phase 4 rollout:** the plan says behind a flag, two weeks of dogfood, opt-in beta. There is no flag: personal
   sync starts for anyone signed in with a `sharing.json`.
 - **2.3 (c) "Sign out everywhere":** not built; needs the broker's management credentials on the server.
-- **2.4 built-in service address:** not built; `sharing.json` is still required.
+- **2.4 built-in service address:** not built; `sharing.json` is still required. Hosting is decided (ADR 0070,
+  Azure App Service + PostgreSQL Flexible Server); deploy with `docs/deploy/azure.md` to get the address.
 - **2.1 loopback-port check** against the real Auth0 tenant: not run (tenant not confirmed to exist).
 - **3.1 step 3, import command for a JSON store into PostgreSQL:** not built (server CLI has backup, restore,
   compact-tombstones only).
