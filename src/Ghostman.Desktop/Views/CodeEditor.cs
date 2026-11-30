@@ -33,6 +33,7 @@ public class CodeEditor : TextEditor
     CompletionWindow? variableCompletionWindow;
     string? hovered;
     bool updatingText;
+    object? textContext; // the DataContext the text last came from
 
     public static readonly StyledProperty<bool> EnableVariableCompletionProperty =
         AvaloniaProperty.Register<CodeEditor, bool>(nameof(EnableVariableCompletion), false);
@@ -160,6 +161,10 @@ public class CodeEditor : TextEditor
         }
         else if (change.Property == TextBindingProperty)
         {
+            // A change from the same request (Beautify) is one undoable edit (#52); text from another request (tab), or
+            // in a read-only view, starts a fresh history, so Ctrl+Z never brings back another tab's text.
+            var sameRequest = ReferenceEquals(textContext, DataContext);
+            textContext = DataContext;
             if (!updatingText)
             {
                 updatingText = true;
@@ -169,7 +174,10 @@ public class CodeEditor : TextEditor
                     if (Text != newText)
                     {
                         var caret = CaretOffset;
-                        Text = newText;
+                        if (sameRequest && !IsReadOnly && Document != null)
+                            Document.Replace(0, Document.TextLength, newText);
+                        else
+                            Text = newText;
                         if (caret <= (Document?.TextLength ?? 0))
                             CaretOffset = caret;
                     }

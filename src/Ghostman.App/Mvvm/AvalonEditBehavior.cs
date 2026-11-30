@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Data;
 using Ghostman.ViewModels;
 using Ghostman.Views;
 using ICSharpCode.AvalonEdit;
@@ -43,6 +44,10 @@ public static class AvalonEditBehavior
     static readonly DependencyProperty IsUpdatingProperty =
         DependencyProperty.RegisterAttached("IsUpdating", typeof(bool), typeof(AvalonEditBehavior), new PropertyMetadata(false));
 
+    // The object the editor's text last came from.
+    static readonly DependencyProperty TextContextProperty =
+        DependencyProperty.RegisterAttached("TextContext", typeof(object), typeof(AvalonEditBehavior), new PropertyMetadata(null));
+
     public static string GetText(DependencyObject d) => (string)d.GetValue(TextProperty);
     public static void SetText(DependencyObject d, string value) => d.SetValue(TextProperty, value);
 
@@ -77,6 +82,13 @@ public static class AvalonEditBehavior
         if (d is not TextEditor editor) return;
         EnsureSubscribed(editor);
 
+        // A change from the same request (Beautify) is one undoable edit (#52); text from another request (tab), or in a
+        // read-only view, starts a fresh history, so Ctrl+Z never brings back another tab's text.
+        // The binding's source is the object that owns the text (Editor.Body -> the tab's editor view model).
+        var context = BindingOperations.GetBindingExpression(editor, TextProperty)?.ResolvedSource ?? editor.DataContext;
+        var sameRequest = ReferenceEquals(editor.GetValue(TextContextProperty), context);
+        editor.SetValue(TextContextProperty, context);
+
         if ((bool)editor.GetValue(IsUpdatingProperty)) return;
 
         var newText = (string?)e.NewValue ?? string.Empty;
@@ -86,7 +98,10 @@ public static class AvalonEditBehavior
         try
         {
             var caret = editor.CaretOffset;
-            editor.Text = newText;
+            if (sameRequest && !editor.IsReadOnly)
+                editor.Document.Replace(0, editor.Document.TextLength, newText);
+            else
+                editor.Text = newText;
             if (caret <= editor.Document.TextLength)
                 editor.CaretOffset = caret;
         }

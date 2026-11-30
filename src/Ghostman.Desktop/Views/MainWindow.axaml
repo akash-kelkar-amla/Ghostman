@@ -656,10 +656,12 @@
                                     <Panel>
                                         <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4"
                                                 IsVisible="{Binding Editor.IsRawBody}">
+                                            <!-- DataContext is the tab's editor: a tab switch starts a fresh undo history, Beautify is undoable (#52) -->
                                             <views:CodeEditor Name="RawBodyBox" AutomationProperties.Name="Request body"
-                                                              IsVisible="{Binding Editor.IsRawBody}"
-                                                              TextBinding="{Binding Editor.Body}"
-                                                              ColouredText="{Binding Editor.BodyColoured}"
+                                                              DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                              IsVisible="{Binding IsRawBody}"
+                                                              TextBinding="{Binding Body}"
+                                                              ColouredText="{Binding BodyColoured}"
                                                               EnableVariableCompletion="True"/>
                                         </Border>
                                         <views:KeyValueGrid Name="UrlEncodedGrid"
@@ -713,8 +715,9 @@
                                     <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
                                         <views:CodeEditor Name="PreRequestScriptBox"
                                                           AutomationProperties.Name="Pre-request script"
-                                                          TextBinding="{Binding Editor.PreRequestScript}"
-                                                          ColouredText="{Binding Editor.PreRequestScriptColoured}"
+                                                          DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                          TextBinding="{Binding PreRequestScript}"
+                                                          ColouredText="{Binding PreRequestScriptColoured}"
                                                           EnableVariableCompletion="True"/>
                                     </Border>
                                 </TabItem>
@@ -723,8 +726,9 @@
                                     <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
                                         <views:CodeEditor Name="PostResponseScriptBox"
                                                           AutomationProperties.Name="Post-response script"
-                                                          TextBinding="{Binding Editor.PostResponseScript}"
-                                                          ColouredText="{Binding Editor.PostResponseScriptColoured}"
+                                                          DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                          TextBinding="{Binding PostResponseScript}"
+                                                          ColouredText="{Binding PostResponseScriptColoured}"
                                                           EnableVariableCompletion="True"/>
                                     </Border>
                                 </TabItem>
