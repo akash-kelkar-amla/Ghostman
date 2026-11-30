@@ -31,6 +31,7 @@ public static class PostmanImporter
                         collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Description = Description(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
 
             collection.Auth = ReadAuth(Prop(root, "auth"), skipped);
+            (collection.PreRequestScript, collection.PostResponseScript) = ReadScripts(root, skipped);
             Walk(items, null, collection, skipped);
             return new(collection, skipped.ToWarnings());
         }
@@ -46,18 +47,20 @@ public static class PostmanImporter
         {
             if (item.ValueKind != JsonValueKind.Object) continue;
             var itemName = Str(item, "name");
-            if (Prop(item, "event") is { ValueKind: JsonValueKind.Array } events && events.GetArrayLength() > 0) skipped.Scripts++;
+            var (pre, post) = ReadScripts(item, skipped);
 
             if (Prop(item, "item") is { ValueKind: JsonValueKind.Array } children)
             {
                 var folder = into.AddFolder(itemName == "" ? "Folder" : itemName, parent);
                 folder.Auth = ReadAuth(Prop(item, "auth"), skipped);
+                (folder.PreRequestScript, folder.PostResponseScript) = (pre, post);
                 Walk(children, folder, into, skipped);
             }
             else if (Prop(item, "request") is { } request)
             {
                 var def = ReadRequest(itemName, request, item, skipped);
                 def.FolderId = parent?.Id;
+                (def.PreRequestScript, def.PostResponseScript) = (pre, post);
                 into.Requests.Add(def);
             }
         }
@@ -181,6 +184,34 @@ public static class PostmanImporter
         }
     }
 
+    /// <summary>
+    /// The pre-request ("prerequest") and post-response ("test") scripts of a collection, folder or request, its
+    /// <c>exec</c> lines joined (ADR 0035 point 10, ADR 0036). A disabled script or another kind of event cannot be
+    /// kept, so it is counted as not imported.
+    /// </summary>
+    static (string? Pre, string? Post) ReadScripts(JsonElement owner, Skipped skipped)
+    {
+        string? pre = null, post = null;
+        var dropped = false;
+        foreach (var e in Items(owner, "event"))
+        {
+            var script = Prop(e, "script");
+            var code = Prop(script, "exec") switch
+            {
+                { ValueKind: JsonValueKind.Array } lines => string.Join("\n", lines.EnumerateArray().Select(l => l.ValueKind == JsonValueKind.String ? l.GetString() : "")),
+                { ValueKind: JsonValueKind.String } text => text.GetString() ?? "",
+                _ => "",
+            };
+            if (code.Trim() == "") continue;
+            var listen = Str(e, "listen");
+            if (Bool(e, "disabled") || listen is not ("prerequest" or "test")) { dropped = true; continue; }
+            if (listen == "prerequest") pre = pre == null ? code : pre + "\n" + code;
+            else post = post == null ? code : post + "\n" + code;
+        }
+        if (dropped) skipped.Scripts++;
+        return (pre, post);
+    }
+
     static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
         Prop(parent, name) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];
 
@@ -296,7 +327,7 @@ public static class PostmanImporter
             var w = new List<string>();
             if (Bodies > 0) w.Add($"{Bodies} request(s) with binary-file or graphql bodies imported without a body");
             if (AuthTypes.Count > 0) w.Add($"unsupported auth skipped ({string.Join(", ", AuthTypes)})");
-            if (Scripts > 0) w.Add($"scripts in {Scripts} item(s) not imported");
+            if (Scripts > 0) w.Add($"disabled or unsupported scripts in {Scripts} item(s) not imported");
             return w;
         }
     }

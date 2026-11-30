@@ -164,7 +164,7 @@ public class PostmanImporterTests
     {
         var json = """
         { "info": { "name": "x" }, "item": [
-          { "name": "form", "event": [ { "listen": "test", "script": { "exec": [ "x" ] } } ],
+          { "name": "form", "event": [ { "listen": "test", "disabled": true, "script": { "exec": [ "x" ] } } ],
             "request": { "method": "POST", "url": "http://a", "body": { "mode": "file", "file": {} }, "auth": { "type": "oauth2" } } },
           { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "graphql", "graphql": {} } } }
         ] }
@@ -177,6 +177,43 @@ public class PostmanImporterTests
         Assert.Contains(result.Warnings, w => w.StartsWith("2 request(s)"));
         Assert.Contains(result.Warnings, w => w.Contains("oauth2"));
         Assert.Contains(result.Warnings, w => w.Contains("scripts in 1 item"));
+    }
+
+    [Fact]   // #120: the QA-038 file, a collection pre-request script and nothing else
+    public void Collection_level_script_is_imported_not_silently_dropped()
+    {
+        var json = """
+        {"info":{"name":"root script"},"event":[{"listen":"prerequest","script":{"type":"text/javascript","exec":["pm.request.headers.add({key:'X-Sig',value:'abc'})"]}}],"item":[{"name":"r","request":{"method":"GET","url":"http://127.0.0.1:8765/echo"}}]}
+        """;
+
+        var result = Import(json);
+
+        Assert.Equal("pm.request.headers.add({key:'X-Sig',value:'abc'})", result.Collection.PreRequestScript);
+        Assert.Null(result.Collection.PostResponseScript);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]   // #120, ADR 0035 point 10 / ADR 0036: scripts go where Postman has them
+    public void Collection_folder_and_request_scripts_are_imported_where_they_are()
+    {
+        var json = """
+        { "info": { "name": "x" },
+          "event": [ { "listen": "prerequest", "script": { "exec": [ "a1", "a2" ] } }, { "listen": "test", "script": { "exec": "t" } } ],
+          "item": [
+            { "name": "F", "event": [ { "listen": "test", "script": { "exec": [ "f" ] } }, { "listen": "prerequest", "script": { "exec": [ "" ] } } ],
+              "item": [ { "name": "r", "event": [ { "listen": "prerequest", "script": { "exec": [ "r" ] } } ], "request": { "url": "http://a" } } ] },
+            { "name": "off", "event": [ { "listen": "prerequest", "disabled": true, "script": { "exec": [ "x" ] } } ], "request": { "url": "http://b" } }
+          ] }
+        """;
+
+        var result = Import(json);
+        var c = result.Collection;
+
+        Assert.Equal(("a1\na2", "t"), (c.PreRequestScript, c.PostResponseScript));
+        Assert.Equal((null, "f"), (c.Folders[0].PreRequestScript, c.Folders[0].PostResponseScript));   // an empty script is not one
+        Assert.Equal(("r", null), (c.Requests[0].PreRequestScript, c.Requests[0].PostResponseScript));
+        Assert.Null(c.Requests[1].PreRequestScript);
+        Assert.Equal(["disabled or unsupported scripts in 1 item(s) not imported"], result.Warnings);   // only the disabled one
     }
 
     [Fact]
