@@ -12,7 +12,7 @@ public static class PostmanEnvironment
     {
         JsonDocument doc;
         try { doc = JsonDocument.Parse(json); }
-        catch (JsonException e) { throw new PostmanFormatException($"Not valid JSON ({e.Message})"); }
+        catch (JsonException e) { throw PostmanFormatException.NotJson(e); }
 
         using (doc)
         {

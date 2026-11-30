@@ -993,7 +993,7 @@
                         <Button x:Name="RenameResponseButton" Style="{DynamicResource IconButton}" Content="&#xE8AC;" ToolTip="Rename saved response" Margin="4,0,0,0" Command="{Binding RenameResponseCommand}"/>
                         <Button x:Name="DeleteResponseButton" Style="{DynamicResource IconButton}" Content="&#xE74D;" ToolTip="Delete saved response" Margin="4,0,0,0" Command="{Binding DeleteResponseCommand}"/>
                     </StackPanel>
-                    <TextBlock x:Name="StatusText" DockPanel.Dock="Left" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}">
+                    <TextBlock x:Name="StatusText" DockPanel.Dock="Left" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}" ToolTip="{Binding Response.StatusToolTip}">
                         <TextBlock.Foreground>
                             <MultiBinding Converter="{StaticResource StatusBrush}">
                                 <Binding Path="Response.Status"/>

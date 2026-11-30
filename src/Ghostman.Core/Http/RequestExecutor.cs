@@ -90,7 +90,7 @@ public class RequestExecutor
                                  or FormatException or IOException or UnauthorizedAccessException
                                  or NotSupportedException or ArgumentException)   // a bad URL or path must never end the app (#113, #114)
         {
-            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", e.InnerException?.Message ?? e.Message);
+            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", Explain(e), ErrorDetail: Detail(e));
         }
 
         Task<HttpResponseMessage> Send(HttpRequestMessage message, bool viaBrowser)
@@ -104,6 +104,26 @@ public class RequestExecutor
         ResponseResult Result(HttpResponseMessage res, byte[] bytes, bool viaBrowser) =>
             new((int)res.StatusCode, res.ReasonPhrase ?? "", sw.ElapsedMilliseconds, bytes.Length, FormatHeaders(res.Headers, res.Content.Headers),
                 Decode(bytes, res.Content.Headers.ContentType?.CharSet), null, viaBrowser);
+    }
+
+    /// <summary>
+    /// The plain-language text for a send failure (#59). A TLS handshake that failed for any reason but the certificate
+    /// (whose own text is readable) almost always means the server speaks plain HTTP on that port.
+    /// </summary>
+    // ponytail: both failures are an AuthenticationException with no other difference, so the certificate one is told
+    // apart by its (English, runtime) text; a localised runtime would show the plain-language text for both.
+    static string Explain(Exception e) =>
+        e is HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError, InnerException: { } inner }
+        && !inner.Message.Contains("certificate", StringComparison.OrdinalIgnoreCase)
+            ? "Could not make a secure (HTTPS) connection: the server may not speak TLS on this port. Try http:// instead."
+            : e.InnerException?.Message ?? e.Message;
+
+    // Every message in the exception chain, for the status tooltip.
+    static string Detail(Exception e)
+    {
+        var parts = new List<string>();
+        for (Exception? x = e; x != null; x = x.InnerException) parts.Add(x.Message);
+        return string.Join(" -> ", parts.Distinct());
     }
 
     /// <summary>What Ghostman sends as its User-Agent unless the request sets one.</summary>

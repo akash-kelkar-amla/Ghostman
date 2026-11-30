@@ -111,4 +111,22 @@ public class ResponseViewModelTests
         Assert.Contains(nameof(ResponseViewModel.HasResponse), raised);
         Assert.Contains(nameof(ResponseViewModel.CanSave), raised);
     }
+
+    [Fact]
+    public void Failure_status_has_no_timing_and_its_tooltip_holds_the_whole_text_and_the_detail()   // #59
+    {
+        var vm = new ResponseViewModel();
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        var error = "Could not make a secure (HTTPS) connection: " + new string('x', 300);
+
+        vm.Show(new ResponseResult(0, "", 40, 0, "", "", error, ErrorDetail: "The SSL connection could not be established -> Cannot determine the frame size"));
+
+        Assert.Equal($"Error: {error}", vm.Status);
+        Assert.Equal($"Error: {error}\n\nThe SSL connection could not be established -> Cannot determine the frame size", vm.StatusToolTip);
+        Assert.Contains(nameof(ResponseViewModel.StatusToolTip), raised);
+
+        vm.Show(Ok());
+        Assert.Equal(vm.Status, vm.StatusToolTip);
+    }
 }

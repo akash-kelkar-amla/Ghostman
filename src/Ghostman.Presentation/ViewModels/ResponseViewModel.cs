@@ -330,6 +330,7 @@ public partial class ResponseViewModel : ObservableObject
         ClearScripts();
         Last = null;
         Status = Empty;
+        OnPropertyChanged(nameof(StatusToolTip));
         Headers = Notice = "";
         Redisplay();
     }
@@ -345,6 +346,7 @@ public partial class ResponseViewModel : ObservableObject
     {
         Last = r;
         Status = statusLine;
+        OnPropertyChanged(nameof(StatusToolTip));
         Headers = r.Headers;
         Redisplay();
     }
@@ -388,7 +390,10 @@ public partial class ResponseViewModel : ObservableObject
         }
     }
 
+    /// <summary>The whole status line, which the window may clip, plus the framework's own text for a failure (#59).</summary>
+    public string StatusToolTip => last?.ErrorDetail is { } detail && detail != last.Error ? $"{Status}\n\n{detail}" : Status;
+
     static string Describe(ResponseResult r) => r.Error != null
-        ? $"Error: {r.Error}  ({r.ElapsedMs} ms)"
+        ? $"Error: {r.Error}"   // no timing: a failed send has nothing worth timing (#59)
         : $"{r.Status} {r.Reason}   {r.ElapsedMs} ms   {r.SizeBytes} B{(r.ViaBrowser ? "   via Edge" : "")}";
 }
