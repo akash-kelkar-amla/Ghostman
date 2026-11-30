@@ -27,16 +27,19 @@ public static class BodyBeautifier
     {
         if (BodyFormatter.TryPretty(body, out var pretty, out var line, indent)) return new(Lf(pretty), "Formatted as JSON.");
 
-        // {{variables}} outside quotes are not JSON; swap each for a number that cannot occur by accident, format, then swap back.
+        // {{variables}} outside quotes are not JSON; swap each for a number, format, then swap back. The number's prefix
+        // is one the body does not contain, so swapping back can never touch a number the user wrote (#122).
+        var prefix = 31415926L;
+        while (body.Contains(prefix.ToString())) prefix++;
         var tokens = new List<string>();
         var swapped = System.Text.RegularExpressions.Regex.Replace(body, @"\{\{[^{}]*\}\}", m =>
         {
             tokens.Add(m.Value);
-            return "31415926" + (tokens.Count - 1).ToString("D6");
+            return prefix + (tokens.Count - 1).ToString("D6");
         });
         if (tokens.Count > 0 && BodyFormatter.TryPretty(swapped, out pretty, out _, indent))
         {
-            for (var i = 0; i < tokens.Count; i++) pretty = pretty.Replace("31415926" + i.ToString("D6"), tokens[i]);
+            for (var i = 0; i < tokens.Count; i++) pretty = pretty.Replace(prefix + i.ToString("D6"), tokens[i]);
             return new(Lf(pretty), "Formatted as JSON.");
         }
         return new(body, line > 0 ? $"Not valid JSON (line {line})." : "Not valid JSON.");

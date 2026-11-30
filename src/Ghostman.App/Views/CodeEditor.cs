@@ -48,6 +48,23 @@ public class CodeEditor : TextEditor
 
     public ToolTip HoverTip => hoverTip;
 
+    // WPF's text formatter cuts a line every 9,600 characters; without wrapping AvalonEdit then stacks the pieces as
+    // clipped rows (#57). A document with such a line is wrapped whatever the Word wrap setting says.
+    const int FormatterLineLimit = 9600;
+    bool hasLongLine;
+
+    static CodeEditor() =>
+        WordWrapProperty.OverrideMetadata(typeof(CodeEditor), new FrameworkPropertyMetadata(false, null,
+            (d, value) => ((CodeEditor)d).hasLongLine || (bool)value));
+
+    void CheckLongLines()
+    {
+        var longLine = Document.TextLength > FormatterLineLimit && Document.Lines.Any(l => l.Length > FormatterLineLimit);
+        if (longLine == hasLongLine) return;
+        hasLongLine = longLine;
+        CoerceValue(WordWrapProperty);
+    }
+
     public CodeEditor()
     {
         AvalonEditBehavior.EnsureSubscribed(this);
@@ -84,6 +101,7 @@ public class CodeEditor : TextEditor
         TextChanged += (_, _) =>
         {
             hoverTip.IsOpen = false;
+            CheckLongLines();
             UpdateFoldings();
         };
 
