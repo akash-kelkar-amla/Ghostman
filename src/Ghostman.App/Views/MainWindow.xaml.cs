@@ -102,6 +102,9 @@ public partial class MainWindow : Window
         vm.Collections.ConfirmDeleteFolder = (folder, count) => MessageBox.Show(this,
             $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", "Ghostman",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        vm.Collections.ConfirmDeleteRequest = request => MessageBox.Show(this,
+            $"Delete the request \"{request.Name}\"? This cannot be undone.", "Ghostman",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         vm.Collections.AskImportPath = () =>
         {
             var picker = new OpenFileDialog { Filter = "Postman collection (*.json)|*.json|All files (*.*)|*.*" };
@@ -214,6 +217,8 @@ public partial class MainWindow : Window
     }
 
     DateTime quickLookLastClosed = DateTime.MinValue;
+
+    void NoEnvironment_Click(object sender, RoutedEventArgs e) => vm.Environments.Selected = null;
 
     void QuickLookButton_Click(object sender, RoutedEventArgs e)
     {

@@ -133,6 +133,7 @@ public class TabsViewModelTests
         Assert.Equal("GET " + new string('n', 60), tab.FullTitle);   // what hovering the tab shows
         Assert.Equal("GET", tab.Badge);   // the title in two parts, so the view can colour the method
         Assert.Equal(tab.Title, tab.Badge + " " + tab.Label);
+        Assert.Equal(tab.FullTitle, tab.ToString());   // what UI Automation falls back to, not the type name (#46)
     }
 
     [Fact]
