@@ -42,7 +42,9 @@ Constraints:
 7. **Postman.** Import puts collection and folder auth where it was, and a request without its own auth becomes
    Inherit (before, the parent's auth was copied into each request). Export writes collection and folder auth,
    leaves out the auth of an Inherit request and writes `noauth` for No Auth, so Postman reads back the same
-   thing. Scripts are still not imported or exported, for requests either (ADR 0035, step 4).
+   thing. Scripts are still not imported or exported, for requests either (ADR 0035, step 4). *Amended (#120):*
+   import and export now carry scripts on the collection, folders and requests (Postman `prerequest` / `test`
+   events, `exec` lines); only disabled scripts and other event kinds are skipped, and listed in the notice.
 8. **UI: one dialog for a collection or a folder**, opened from its context menu (**Auth, scripts, variables...**
    on a collection, **Auth and scripts...** on a folder). It reuses what the request editor has:
    - the auth fields, moved out of the main window into an `AuthEditor` control used by both;

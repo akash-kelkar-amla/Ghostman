@@ -204,7 +204,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 - Product gaps vs Postman (charter known gaps): OAuth 1/2, Digest, AWS, NTLM, Hawk auth; GraphQL and binary
   bodies; collection runner, `setNextRequest`, `gm.sendRequest`; mock server; WebSocket / gRPC / SSE; persistent
   and hand-added cookies; initial-vs-current variable values; response Preview / Visualize; proxy and per-request
-  settings; import of Postman folder / collection scripts.
+  settings.
 - Out of scope: web client, mobile, billing, real-time co-editing.
 
 ## 10. Suggested order

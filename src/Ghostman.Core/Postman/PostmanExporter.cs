@@ -36,6 +36,7 @@ public static class PostmanExporter
         WriteLevel(w, layout, FolderTree.Root);
         w.WriteEndArray();
         WriteAuth(w, collection.Auth);
+        WriteScripts(w, collection.PreRequestScript, collection.PostResponseScript);
         if (collection.Variables.Any(v => v.Key != ""))
         {
             w.WriteStartArray("variable");
@@ -62,6 +63,7 @@ public static class PostmanExporter
             WriteLevel(w, layout, folder.Id);
             w.WriteEndArray();
             WriteAuth(w, folder.Auth);
+            WriteScripts(w, folder.PreRequestScript, folder.PostResponseScript);
             w.WriteEndObject();
         }
         foreach (var request in layout.RequestsIn(parent)) WriteItem(w, request);
@@ -83,6 +85,7 @@ public static class PostmanExporter
         w.WriteStartArray("response");
         foreach (var saved in r.SavedResponses) WriteExample(w, saved);
         w.WriteEndArray();
+        WriteScripts(w, r.PreRequestScript, r.PostResponseScript);
 
         w.WriteEndObject();
     }
@@ -237,6 +240,27 @@ public static class PostmanExporter
                 break;
         }
         w.WriteEndObject();
+    }
+
+    // Postman's "event" list: "prerequest" and "test" (post-response), the code as "exec" lines.
+    static void WriteScripts(Utf8JsonWriter w, string? pre, string? post)
+    {
+        if (pre == null && post == null) return;
+        w.WriteStartArray("event");
+        foreach (var (listen, code) in new[] { ("prerequest", pre), ("test", post) })
+        {
+            if (code == null) continue;
+            w.WriteStartObject();
+            w.WriteString("listen", listen);
+            w.WriteStartObject("script");
+            w.WriteString("type", "text/javascript");
+            w.WriteStartArray("exec");
+            foreach (var line in code.Split('\n')) w.WriteStringValue(line);
+            w.WriteEndArray();
+            w.WriteEndObject();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     static void WriteAuthPairs(Utf8JsonWriter w, string property, params (string key, string value)[] pairs)

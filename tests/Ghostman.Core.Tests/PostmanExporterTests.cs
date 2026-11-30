@@ -147,6 +147,83 @@ public class PostmanExporterTests
         Assert.Equal((AuthType.ApiKey, "k", "v", true), (d.Auth.Type, d.Auth.KeyName, d.Auth.KeyValue, d.Auth.InQuery));
     }
 
+    // The parts of the QA-026 file that #56 is about: collection variables, collection-level bearer, nested folders,
+    // requests that inherit, one with its own basic auth and one with No Auth; plus a collection script (#120).
+    const string Qa026 = """
+    { "info": { "name": "PM Sample", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+      "auth": { "type": "bearer", "bearer": [ { "type": "string", "key": "token", "value": "{{tok}}" } ] },
+      "event": [ { "listen": "prerequest", "script": { "exec": [ "pm.request.headers.add({key:'X-Sig',value:'abc'})" ] } } ],
+      "variable": [ { "value": "http://127.0.0.1:8765", "key": "base" }, { "value": "two", "key": "cv2" } ],
+      "item": [
+        { "name": "Folder A", "item": [
+          { "name": "Req 1", "request": { "method": "GET", "url": "{{base}}/echo?a=1" } },
+          { "name": "Sub", "item": [ { "name": "Deep POST", "request": { "method": "POST", "url": "{{base}}/echo" } } ] } ] },
+        { "name": "Scripted", "event": [ { "listen": "prerequest", "script": { "exec": [ "pm.environment.set(\"a\",1)" ] } } ],
+          "request": { "method": "GET", "url": "{{base}}/echo",
+            "auth": { "type": "basic", "basic": [ { "value": "u", "key": "username" }, { "value": "p", "key": "password" } ] } } },
+        { "name": "NoAuth", "request": { "method": "GET", "url": "{{base}}/echo", "auth": { "type": "noauth" } } }
+      ] }
+    """;
+
+    [Fact]   // #56
+    public void Import_then_export_keeps_collection_variables_and_auth_at_their_own_level()
+    {
+        var root = Export(PostmanImporter.Import(Qa026).Collection);
+
+        Assert.Equal([("base", "http://127.0.0.1:8765"), ("cv2", "two")],
+            root.GetProperty("variable").EnumerateArray().Select(v => (v.GetProperty("key").GetString(), v.GetProperty("value").GetString())));
+        var auth = root.GetProperty("auth");
+        Assert.Equal("bearer", auth.GetProperty("type").GetString());
+        Assert.Equal("{{tok}}", auth.GetProperty("bearer")[0].GetProperty("value").GetString());
+
+        var items = root.GetProperty("item");
+        var folder = items[0];
+        Assert.Equal("Folder A", folder.GetProperty("name").GetString());
+        Assert.False(folder.TryGetProperty("auth", out _));
+        Assert.False(folder.GetProperty("item")[0].GetProperty("item")[0].GetProperty("request").TryGetProperty("auth", out _));   // Deep POST (Sub is written first) inherits
+        Assert.False(folder.GetProperty("item")[1].GetProperty("request").TryGetProperty("auth", out _));                          // Req 1 inherits
+        Assert.Equal("basic", items[1].GetProperty("request").GetProperty("auth").GetProperty("type").GetString());
+        Assert.Equal("noauth", items[2].GetProperty("request").GetProperty("auth").GetProperty("type").GetString());
+    }
+
+    [Fact]   // #56, #120: Postman file -> Ghostman -> Postman file -> Ghostman gives the same collection
+    public void Postman_import_export_import_round_trips_variables_auth_and_scripts()
+    {
+        var first = PostmanImporter.Import(Qa026).Collection;
+        var second = PostmanImporter.Import(PostmanExporter.Export(first));
+
+        Assert.Empty(second.Warnings);
+        var c = second.Collection;
+        Assert.Equal(first.Variables.Select(v => (v.Key, v.Value)), c.Variables.Select(v => (v.Key, v.Value)));
+        Assert.Equal((AuthType.Bearer, "{{tok}}"), (c.Auth!.Type, c.Auth.Token));
+        Assert.Equal(first.PreRequestScript, c.PreRequestScript);
+        Assert.Equal(["Folder A", "Sub"], c.Folders.Select(f => f.Name));
+        Assert.Equal(c.Folders[0].Id, c.Folders[1].ParentId);
+        Assert.Equal(first.Requests.Select(r => (r.Name, r.Auth.Type, r.PreRequestScript)).Order(), c.Requests.Select(r => (r.Name, r.Auth.Type, r.PreRequestScript)).Order());   // folders are written first
+        Assert.Equal(AuthType.Inherit, c.Requests.Single(r => r.Name == "Deep POST").Auth.Type);
+        Assert.Equal("pm.environment.set(\"a\",1)", c.Requests.Single(r => r.Name == "Scripted").PreRequestScript);
+    }
+
+    [Fact]   // ADR 0035 point 10: scripts are written as Postman events, one "exec" entry per line
+    public void Scripts_are_exported_as_events_on_the_collection_folder_and_request()
+    {
+        var c = new Collection { Name = "c", PreRequestScript = "a\nb", PostResponseScript = "t" };
+        var f = c.AddFolder("F");
+        f.PostResponseScript = "f";
+        c.Requests.Add(new RequestDef { Name = "r", Url = "http://x", FolderId = f.Id, PreRequestScript = "r" });
+        c.Requests.Add(new RequestDef { Name = "plain", Url = "http://y" });
+
+        var root = Export(c);
+
+        static string[] Events(JsonElement e) => e.GetProperty("event").EnumerateArray()
+            .Select(ev => ev.GetProperty("listen").GetString() + ":" + string.Join("|", ev.GetProperty("script").GetProperty("exec").EnumerateArray().Select(l => l.GetString()))).ToArray();
+        Assert.Equal(["prerequest:a|b", "test:t"], Events(root));
+        var folder = root.GetProperty("item")[0];
+        Assert.Equal(["test:f"], Events(folder));
+        Assert.Equal(["prerequest:r"], Events(folder.GetProperty("item")[0]));
+        Assert.False(root.GetProperty("item")[1].TryGetProperty("event", out _));
+    }
+
     [Fact]
     public void Special_characters_survive_json_escaping()
     {
