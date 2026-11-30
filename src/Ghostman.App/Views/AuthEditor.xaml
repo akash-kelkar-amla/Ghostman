@@ -11,38 +11,82 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <mvvm:InvertedBoolToVisibilityConverter x:Key="InvertedBool"/>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="8" Width="460" HorizontalAlignment="Left">
-        <StackPanel.Resources>
+    <Grid>
+        <Grid.Resources>
+            <Style x:Key="FirstFieldLabel" TargetType="TextBlock">
+                <Setter Property="Margin" Value="0,0,0,3"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+            </Style>
             <Style x:Key="FieldLabel" TargetType="TextBlock">
                 <Setter Property="Margin" Value="0,8,0,3"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
             </Style>
-        </StackPanel.Resources>
-        <TextBlock Text="Auth Type" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-        <ComboBox x:Name="AuthTypePicker" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="Auth type"
-                  ItemsSource="{Binding Types, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Type}">
-            <ComboBox.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock>
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="{Binding}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.None}"><Setter Property="Text" Value="No Auth"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Inherit}"><Setter Property="Text" Value="Inherit auth from parent"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Bearer}"><Setter Property="Text" Value="Bearer Token"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Basic}"><Setter Property="Text" Value="Basic Auth"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.ApiKey}"><Setter Property="Text" Value="API Key"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </DataTemplate>
-            </ComboBox.ItemTemplate>
-        </ComboBox>
+        </Grid.Resources>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="1"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <StackPanel x:Name="InheritPanel" Margin="0,12,0,0">
+        <!-- Left column: Auth Type picker and description -->
+        <StackPanel Grid.Column="0" Margin="12">
+            <TextBlock Text="Auth Type" Style="{StaticResource FirstFieldLabel}"/>
+            <ComboBox x:Name="AuthTypePicker" HorizontalAlignment="Stretch" AutomationProperties.Name="Auth type"
+                      ItemsSource="{Binding Types, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Type}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock>
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.None}"><Setter Property="Text" Value="No Auth"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Inherit}"><Setter Property="Text" Value="Inherit auth from parent"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Bearer}"><Setter Property="Text" Value="Bearer Token"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Basic}"><Setter Property="Text" Value="Basic Auth"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.ApiKey}"><Setter Property="Text" Value="API Key"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.OAuth1}"><Setter Property="Text" Value="OAuth 1.0"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.OAuth2}"><Setter Property="Text" Value="OAuth 2.0"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Digest}"><Setter Property="Text" Value="Digest Auth"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Aws}"><Setter Property="Text" Value="AWS Signature"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Ntlm}"><Setter Property="Text" Value="NTLM Authentication"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding}" Value="{x:Static core:AuthType.Hawk}"><Setter Property="Text" Value="Hawk Authentication"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock x:Name="AuthTypeDescriptionText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" FontSize="12">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value=""/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.None}"><Setter Property="Text" Value="No authorization header or query parameter is sent with this request."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Inherit}"><Setter Property="Text" Value="Uses the authorization configured on the nearest parent folder, or the collection if no folder sets one."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Bearer}"><Setter Property="Text" Value="Sends a static or variable-backed Bearer token in the Authorization header."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Basic}"><Setter Property="Text" Value="Encodes username and password as Base64 in the Authorization: Basic header."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.ApiKey}"><Setter Property="Text" Value="Sends a custom key-value pair in either a request header or URL query parameter."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.OAuth1}"><Setter Property="Text" Value="Signs requests per RFC 5849 using consumer and token credentials (HMAC-SHA1, HMAC-SHA256, or PLAINTEXT)."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.OAuth2}"><Setter Property="Text" Value="Authorizes requests with an OAuth 2.0 access token in a header or query parameter, with built-in token acquisition."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Digest}"><Setter Property="Text" Value="Authenticates via RFC 2617/7616 HTTP Digest with automatic 401 challenge-response or preemptive parameters."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Aws}"><Setter Property="Text" Value="Signs requests with AWS Signature Version 4 (SigV4) using your AccessKey, SecretKey, region, and service."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Ntlm}"><Setter Property="Text" Value="Authenticates against Windows or corporate endpoints using NTLM challenge-response credentials."/></DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Hawk}"><Setter Property="Text" Value="Signs requests using Hawk MAC authentication (sha256 or sha1) with optional payload hashing."/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+
+        <Border Grid.Column="1" Width="1" Background="{DynamicResource BorderBrush}" Margin="0,8"/>
+
+        <!-- Right column: Selected Auth Type fields -->
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="16,12,12,12" HorizontalAlignment="Stretch">
+
+        <StackPanel x:Name="InheritPanel" Margin="0,0,0,0">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -56,7 +100,7 @@
             <TextBlock x:Name="InheritNote" Text="{Binding ParentAuthSummary}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
         </StackPanel>
 
-        <TextBlock x:Name="NoAuthNote" Text="No authorization is sent." Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0">
+        <TextBlock x:Name="NoAuthNote" Text="No authorization is sent." Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,0">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -67,7 +111,7 @@
             </TextBlock.Style>
         </TextBlock>
 
-        <StackPanel x:Name="BearerSection" Margin="0,12,0,0">
+        <StackPanel x:Name="BearerSection" Margin="0" Width="440" HorizontalAlignment="Left">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -76,12 +120,12 @@
                     </Style.Triggers>
                 </Style>
             </StackPanel.Style>
-            <TextBlock Text="Token" Style="{StaticResource FieldLabel}"/>
+            <TextBlock Text="Token" Style="{StaticResource FirstFieldLabel}"/>
             <views:VariableTextBox x:Name="AuthTokenBox" Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Bearer token"/>
             <TextBlock Text="Sent as the Authorization header: Bearer &lt;token&gt;." Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <StackPanel x:Name="BasicSection" Margin="0,12,0,0">
+        <StackPanel x:Name="BasicSection" Margin="0" Width="440" HorizontalAlignment="Left">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -90,7 +134,7 @@
                     </Style.Triggers>
                 </Style>
             </StackPanel.Style>
-            <TextBlock Text="Username" Style="{StaticResource FieldLabel}"/>
+            <TextBlock Text="Username" Style="{StaticResource FirstFieldLabel}"/>
             <views:VariableTextBox x:Name="AuthUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Basic username"/>
             <DockPanel>
                 <CheckBox x:Name="ShowPasswordCheck" DockPanel.Dock="Right" Content="Show" Margin="8,0,0,3" VerticalAlignment="Bottom"/>
@@ -105,7 +149,7 @@
             </Grid>
         </StackPanel>
 
-        <StackPanel x:Name="ApiKeySection" Margin="0,12,0,0">
+        <StackPanel x:Name="ApiKeySection" Margin="0" Width="440" HorizontalAlignment="Left">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -114,12 +158,294 @@
                     </Style.Triggers>
                 </Style>
             </StackPanel.Style>
-            <TextBlock Text="Key" Style="{StaticResource FieldLabel}"/>
+            <TextBlock Text="Key" Style="{StaticResource FirstFieldLabel}"/>
             <views:VariableTextBox x:Name="ApiKeyNameBox" Text="{Binding KeyName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="API key name"/>
             <TextBlock Text="Value" Style="{StaticResource FieldLabel}"/>
             <views:VariableTextBox x:Name="ApiKeyValueBox" Text="{Binding KeyValue, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="API key value"/>
             <CheckBox x:Name="ApiKeyInQueryCheck" Content="Send in the query string instead of a header" IsChecked="{Binding InQuery}" Margin="0,10,0,0"/>
         </StackPanel>
-    </StackPanel>
-    </ScrollViewer>
+
+        <StackPanel x:Name="OAuth1Section" Margin="0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.OAuth1}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Signature Method" Style="{StaticResource FirstFieldLabel}"/>
+                    <ComboBox x:Name="OAuth1SigMethodPicker" HorizontalAlignment="Stretch" SelectedValuePath="Content"
+                              SelectedValue="{Binding OAuth1SignatureMethod, Mode=TwoWay}" AutomationProperties.Name="OAuth 1.0 signature method">
+                        <ComboBoxItem Content="HMAC-SHA1"/>
+                        <ComboBoxItem Content="HMAC-SHA256"/>
+                        <ComboBoxItem Content="PLAINTEXT"/>
+                    </ComboBox>
+                    <TextBlock Text="Consumer Key" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1ConsumerKeyBox" Text="{Binding OAuth1ConsumerKey, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 consumer key"/>
+                    <TextBlock Text="Consumer Secret" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1ConsumerSecretBox" Text="{Binding OAuth1ConsumerSecret, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 consumer secret"/>
+                    <TextBlock Text="Access Token" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1TokenBox" Text="{Binding OAuth1Token, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 access token"/>
+                    <TextBlock Text="Token Secret" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1TokenSecretBox" Text="{Binding OAuth1TokenSecret, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 token secret"/>
+                    <TextBlock Text="Realm (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1RealmBox" Text="{Binding OAuth1Realm, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 realm"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Callback URL (optional)" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1CallbackBox" Text="{Binding OAuth1CallbackUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 callback URL"/>
+                    <TextBlock Text="Verifier (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1VerifierBox" Text="{Binding OAuth1Verifier, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 verifier"/>
+                    <TextBlock Text="Timestamp (optional, auto if empty)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1TimestampBox" Text="{Binding OAuth1Timestamp, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 timestamp"/>
+                    <TextBlock Text="Nonce (optional, auto if empty)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1NonceBox" Text="{Binding OAuth1Nonce, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 nonce"/>
+                    <TextBlock Text="Version" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth1VersionBox" Text="{Binding OAuth1Version, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 1.0 version"/>
+                    <CheckBox x:Name="OAuth1HeaderCheck" Content="Add authorization data to Authorization header" IsChecked="{Binding OAuth1AddParamsToHeader}" Margin="0,12,0,0"/>
+                    <CheckBox x:Name="OAuth1EmptyParamsCheck" Content="Add empty parameters to signature" IsChecked="{Binding OAuth1AddEmptyParamsToSign}" Margin="0,6,0,0"/>
+                    <CheckBox x:Name="OAuth1BodyHashCheck" Content="Include body hash (oauth_body_hash)" IsChecked="{Binding OAuth1IncludeBodyHash}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <StackPanel x:Name="OAuth2Section" Margin="0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.OAuth2}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Access Token" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2AccessTokenBox" Text="{Binding OAuth2AccessToken, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 access token"/>
+                    <TextBlock Text="Header Prefix" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2HeaderPrefixBox" Text="{Binding OAuth2HeaderPrefix, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 header prefix"/>
+                    <TextBlock Text="Add Token To" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="OAuth2AddToPicker" HorizontalAlignment="Stretch" SelectedValuePath="Content"
+                              SelectedValue="{Binding OAuth2AddTokenTo, Mode=TwoWay}" AutomationProperties.Name="OAuth 2.0 add token to">
+                        <ComboBoxItem Content="Header"/>
+                        <ComboBoxItem Content="Query"/>
+                    </ComboBox>
+                    <TextBlock Text="Grant Type" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="OAuth2GrantTypePicker" HorizontalAlignment="Stretch" SelectedValuePath="Content"
+                              SelectedValue="{Binding OAuth2GrantType, Mode=TwoWay}" AutomationProperties.Name="OAuth 2.0 grant type">
+                        <ComboBoxItem Content="authorization_code"/>
+                        <ComboBoxItem Content="authorization_code_with_pkce"/>
+                        <ComboBoxItem Content="client_credentials"/>
+                        <ComboBoxItem Content="password_credentials"/>
+                        <ComboBoxItem Content="implicit"/>
+                        <ComboBoxItem Content="refresh_token"/>
+                    </ComboBox>
+                    <TextBlock Text="Auth URL" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2AuthUrlBox" Text="{Binding OAuth2AuthUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 auth URL"/>
+                    <TextBlock Text="Access Token URL" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2TokenUrlBox" Text="{Binding OAuth2TokenUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 token URL"/>
+                    <TextBlock Text="Refresh Token" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2RefreshTokenBox" Text="{Binding OAuth2RefreshToken, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 refresh token"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Client ID" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2ClientIdBox" Text="{Binding OAuth2ClientId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 client ID"/>
+                    <TextBlock Text="Client Secret" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2ClientSecretBox" Text="{Binding OAuth2ClientSecret, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 client secret"/>
+                    <TextBlock Text="Scope" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2ScopeBox" Text="{Binding OAuth2Scope, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 scope"/>
+                    <TextBlock Text="Callback URL" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2RedirectUrlBox" Text="{Binding OAuth2RedirectUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 callback URL"/>
+                    <TextBlock Text="State" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2StateBox" Text="{Binding OAuth2State, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 state"/>
+                    <TextBlock Text="Username (Password Grant)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2UsernameBox" Text="{Binding OAuth2Username, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 username"/>
+                    <TextBlock Text="Password (Password Grant)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="OAuth2PasswordBox" Text="{Binding OAuth2Password, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="OAuth 2.0 password"/>
+                    <TextBlock Text="Client Authentication" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="OAuth2ClientAuthPicker" HorizontalAlignment="Stretch" SelectedValuePath="Content"
+                              SelectedValue="{Binding OAuth2ClientAuth, Mode=TwoWay}" AutomationProperties.Name="OAuth 2.0 client authentication">
+                        <ComboBoxItem Content="header"/>
+                        <ComboBoxItem Content="body"/>
+                    </ComboBox>
+                </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="OAuth2GetTokenButton" Content="Get New Access Token" Click="OnGetOAuth2TokenClick" Padding="10,4"/>
+                <TextBlock x:Name="OAuth2TokenStatus" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="DigestSection" Margin="0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Digest}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Username" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest username"/>
+                    <TextBlock Text="Password" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest password"/>
+                    <TextBlock Text="Realm (optional, auto from 401 challenge)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestRealmBox" Text="{Binding DigestRealm, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest realm"/>
+                    <TextBlock Text="Nonce (optional, auto from 401 challenge)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestNonceBox" Text="{Binding DigestNonce, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest nonce"/>
+                    <TextBlock Text="Algorithm" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="DigestAlgorithmPicker" HorizontalAlignment="Stretch" SelectedValuePath="Content"
+                              SelectedValue="{Binding DigestAlgorithm, Mode=TwoWay}" AutomationProperties.Name="Digest algorithm">
+                        <ComboBoxItem Content="MD5"/>
+                        <ComboBoxItem Content="MD5-sess"/>
+                        <ComboBoxItem Content="SHA-256"/>
+                        <ComboBoxItem Content="SHA-256-sess"/>
+                        <ComboBoxItem Content="SHA-512-256"/>
+                        <ComboBoxItem Content="SHA-512-256-sess"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="qop (optional)" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestQopBox" Text="{Binding DigestQop, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest qop"/>
+                    <TextBlock Text="Nonce Count (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestNcBox" Text="{Binding DigestNonceCount, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest nonce count"/>
+                    <TextBlock Text="Client Nonce (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestCnonceBox" Text="{Binding DigestClientNonce, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest client nonce"/>
+                    <TextBlock Text="Opaque (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="DigestOpaqueBox" Text="{Binding DigestOpaque, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Digest opaque"/>
+                    <CheckBox x:Name="DigestDisableRetryCheck" Content="Disable automatic retry on 401 challenge" IsChecked="{Binding DigestDisableRetry}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <StackPanel x:Name="AwsSection" Margin="0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Aws}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="AccessKey" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="AwsAccessKeyBox" Text="{Binding AwsAccessKey, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="AWS access key"/>
+                    <TextBlock Text="SecretKey" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="AwsSecretKeyBox" Text="{Binding AwsSecretKey, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="AWS secret key"/>
+                    <TextBlock Text="AWS Region" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="AwsRegionBox" Text="{Binding AwsRegion, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="AWS region"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Service Name" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="AwsServiceBox" Text="{Binding AwsService, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="AWS service"/>
+                    <TextBlock Text="Session Token (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="AwsSessionTokenBox" Text="{Binding AwsSessionToken, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="AWS session token"/>
+                    <CheckBox x:Name="AwsAddToQueryCheck" Content="Add authorization data to query params (presigned URL)" IsChecked="{Binding AwsAddToQuery}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <StackPanel x:Name="NtlmSection" Margin="0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Ntlm}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Username" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="NtlmUserBox" Text="{Binding User, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="NTLM username"/>
+                    <TextBlock Text="Password" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="NtlmPassBox" Text="{Binding Pass, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="NTLM password"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Domain (optional)" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="NtlmDomainBox" Text="{Binding NtlmDomain, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="NTLM domain"/>
+                    <TextBlock Text="Workstation (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="NtlmWorkstationBox" Text="{Binding NtlmWorkstation, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="NTLM workstation"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <StackPanel x:Name="HawkSection" Margin="0">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem, ElementName=AuthTypePicker}" Value="{x:Static core:AuthType.Hawk}"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Hawk Auth ID" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkIdBox" Text="{Binding HawkId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk auth ID"/>
+                    <TextBlock Text="Hawk Auth Key" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkKeyBox" Text="{Binding HawkKey, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk auth key"/>
+                    <TextBlock Text="Algorithm" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="HawkAlgorithmPicker" HorizontalAlignment="Stretch" SelectedValuePath="Content"
+                              SelectedValue="{Binding HawkAlgorithm, Mode=TwoWay}" AutomationProperties.Name="Hawk algorithm">
+                        <ComboBoxItem Content="sha256"/>
+                        <ComboBoxItem Content="sha1"/>
+                    </ComboBox>
+                    <TextBlock Text="User (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkUserBox" Text="{Binding HawkUser, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk user"/>
+                    <TextBlock Text="Timestamp (optional, auto if empty)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkTimestampBox" Text="{Binding HawkTimestamp, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk timestamp"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Nonce (optional, auto if empty)" Style="{StaticResource FirstFieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkNonceBox" Text="{Binding HawkNonce, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk nonce"/>
+                    <TextBlock Text="ext (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkExtBox" Text="{Binding HawkExt, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk extra data"/>
+                    <TextBlock Text="app (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkAppBox" Text="{Binding HawkApp, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk app"/>
+                    <TextBlock Text="dlg (optional)" Style="{StaticResource FieldLabel}"/>
+                    <views:VariableTextBox x:Name="HawkDlgBox" Text="{Binding HawkDlg, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Hawk delegation"/>
+                    <CheckBox x:Name="HawkPayloadHashCheck" Content="Include payload hash" IsChecked="{Binding HawkIncludePayloadHash}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

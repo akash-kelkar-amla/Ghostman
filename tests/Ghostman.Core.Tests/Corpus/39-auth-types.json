@@ -1,0 +1,1497 @@
+{
+  "SchemaVersion": 17,
+  "Collections": [
+    {
+      "Id": "Id 1",
+      "Name": "Name 2",
+      "OrderKey": "OrderKey 3",
+      "Requests": [
+        {
+          "Name": "Name 4",
+          "Id": "Id 5",
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 6",
+          "FolderId": "FolderId 7",
+          "Method": "Method 8",
+          "Url": "Url 9",
+          "Params": [
+            {
+              "Key": "Key 10",
+              "Value": "Value 11",
+              "Description": "Description 12",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 13",
+              "Value": "Value 14",
+              "Description": "Description 15",
+              "Enabled": true
+            }
+          ],
+          "Headers": [
+            {
+              "Key": "Key 16",
+              "Value": "Value 17",
+              "Description": "Description 18",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 19",
+              "Value": "Value 20",
+              "Description": "Description 21",
+              "Enabled": true
+            }
+          ],
+          "Body": "Body 22",
+          "BodyType": "GraphQL",
+          "RawLanguage": "JavaScript",
+          "UrlEncodedFields": [
+            {
+              "Key": "Key 23",
+              "Value": "Value 24",
+              "Description": "Description 25",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 26",
+              "Value": "Value 27",
+              "Description": "Description 28",
+              "Enabled": true
+            }
+          ],
+          "FormDataFields": [
+            {
+              "IsFile": true,
+              "Key": "Key 29",
+              "Value": "Value 30",
+              "Description": "Description 31",
+              "Enabled": true
+            },
+            {
+              "IsFile": true,
+              "Key": "Key 32",
+              "Value": "Value 33",
+              "Description": "Description 34",
+              "Enabled": true
+            }
+          ],
+          "Auth": {
+            "Type": "Hawk",
+            "Token": "v1:4wYL0P4FwsblIAWqjCe5KhW4bzkYgXGBTki88OY81kS1wmM/",
+            "User": "User 36",
+            "Pass": "v1:IRPpBMVOX1lYElJTaf3qzeM7qcEwCOsH665T8G7SqfpMnaA=",
+            "KeyName": "KeyName 38",
+            "KeyValue": "v1:s65lPz9D9rRlPqhsMH4f5LKIK7M0d/p980q68bRGQMb7504rBR2H",
+            "InQuery": true,
+            "OAuth1ConsumerKey": "OAuth1ConsumerKey 40",
+            "OAuth1ConsumerSecret": "v1:x/i1S5gAm9mwaFOU3Qpbktv9MrdbBywMBp/2403I4jMEE5lFSJjR8lW6sf/35bfkiJL8",
+            "OAuth1Token": "v1:k5mEjbPuqbqR/ujUmfExuOR8nlJRGxc0\u002BNx6EVfok1nfmMwtoRlc0ExY",
+            "OAuth1TokenSecret": "v1:yh3pnQpLVoGA2c8yXBBk8/uWooVtbAmnDVBzQDtGSq8wmm9XHGaVSkLz9PguZHTi",
+            "OAuth1SignatureMethod": "OAuth1SignatureMethod 44",
+            "OAuth1Timestamp": "OAuth1Timestamp 45",
+            "OAuth1Nonce": "OAuth1Nonce 46",
+            "OAuth1Version": "OAuth1Version 47",
+            "OAuth1Realm": "OAuth1Realm 48",
+            "OAuth1CallbackUrl": "OAuth1CallbackUrl 49",
+            "OAuth1Verifier": "OAuth1Verifier 50",
+            "OAuth1AddEmptyParamsToSign": true,
+            "OAuth1IncludeBodyHash": true,
+            "OAuth2AccessToken": "v1:t9i3JLcBvIACGqks/o\u002BQxH\u002BVBS\u002B111ItqJiWQ5gyCm9OnFZlSGxdubDc8XwnXka0",
+            "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 52",
+            "OAuth2AddTokenTo": "OAuth2AddTokenTo 53",
+            "OAuth2GrantType": "OAuth2GrantType 54",
+            "OAuth2AuthUrl": "OAuth2AuthUrl 55",
+            "OAuth2TokenUrl": "OAuth2TokenUrl 56",
+            "OAuth2ClientId": "OAuth2ClientId 57",
+            "OAuth2ClientSecret": "v1:bxwuN3YOdBDyI6vtlTG\u002BOoGsXB3DKnt\u002BJ34rpdIlrMP86GBhEwNOU4IRE3eMWIrMsQ==",
+            "OAuth2Scope": "OAuth2Scope 59",
+            "OAuth2RedirectUrl": "OAuth2RedirectUrl 60",
+            "OAuth2State": "OAuth2State 61",
+            "OAuth2Username": "OAuth2Username 62",
+            "OAuth2Password": "v1:1c\u002BlilHQr2c9aa1jL41/ba\u002BOPgcfJfvN\u002BLZjtlobdkgl1i0DxfmOLEjbzApw",
+            "OAuth2ClientAuth": "OAuth2ClientAuth 64",
+            "OAuth2RefreshToken": "v1:37\u002Bo/df5DItLh2EY4lnwChvBlm8hPsZhV\u002BfrGL22\u002B7mxLmyFLyC/0EtyYA0bpenN4Q==",
+            "DigestRealm": "DigestRealm 66",
+            "DigestNonce": "DigestNonce 67",
+            "DigestAlgorithm": "DigestAlgorithm 68",
+            "DigestQop": "DigestQop 69",
+            "DigestNonceCount": "DigestNonceCount 70",
+            "DigestClientNonce": "DigestClientNonce 71",
+            "DigestOpaque": "DigestOpaque 72",
+            "DigestDisableRetry": true,
+            "AwsAccessKey": "AwsAccessKey 73",
+            "AwsSecretKey": "v1:BUI\u002B6yleCg6P0OwDjKqnVTIT8Jg2QiBwDJL8GvofrnX1VuaJM8rztQ/f0Q==",
+            "AwsRegion": "AwsRegion 75",
+            "AwsService": "AwsService 76",
+            "AwsSessionToken": "v1:dtyeXFMKEoI/M9Cd87/H4IXPm21SQalyillT8D00Y5hmi6RO8C/qwfLod2CdXw==",
+            "AwsAddToQuery": true,
+            "NtlmDomain": "NtlmDomain 78",
+            "NtlmWorkstation": "NtlmWorkstation 79",
+            "HawkId": "HawkId 80",
+            "HawkKey": "v1:j/C6LTgYyP/MQNdu4YGL9zRhORoyyEQq\u002Bt60bS4U6vwAm2KQJig=",
+            "HawkAlgorithm": "HawkAlgorithm 82",
+            "HawkUser": "HawkUser 83",
+            "HawkNonce": "HawkNonce 84",
+            "HawkExt": "HawkExt 85",
+            "HawkApp": "HawkApp 86",
+            "HawkDlg": "HawkDlg 87",
+            "HawkTimestamp": "HawkTimestamp 88",
+            "HawkIncludePayloadHash": true
+          },
+          "SavedResponses": [
+            {
+              "Id": "Id 89",
+              "Name": "Name 90",
+              "Status": 0,
+              "Reason": "Reason 91",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 92",
+              "Body": "Body 93",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "Id": "Id 94",
+              "Name": "Name 95",
+              "Status": 0,
+              "Reason": "Reason 96",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 97",
+              "Body": "Body 98",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            }
+          ]
+        },
+        {
+          "Name": "Name 99",
+          "Id": "Id 100",
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 101",
+          "FolderId": "FolderId 102",
+          "Method": "Method 103",
+          "Url": "Url 104",
+          "Params": [
+            {
+              "Key": "Key 105",
+              "Value": "Value 106",
+              "Description": "Description 107",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 108",
+              "Value": "Value 109",
+              "Description": "Description 110",
+              "Enabled": true
+            }
+          ],
+          "Headers": [
+            {
+              "Key": "Key 111",
+              "Value": "Value 112",
+              "Description": "Description 113",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 114",
+              "Value": "Value 115",
+              "Description": "Description 116",
+              "Enabled": true
+            }
+          ],
+          "Body": "Body 117",
+          "BodyType": "GraphQL",
+          "RawLanguage": "JavaScript",
+          "UrlEncodedFields": [
+            {
+              "Key": "Key 118",
+              "Value": "Value 119",
+              "Description": "Description 120",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 121",
+              "Value": "Value 122",
+              "Description": "Description 123",
+              "Enabled": true
+            }
+          ],
+          "FormDataFields": [
+            {
+              "IsFile": true,
+              "Key": "Key 124",
+              "Value": "Value 125",
+              "Description": "Description 126",
+              "Enabled": true
+            },
+            {
+              "IsFile": true,
+              "Key": "Key 127",
+              "Value": "Value 128",
+              "Description": "Description 129",
+              "Enabled": true
+            }
+          ],
+          "Auth": {
+            "Type": "Hawk",
+            "Token": "v1:d0uOluwdVL4izOe033\u002B0PYu9EJdPS\u002BdtYClNhgLsizh40\u002B3FuQ==",
+            "User": "User 131",
+            "Pass": "v1:TQ4kqA/dl9nXo9xWlrKRftVtRRVb7oEEpxZN4B45AydvVX1S",
+            "KeyName": "KeyName 133",
+            "KeyValue": "v1:g7ewRm5eODvc7jWWf1ugJ93A68mK\u002B6Xmwh6ZiArU\u002BsKJ4SgOSxsXlg==",
+            "InQuery": true,
+            "OAuth1ConsumerKey": "OAuth1ConsumerKey 135",
+            "OAuth1ConsumerSecret": "v1:t4U/pWRT54xeHy8SXR4BP33R8ymeom3Brr9MezcBSmKSGrfifIe8FsVqxJITuwRNcVcJmQ==",
+            "OAuth1Token": "v1:g2SgwQdFitIZzjto3MgQ4Ew0Y\u002Bzn4W43\u002BBMfhq11NsQsSJ\u002BmRkK\u002BaP0prQ==",
+            "OAuth1TokenSecret": "v1:P3mk5KTcO3\u002BXtE7g\u002BHC5YGh6bwQTcdTtsIEc/M2WGJIiq4lNI3olKTnIk9UqIgwgOA==",
+            "OAuth1SignatureMethod": "OAuth1SignatureMethod 139",
+            "OAuth1Timestamp": "OAuth1Timestamp 140",
+            "OAuth1Nonce": "OAuth1Nonce 141",
+            "OAuth1Version": "OAuth1Version 142",
+            "OAuth1Realm": "OAuth1Realm 143",
+            "OAuth1CallbackUrl": "OAuth1CallbackUrl 144",
+            "OAuth1Verifier": "OAuth1Verifier 145",
+            "OAuth1AddEmptyParamsToSign": true,
+            "OAuth1IncludeBodyHash": true,
+            "OAuth2AccessToken": "v1:UfkHbPYEiB4HvAcdDoOy04Ei448uTtCL7h4KfZx0KCO6Rdpo6pYk6fAbtBTijG9Mbw==",
+            "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 147",
+            "OAuth2AddTokenTo": "OAuth2AddTokenTo 148",
+            "OAuth2GrantType": "OAuth2GrantType 149",
+            "OAuth2AuthUrl": "OAuth2AuthUrl 150",
+            "OAuth2TokenUrl": "OAuth2TokenUrl 151",
+            "OAuth2ClientId": "OAuth2ClientId 152",
+            "OAuth2ClientSecret": "v1:qCy/Ae7fz9AZKoApIAU1GR5PjIkSZfkz9pbhKZY7EErC1BjOiazZlcetY2Wh/5bC4dA=",
+            "OAuth2Scope": "OAuth2Scope 154",
+            "OAuth2RedirectUrl": "OAuth2RedirectUrl 155",
+            "OAuth2State": "OAuth2State 156",
+            "OAuth2Username": "OAuth2Username 157",
+            "OAuth2Password": "v1:FUNJnqB1txN7GgXAllPegCwHS\u002BpS6Nfp9dWsnz7R4CB0wL\u002BBCofFDna8jwQL6w==",
+            "OAuth2ClientAuth": "OAuth2ClientAuth 159",
+            "OAuth2RefreshToken": "v1:R3wVP5A//XtkIOVnfhsf\u002B/thK84Hyhan8b4JPCHgLqC\u002ByleRoG7vrPtAn4TEz58oHYQ=",
+            "DigestRealm": "DigestRealm 161",
+            "DigestNonce": "DigestNonce 162",
+            "DigestAlgorithm": "DigestAlgorithm 163",
+            "DigestQop": "DigestQop 164",
+            "DigestNonceCount": "DigestNonceCount 165",
+            "DigestClientNonce": "DigestClientNonce 166",
+            "DigestOpaque": "DigestOpaque 167",
+            "DigestDisableRetry": true,
+            "AwsAccessKey": "AwsAccessKey 168",
+            "AwsSecretKey": "v1:mSK\u002Bp/sUpM6tuuegKuLEw9GnzTte8dzJvKjEv7PyGZGLG1TJKiTAWtqR2B4=",
+            "AwsRegion": "AwsRegion 170",
+            "AwsService": "AwsService 171",
+            "AwsSessionToken": "v1:sej4GIdIH7lQ7I\u002BFkCE5zUkWlIBpgsGUSa1GPP38P8OimhXWbBzSozR0YKmoPJ4=",
+            "AwsAddToQuery": true,
+            "NtlmDomain": "NtlmDomain 173",
+            "NtlmWorkstation": "NtlmWorkstation 174",
+            "HawkId": "HawkId 175",
+            "HawkKey": "v1:LWzXNtrSdfAKCgNDkdRZ\u002B4qyOp0iFEI8mHenDvMv/cxMtAebNFmT",
+            "HawkAlgorithm": "HawkAlgorithm 177",
+            "HawkUser": "HawkUser 178",
+            "HawkNonce": "HawkNonce 179",
+            "HawkExt": "HawkExt 180",
+            "HawkApp": "HawkApp 181",
+            "HawkDlg": "HawkDlg 182",
+            "HawkTimestamp": "HawkTimestamp 183",
+            "HawkIncludePayloadHash": true
+          },
+          "SavedResponses": [
+            {
+              "Id": "Id 184",
+              "Name": "Name 185",
+              "Status": 0,
+              "Reason": "Reason 186",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 187",
+              "Body": "Body 188",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "Id": "Id 189",
+              "Name": "Name 190",
+              "Status": 0,
+              "Reason": "Reason 191",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 192",
+              "Body": "Body 193",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            }
+          ]
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "Id 194",
+          "Name": "Name 195",
+          "ParentId": "ParentId 196",
+          "IsExpanded": true,
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 197"
+        },
+        {
+          "Id": "Id 198",
+          "Name": "Name 199",
+          "ParentId": "ParentId 200",
+          "IsExpanded": true,
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 201"
+        }
+      ],
+      "Variables": [
+        {
+          "Secret": true,
+          "Key": "Key 202",
+          "Value": "v1:7DV8TZNnlAMzHe\u002B8ZN65xzy6HOn9y3pEH4sNfhW9AKp1261UyQ==",
+          "Description": "Description 204",
+          "Enabled": true
+        },
+        {
+          "Secret": true,
+          "Key": "Key 205",
+          "Value": "v1:c/74mHzTPrbLTaSLbShh3oTDMAvunvrtv2VA4R4kIqXbGXpQKw==",
+          "Description": "Description 207",
+          "Enabled": true
+        }
+      ],
+      "SharedId": "SharedId 208",
+      "SyncRevision": 1,
+      "Revision": 1,
+      "SyncedHash": "SyncedHash 209",
+      "PendingDeletes": [
+        {
+          "Id": "Id 210",
+          "Revision": 1
+        },
+        {
+          "Id": "Id 211",
+          "Revision": 1
+        }
+      ]
+    },
+    {
+      "Id": "Id 212",
+      "Name": "Name 213",
+      "OrderKey": "OrderKey 214",
+      "Requests": [
+        {
+          "Name": "Name 215",
+          "Id": "Id 216",
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 217",
+          "FolderId": "FolderId 218",
+          "Method": "Method 219",
+          "Url": "Url 220",
+          "Params": [
+            {
+              "Key": "Key 221",
+              "Value": "Value 222",
+              "Description": "Description 223",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 224",
+              "Value": "Value 225",
+              "Description": "Description 226",
+              "Enabled": true
+            }
+          ],
+          "Headers": [
+            {
+              "Key": "Key 227",
+              "Value": "Value 228",
+              "Description": "Description 229",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 230",
+              "Value": "Value 231",
+              "Description": "Description 232",
+              "Enabled": true
+            }
+          ],
+          "Body": "Body 233",
+          "BodyType": "GraphQL",
+          "RawLanguage": "JavaScript",
+          "UrlEncodedFields": [
+            {
+              "Key": "Key 234",
+              "Value": "Value 235",
+              "Description": "Description 236",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 237",
+              "Value": "Value 238",
+              "Description": "Description 239",
+              "Enabled": true
+            }
+          ],
+          "FormDataFields": [
+            {
+              "IsFile": true,
+              "Key": "Key 240",
+              "Value": "Value 241",
+              "Description": "Description 242",
+              "Enabled": true
+            },
+            {
+              "IsFile": true,
+              "Key": "Key 243",
+              "Value": "Value 244",
+              "Description": "Description 245",
+              "Enabled": true
+            }
+          ],
+          "Auth": {
+            "Type": "Hawk",
+            "Token": "v1:urxaYiNzL4a5bBZGubgJjESFrrIE6Z/0MxurjGbTNFQeMil8qg==",
+            "User": "User 247",
+            "Pass": "v1:C5peoi/1s6z1Wd18KhJC5D83xUfG7RQqDecv9l/kegYDVqSp",
+            "KeyName": "KeyName 249",
+            "KeyValue": "v1:66M70tCL9Hsc29xcPDo2PugcZJZ9SHdQzkYY7W090qdWGjJmdt8WuA==",
+            "InQuery": true,
+            "OAuth1ConsumerKey": "OAuth1ConsumerKey 251",
+            "OAuth1ConsumerSecret": "v1:SNN\u002BD/3Bkk6MoPKeUSz6U9rRtZv8de2hA1co6A26L5X\u002Bm/bywnmkvKjqDpX\u002BOqyZK\u002BJYgg==",
+            "OAuth1Token": "v1:05ND8UvEl/dztMlM8moz0Bn8/B5nJIHsb3\u002BmNBzmoLXVrtxaygaUfnBzAw==",
+            "OAuth1TokenSecret": "v1:thS/94joLObQpuPvghhzCZoZ6\u002BQhhXPLdP0fAWM2Ddqf32BI3Sj0q/fsgoVZyGXTwA==",
+            "OAuth1SignatureMethod": "OAuth1SignatureMethod 255",
+            "OAuth1Timestamp": "OAuth1Timestamp 256",
+            "OAuth1Nonce": "OAuth1Nonce 257",
+            "OAuth1Version": "OAuth1Version 258",
+            "OAuth1Realm": "OAuth1Realm 259",
+            "OAuth1CallbackUrl": "OAuth1CallbackUrl 260",
+            "OAuth1Verifier": "OAuth1Verifier 261",
+            "OAuth1AddEmptyParamsToSign": true,
+            "OAuth1IncludeBodyHash": true,
+            "OAuth2AccessToken": "v1:ZXvJDmFCCZHBHJF62axTZ2zMLD1REcsVCq\u002BDsPbpa5eJYAJoyMLgkj/CdFEBZTqyfA==",
+            "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 263",
+            "OAuth2AddTokenTo": "OAuth2AddTokenTo 264",
+            "OAuth2GrantType": "OAuth2GrantType 265",
+            "OAuth2AuthUrl": "OAuth2AuthUrl 266",
+            "OAuth2TokenUrl": "OAuth2TokenUrl 267",
+            "OAuth2ClientId": "OAuth2ClientId 268",
+            "OAuth2ClientSecret": "v1:iKxlz6DJwCQ02RGw\u002BeBh2yl96WGUioh\u002Bm29sC1fCfOE2W3gQJIsY0qCzv/TWr/fzQ8g=",
+            "OAuth2Scope": "OAuth2Scope 270",
+            "OAuth2RedirectUrl": "OAuth2RedirectUrl 271",
+            "OAuth2State": "OAuth2State 272",
+            "OAuth2Username": "OAuth2Username 273",
+            "OAuth2Password": "v1:jEJbrGcERdKM68IoIZS4tQYKs8Kzn\u002B7pxe0LuBy5qsTrP6e4Fs0vxbBEZ2wqvw==",
+            "OAuth2ClientAuth": "OAuth2ClientAuth 275",
+            "OAuth2RefreshToken": "v1:kC5ZR57hqeXE1l0QySv1UjJ212gyN87p\u002Bx\u002BHeq2d3Y4w2sapl8Ua0FRs1EFUe1Y2xWc=",
+            "DigestRealm": "DigestRealm 277",
+            "DigestNonce": "DigestNonce 278",
+            "DigestAlgorithm": "DigestAlgorithm 279",
+            "DigestQop": "DigestQop 280",
+            "DigestNonceCount": "DigestNonceCount 281",
+            "DigestClientNonce": "DigestClientNonce 282",
+            "DigestOpaque": "DigestOpaque 283",
+            "DigestDisableRetry": true,
+            "AwsAccessKey": "AwsAccessKey 284",
+            "AwsSecretKey": "v1:Ywd4wkePhYRkcyPMeyba5LNepSWDKBzXvXaeOdIfqPOKHgk1V9pPjDc7UFQ=",
+            "AwsRegion": "AwsRegion 286",
+            "AwsService": "AwsService 287",
+            "AwsSessionToken": "v1:wznMYmhmHLjH4r1YJPD9ftHzvE6hwGFv1JThgEmgMriS6s3VBDPK0WgtUmVQpLI=",
+            "AwsAddToQuery": true,
+            "NtlmDomain": "NtlmDomain 289",
+            "NtlmWorkstation": "NtlmWorkstation 290",
+            "HawkId": "HawkId 291",
+            "HawkKey": "v1:579QbkqJXl8qIh1g4MRG2369vNAGlYKM/jdS2hlg3QSDC\u002BdgMZde",
+            "HawkAlgorithm": "HawkAlgorithm 293",
+            "HawkUser": "HawkUser 294",
+            "HawkNonce": "HawkNonce 295",
+            "HawkExt": "HawkExt 296",
+            "HawkApp": "HawkApp 297",
+            "HawkDlg": "HawkDlg 298",
+            "HawkTimestamp": "HawkTimestamp 299",
+            "HawkIncludePayloadHash": true
+          },
+          "SavedResponses": [
+            {
+              "Id": "Id 300",
+              "Name": "Name 301",
+              "Status": 0,
+              "Reason": "Reason 302",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 303",
+              "Body": "Body 304",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "Id": "Id 305",
+              "Name": "Name 306",
+              "Status": 0,
+              "Reason": "Reason 307",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 308",
+              "Body": "Body 309",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            }
+          ]
+        },
+        {
+          "Name": "Name 310",
+          "Id": "Id 311",
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 312",
+          "FolderId": "FolderId 313",
+          "Method": "Method 314",
+          "Url": "Url 315",
+          "Params": [
+            {
+              "Key": "Key 316",
+              "Value": "Value 317",
+              "Description": "Description 318",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 319",
+              "Value": "Value 320",
+              "Description": "Description 321",
+              "Enabled": true
+            }
+          ],
+          "Headers": [
+            {
+              "Key": "Key 322",
+              "Value": "Value 323",
+              "Description": "Description 324",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 325",
+              "Value": "Value 326",
+              "Description": "Description 327",
+              "Enabled": true
+            }
+          ],
+          "Body": "Body 328",
+          "BodyType": "GraphQL",
+          "RawLanguage": "JavaScript",
+          "UrlEncodedFields": [
+            {
+              "Key": "Key 329",
+              "Value": "Value 330",
+              "Description": "Description 331",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 332",
+              "Value": "Value 333",
+              "Description": "Description 334",
+              "Enabled": true
+            }
+          ],
+          "FormDataFields": [
+            {
+              "IsFile": true,
+              "Key": "Key 335",
+              "Value": "Value 336",
+              "Description": "Description 337",
+              "Enabled": true
+            },
+            {
+              "IsFile": true,
+              "Key": "Key 338",
+              "Value": "Value 339",
+              "Description": "Description 340",
+              "Enabled": true
+            }
+          ],
+          "Auth": {
+            "Type": "Hawk",
+            "Token": "v1:cRsuVIyRwBSDCCu4XMxmekBm80cZRM3fwvA5ix/D3HmNzYZ1fw==",
+            "User": "User 342",
+            "Pass": "v1:2IE1cjJGgAp4rtO0QbIjgliKk3/Ujql2JUWxsZMSOS\u002B27mlX",
+            "KeyName": "KeyName 344",
+            "KeyValue": "v1:udW2\u002BFi2407q\u002BLz7Z7dfjee1qJXaSZXVw3sQ3rmUWgPsSlyKKSMv0A==",
+            "InQuery": true,
+            "OAuth1ConsumerKey": "OAuth1ConsumerKey 346",
+            "OAuth1ConsumerSecret": "v1:1\u002Bp6HuUpRS8CT8qAFS1kKQQ35O/U5Bu4C0WEkJZp7zEAjwpmCTDcImKeU\u002BjqCuXretRtrw==",
+            "OAuth1Token": "v1:2DIvA7RWALEsx7pG0PkM6lCr2WSIitIV9MhZdCbqhEHJusIlB6LIGx1wMg==",
+            "OAuth1TokenSecret": "v1:klELbRENaY8ich7\u002BR3cwsL8AUkR5CmT5TJIZdmem\u002Bp7XNyKq4A\u002BeNOygzzMnfunCug==",
+            "OAuth1SignatureMethod": "OAuth1SignatureMethod 350",
+            "OAuth1Timestamp": "OAuth1Timestamp 351",
+            "OAuth1Nonce": "OAuth1Nonce 352",
+            "OAuth1Version": "OAuth1Version 353",
+            "OAuth1Realm": "OAuth1Realm 354",
+            "OAuth1CallbackUrl": "OAuth1CallbackUrl 355",
+            "OAuth1Verifier": "OAuth1Verifier 356",
+            "OAuth1AddEmptyParamsToSign": true,
+            "OAuth1IncludeBodyHash": true,
+            "OAuth2AccessToken": "v1:fboPD8Ar09MOLzvEMwYbrAEciiwvPV\u002BR5lk2FsiQjUdnO2y\u002Buui2fCjJbau3GnUx/Q==",
+            "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 358",
+            "OAuth2AddTokenTo": "OAuth2AddTokenTo 359",
+            "OAuth2GrantType": "OAuth2GrantType 360",
+            "OAuth2AuthUrl": "OAuth2AuthUrl 361",
+            "OAuth2TokenUrl": "OAuth2TokenUrl 362",
+            "OAuth2ClientId": "OAuth2ClientId 363",
+            "OAuth2ClientSecret": "v1:B6A8qfn7ZjUKMi0xpoI/DI3Lo7CyQ1pgpXHcpZY\u002Bufqu3iEAyxL0X/jIrMh4Qqbk0Pk=",
+            "OAuth2Scope": "OAuth2Scope 365",
+            "OAuth2RedirectUrl": "OAuth2RedirectUrl 366",
+            "OAuth2State": "OAuth2State 367",
+            "OAuth2Username": "OAuth2Username 368",
+            "OAuth2Password": "v1:2ji0NweEWmi89/KA3jRjDZIVxjDAQP52RTwlsgeuAOFTzkOdSBSXpKIgCfQe6Q==",
+            "OAuth2ClientAuth": "OAuth2ClientAuth 370",
+            "OAuth2RefreshToken": "v1:BFa4aArJz16bHh\u002BuuhS995RRaO0HGKr4AUqbzg68rgjAHrCJXIrH63UbNr9AkxXXJ2Y=",
+            "DigestRealm": "DigestRealm 372",
+            "DigestNonce": "DigestNonce 373",
+            "DigestAlgorithm": "DigestAlgorithm 374",
+            "DigestQop": "DigestQop 375",
+            "DigestNonceCount": "DigestNonceCount 376",
+            "DigestClientNonce": "DigestClientNonce 377",
+            "DigestOpaque": "DigestOpaque 378",
+            "DigestDisableRetry": true,
+            "AwsAccessKey": "AwsAccessKey 379",
+            "AwsSecretKey": "v1:Irm\u002BJlwrXiB\u002Be4rvxQSR52/qVDOs45abSeOFI0MfhPdtK3xQgwQVniad3cA=",
+            "AwsRegion": "AwsRegion 381",
+            "AwsService": "AwsService 382",
+            "AwsSessionToken": "v1:v8BcOAzAGMy9lB3113gJ\u002BZC7709PXr9H0cb4tag0pPPWihcZdOF\u002B78vbp9tOEUg=",
+            "AwsAddToQuery": true,
+            "NtlmDomain": "NtlmDomain 384",
+            "NtlmWorkstation": "NtlmWorkstation 385",
+            "HawkId": "HawkId 386",
+            "HawkKey": "v1:acpZC2LfQKfIzCKJItTt2UiRGjJyZvMytfhORntINaleQqhHpu6p",
+            "HawkAlgorithm": "HawkAlgorithm 388",
+            "HawkUser": "HawkUser 389",
+            "HawkNonce": "HawkNonce 390",
+            "HawkExt": "HawkExt 391",
+            "HawkApp": "HawkApp 392",
+            "HawkDlg": "HawkDlg 393",
+            "HawkTimestamp": "HawkTimestamp 394",
+            "HawkIncludePayloadHash": true
+          },
+          "SavedResponses": [
+            {
+              "Id": "Id 395",
+              "Name": "Name 396",
+              "Status": 0,
+              "Reason": "Reason 397",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 398",
+              "Body": "Body 399",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "Id": "Id 400",
+              "Name": "Name 401",
+              "Status": 0,
+              "Reason": "Reason 402",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 403",
+              "Body": "Body 404",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            }
+          ]
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "Id 405",
+          "Name": "Name 406",
+          "ParentId": "ParentId 407",
+          "IsExpanded": true,
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 408"
+        },
+        {
+          "Id": "Id 409",
+          "Name": "Name 410",
+          "ParentId": "ParentId 411",
+          "IsExpanded": true,
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 412"
+        }
+      ],
+      "Variables": [
+        {
+          "Secret": true,
+          "Key": "Key 413",
+          "Value": "v1:cxQ/iB4u0UHcrO\u002BL81jjGxtp30K3OZSHxKxPlSRUb1S\u002BPvWVvA==",
+          "Description": "Description 415",
+          "Enabled": true
+        },
+        {
+          "Secret": true,
+          "Key": "Key 416",
+          "Value": "v1:eG19sjYB3vQn1L2qd/itRciZxxtn6t6OEsX06OSdf43eV7Hc8w==",
+          "Description": "Description 418",
+          "Enabled": true
+        }
+      ],
+      "SharedId": "SharedId 419",
+      "SyncRevision": 1,
+      "Revision": 1,
+      "SyncedHash": "SyncedHash 420",
+      "PendingDeletes": [
+        {
+          "Id": "Id 421",
+          "Revision": 1
+        },
+        {
+          "Id": "Id 422",
+          "Revision": 1
+        }
+      ]
+    }
+  ],
+  "Envs": [
+    {
+      "Id": "Id 423",
+      "Name": "Name 424",
+      "Vars": [
+        {
+          "Secret": true,
+          "Key": "Key 425",
+          "Value": "v1:Jsc8pTwXEDOcStV3FnIZFsUD1uBxtqMrx7qP3rUftW6lMMCujg==",
+          "Description": "Description 427",
+          "Enabled": true
+        },
+        {
+          "Secret": true,
+          "Key": "Key 428",
+          "Value": "v1:KyG3pgdoRz6A\u002BPYD1gXWKAazfMDTdT1sH\u002Bq\u002BURXmyuQn2nhfBg==",
+          "Description": "Description 430",
+          "Enabled": true
+        }
+      ],
+      "Revision": 1,
+      "SyncedHash": "SyncedHash 431"
+    },
+    {
+      "Id": "Id 432",
+      "Name": "Name 433",
+      "Vars": [
+        {
+          "Secret": true,
+          "Key": "Key 434",
+          "Value": "v1:zW9FpaiYc3uV\u002Baflx04RhpCb2XJGT70tY7\u002BZpBfwhMWYvjFjlA==",
+          "Description": "Description 436",
+          "Enabled": true
+        },
+        {
+          "Secret": true,
+          "Key": "Key 437",
+          "Value": "v1:GzEncOH4YDSxrDTakoUZ09\u002B5BB28qc1s\u002BPYEE0zWiQUdNkZ\u002BOw==",
+          "Description": "Description 439",
+          "Enabled": true
+        }
+      ],
+      "Revision": 1,
+      "SyncedHash": "SyncedHash 440"
+    }
+  ],
+  "Globals": [
+    {
+      "Secret": true,
+      "Key": "Key 441",
+      "Value": "v1:M9woIEujmslkjke4CMids3cBhKaC6KM3RS7872GsHSFUxEY4ew==",
+      "Description": "Description 443",
+      "Enabled": true
+    },
+    {
+      "Secret": true,
+      "Key": "Key 444",
+      "Value": "v1:VcyiiwsjSB2biYOF28h8mxwO1tZSLTyRrVaKB2Nq9Dpwd6akIQ==",
+      "Description": "Description 446",
+      "Enabled": true
+    }
+  ],
+  "History": [
+    {
+      "Name": "Name 447",
+      "Id": "Id 448",
+      "Revision": 1,
+      "SyncedHash": "SyncedHash 449",
+      "FolderId": "FolderId 450",
+      "Method": "Method 451",
+      "Url": "Url 452",
+      "Params": [
+        {
+          "Key": "Key 453",
+          "Value": "Value 454",
+          "Description": "Description 455",
+          "Enabled": true
+        },
+        {
+          "Key": "Key 456",
+          "Value": "Value 457",
+          "Description": "Description 458",
+          "Enabled": true
+        }
+      ],
+      "Headers": [
+        {
+          "Key": "Key 459",
+          "Value": "Value 460",
+          "Description": "Description 461",
+          "Enabled": true
+        },
+        {
+          "Key": "Key 462",
+          "Value": "Value 463",
+          "Description": "Description 464",
+          "Enabled": true
+        }
+      ],
+      "Body": "Body 465",
+      "BodyType": "GraphQL",
+      "RawLanguage": "JavaScript",
+      "UrlEncodedFields": [
+        {
+          "Key": "Key 466",
+          "Value": "Value 467",
+          "Description": "Description 468",
+          "Enabled": true
+        },
+        {
+          "Key": "Key 469",
+          "Value": "Value 470",
+          "Description": "Description 471",
+          "Enabled": true
+        }
+      ],
+      "FormDataFields": [
+        {
+          "IsFile": true,
+          "Key": "Key 472",
+          "Value": "Value 473",
+          "Description": "Description 474",
+          "Enabled": true
+        },
+        {
+          "IsFile": true,
+          "Key": "Key 475",
+          "Value": "Value 476",
+          "Description": "Description 477",
+          "Enabled": true
+        }
+      ],
+      "Auth": {
+        "Type": "Hawk",
+        "Token": "v1:7tVsjTAeQ6BTcmFHLpFCkJYm6iPqyxz0WP/x6rkxza7J9mUYjw==",
+        "User": "User 479",
+        "Pass": "v1:DH6\u002B4O8/dpXxqrDArsvAm5xxHrBnC3Xu/taekn695h5wFwKx",
+        "KeyName": "KeyName 481",
+        "KeyValue": "v1:1qYmA\u002BJKUgEDBP99jem8EC3w8HBgD5ontXd2Cr5W6XRgEFwClkao\u002Bw==",
+        "InQuery": true,
+        "OAuth1ConsumerKey": "OAuth1ConsumerKey 483",
+        "OAuth1ConsumerSecret": "v1:v6S/NOIrm1h7QFXu7POODoaM2De/3LhrZcRAU0FXNb95Q2A11rXDfv0UMEq7D\u002BSy/hdBDQ==",
+        "OAuth1Token": "v1:1figA7eRhxDeitI2M5CzKldbFnzyDauVAm5rKyN4XrCH31IXVARwIRhvSQ==",
+        "OAuth1TokenSecret": "v1:dlTeuoFqD64VNcxTnEj5FKsiD3DPopFX/fKoiiooFbzYzgd\u002B0QPOclY1fzxMJf88JQ==",
+        "OAuth1SignatureMethod": "OAuth1SignatureMethod 487",
+        "OAuth1Timestamp": "OAuth1Timestamp 488",
+        "OAuth1Nonce": "OAuth1Nonce 489",
+        "OAuth1Version": "OAuth1Version 490",
+        "OAuth1Realm": "OAuth1Realm 491",
+        "OAuth1CallbackUrl": "OAuth1CallbackUrl 492",
+        "OAuth1Verifier": "OAuth1Verifier 493",
+        "OAuth1AddEmptyParamsToSign": true,
+        "OAuth1IncludeBodyHash": true,
+        "OAuth2AccessToken": "v1:0YR6DS/Fp6R5OxWaUZutUAqH1AEoltgZSmcyF23eSjWaTlUzDbpSYrfjCgfYIDS1nQ==",
+        "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 495",
+        "OAuth2AddTokenTo": "OAuth2AddTokenTo 496",
+        "OAuth2GrantType": "OAuth2GrantType 497",
+        "OAuth2AuthUrl": "OAuth2AuthUrl 498",
+        "OAuth2TokenUrl": "OAuth2TokenUrl 499",
+        "OAuth2ClientId": "OAuth2ClientId 500",
+        "OAuth2ClientSecret": "v1:5iq\u002BVYZN\u002B3YwIgmWnndzpLb7fHmgMQ9CmZw4FzzK2/T4GvKG\u002Bzk66LV63ydmcEvFGAo=",
+        "OAuth2Scope": "OAuth2Scope 502",
+        "OAuth2RedirectUrl": "OAuth2RedirectUrl 503",
+        "OAuth2State": "OAuth2State 504",
+        "OAuth2Username": "OAuth2Username 505",
+        "OAuth2Password": "v1:Xs3phPLR/oUvCh9nxTiKinyI5Kkr\u002B0nVgECy5ViFht0pAL9yWVjr7qNB58pU9w==",
+        "OAuth2ClientAuth": "OAuth2ClientAuth 507",
+        "OAuth2RefreshToken": "v1:KqIXSY1sl3JPLdYmlvZtO8GTpHw8MTGOs/YDpCKTlw5ivJARPC/WFBbDtkqXZI14rVE=",
+        "DigestRealm": "DigestRealm 509",
+        "DigestNonce": "DigestNonce 510",
+        "DigestAlgorithm": "DigestAlgorithm 511",
+        "DigestQop": "DigestQop 512",
+        "DigestNonceCount": "DigestNonceCount 513",
+        "DigestClientNonce": "DigestClientNonce 514",
+        "DigestOpaque": "DigestOpaque 515",
+        "DigestDisableRetry": true,
+        "AwsAccessKey": "AwsAccessKey 516",
+        "AwsSecretKey": "v1:hWSqJhaB3Pxd88uZbtNw1a7JBl1ySK5GujBwyCb9E0VxFu\u002BD6T/4N1Ng2xE=",
+        "AwsRegion": "AwsRegion 518",
+        "AwsService": "AwsService 519",
+        "AwsSessionToken": "v1:gFVBad/4xcKij4sj\u002BR51ly35nVISAIRs1MrC3D7ZTXOjMWrzMC/FvCgz3vLsFLI=",
+        "AwsAddToQuery": true,
+        "NtlmDomain": "NtlmDomain 521",
+        "NtlmWorkstation": "NtlmWorkstation 522",
+        "HawkId": "HawkId 523",
+        "HawkKey": "v1:8swR4lqwp7eCUDhKobgUpT77k4KOtD0afVMoSnc0w/zPVx/o8jB2",
+        "HawkAlgorithm": "HawkAlgorithm 525",
+        "HawkUser": "HawkUser 526",
+        "HawkNonce": "HawkNonce 527",
+        "HawkExt": "HawkExt 528",
+        "HawkApp": "HawkApp 529",
+        "HawkDlg": "HawkDlg 530",
+        "HawkTimestamp": "HawkTimestamp 531",
+        "HawkIncludePayloadHash": true
+      },
+      "SavedResponses": [
+        {
+          "Id": "Id 532",
+          "Name": "Name 533",
+          "Status": 0,
+          "Reason": "Reason 534",
+          "ElapsedMs": 1,
+          "SizeBytes": 1,
+          "Headers": "Headers 535",
+          "Body": "Body 536",
+          "SavedAt": "2026-01-02T03:04:05Z"
+        },
+        {
+          "Id": "Id 537",
+          "Name": "Name 538",
+          "Status": 0,
+          "Reason": "Reason 539",
+          "ElapsedMs": 1,
+          "SizeBytes": 1,
+          "Headers": "Headers 540",
+          "Body": "Body 541",
+          "SavedAt": "2026-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "Name": "Name 542",
+      "Id": "Id 543",
+      "Revision": 1,
+      "SyncedHash": "SyncedHash 544",
+      "FolderId": "FolderId 545",
+      "Method": "Method 546",
+      "Url": "Url 547",
+      "Params": [
+        {
+          "Key": "Key 548",
+          "Value": "Value 549",
+          "Description": "Description 550",
+          "Enabled": true
+        },
+        {
+          "Key": "Key 551",
+          "Value": "Value 552",
+          "Description": "Description 553",
+          "Enabled": true
+        }
+      ],
+      "Headers": [
+        {
+          "Key": "Key 554",
+          "Value": "Value 555",
+          "Description": "Description 556",
+          "Enabled": true
+        },
+        {
+          "Key": "Key 557",
+          "Value": "Value 558",
+          "Description": "Description 559",
+          "Enabled": true
+        }
+      ],
+      "Body": "Body 560",
+      "BodyType": "GraphQL",
+      "RawLanguage": "JavaScript",
+      "UrlEncodedFields": [
+        {
+          "Key": "Key 561",
+          "Value": "Value 562",
+          "Description": "Description 563",
+          "Enabled": true
+        },
+        {
+          "Key": "Key 564",
+          "Value": "Value 565",
+          "Description": "Description 566",
+          "Enabled": true
+        }
+      ],
+      "FormDataFields": [
+        {
+          "IsFile": true,
+          "Key": "Key 567",
+          "Value": "Value 568",
+          "Description": "Description 569",
+          "Enabled": true
+        },
+        {
+          "IsFile": true,
+          "Key": "Key 570",
+          "Value": "Value 571",
+          "Description": "Description 572",
+          "Enabled": true
+        }
+      ],
+      "Auth": {
+        "Type": "Hawk",
+        "Token": "v1:8ctguxTDXSI15ym7Kw\u002BPf9rgoEEvvhqsilKNRHwjIrt0BRTSYw==",
+        "User": "User 574",
+        "Pass": "v1:TJyx5R6qHtVm1NpS6CTnNrX\u002Bex1a\u002BoxJ/Uu7Lnd0v12BXVwj",
+        "KeyName": "KeyName 576",
+        "KeyValue": "v1:HSv3ydlSWJyP\u002BKPlJqsg\u002B4DjX3HxMTNHoaeHVYtRW6IiLbnBHhecJg==",
+        "InQuery": true,
+        "OAuth1ConsumerKey": "OAuth1ConsumerKey 578",
+        "OAuth1ConsumerSecret": "v1:QmkYHU2vSGaU8bHWBID3eEWcScFrN25H8Pxv04UCteZFjvhraQVOdNKnI2PhGi1Z57zQrQ==",
+        "OAuth1Token": "v1:tD7OvhR7hPA0Dj1Jx96PksdcVOa7RcUt50FIayXTjpd8qUIJ8UYUur73FQ==",
+        "OAuth1TokenSecret": "v1:wVWdfUVLXy1nIYhntX07CCG\u002BbLs2PFLj1s6LM1bu6qdn/CNBOIURgHUtQ/7V6cdqLw==",
+        "OAuth1SignatureMethod": "OAuth1SignatureMethod 582",
+        "OAuth1Timestamp": "OAuth1Timestamp 583",
+        "OAuth1Nonce": "OAuth1Nonce 584",
+        "OAuth1Version": "OAuth1Version 585",
+        "OAuth1Realm": "OAuth1Realm 586",
+        "OAuth1CallbackUrl": "OAuth1CallbackUrl 587",
+        "OAuth1Verifier": "OAuth1Verifier 588",
+        "OAuth1AddEmptyParamsToSign": true,
+        "OAuth1IncludeBodyHash": true,
+        "OAuth2AccessToken": "v1:63\u002B0U7S\u002BSv0vheq2556eJnFS8J4vF57r0LExgLB7V4OHujY/fc0tQn9qQRsUPdSUjw==",
+        "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 590",
+        "OAuth2AddTokenTo": "OAuth2AddTokenTo 591",
+        "OAuth2GrantType": "OAuth2GrantType 592",
+        "OAuth2AuthUrl": "OAuth2AuthUrl 593",
+        "OAuth2TokenUrl": "OAuth2TokenUrl 594",
+        "OAuth2ClientId": "OAuth2ClientId 595",
+        "OAuth2ClientSecret": "v1:ZhFyHZAB3DaCXhryiwnqohAymOZtgf\u002BpJVflOp\u002BxylgjxLSMN5D3vU/u8gS90ldu7zE=",
+        "OAuth2Scope": "OAuth2Scope 597",
+        "OAuth2RedirectUrl": "OAuth2RedirectUrl 598",
+        "OAuth2State": "OAuth2State 599",
+        "OAuth2Username": "OAuth2Username 600",
+        "OAuth2Password": "v1:e/8cvMQ5vSbr1mTvNv17jBYKQEuXLd4fzTm\u002BD8ggEu3Bf4gEfSiq1KCQXi3sEw==",
+        "OAuth2ClientAuth": "OAuth2ClientAuth 602",
+        "OAuth2RefreshToken": "v1:By/FkAfltyKZYii6AWcmM1Wv6kHLF3owxwEGvzXddBOadrGo/udM0n0\u002BBzpAcjj/e3Y=",
+        "DigestRealm": "DigestRealm 604",
+        "DigestNonce": "DigestNonce 605",
+        "DigestAlgorithm": "DigestAlgorithm 606",
+        "DigestQop": "DigestQop 607",
+        "DigestNonceCount": "DigestNonceCount 608",
+        "DigestClientNonce": "DigestClientNonce 609",
+        "DigestOpaque": "DigestOpaque 610",
+        "DigestDisableRetry": true,
+        "AwsAccessKey": "AwsAccessKey 611",
+        "AwsSecretKey": "v1:A2i4\u002B4KAXCLd0DREbj3DxyOykMaTJnMklUjYeUJrcaMoIHLGMmDLZvVsGDg=",
+        "AwsRegion": "AwsRegion 613",
+        "AwsService": "AwsService 614",
+        "AwsSessionToken": "v1:qDc2jK8\u002BnwaGeTjdHuxMecDeoiR7ekJr4N0qCtgfAKw6Z\u002B/TygpOpl76tCTzizQ=",
+        "AwsAddToQuery": true,
+        "NtlmDomain": "NtlmDomain 616",
+        "NtlmWorkstation": "NtlmWorkstation 617",
+        "HawkId": "HawkId 618",
+        "HawkKey": "v1:5BadaC8c0UAYlotaGlrnAugrdeyrAvWQ8tyW82/cOLkpFSkr/koq",
+        "HawkAlgorithm": "HawkAlgorithm 620",
+        "HawkUser": "HawkUser 621",
+        "HawkNonce": "HawkNonce 622",
+        "HawkExt": "HawkExt 623",
+        "HawkApp": "HawkApp 624",
+        "HawkDlg": "HawkDlg 625",
+        "HawkTimestamp": "HawkTimestamp 626",
+        "HawkIncludePayloadHash": true
+      },
+      "SavedResponses": [
+        {
+          "Id": "Id 627",
+          "Name": "Name 628",
+          "Status": 0,
+          "Reason": "Reason 629",
+          "ElapsedMs": 1,
+          "SizeBytes": 1,
+          "Headers": "Headers 630",
+          "Body": "Body 631",
+          "SavedAt": "2026-01-02T03:04:05Z"
+        },
+        {
+          "Id": "Id 632",
+          "Name": "Name 633",
+          "Status": 0,
+          "Reason": "Reason 634",
+          "ElapsedMs": 1,
+          "SizeBytes": 1,
+          "Headers": "Headers 635",
+          "Body": "Body 636",
+          "SavedAt": "2026-01-02T03:04:05Z"
+        }
+      ]
+    }
+  ],
+  "ActiveEnvId": "ActiveEnvId 637",
+  "Theme": "Paper",
+  "Ui": {
+    "Tabs": [
+      {
+        "Request": {
+          "Name": "Name 638",
+          "Id": "Id 639",
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 640",
+          "FolderId": "FolderId 641",
+          "Method": "Method 642",
+          "Url": "Url 643",
+          "Params": [
+            {
+              "Key": "Key 644",
+              "Value": "Value 645",
+              "Description": "Description 646",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 647",
+              "Value": "Value 648",
+              "Description": "Description 649",
+              "Enabled": true
+            }
+          ],
+          "Headers": [
+            {
+              "Key": "Key 650",
+              "Value": "Value 651",
+              "Description": "Description 652",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 653",
+              "Value": "Value 654",
+              "Description": "Description 655",
+              "Enabled": true
+            }
+          ],
+          "Body": "Body 656",
+          "BodyType": "GraphQL",
+          "RawLanguage": "JavaScript",
+          "UrlEncodedFields": [
+            {
+              "Key": "Key 657",
+              "Value": "Value 658",
+              "Description": "Description 659",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 660",
+              "Value": "Value 661",
+              "Description": "Description 662",
+              "Enabled": true
+            }
+          ],
+          "FormDataFields": [
+            {
+              "IsFile": true,
+              "Key": "Key 663",
+              "Value": "Value 664",
+              "Description": "Description 665",
+              "Enabled": true
+            },
+            {
+              "IsFile": true,
+              "Key": "Key 666",
+              "Value": "Value 667",
+              "Description": "Description 668",
+              "Enabled": true
+            }
+          ],
+          "Auth": {
+            "Type": "Hawk",
+            "Token": "v1:4GjxscGekGdSpwpVN2zFBKZRkj4vv9HcmpZ1Rj6ow0uZwQyeLA==",
+            "User": "User 670",
+            "Pass": "v1:5mwh8gY4ap/NdYHI5E7xULxezRhhDmIltEE8v52lfa7VgU3U",
+            "KeyName": "KeyName 672",
+            "KeyValue": "v1:RnW8eKASl9qCkhXxdIdfobUqb3D4pA4zIzGcPrmCH75srVvzj/fSdA==",
+            "InQuery": true,
+            "OAuth1ConsumerKey": "OAuth1ConsumerKey 674",
+            "OAuth1ConsumerSecret": "v1:oIegkm\u002B95GBVOqsL8HzEcidfiJSEz2hwbkDUh9Uqz73aKWEZDUqgHDMKVvH\u002Bh5q\u002B7mRj8g==",
+            "OAuth1Token": "v1:cCF8NN2ye\u002BsuR5LHvShOqC7ZjeIJZcxYVSv7QL9nPWVcEbVgP2iPtnQKuw==",
+            "OAuth1TokenSecret": "v1:hHe0T5r551DJDqDIYhqgTjGjCQ321t1dS71p5Y3eUzJflrPjHqWn9lijqWe39npMLQ==",
+            "OAuth1SignatureMethod": "OAuth1SignatureMethod 678",
+            "OAuth1Timestamp": "OAuth1Timestamp 679",
+            "OAuth1Nonce": "OAuth1Nonce 680",
+            "OAuth1Version": "OAuth1Version 681",
+            "OAuth1Realm": "OAuth1Realm 682",
+            "OAuth1CallbackUrl": "OAuth1CallbackUrl 683",
+            "OAuth1Verifier": "OAuth1Verifier 684",
+            "OAuth1AddEmptyParamsToSign": true,
+            "OAuth1IncludeBodyHash": true,
+            "OAuth2AccessToken": "v1:nCjDsQd2wkSjo8Cuno1gXup\u002BvP9PmK19QVu6rcrekSr/3dhQ87eb1BLKgTnp0N8NZA==",
+            "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 686",
+            "OAuth2AddTokenTo": "OAuth2AddTokenTo 687",
+            "OAuth2GrantType": "OAuth2GrantType 688",
+            "OAuth2AuthUrl": "OAuth2AuthUrl 689",
+            "OAuth2TokenUrl": "OAuth2TokenUrl 690",
+            "OAuth2ClientId": "OAuth2ClientId 691",
+            "OAuth2ClientSecret": "v1:nOZ1J\u002BjjH6USlid3G4/v7ZRa\u002BCO99rKZDURh394ag8ADDzUcOxV4xZf7o1tHugN57qE=",
+            "OAuth2Scope": "OAuth2Scope 693",
+            "OAuth2RedirectUrl": "OAuth2RedirectUrl 694",
+            "OAuth2State": "OAuth2State 695",
+            "OAuth2Username": "OAuth2Username 696",
+            "OAuth2Password": "v1:KtX3ZK8apLKzIDt4WDL5ruiCwxEVT60VT9bIIT14ktdZEefD5sDXpxbUG9XOiw==",
+            "OAuth2ClientAuth": "OAuth2ClientAuth 698",
+            "OAuth2RefreshToken": "v1:eoh1GXdfJvMMBr0pu072COMmTjzVA4mL5MlUKhQ8yvudNg7Salf\u002BGPjdDnRde9bvIi8=",
+            "DigestRealm": "DigestRealm 700",
+            "DigestNonce": "DigestNonce 701",
+            "DigestAlgorithm": "DigestAlgorithm 702",
+            "DigestQop": "DigestQop 703",
+            "DigestNonceCount": "DigestNonceCount 704",
+            "DigestClientNonce": "DigestClientNonce 705",
+            "DigestOpaque": "DigestOpaque 706",
+            "DigestDisableRetry": true,
+            "AwsAccessKey": "AwsAccessKey 707",
+            "AwsSecretKey": "v1:z3yCUTl\u002B9tLxngecADLNw9kwavwtjEdekM3nxOCnWMUihCS9bklM7i9fYd4=",
+            "AwsRegion": "AwsRegion 709",
+            "AwsService": "AwsService 710",
+            "AwsSessionToken": "v1:xc2fRC74j0KnMgJz0zUgG/5Bq1M/FMEXq/KuP25O0ZBj9Vm/rHiq97lK5963YQY=",
+            "AwsAddToQuery": true,
+            "NtlmDomain": "NtlmDomain 712",
+            "NtlmWorkstation": "NtlmWorkstation 713",
+            "HawkId": "HawkId 714",
+            "HawkKey": "v1:NBJlI9y1TqudH3FkVbwr5T7X9bpOYqYOkPBbHrbps0rHZxweealQ",
+            "HawkAlgorithm": "HawkAlgorithm 716",
+            "HawkUser": "HawkUser 717",
+            "HawkNonce": "HawkNonce 718",
+            "HawkExt": "HawkExt 719",
+            "HawkApp": "HawkApp 720",
+            "HawkDlg": "HawkDlg 721",
+            "HawkTimestamp": "HawkTimestamp 722",
+            "HawkIncludePayloadHash": true
+          },
+          "SavedResponses": [
+            {
+              "Id": "Id 723",
+              "Name": "Name 724",
+              "Status": 0,
+              "Reason": "Reason 725",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 726",
+              "Body": "Body 727",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "Id": "Id 728",
+              "Name": "Name 729",
+              "Status": 0,
+              "Reason": "Reason 730",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 731",
+              "Body": "Body 732",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            }
+          ]
+        },
+        "RequestId": "RequestId 733",
+        "ViewMode": "ViewMode 734",
+        "Stale": true,
+        "ExampleId": "ExampleId 735"
+      },
+      {
+        "Request": {
+          "Name": "Name 736",
+          "Id": "Id 737",
+          "Revision": 1,
+          "SyncedHash": "SyncedHash 738",
+          "FolderId": "FolderId 739",
+          "Method": "Method 740",
+          "Url": "Url 741",
+          "Params": [
+            {
+              "Key": "Key 742",
+              "Value": "Value 743",
+              "Description": "Description 744",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 745",
+              "Value": "Value 746",
+              "Description": "Description 747",
+              "Enabled": true
+            }
+          ],
+          "Headers": [
+            {
+              "Key": "Key 748",
+              "Value": "Value 749",
+              "Description": "Description 750",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 751",
+              "Value": "Value 752",
+              "Description": "Description 753",
+              "Enabled": true
+            }
+          ],
+          "Body": "Body 754",
+          "BodyType": "GraphQL",
+          "RawLanguage": "JavaScript",
+          "UrlEncodedFields": [
+            {
+              "Key": "Key 755",
+              "Value": "Value 756",
+              "Description": "Description 757",
+              "Enabled": true
+            },
+            {
+              "Key": "Key 758",
+              "Value": "Value 759",
+              "Description": "Description 760",
+              "Enabled": true
+            }
+          ],
+          "FormDataFields": [
+            {
+              "IsFile": true,
+              "Key": "Key 761",
+              "Value": "Value 762",
+              "Description": "Description 763",
+              "Enabled": true
+            },
+            {
+              "IsFile": true,
+              "Key": "Key 764",
+              "Value": "Value 765",
+              "Description": "Description 766",
+              "Enabled": true
+            }
+          ],
+          "Auth": {
+            "Type": "Hawk",
+            "Token": "v1:JFO9PHA79O\u002B9ebqBApJdnjWgnOFke7PFl1yjl2JkALc229d4gA==",
+            "User": "User 768",
+            "Pass": "v1:VPzWg0oRY5NcTcM/H/nsAPQoG9yayDJGKCTaJoWkFOSMNlYt",
+            "KeyName": "KeyName 770",
+            "KeyValue": "v1:EHrSPaxKX\u002Bj2XmGiIKV6GZPbElVsSfDNyVsHmsItUPyGO80obdPQjQ==",
+            "InQuery": true,
+            "OAuth1ConsumerKey": "OAuth1ConsumerKey 772",
+            "OAuth1ConsumerSecret": "v1:roVh6ZQNoDDhJm5NJ/21POvxbLi5ocLrFGaXEnr9AoJSZsSweCK66Z7P3ImqrAqQDEm6kg==",
+            "OAuth1Token": "v1:GiKIiAxgFHnBwzTfu6R8plK1nXjB5836R\u002B48rDxbcIRV4rGqgo3NLR/qBw==",
+            "OAuth1TokenSecret": "v1:76okuybuMVGy22Q66GAy/q4eHptD6vIzU9mtp5ELP4l3TCiLxSygEXcGoLJkKfD/\u002Bg==",
+            "OAuth1SignatureMethod": "OAuth1SignatureMethod 776",
+            "OAuth1Timestamp": "OAuth1Timestamp 777",
+            "OAuth1Nonce": "OAuth1Nonce 778",
+            "OAuth1Version": "OAuth1Version 779",
+            "OAuth1Realm": "OAuth1Realm 780",
+            "OAuth1CallbackUrl": "OAuth1CallbackUrl 781",
+            "OAuth1Verifier": "OAuth1Verifier 782",
+            "OAuth1AddEmptyParamsToSign": true,
+            "OAuth1IncludeBodyHash": true,
+            "OAuth2AccessToken": "v1:sTRIeEjABOPio4esEfNVSFd\u002Bs3Gs26avszJpSa\u002BSWa/8jOqnYIVivGGxL8S\u002Bsugoqw==",
+            "OAuth2HeaderPrefix": "OAuth2HeaderPrefix 784",
+            "OAuth2AddTokenTo": "OAuth2AddTokenTo 785",
+            "OAuth2GrantType": "OAuth2GrantType 786",
+            "OAuth2AuthUrl": "OAuth2AuthUrl 787",
+            "OAuth2TokenUrl": "OAuth2TokenUrl 788",
+            "OAuth2ClientId": "OAuth2ClientId 789",
+            "OAuth2ClientSecret": "v1:/RxgPeOG9X4dwejW55MFp5ty0Upjk/Je9x\u002BJHTHUdfKvTLk/m/L8ekMFhTGnekT45Oo=",
+            "OAuth2Scope": "OAuth2Scope 791",
+            "OAuth2RedirectUrl": "OAuth2RedirectUrl 792",
+            "OAuth2State": "OAuth2State 793",
+            "OAuth2Username": "OAuth2Username 794",
+            "OAuth2Password": "v1:HOXSkm\u002BXDF3nvMABSOdImod3/sAcwtX65TvebT9mesSEftthXsKJPFoz35lYDw==",
+            "OAuth2ClientAuth": "OAuth2ClientAuth 796",
+            "OAuth2RefreshToken": "v1:e9Yu4AmT4Gjh5TByX81duucTtEe3HHlq16p30baunH/R5DURZ/p7m\u002BMn2vq8nllU0Rg=",
+            "DigestRealm": "DigestRealm 798",
+            "DigestNonce": "DigestNonce 799",
+            "DigestAlgorithm": "DigestAlgorithm 800",
+            "DigestQop": "DigestQop 801",
+            "DigestNonceCount": "DigestNonceCount 802",
+            "DigestClientNonce": "DigestClientNonce 803",
+            "DigestOpaque": "DigestOpaque 804",
+            "DigestDisableRetry": true,
+            "AwsAccessKey": "AwsAccessKey 805",
+            "AwsSecretKey": "v1:Lumo7agBy2CrGd64m1sWmpSS6JHyBGx5yPl9x2csK/VNnzVESRbyoo2jm8M=",
+            "AwsRegion": "AwsRegion 807",
+            "AwsService": "AwsService 808",
+            "AwsSessionToken": "v1:QwKtszvlbwu21h2V2odh/pINNI/iwYZ2EBUd1Qp2u6pjmni/fSt3UVjb43m95kU=",
+            "AwsAddToQuery": true,
+            "NtlmDomain": "NtlmDomain 810",
+            "NtlmWorkstation": "NtlmWorkstation 811",
+            "HawkId": "HawkId 812",
+            "HawkKey": "v1:6975UCYOOEV95xAqPW68DqYzm8nStBxOfnqrScIWSY9/v3u0pqbE",
+            "HawkAlgorithm": "HawkAlgorithm 814",
+            "HawkUser": "HawkUser 815",
+            "HawkNonce": "HawkNonce 816",
+            "HawkExt": "HawkExt 817",
+            "HawkApp": "HawkApp 818",
+            "HawkDlg": "HawkDlg 819",
+            "HawkTimestamp": "HawkTimestamp 820",
+            "HawkIncludePayloadHash": true
+          },
+          "SavedResponses": [
+            {
+              "Id": "Id 821",
+              "Name": "Name 822",
+              "Status": 0,
+              "Reason": "Reason 823",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 824",
+              "Body": "Body 825",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            },
+            {
+              "Id": "Id 826",
+              "Name": "Name 827",
+              "Status": 0,
+              "Reason": "Reason 828",
+              "ElapsedMs": 1,
+              "SizeBytes": 1,
+              "Headers": "Headers 829",
+              "Body": "Body 830",
+              "SavedAt": "2026-01-02T03:04:05Z"
+            }
+          ]
+        },
+        "RequestId": "RequestId 831",
+        "ViewMode": "ViewMode 832",
+        "Stale": true,
+        "ExampleId": "ExampleId 833"
+      }
+    ],
+    "SelectedTab": 0,
+    "Filter": "Filter 834",
+    "Window": {
+      "Left": 100.5,
+      "Top": 100.5,
+      "Width": 100.5,
+      "Height": 100.5,
+      "Maximized": true
+    },
+    "PaneLayout": "PaneLayout 835",
+    "StackedSplitRatio": 100.5,
+    "SideBySideSplitRatio": 100.5
+  },
+  "Settings": {
+    "TimeoutSeconds": 0,
+    "FollowRedirects": true,
+    "VerifyTls": true,
+    "BeautifyIndent": 0,
+    "EditorFont": "EditorFont 836",
+    "EditorFontSize": 0,
+    "WordWrap": true,
+    "BrowserFallback": true,
+    "BrowserHosts": [
+      "BrowserHosts 837",
+      "BrowserHosts 838"
+    ],
+    "CheckForUpdates": true,
+    "SkippedUpdateVersion": "SkippedUpdateVersion 839",
+    "GeminiApiKey": "v1:4SXtO6Z9jBOHVmXjpVGGyRlw8/B7TupkEJFYtYUWObBjjAovsqMap73FquE=",
+    "GeminiModel": "GeminiModel 841"
+  },
+  "WorkspaceId": "WorkspaceId 842",
+  "WorkspaceRevision": 1,
+  "PendingDeletes": [
+    {
+      "Id": "Id 843",
+      "Revision": 1
+    },
+    {
+      "Id": "Id 844",
+      "Revision": 1
+    }
+  ],
+  "GlobalsRevision": 1,
+  "GlobalsSyncedHash": "GlobalsSyncedHash 845"
+}

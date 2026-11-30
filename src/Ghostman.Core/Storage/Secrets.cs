@@ -65,7 +65,14 @@ public sealed class SecretCipher(byte[] key)
 /// </summary>
 public static class Secrets
 {
-    static readonly string[] AuthFields = { "Pass", "Token", "KeyValue" };
+    static readonly string[] AuthFields =
+    {
+        "Pass", "Token", "KeyValue",
+        "OAuth1ConsumerSecret", "OAuth1Token", "OAuth1TokenSecret",
+        "OAuth2AccessToken", "OAuth2ClientSecret", "OAuth2Password", "OAuth2RefreshToken",
+        "AwsSecretKey", "AwsSessionToken",
+        "HawkKey",
+    };
 
     /// <summary>Replaces every non-empty secret value in <paramref name="root"/> by what <paramref name="map"/> makes of it. Returns how many there were.</summary>
     public static int Transform(JsonObject root, Func<string, string> map)

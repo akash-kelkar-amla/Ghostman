@@ -3,8 +3,8 @@
 Status: accepted (plan step 1.6)
 
 ## Context
-`data.json` holds every secret as plain text (#58): the value of a variable marked `Secret`, a Basic password
-(`Auth.Pass`), a Bearer token (`Auth.Token`) and an API key (`Auth.KeyValue`). They sit in stored requests,
+`data.json` holds every secret as plain text (#58): the value of a variable marked `Secret`, a Basic/Digest/NTLM password
+(`Auth.Pass`), a Bearer token (`Auth.Token`), an API key (`Auth.KeyValue`), and OAuth 1.0/2.0, AWS Signature, and Hawk secret fields. They sit in stored requests,
 history entries and the working copies of open tabs, and in collection, environment and global variables.
 Whoever can read the file, a copy of it, a cloud-drive mirror of the profile folder or one of the `.bak` files of
 ADR 0028 can read them.

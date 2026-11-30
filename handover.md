@@ -121,7 +121,7 @@ subject. Quotas and caps, per-user rate limits, append-only audit table, logs wi
 
 The user-facing list is in [`README.md`](README.md); the QA view, with Postman's behaviour as baseline, in
 [`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (params, headers, bulk edit, path variables,
-body types incl. multipart files, beautify), auth (inherit, bearer, basic, API key) with collection / folder
+body types incl. multipart files, beautify), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
 inheritance, variable scopes with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
 alias, Chai assertions, CryptoJS), response viewer (pretty / raw / tree, find, saved responses), cookies (session),
 code generation, cURL paste, Postman collection and environment import / export, folders with drag and drop,
@@ -258,7 +258,7 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
-Product gaps vs Postman: OAuth 1/2 and other auth types, GraphQL / binary bodies, collection runner, mock server,
+Product gaps vs Postman: binary bodies, collection runner, mock server,
 WebSocket / gRPC, persistent cookies, response preview, proxy settings, `gm.sendRequest`.
 
 ## 10. Where to look for…

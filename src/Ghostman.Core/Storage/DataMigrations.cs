@@ -29,10 +29,11 @@ public static class DataMigrations
         _ => { }, // 13 -> 14: EnvironmentSet.Revision and SyncedHash (ADR 0055); an older file has none and gets default 0 and ""
         _ => { }, // 14 -> 15: Settings.CheckForUpdates and SkippedUpdateVersion (ADR 0066); an older file has none and gets default true and ""
         _ => { }, // 15 -> 16: BodyType.GraphQL, GraphQLQuery, and GraphQLVariables (ADR 0067); older files have none
+        _ => { }, // 16 -> 17: AuthType.OAuth1/OAuth2/Digest/Aws/Ntlm/Hawk and their AuthDef fields; older files have none
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 16;
+    public const int Current = 17;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

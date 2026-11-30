@@ -18,11 +18,11 @@
         </DockPanel>
         <TabControl x:Name="SettingsTabs">
             <TabItem x:Name="ParentAuthTab" Header="Authorization">
-                <StackPanel>
-                    <TextBlock Margin="8,8,8,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="8,8,8,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
                                Text="Used by every request inside whose own Auth Type is &quot;Inherit auth from parent&quot;."/>
                     <views:AuthEditor x:Name="ParentAuth" DataContext="{Binding Auth}" Types="{Binding DataContext.AuthTypes, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                </StackPanel>
+                </DockPanel>
             </TabItem>
             <TabItem x:Name="ParentPreRequestTab" Header="Pre-request script">
                 <DockPanel>

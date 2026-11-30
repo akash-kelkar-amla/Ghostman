@@ -226,6 +226,101 @@ public static class PostmanImporter
                     KeyValue = key.GetValueOrDefault("value", ""),
                     InQuery = key.GetValueOrDefault("in", "header") == "query",
                 };
+            case "oauth1":
+                var o1 = Pairs(a, "oauth1");
+                return new AuthDef
+                {
+                    Type = AuthType.OAuth1,
+                    OAuth1ConsumerKey = o1.GetValueOrDefault("consumerKey", ""),
+                    OAuth1ConsumerSecret = o1.GetValueOrDefault("consumerSecret", ""),
+                    OAuth1Token = o1.GetValueOrDefault("token", ""),
+                    OAuth1TokenSecret = o1.GetValueOrDefault("tokenSecret", ""),
+                    OAuth1SignatureMethod = o1.GetValueOrDefault("signatureMethod", "HMAC-SHA1"),
+                    OAuth1Timestamp = o1.GetValueOrDefault("timestamp", ""),
+                    OAuth1Nonce = o1.GetValueOrDefault("nonce", ""),
+                    OAuth1Version = o1.GetValueOrDefault("version", "1.0"),
+                    OAuth1Realm = o1.GetValueOrDefault("realm", ""),
+                    OAuth1CallbackUrl = o1.GetValueOrDefault("callback", ""),
+                    OAuth1Verifier = o1.GetValueOrDefault("verifier", ""),
+                    OAuth1AddParamsToHeader = !string.Equals(o1.GetValueOrDefault("addParamsToHeader", "true"), "false", StringComparison.OrdinalIgnoreCase),
+                    OAuth1AddEmptyParamsToSign = string.Equals(o1.GetValueOrDefault("addEmptyParamsToSign", "false"), "true", StringComparison.OrdinalIgnoreCase),
+                    OAuth1IncludeBodyHash = string.Equals(o1.GetValueOrDefault("includeBodyHash", "false"), "true", StringComparison.OrdinalIgnoreCase),
+                };
+            case "oauth2":
+                var o2 = Pairs(a, "oauth2");
+                return new AuthDef
+                {
+                    Type = AuthType.OAuth2,
+                    OAuth2AccessToken = o2.GetValueOrDefault("accessToken", ""),
+                    OAuth2HeaderPrefix = o2.GetValueOrDefault("headerPrefix", "Bearer"),
+                    OAuth2AddTokenTo = string.Equals(o2.GetValueOrDefault("addTokenTo", "header"), "queryParams", StringComparison.OrdinalIgnoreCase) ? "Query" : "Header",
+                    OAuth2GrantType = o2.GetValueOrDefault("grant_type", o2.GetValueOrDefault("grantType", "authorization_code")),
+                    OAuth2AuthUrl = o2.GetValueOrDefault("authUrl", ""),
+                    OAuth2TokenUrl = o2.GetValueOrDefault("accessTokenUrl", o2.GetValueOrDefault("tokenUrl", "")),
+                    OAuth2ClientId = o2.GetValueOrDefault("clientId", ""),
+                    OAuth2ClientSecret = o2.GetValueOrDefault("clientSecret", ""),
+                    OAuth2Scope = o2.GetValueOrDefault("scope", ""),
+                    OAuth2RedirectUrl = o2.GetValueOrDefault("redirect_uri", o2.GetValueOrDefault("callbackUrl", "")),
+                    OAuth2State = o2.GetValueOrDefault("state", ""),
+                    OAuth2Username = o2.GetValueOrDefault("username", ""),
+                    OAuth2Password = o2.GetValueOrDefault("password", ""),
+                    OAuth2ClientAuth = o2.GetValueOrDefault("client_authentication", "header"),
+                    OAuth2RefreshToken = o2.GetValueOrDefault("refreshToken", ""),
+                };
+            case "digest":
+                var dg = Pairs(a, "digest");
+                return new AuthDef
+                {
+                    Type = AuthType.Digest,
+                    User = dg.GetValueOrDefault("username", ""),
+                    Pass = dg.GetValueOrDefault("password", ""),
+                    DigestRealm = dg.GetValueOrDefault("realm", ""),
+                    DigestNonce = dg.GetValueOrDefault("nonce", ""),
+                    DigestAlgorithm = dg.GetValueOrDefault("algorithm", "MD5"),
+                    DigestQop = dg.GetValueOrDefault("qop", ""),
+                    DigestNonceCount = dg.GetValueOrDefault("nonceCount", ""),
+                    DigestClientNonce = dg.GetValueOrDefault("clientNonce", ""),
+                    DigestOpaque = dg.GetValueOrDefault("opaque", ""),
+                    DigestDisableRetry = string.Equals(dg.GetValueOrDefault("disableRetryRequest", "false"), "true", StringComparison.OrdinalIgnoreCase),
+                };
+            case "awsv4":
+                var aws = Pairs(a, "awsv4");
+                return new AuthDef
+                {
+                    Type = AuthType.Aws,
+                    AwsAccessKey = aws.GetValueOrDefault("accessKey", ""),
+                    AwsSecretKey = aws.GetValueOrDefault("secretKey", ""),
+                    AwsRegion = aws.GetValueOrDefault("region", "us-east-1"),
+                    AwsService = aws.GetValueOrDefault("service", "execute-api"),
+                    AwsSessionToken = aws.GetValueOrDefault("sessionToken", ""),
+                    AwsAddToQuery = string.Equals(aws.GetValueOrDefault("addAuthDataToQuery", "false"), "true", StringComparison.OrdinalIgnoreCase),
+                };
+            case "ntlm":
+                var ntlm = Pairs(a, "ntlm");
+                return new AuthDef
+                {
+                    Type = AuthType.Ntlm,
+                    User = ntlm.GetValueOrDefault("username", ""),
+                    Pass = ntlm.GetValueOrDefault("password", ""),
+                    NtlmDomain = ntlm.GetValueOrDefault("domain", ""),
+                    NtlmWorkstation = ntlm.GetValueOrDefault("workstation", ""),
+                };
+            case "hawk":
+                var hawk = Pairs(a, "hawk");
+                return new AuthDef
+                {
+                    Type = AuthType.Hawk,
+                    HawkId = hawk.GetValueOrDefault("authId", ""),
+                    HawkKey = hawk.GetValueOrDefault("authKey", ""),
+                    HawkAlgorithm = hawk.GetValueOrDefault("algorithm", "sha256"),
+                    HawkUser = hawk.GetValueOrDefault("user", ""),
+                    HawkNonce = hawk.GetValueOrDefault("nonce", ""),
+                    HawkExt = hawk.GetValueOrDefault("extraData", hawk.GetValueOrDefault("ext", "")),
+                    HawkApp = hawk.GetValueOrDefault("app", ""),
+                    HawkDlg = hawk.GetValueOrDefault("delegation", hawk.GetValueOrDefault("dlg", "")),
+                    HawkTimestamp = hawk.GetValueOrDefault("timestamp", ""),
+                    HawkIncludePayloadHash = string.Equals(hawk.GetValueOrDefault("includePayloadHash", "false"), "true", StringComparison.OrdinalIgnoreCase),
+                };
             default:
                 skipped.AuthTypes.Add(type);
                 return new AuthDef();
@@ -238,7 +333,18 @@ public static class PostmanImporter
         var result = new Dictionary<string, string>();
         if (Prop(auth, prop) is { ValueKind: JsonValueKind.Array } list)
             foreach (var e in list.EnumerateArray())
-                if (Str(e, "key") is { Length: > 0 } k) result[k] = Str(e, "value");
+                if (Str(e, "key") is { Length: > 0 } k)
+                {
+                    var valProp = Prop(e, "value");
+                    result[k] = valProp switch
+                    {
+                        { ValueKind: JsonValueKind.String } v => v.GetString() ?? "",
+                        { ValueKind: JsonValueKind.True } => "true",
+                        { ValueKind: JsonValueKind.False } => "false",
+                        { ValueKind: JsonValueKind.Number } v => v.GetRawText(),
+                        _ => "",
+                    };
+                }
         return result;
     }
 

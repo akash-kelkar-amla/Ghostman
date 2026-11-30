@@ -279,8 +279,30 @@ public partial class RequestEditorViewModel : ObservableObject
         AuthType.Bearer => "Bearer Token",
         AuthType.Basic => "Basic Auth",
         AuthType.ApiKey => "API Key",
+        AuthType.OAuth1 => "OAuth 1.0",
+        AuthType.OAuth2 => "OAuth 2.0",
+        AuthType.Digest => "Digest Auth",
+        AuthType.Aws => "AWS Signature",
+        AuthType.Ntlm => "NTLM Authentication",
+        AuthType.Hawk => "Hawk Authentication",
         AuthType.None => "No Auth",
         _ => type.ToString(),
+    };
+
+    public static string AuthTypeDescription(AuthType type) => type switch
+    {
+        AuthType.None => "No authorization header or query parameter is sent with this request.",
+        AuthType.Inherit => "Uses the authorization configured on the nearest parent folder, or the collection if no folder sets one.",
+        AuthType.Bearer => "Sends a static or variable-backed Bearer token in the Authorization header.",
+        AuthType.Basic => "Encodes username and password as Base64 in the Authorization: Basic header.",
+        AuthType.ApiKey => "Sends a custom key-value pair in either a request header or URL query parameter.",
+        AuthType.OAuth1 => "Signs requests per RFC 5849 using consumer and token credentials (HMAC-SHA1, HMAC-SHA256, or PLAINTEXT).",
+        AuthType.OAuth2 => "Authorizes requests with an OAuth 2.0 access token in a header or query parameter, with built-in token acquisition.",
+        AuthType.Digest => "Authenticates via RFC 2617/7616 HTTP Digest with automatic 401 challenge-response or preemptive parameters.",
+        AuthType.Aws => "Signs requests with AWS Signature Version 4 (SigV4) using your AccessKey, SecretKey, region, and service.",
+        AuthType.Ntlm => "Authenticates against Windows or corporate endpoints using NTLM challenge-response credentials.",
+        AuthType.Hawk => "Signs requests using Hawk MAC authentication (sha256 or sha1) with optional payload hashing.",
+        _ => "",
     };
 
     public BodyType BodyType
