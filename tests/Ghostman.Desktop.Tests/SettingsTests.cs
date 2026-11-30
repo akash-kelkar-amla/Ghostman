@@ -32,7 +32,7 @@ public class SettingsTests
         var (window, vm, view) = Opened();
         Assert.True(view.IsVisible);
         Assert.True(vm.Tabs.Selected.IsSettings);
-        Assert.Equal(["General", "Appearance"], Named<TabControl>(view, "Categories").Items.Cast<TabItem>().Select(t => (string)t.Header!));
+        Assert.Equal(["General", "Appearance", "GeminiCategory"], Named<TabControl>(view, "Categories").Items.Cast<TabItem>().Select(t => t.Header as string ?? t.Name));   // Gemini has an icon header (ADR 0069)
 
         Named<TextBox>(view, "TimeoutBox").Text = "5";
         Named<ToggleSwitch>(view, "FollowRedirectsCheck").IsChecked = false;
