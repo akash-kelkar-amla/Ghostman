@@ -12,11 +12,12 @@
                     <ControlTemplate TargetType="TabItem">
                         <Border x:Name="Item" Background="Transparent" CornerRadius="5" Padding="10,7" Margin="0,1">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="13" Width="20" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                <TextBlock x:Name="Glyph" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="13" Width="20" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                                 <ContentPresenter ContentSource="Header" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Glyph" Property="Visibility" Value="Collapsed"/></Trigger>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Item" Property="Background" Value="{DynamicResource SelectionBrush}"/>
@@ -218,9 +219,38 @@
             </StackPanel>
         </TabItem>
 
-        <TabItem x:Name="GeminiCategory" Header="Gemini AI" Tag="&#xE945;">
+        <TabItem x:Name="GeminiCategory">
+            <TabItem.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center">
+                        <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#4285F4" Offset="0"/>
+                                    <GradientStop Color="#9B72CB" Offset="0.55"/>
+                                    <GradientStop Color="#D96570" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                    </Viewbox>
+                    <TextBlock Text="Gemini AI" VerticalAlignment="Center"/>
+                </StackPanel>
+            </TabItem.Header>
             <StackPanel>
-                <TextBlock Text="Gemini AI" Style="{StaticResource PageTitle}"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                    <Viewbox Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#4285F4" Offset="0"/>
+                                    <GradientStop Color="#9B72CB" Offset="0.55"/>
+                                    <GradientStop Color="#D96570" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                    </Viewbox>
+                    <TextBlock Text="Gemini AI" Style="{StaticResource PageTitle}" Margin="0"/>
+                </StackPanel>
 
                 <TextBlock Text="Model" Style="{StaticResource SectionTitle}"/>
                 <Border Style="{StaticResource RowRule}">
