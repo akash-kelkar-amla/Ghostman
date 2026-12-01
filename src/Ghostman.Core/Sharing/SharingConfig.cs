@@ -11,6 +11,17 @@ public record SharingConfig(string Server, string Issuer, string ClientId, strin
 {
     public const string LoopbackRedirect = "http://127.0.0.1:{0}/callback";
 
+    /// <summary>
+    /// Built-in configuration for the Ghostman hosted service (ADR 0033, ADR 0070): used when no
+    /// <c>sharing.json</c> override is present. Constructing or using this makes no network call until sign-in.
+    /// </summary>
+    public static readonly SharingConfig Hosted = new(
+        Server: "https://ghostman-api.azurewebsites.net",
+        Issuer: "https://dev-odfsvxv3n6n4zi14.us.auth0.com/",
+        ClientId: "Ke3K9LeNVCzIUGqELuMrA5wTnO2GhYUG",
+        Scope: "profile email",
+        Audience: "https://api.ghostman.dev");
+
     /// <summary>%APPDATA%\Ghostman\sharing.json, or the file named by GHOSTMAN_SHARING.</summary>
     public static string DefaultPath =>
         Environment.GetEnvironmentVariable("GHOSTMAN_SHARING") is { Length: > 0 } custom
@@ -18,6 +29,13 @@ public record SharingConfig(string Server, string Issuer, string ClientId, strin
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ghostman", "sharing.json");
 
     record Stored(string? Server, string? Issuer, string? TenantId, string? ClientId, string? Scope, string? Audience);
+
+    /// <summary>
+    /// Loads the override at <paramref name="path"/> (or <see cref="DefaultPath"/>), falling back to
+    /// <see cref="Hosted"/> when no valid file is present (ADR 0033 point 5).
+    /// </summary>
+    public static SharingConfig LoadOrDefault(string? path = null) =>
+        Load(path ?? DefaultPath) ?? Hosted;
 
     /// <summary>The configuration, or null when the file is missing, unreadable or incomplete (sharing is then switched off).</summary>
     public static SharingConfig? Load(string path)

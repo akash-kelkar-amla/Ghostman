@@ -55,21 +55,17 @@ public sealed class Shell : IDisposable
             session = null;
         }
 
-        // Sharing is optional: without a valid sharing.json the app stays purely local (no network call).
-        ISharingClient? sharing = null;
-        ISignIn? signIn = null;
-        AccountViewModel? account = null;
-        if (SharingConfig.Load(sharingConfig ?? SharingConfig.DefaultPath) is { } config)
-        {
-            var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); // open / xdg-open elsewhere
-            var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
-            signIn = oidc;
-            var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-            sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
-            if (profiles != null)
-                account = new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys), KeysFor, sharing);
-        }
+        // Hosted service config is built in; sharing.json remains an override for self-hosting (ADR 0033 point 5).
+        var config = SharingConfig.LoadOrDefault(sharingConfig);
+        var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); // open / xdg-open elsewhere
+        var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
+        ISignIn signIn = oidc;
+        var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
+        ISharingClient sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
+        AccountViewModel? account = profiles != null
+            ? new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys), KeysFor, sharing)
+            : null;
 
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), NewExecutor(dataPath), sharing, signIn, account);
         return new Shell(held, dataPath, vm);

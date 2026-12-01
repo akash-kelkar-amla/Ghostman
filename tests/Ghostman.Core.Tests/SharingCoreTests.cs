@@ -52,6 +52,35 @@ public class SharingCoreTests : IDisposable
         Assert.Null(SharingConfig.Load(Path.Combine(dir, "missing.json")));
 
     [Fact]
+    public void Hosted_config_targets_the_hosted_service_over_https()
+    {
+        var h = SharingConfig.Hosted;
+        Assert.Equal("https://ghostman-api.azurewebsites.net", h.Server);
+        Assert.Equal("https://dev-odfsvxv3n6n4zi14.us.auth0.com/", h.Issuer);
+        Assert.Equal("Ke3K9LeNVCzIUGqELuMrA5wTnO2GhYUG", h.ClientId);
+        Assert.Equal("profile email", h.Scope);
+        Assert.Equal("https://api.ghostman.dev", h.Audience);
+        Assert.True(SharingConfig.IsSafe(new Uri(h.Server)));
+        Assert.True(SharingConfig.IsSafe(new Uri(h.Issuer)));
+    }
+
+    [Fact]
+    public void LoadOrDefault_falls_back_to_hosted_when_file_is_missing_or_invalid()
+    {
+        Assert.Equal(SharingConfig.Hosted, SharingConfig.LoadOrDefault(Path.Combine(dir, "missing.json")));
+        Assert.Equal(SharingConfig.Hosted, SharingConfig.LoadOrDefault(Write("{ nope")));
+    }
+
+    [Fact]
+    public void LoadOrDefault_uses_valid_file_as_an_override()
+    {
+        var path = Write("""{"server":"https://self.example/","issuer":"https://auth.self.example/","clientId":"custom","scope":"sync"}""");
+        var loaded = SharingConfig.LoadOrDefault(path);
+        Assert.Equal("https://self.example/", loaded.Server);
+        Assert.Equal("custom", loaded.ClientId);
+    }
+
+    [Fact]
     public void Unshare_keeps_the_requests_but_forgets_every_server_link()
     {
         var c = new Collection { SharedId = "s", SyncRevision = 9 };

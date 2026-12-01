@@ -56,23 +56,19 @@ public partial class App : Application
             Browser = new Ghostman.Http.BrowserEngineHandler(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "WebView2"), Dispatcher),
         };
 
-        // Sharing is optional: without a valid sharing.json the app stays purely local.
-        ISharingClient? sharing = null;
-        ISignIn? signIn = null;
-        AccountViewModel? account = null;
+        // Hosted service config is built in; sharing.json remains an override for self-hosting (ADR 0033 point 5).
         var keys = new DpapiKeyStore(dataPath + ".key");
-        if (SharingConfig.Load(SharingConfig.DefaultPath) is { } config)
-        {
-            var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
-            signIn = oidc;
-            var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-            sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
-            if (profiles != null)
-                account = new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys),
-                    path => new DpapiKeyStore(path), sharing);
-        }
+        var config = SharingConfig.LoadOrDefault();
+        var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
+        ISignIn signIn = oidc;
+        var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
+        ISharingClient sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
+        AccountViewModel? account = profiles != null
+            ? new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys),
+                path => new DpapiKeyStore(path), sharing)
+            : null;
 
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account);
         var window = new MainWindow(vm);
