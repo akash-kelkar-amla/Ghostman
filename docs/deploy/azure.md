@@ -47,6 +47,9 @@ az postgres flexible-server firewall-rule create --resource-group $rg --name $pg
 psql "host=$pg.postgres.database.azure.com dbname=postgres user=$pgAdmin sslmode=require" `
   -c "CREATE ROLE ghostman_app LOGIN PASSWORD '$appPw';" `
   -c "ALTER DATABASE ghostman OWNER TO ghostman_app;"
+psql "host=$pg.postgres.database.azure.com dbname=ghostman user=$pgAdmin sslmode=require" `
+  -c "ALTER SCHEMA public OWNER TO ghostman_app;" `
+  -c "GRANT ALL ON SCHEMA public TO ghostman_app;"
 az postgres flexible-server firewall-rule delete --resource-group $rg --name $pg --rule-name owner-setup --yes
 ```
 
@@ -132,7 +135,7 @@ Sign in, share a collection, invite a second account, accept, and see both sync 
 - **Logs:** `az webapp log tail -g $rg -n $app`. Bodies are never logged (ADR 0050).
 
 ## Before real users (ADR 0070, plan section 10)
-- [ ] Region named in `docs/legal/privacy.md`
+- [x] Region named in `docs/legal/privacy.md`
 - [ ] Restore drill done and recorded below
 - [ ] Connection string moved to a Key Vault reference (security review)
 - [ ] Own domain and managed certificate, together with the issuer-domain review (ADR 0033, Q8)
@@ -140,3 +143,4 @@ Sign in, share a collection, invite a second account, accept, and see both sync 
 ## Log
 | Date | What | By |
 |---|---|---|
+| 2026-12-01 | Initial deploy (`rg-ghostman`, `indiasouthcentral`, `ghostman-api`, `ghostman-pg` Standard_B1ms) | Akash |

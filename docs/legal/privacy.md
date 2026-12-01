@@ -46,7 +46,7 @@ In accordance with Ghostman architectural guarantees:
 
 ## 4. Data Hosting and Residency
 
-- **Primary Hosting Region**: The Hosted Service database and API infrastructure are deployed in a single designated region in the European Union (Frankfurt, Germany / `eu-central-1`) (ADR 0050, ADR 0052).
+- **Primary Hosting Region**: The Hosted Service database and API infrastructure are deployed in a single designated region on Microsoft Azure: India South Central (`indiasouthcentral`) (ADR 0050, ADR 0052, ADR 0070).
 - **Data Sovereignty**: All synchronized collection data, member identities, and audit records reside in PostgreSQL databases located within this single region. No cross-border replication to jurisdictions without adequate data protection safeguards is performed.
 
 ---
@@ -72,7 +72,7 @@ You may permanently delete your account and associated personal data directly fr
 ## 6. Third-Party Subprocessors
 
 We rely only on essential infrastructure subprocessors to operate the service:
-- **Cloud Infrastructure & Database Hosting**: Managed cloud platform providers (e.g. AWS / Azure / GCP) located in the EU hosting our encrypted database and compute instances.
+- **Cloud Infrastructure & Database Hosting**: Microsoft Azure (`indiasouthcentral`), hosting our encrypted PostgreSQL database and App Service compute instance.
 - **Identity Providers (OIDC Brokers)**: Your chosen identity provider (e.g., Google Identity, GitHub OAuth) to verify identity claims. We do not share your synchronized data with these identity providers.
 
 We do not share, sell, or rent your data to any third-party brokers, advertisers, or analytics vendors.

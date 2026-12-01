@@ -1,6 +1,6 @@
 # Requirements: remaining work
 
-Status: draft, 2026-11-24, against `main` at `b9c7d9a` (5.3 tabs merged). Covers every item still open in
+Status: updated 2026-12-01, against `dev` at `85a53a8` (with `feature/pg-import` in progress). Covers every item still open in
 [`cloud-sync-accounts.md`](cloud-sync-accounts.md), [`handover.md`](../../handover.md) section 9, the QA charter's
 known gaps and the open GitHub issues. The plan stays the roadmap and the ADRs stay the law; this file says *what*
 each remaining item must do and *how we know it is done*.
@@ -14,13 +14,13 @@ each remaining item must do and *how we know it is done*.
 
 ## 1. Milestones
 
-| Milestone | Means | Needs |
-|---|---|---|
-| M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* |
-| M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 |
-| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 |
-| M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) |
-| M5 WPF retired | One UI codebase | M1, M4, 5.6 |
+| Milestone | Means | Needs | Status |
+|---|---|---|---|
+| M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* | **Done** |
+| M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Code complete** (RQ-4.5, RQ-4.6 open) |
+| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Open (hosted service live at `https://ghostman-api.azurewebsites.net`; RQ-2.3 & launch gates open) |
+| M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | In progress (RQ-5.7, RQ-5.8 open) |
+| M5 WPF retired | One UI codebase | M1, M4, 5.6 | Open |
 
 ## 2. Requirements for every item (RQ-G)
 
@@ -101,7 +101,7 @@ same bytes as the same request built in WPF (echo-server comparison); data saved
 | RQ-5.3.6.1 | `</>` Code dialog: cURL, PowerShell, C# HttpClient, JavaScript fetch; variables filled in; Copy. | Must |
 | RQ-5.3.6.2 | The cookie jar view (if not fully covered by RQ-5.3.2.3). | Must |
 
-### 3.7 Shortcuts and window chrome
+### 3.7 Shortcuts and window chrome – DONE
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-5.3.7.1 | Ctrl+Enter, Esc (cancel), Ctrl+S, Ctrl+Shift+S, Ctrl+T, Ctrl+W, Ctrl+Alt+W, Ctrl+L work as in WPF; on macOS Cmd replaces Ctrl. | Must |
@@ -148,17 +148,17 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
-| RQ-2.1 | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 (done 2026-11-26) | Must |
+| RQ-2.1 (DONE) | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 (done 2026-11-26, `dd0950d`) | Must |
 | RQ-2.2 | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 | Should |
-| RQ-2.3 | Built-in service address and client id: the app reaches the hosted service with no `sharing.json`; the file stays as an override (self-hosting, Q2). | 2.4, ADR 0033 | Must |
-| RQ-3.1 | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. | 3.1 step 3, ADR 0046 | Should |
+| RQ-2.3 | Built-in service address and client id: the app reaches the hosted service with no `sharing.json`; the file stays as an override (self-hosting, Q2). | 2.4, ADR 0033, ADR 0070 | Must |
+| RQ-3.1 (IN PROGRESS) | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. | 3.1 step 3, ADR 0046 (`feature/pg-import`) | Should |
 
 ## 6. Launch gates (milestone M3)
 
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-L1 | Security review of server, sign-in and sync (threat model, auth on every route for other users' ids, secrets never on the wire). | Must |
-| RQ-L2 | Hosting region chosen and stated in the privacy policy (Q3). | Must |
+| RQ-L2 | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md`). | Must |
 | RQ-L3 | Issuer host name confirmed or moved to an own domain while the user count is small (Q8). | Must |
 | RQ-L4 | Restore drill run on the hosted database and recorded; kill switch tested against the hosted service. | Must |
 | RQ-L5 | Terms and privacy policy published at a public URL linked from the sign-in flow. | Must |
@@ -167,33 +167,30 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
-| RQ-5.4 | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, ADR 0065) | Must |
-| RQ-5.5 | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, ADR 0066) | Must |
+| RQ-5.4 (DONE) | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, PR #198, ADR 0065) | Must |
+| RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066) | Must |
 | RQ-5.6 | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
-| RQ-5.7 | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 | Must |
+| RQ-5.7 | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202) | Must |
 | RQ-5.8 | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note | Must |
 
 ## 8. Open defects and deviations (GitHub issues)
 
-Fix in the area's port PR where it touches the same code, otherwise in small PRs. Re-check first: some predate
-later work.
+All issues below from the earlier QA runs have been fixed in `dev` or confirmed fixed by the 2026-11-25 QA run; verify and close on GitHub where still open.
 
-| Issue | Summary | Severity | Action |
+| Issue | Summary | Severity | Status |
 |---|---|---|---|
-| #45 | Tab strip wraps into many rows | S3 | Looks fixed by the single-line strip; verify, close |
-| #58 | Secrets shown / stored / exported in clear | S4 | Storage fixed by ADR 0031; verify display and export, close or narrow |
-| #68 | Server: no quotas, whole-store lock | – | Fixed by ADRs 0046, 0050; verify, close |
-| #36 | No default User-Agent / Accept / Accept-Encoding | S3 | Fix in Core (both UIs) |
-| #46, #142 | Screen-reader names; response text not updated | S3 | RQ-G6, RQ-5.3.2.6 |
-| #47 | No delete confirmation for collection / request | S3 | RQ-5.3.3.2 (and WPF) |
-| #48 | Body on GET / HEAD silently dropped | S3 | Decide: send it, or say it is not sent |
-| #121 | Params values percent-encoded twice | S3 | Fix in Core `RequestBuilder` |
-| #118 | Code dialog cURL keeps unencoded spaces | S3 | Fix in Core |
-| #119 | cURL paste ignores `--json`, `--oauth2-bearer`, `-T` | S3 | Fix in Core |
-| #120 | Import drops collection scripts without saying so | S3 | Fix in Core import notice |
-| #52, #122 | Beautify: no undo; literal number turned into a variable | S4 | Editor / Core |
-| #53, #54, #56, #57, #59 | Multipart details, redirects not shown, export drops collection variables, long single-line bodies, cryptic errors | S4 | Backlog |
-| #55 | Esc on Environments dialog; no "No environment" | S4 | RQ-5.3.4.1–2 |
+| #45 | Tab strip wraps into many rows | S3 | Confirmed fixed (2026-11-25 QA run); close on GitHub |
+| #58 | Secrets shown / stored / exported in clear | S4 | Storage fixed by ADR 0031, confirmed fixed (2026-11-25); verify export, close |
+| #68 | Server: no quotas, whole-store lock | – | Fixed by ADRs 0046, 0050; confirmed fixed (2026-11-25); close on GitHub |
+| #36, #121 | No default User-Agent / Accept; params percent-encoded twice | S3 | **Fixed** in `c266a6c` (PR #195) |
+| #46, #142 | Screen-reader names; response text not updated | S3 | **Fixed** (#142 in Desktop `#185` / WPF; #46 in `df2c2d8`) |
+| #47 | No delete confirmation for collection / request | S3 | **Fixed** in `df2c2d8` |
+| #48, #53, #54 | Body on GET / HEAD dropped; multipart details; redirects not shown | S3/S4 | **Fixed** in `9a832ac` (sends GET/HEAD bodies, Postman-style multipart, 10-redirect limit + final URL) |
+| #118, #119 | Code dialog cURL unencoded spaces; cURL paste ignores `--json`, `--oauth2-bearer`, `-T` | S3/S4 | **Fixed** in `d1f7719` |
+| #56, #120 | Export drops collection variables; import drops collection scripts without notice | S4 | **Fixed** in `bf321a6` |
+| #52, #57, #122 | Beautify undo & literal numbers; long single-line bodies | S4 | **Fixed** in `ddd2ce9` |
+| #59 | Cryptic send and import errors | S4 | **Fixed** in `92f3bdd` |
+| #55 | Esc on Environments dialog; no "No environment" | S4 | **Fixed** in `df2c2d8` (WPF) and earlier in Desktop |
 | #60 | Known gaps vs Postman | S4 | Tracking only, see §9 |
 
 ## 9. Not required (deferred or out of scope)
@@ -201,27 +198,27 @@ later work.
 Recorded so they are not mistaken for open requirements. Each needs an owner decision and an ADR before work starts.
 - Plan §12: R1 secret sync (end-to-end encrypted), R2 push notifications instead of polling, R3 field-level
   merge, R4 viewer role / version history / theme sync, R5 SQLite local store, R6 per-device sign-out.
-- Product gaps vs Postman (charter known gaps): OAuth 1/2, Digest, AWS, NTLM, Hawk auth; GraphQL and binary
-  bodies; collection runner, `setNextRequest`, `gm.sendRequest`; mock server; WebSocket / gRPC / SSE; persistent
-  and hand-added cookies; initial-vs-current variable values; response Preview / Visualize; proxy and per-request
-  settings.
+- Product gaps vs Postman (charter known gaps): binary bodies; collection runner, `setNextRequest`, `gm.sendRequest`;
+  mock server; WebSocket / gRPC / SSE; persistent and hand-added cookies; initial-vs-current variable values;
+  response Preview / Visualize; proxy and per-request settings. *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were
+  implemented in `adcd973`; GraphQL bodies were implemented in `5a9007a`, ADR 0067.)*
 - Out of scope: web client, mobile, billing, real-time co-editing.
 
 ## 10. Suggested order
 
-1. 5.3 ports in §3 order (3.1 → 3.10), with the WPF halves of RQ-4.1–4.3 slotted in early because they unblock M2.
-2. RQ-4.4 flag, then RQ-4.6 QA pass, then dogfood (RQ-4.5).
-3. In parallel when the tenant and host exist: RQ-2.1, RQ-2.3, then §6 gates.
-4. RQ-5.4 driver, RQ-5.5 packaging, per-OS passes, RQ-5.6 retire WPF.
-5. Issues in §8 alongside the port that touches them.
+1. Finish `RQ-3.1` (`feature/pg-import`) and verify CI (`RQ-5.8`).
+2. ~~Deploy the hosted service per ADR 0070 ([`docs/deploy/azure.md`](../deploy/azure.md))~~ (**Done 2026-12-01:** `https://ghostman-api.azurewebsites.net`, `indiasouthcentral`) → unblocks `RQ-2.3` and launch gates `RQ-L2`–`RQ-L5`.
+3. Run `RQ-4.6` (QA pass over areas 13 and 17) and `RQ-4.5` (two weeks of dogfood with the personal sync flag on, then opt-in beta).
+4. Complete launch gates (`RQ-L1`–`RQ-L5`) and decide `RQ-2.2` ("Sign out everywhere").
+5. Run per-OS charter and accessibility passes (`RQ-5.7`), then retire WPF (`RQ-5.6`).
 
 ## 11. Open questions for the owner
 
 | # | Question | Needed by |
 |---|---|---|
-| OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service address still pending and blocks RQ-2.3, RQ-L3.) | M3 |
+| OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (**Answered:** Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service live at `https://ghostman-api.azurewebsites.net` in `indiasouthcentral` as of 2026-12-01; unblocks RQ-2.3.) | M3 |
 | OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | **Answered 2026-11-27 (ADR 0068):** Server-side per account (`Sync:PersonalSyncUsers` / `Sync:PersonalSyncEnabled`), off by default, reported by `GET /v1/workspace/personal`. |
 | OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
-| OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | RQ-3.1 |
+| OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | **In progress (`feature/pg-import`):** `Ghostman.Server import <store.json>` implemented per ADR 0046 (RQ-3.1). |
 | OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
-| OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | §8 |
+| OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | **Answered (`9a832ac`):** Send GET/HEAD bodies and their `Content-Type` like Postman. |
