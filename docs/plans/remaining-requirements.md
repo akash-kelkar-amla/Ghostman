@@ -160,7 +160,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | RQ-L1 | Security review of server, sign-in and sync (threat model, auth on every route for other users' ids, secrets never on the wire). | Must |
 | RQ-L2 | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md`). | Must |
 | RQ-L3 | Issuer host name confirmed or moved to an own domain while the user count is small (Q8). | Must |
-| RQ-L4 | Restore drill run on the hosted database and recorded; kill switch tested against the hosted service. | Must |
+| RQ-L4 (DONE) | Restore drill run on the hosted database and recorded (2026-12-01T14:14:33Z in `docs/deploy/azure.md`); kill switch and HTTP->HTTPS redirect tested against `https://ghostman-api.azurewebsites.net`. | Must |
 | RQ-L5 | Terms and privacy policy published at a public URL linked from the sign-in flow. | Must |
 
 ## 7. Phase 5 after the ports (milestones M4, M5)
