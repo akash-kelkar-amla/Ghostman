@@ -201,8 +201,8 @@ Outcome: existing sharing works with a remembered sign-in and no config file.
 
 Phase 3 is done apart from one piece of 3.1. 3.1: `ISharedStore` is extracted and `PgSharedStore` runs the store
 contract and the sync invariants on PostgreSQL (ADR 0046, delivery steps 1 and 2); a multi-client soak test runs
-against it (`PgSoakTests`). Left: the import command for an existing JSON store (ADR 0046, delivery step 3); the
-server CLI has `backup`, `restore` and `compact-tombstones` only. 3.2 to 3.6 are done (ADRs 0049 to 0053; the ADR
+against it (`PgSoakTests`). The import command for an existing JSON store (ADR 0046, delivery step 3) is done:
+`Ghostman.Server import <store.json>`. 3.2 to 3.6 are done (ADRs 0049 to 0053; the ADR
 numbers in the table above were reserved before the numbering moved on).
 
 ### Phase 4: personal sync

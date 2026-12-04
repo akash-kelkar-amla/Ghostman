@@ -173,6 +173,87 @@ public class PgSharedStoreTests : SharedStoreContract
             Assert.DoesNotContain(canarySecret, detail);
         }
     }
+
+    // ADR 0046, point 9: the one-off move from the JSON store.
+    static SharedStore JsonStoreWithData(string file, out string id, out User alice, out User bob)
+    {
+        alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
+        var json = new SharedStore(file);
+        id = json.Create(alice, "Imported");
+        json.Invite(alice, id, bob.Email);
+        json.Accept(bob, id);
+        json.Invite(alice, id, "carol@x.com"); // stays an open invite
+        json.Push(alice, id, [new ItemChange("r1", 0, new Ghostman.Core.Models.RequestDef { Id = "r1", Name = "One" }),
+                              new ItemChange("r2", 0, new Ghostman.Core.Models.RequestDef { Id = "r2", Name = "Two" })]);
+        json.Push(bob, id, [new ItemChange("r2", 2, null)]); // tombstone
+        return json;
+    }
+
+    [Fact]
+    public void Import_JsonStore_KeepsIdsRevisionsMembersAndItems()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-import-{Guid.NewGuid():N}.json");
+        try
+        {
+            var json = JsonStoreWithData(file, out var id, out var alice, out var bob);
+            var fileBefore = File.ReadAllBytes(file);
+            var pg = (PgSharedStore)Open();
+
+            pg.Import(new SharedStore(file).Snapshot());
+
+            Assert.Equal(fileBefore, File.ReadAllBytes(file));
+            Assert.Equal(json.Members(alice, id), pg.Members(alice, id));
+            Assert.Equal(json.List(bob), pg.List(bob));
+            var want = json.Pull(alice, id, 0);
+            var got = pg.Pull(alice, id, 0);
+            Assert.Equal(want.Revision, got.Revision);
+            Assert.Equal(want.Items.OrderBy(i => i.Id).Select(i => (i.Id, i.Revision, i.Request?.Name, i.UpdatedBy)),
+                         got.Items.OrderBy(i => i.Id).Select(i => (i.Id, i.Revision, i.Request?.Name, i.UpdatedBy)));
+            var next = pg.Push(alice, id, [new ItemChange("r3", 0, new Ghostman.Core.Models.RequestDef { Id = "r3", Name = "Three" })]);
+            Assert.Equal(want.Revision + 1, next.Revision); // revisions carry on, never reused
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void Import_DatabaseWithData_IsRefusedAndChangesNothing()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-import-{Guid.NewGuid():N}.json");
+        try
+        {
+            JsonStoreWithData(file, out var id, out var alice, out _);
+            var pg = (PgSharedStore)Open();
+            pg.Import(new SharedStore(file).Snapshot());
+            var before = pg.Pull(alice, id, 0);
+
+            var e = Assert.Throws<InvalidOperationException>(() => pg.Import(new SharedStore(file).Snapshot()));
+
+            Assert.Contains("nothing was imported", e.Message);
+            Assert.Equal(before.Revision, pg.Pull(alice, id, 0).Revision);
+            Assert.Single(pg.List(alice));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void Import_CollectionIdNotAGuid_IsRefusedAndWritesNothing()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"ghostman-import-{Guid.NewGuid():N}.json");
+        try
+        {
+            JsonStoreWithData(file, out _, out var alice, out _);
+            var data = new SharedStore(file).Snapshot();
+            data.Scopes[0].StringId = "hand-made-id"; // what Snapshot sets for an id it cannot parse
+            var pg = (PgSharedStore)Open();
+
+            var e = Assert.Throws<InvalidOperationException>(() => pg.Import(data));
+
+            Assert.Contains("hand-made-id", e.Message);
+            Assert.Empty(pg.List(alice));
+        }
+        finally { File.Delete(file); }
+    }
 }
 
 /// <summary>The sync invariants against the PostgreSQL store.</summary>

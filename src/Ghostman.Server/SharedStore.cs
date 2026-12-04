@@ -334,6 +334,16 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     public void Backup(string filePath)
     {
+        var backup = Snapshot();
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(filePath, json);
+    }
+
+    /// <summary>The whole store in the backup format both stores share; what <c>import</c> copies into PostgreSQL (ADR 0046, point 9).</summary>
+    public StoreBackupData Snapshot()
+    {
         StoreBackupData backup;
         lock (gate)
         {
@@ -413,7 +423,8 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                         Body = body,
                         Bytes = (int)Size(item),
                         UpdatedBy = item.UpdatedBy,
-                        UpdatedAt = DateTime.UtcNow
+                        // A tombstone keeps its age, so compaction (ADR 0053) still counts from the delete.
+                        UpdatedAt = s.TombstoneDates.TryGetValue(item.Id, out var deleted) ? deleted : DateTime.UtcNow
                     });
                 }
 
@@ -430,11 +441,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 backup.Scopes.Add(sb);
             }
         }
-
-        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(filePath, json);
+        return backup;
     }
 
     public void Restore(string filePath)
