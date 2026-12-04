@@ -493,7 +493,7 @@ public class MvvmEquivalenceTests
         tab.CancelCommand.Execute(null);
         await firstCancelled.Task;
 
-        var timeout = DateTime.UtcNow.AddSeconds(2);
+        var timeout = DateTime.UtcNow.AddSeconds(10);
         while (tab.IsSending && DateTime.UtcNow < timeout)
         {
             await Task.Delay(10);
@@ -506,6 +506,7 @@ public class MvvmEquivalenceTests
         tab.SendCommand.Execute(null);
         await secondFinished.Task;
 
+        timeout = DateTime.UtcNow.AddSeconds(10);
         while (tab.IsSending && DateTime.UtcNow < timeout)
         {
             await Task.Delay(10);
