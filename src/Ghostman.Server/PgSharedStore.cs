@@ -504,47 +504,66 @@ public sealed class PgSharedStore : ISharedStore
             Exec(c, tx, "delete from members");
             Exec(c, tx, "delete from scopes");
             Exec(c, tx, "delete from users");
-
-            foreach (var u in backup.Users)
-            {
-                Exec(c, tx, "insert into users (id, issuer, subject, email, created_at) values (@id, @issuer, @subject, @email, @at)",
-                    ("id", u.Id), ("issuer", u.Issuer), ("subject", u.Subject), ("email", u.Email), ("at", AsUtc(u.CreatedAt)));
-            }
-
-            foreach (var s in backup.Scopes)
-            {
-                Exec(c, tx, "insert into scopes (id, kind, name, revision, compacted_revision, bytes, created_at) values (@id, @kind, @name, @rev, @compacted_rev, @bytes, @at)",
-                    ("id", s.Id), ("kind", s.Kind ?? "shared"), ("name", s.Name), ("rev", s.Revision), ("compacted_rev", s.CompactedRevision), ("bytes", s.Bytes), ("at", AsUtc(s.CreatedAt)));
-
-                foreach (var m in s.Members)
-                {
-                    Exec(c, tx, "insert into members (scope_id, email, role, user_id, invited_by, added_at) values (@sid, @email, @role, @uid, @by, @at)",
-                        ("sid", s.Id), ("email", m.Email), ("role", m.Role), ("uid", (object?)m.UserId ?? DBNull.Value), ("by", (object?)m.InvitedBy ?? DBNull.Value), ("at", AsUtc(m.AddedAt)));
-                }
-
-                foreach (var i in s.Items)
-                {
-                    Exec(c, tx, "insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at) values (@sid, @id, @kind, @rev, @body, @bytes, @by, @at)",
-                        ("sid", s.Id), ("id", i.Id), ("kind", i.Kind), ("rev", i.Revision), ("body", (object?)i.Body ?? DBNull.Value), ("bytes", i.Bytes), ("by", (object?)i.UpdatedBy ?? DBNull.Value), ("at", AsUtc(i.UpdatedAt)));
-                }
-
-                foreach (var r in s.Receipts)
-                {
-                    Exec(c, tx, "insert into push_receipts (scope_id, key, result, created_at) values (@sid, @key, @result, @at)",
-                        ("sid", s.Id), ("key", r.Key), ("result", r.Result), ("at", AsUtc(r.CreatedAt)));
-                }
-            }
-
-            if (backup.Audit != null && backup.Audit.Count > 0)
-            {
-                foreach (var a in backup.Audit)
-                {
-                    Exec(c, tx, "insert into audit (id, at, user_id, scope_id, action, detail) overriding system value values (@id, @at, @uid, @sid, @action, @detail)",
-                        ("id", a.Id), ("at", AsUtc(a.At)), ("uid", (object?)a.UserId ?? DBNull.Value), ("sid", (object?)a.ScopeId ?? DBNull.Value), ("action", a.Action), ("detail", (object?)a.Detail ?? DBNull.Value));
-                }
-                Exec(c, tx, "select setval(pg_get_serial_sequence('audit', 'id'), coalesce(max(id), 1), max(id) is not null) from audit");
-            }
+            Insert(c, tx, backup);
         });
+    }
+
+    /// <summary>
+    /// Copies a JSON store (<see cref="SharedStore.Snapshot"/>) into this database in one transaction, keeping collection ids,
+    /// revisions and item bodies (ADR 0046, point 9). Refuses a database that already holds users or collections, so it never
+    /// overwrites live data and a second run changes nothing. A collection id that is not a GUID cannot be kept, so clients
+    /// would lose track of it: such a store is refused too.
+    /// </summary>
+    public void Import(StoreBackupData data) => Tx((c, tx) =>
+    {
+        if (data.Scopes.FirstOrDefault(s => s.StringId != null) is { } odd)
+            throw new InvalidOperationException($"Collection id '{odd.StringId}' is not a GUID and would change; nothing was imported.");
+        if ((bool)Cmd(c, tx, "select exists (select 1 from scopes) or exists (select 1 from users)").ExecuteScalar()!)
+            throw new InvalidOperationException("The database already holds collections or users; nothing was imported.");
+        Insert(c, tx, data);
+    });
+
+    static void Insert(NpgsqlConnection c, NpgsqlTransaction tx, StoreBackupData backup)
+    {
+        foreach (var u in backup.Users)
+        {
+            Exec(c, tx, "insert into users (id, issuer, subject, email, created_at) values (@id, @issuer, @subject, @email, @at)",
+                ("id", u.Id), ("issuer", u.Issuer), ("subject", u.Subject), ("email", u.Email), ("at", AsUtc(u.CreatedAt)));
+        }
+
+        foreach (var s in backup.Scopes)
+        {
+            Exec(c, tx, "insert into scopes (id, kind, name, revision, compacted_revision, bytes, created_at) values (@id, @kind, @name, @rev, @compacted_rev, @bytes, @at)",
+                ("id", s.Id), ("kind", s.Kind ?? "shared"), ("name", s.Name), ("rev", s.Revision), ("compacted_rev", s.CompactedRevision), ("bytes", s.Bytes), ("at", AsUtc(s.CreatedAt)));
+
+            foreach (var m in s.Members)
+            {
+                Exec(c, tx, "insert into members (scope_id, email, role, user_id, invited_by, added_at) values (@sid, @email, @role, @uid, @by, @at)",
+                    ("sid", s.Id), ("email", m.Email), ("role", m.Role), ("uid", (object?)m.UserId ?? DBNull.Value), ("by", (object?)m.InvitedBy ?? DBNull.Value), ("at", AsUtc(m.AddedAt)));
+            }
+
+            foreach (var i in s.Items)
+            {
+                Exec(c, tx, "insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at) values (@sid, @id, @kind, @rev, @body, @bytes, @by, @at)",
+                    ("sid", s.Id), ("id", i.Id), ("kind", i.Kind), ("rev", i.Revision), ("body", (object?)i.Body ?? DBNull.Value), ("bytes", i.Bytes), ("by", (object?)i.UpdatedBy ?? DBNull.Value), ("at", AsUtc(i.UpdatedAt)));
+            }
+
+            foreach (var r in s.Receipts)
+            {
+                Exec(c, tx, "insert into push_receipts (scope_id, key, result, created_at) values (@sid, @key, @result, @at)",
+                    ("sid", s.Id), ("key", r.Key), ("result", r.Result), ("at", AsUtc(r.CreatedAt)));
+            }
+        }
+
+        if (backup.Audit != null && backup.Audit.Count > 0)
+        {
+            foreach (var a in backup.Audit)
+            {
+                Exec(c, tx, "insert into audit (id, at, user_id, scope_id, action, detail) overriding system value values (@id, @at, @uid, @sid, @action, @detail)",
+                    ("id", a.Id), ("at", AsUtc(a.At)), ("uid", (object?)a.UserId ?? DBNull.Value), ("sid", (object?)a.ScopeId ?? DBNull.Value), ("action", a.Action), ("detail", (object?)a.Detail ?? DBNull.Value));
+            }
+            Exec(c, tx, "select setval(pg_get_serial_sequence('audit', 'id'), coalesce(max(id), 1), max(id) is not null) from audit");
+        }
     }
 
     public AccountExport ExportAccount(User user) => Tx((c, tx) =>

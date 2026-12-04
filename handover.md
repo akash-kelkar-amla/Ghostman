@@ -111,7 +111,7 @@ unknown fields kept):
 migrations under `Migrations/`, run at start-up). Issuer allow-list (`Auth:Issuers`), users keyed on issuer +
 subject. Quotas and caps, per-user rate limits, append-only audit table, logs without bodies, `GET /health`,
 `GET /v1/status`, kill switch, account export (`GET /v1/account/export`) and delete with ownership transfer
-(`DELETE /v1/account`). CLI: `backup <file>`, `restore <file>`, `compact-tombstones [--days n]`.
+(`DELETE /v1/account`). CLI: `backup <file>`, `restore <file>`, `import <store.json>` (JSON store into an empty PostgreSQL database, ADR 0046), `compact-tombstones [--days n]`.
 
 **Editors (ADR 0019, 0042).** Multi-line editors are AvalonEdit; colours come from Core / Presentation tokens
 (`JsonHighlighter`, `ScriptSyntax`, `ColouredText`) painted by a view-side `SpanColorizer`. Single-line fields with
@@ -239,8 +239,6 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 - **2.4 built-in service address:** not built; `sharing.json` is still required. Hosting is decided (ADR 0070,
   Azure App Service + PostgreSQL Flexible Server); deploy with `docs/deploy/azure.md` to get the address.
 - **2.1 loopback-port check** against the real Auth0 tenant: not run (tenant not confirmed to exist).
-- **3.1 step 3, import command for a JSON store into PostgreSQL:** not built (server CLI has backup, restore,
-  compact-tombstones only).
 - **Before real users:** security review, issuer host name (Q8), hosting region in the privacy policy (Q3),
   a QA agent pass over sync and accounts once a sign-in service exists.
 - **Open GitHub issues (21 on 2026-11-25), all from earlier QA runs:**

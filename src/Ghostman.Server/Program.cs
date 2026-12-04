@@ -57,6 +57,34 @@ if (args.Length >= 1 && string.Equals(args[0], "restore", StringComparison.Ordin
     return 0;
 }
 
+// One-off move from the JSON store to PostgreSQL (ADR 0046, point 9): the file is only read, the database must be empty.
+if (args.Length >= 1 && string.Equals(args[0], "import", StringComparison.OrdinalIgnoreCase))
+{
+    if (args.Length < 2 || store is not PgSharedStore pgStore)
+    {
+        Console.Error.WriteLine("Usage: Ghostman.Server import <store.json>, with Data:ConnectionString set to the PostgreSQL database.");
+        return 1;
+    }
+    if (!File.Exists(args[1]))
+    {
+        Console.Error.WriteLine($"No such file: {args[1]}");
+        return 1;
+    }
+    try
+    {
+        var data = new SharedStore(args[1], caps, legacyIssuer: legacyIssuer).Snapshot();
+        pgStore.Import(data);
+        Console.WriteLine($"Imported {data.Users.Count} users, {data.Scopes.Count} collections and " +
+                          $"{data.Scopes.Sum(s => s.Items.Count)} items from {args[1]}.");
+        return 0;
+    }
+    catch (InvalidOperationException e)
+    {
+        Console.Error.WriteLine(e.Message);
+        return 1;
+    }
+}
+
 if (args.Length >= 1 && string.Equals(args[0], "compact-tombstones", StringComparison.OrdinalIgnoreCase))
 {
     var days = 90;

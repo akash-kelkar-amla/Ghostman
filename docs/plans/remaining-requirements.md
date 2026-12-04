@@ -1,6 +1,6 @@
 # Requirements: remaining work
 
-Status: updated 2026-12-01, against `dev` at `85a53a8` (with `feature/pg-import` in progress). Covers every item still open in
+Status: updated 2026-12-01, against `dev` at `3cf6f7d` plus the `import` command (RQ-3.1). Covers every item still open in
 [`cloud-sync-accounts.md`](cloud-sync-accounts.md), [`handover.md`](../../handover.md) section 9, the QA charter's
 known gaps and the open GitHub issues. The plan stays the roadmap and the ADRs stay the law; this file says *what*
 each remaining item must do and *how we know it is done*.
@@ -151,7 +151,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | RQ-2.1 (DONE) | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 (done 2026-11-26, `dd0950d`) | Must |
 | RQ-2.2 | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 | Should |
 | RQ-2.3 (DONE) | Built-in service address and client id: the app reaches the hosted service with no `sharing.json`; the file stays as an override (self-hosting, Q2). | 2.4, ADR 0033, ADR 0070 | Must |
-| RQ-3.1 (IN PROGRESS) | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. | 3.1 step 3, ADR 0046 (`feature/pg-import`) | Should |
+| RQ-3.1 (DONE) | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. Built as `Ghostman.Server import <store.json>`: it always refuses a non-empty database; to overwrite one, run `backup` on the JSON store and `restore` into PostgreSQL. | 3.1 step 3, ADR 0046 (amendment 2026-11-30) | Should |
 
 ## 6. Launch gates (milestone M3)
 
@@ -206,7 +206,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 
 ## 10. Suggested order
 
-1. Finish `RQ-3.1` (`feature/pg-import`) and verify CI (`RQ-5.8`).
+1. ~~Finish `RQ-3.1`~~ (**Done:** `import` command) and verify CI (`RQ-5.8`).
 2. ~~Deploy the hosted service per ADR 0070 ([`docs/deploy/azure.md`](../deploy/azure.md))~~ (**Done 2026-12-01:** `https://ghostman-api.azurewebsites.net`, `indiasouthcentral`) → unblocks `RQ-2.3` and launch gates `RQ-L2`–`RQ-L5`.
 3. Run `RQ-4.6` (QA pass over areas 13 and 17) and `RQ-4.5` (two weeks of dogfood with the personal sync flag on, then opt-in beta).
 4. Complete launch gates (`RQ-L1`–`RQ-L5`) and decide `RQ-2.2` ("Sign out everywhere").
@@ -219,6 +219,6 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 | OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (**Answered:** Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service live at `https://ghostman-api.azurewebsites.net` in `indiasouthcentral` as of 2026-12-01; unblocks RQ-2.3.) | M3 |
 | OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | **Answered 2026-11-27 (ADR 0068):** Server-side per account (`Sync:PersonalSyncUsers` / `Sync:PersonalSyncEnabled`), off by default, reported by `GET /v1/workspace/personal`. |
 | OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
-| OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | **In progress (`feature/pg-import`):** `Ghostman.Server import <store.json>` implemented per ADR 0046 (RQ-3.1). |
+| OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | **Answered:** built anyway as a one-off move, `Ghostman.Server import <store.json>` (ADR 0046, RQ-3.1). |
 | OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
 | OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | **Answered (`9a832ac`):** Send GET/HEAD bodies and their `Content-Type` like Postman. |

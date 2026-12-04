@@ -118,7 +118,8 @@ later collections, environments and globals) that Core already serializes as JSO
 1. `ISharedStore` extracted from `SharedStore`; tests and invariants run through the interface. No behaviour change. **Done:** `ISharedStore.cs` holds the interface and the types both stores share (`User`, the store exceptions, `StoreLimits`).
 2. `PgSharedStore` with the schema, migrations, push and pull transactions, caps and pinning; invariant tests green
    against both stores. **Done** (see the amendment below).
-3. Import command for the JSON store; audit and push receipts land with plan steps 3.2 and 3.3.
+3. Import command for the JSON store; audit and push receipts land with plan steps 3.2 and 3.3. **Done** (see the
+   amendment of 2026-11-30).
 
 ## Amendment (2026-11-19): delivery step 2 as built
 - **Package:** Npgsql **10.0.3**, referenced by `Ghostman.Server` only.
@@ -142,3 +143,19 @@ later collections, environments and globals) that Core already serializes as JSO
   set); otherwise one skipped test says how to enable them. Every PostgreSQL test runs in a schema of its own, dropped
   afterwards. New contract tests: a pulled item carries its content and pusher; 40 parallel pushes from four store
   instances on one database get revisions 1..40 with nothing lost (removing the row lock fails it).
+
+## Amendment (2026-11-30): delivery step 3 as built
+- `Ghostman.Server import <store.json>`, with `Data:ConnectionString` set. It loads the file as a `SharedStore` (so seats
+  from before ADR 0033 are stamped with `Auth:Issuers:0`, as on a normal start), takes `SharedStore.Snapshot()`, the
+  backup format both stores already share, and `PgSharedStore.Import` inserts it in one transaction. Collection ids,
+  revisions, members (open invites included), item bodies, pushers, push receipts and tombstone ages are kept; users get
+  new ids, which nothing outside the database sees.
+- **"Running it twice changes nothing"** is met by refusing: `Import` only runs on a database with no users and no
+  collections, and otherwise says so and exits 1. Merging into a live database is not supported (it would need id and
+  revision reconciliation nobody has asked for). The file is only read. To overwrite a database on purpose, run
+  `backup` on the JSON store and `restore` into PostgreSQL. A collection id that is not a GUID would get a new id
+  that clients do not know, so a store holding one is refused too. On success it prints the users, collections and
+  items it copied.
+- Tests (`PgSharedStoreTests`): a store with members, an open invite, requests and a tombstone imports with the same
+  members, list, revision and items, the next push gets the next revision, and the file is byte-identical afterwards;
+  a second import is refused and changes nothing; a non-GUID collection id is refused and writes nothing.

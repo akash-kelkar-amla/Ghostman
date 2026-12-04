@@ -132,6 +132,9 @@ Sign in, share a collection, invite a second account, accept, and see both sync 
 - **Require a newer client:** `Sync__MinClientVersion=<version>`.
 - **Tombstone compaction** (ADR 0053), from the SSH console:
   `dotnet /home/site/wwwroot/Ghostman.Server.dll compact-tombstones --days 90`.
+- **Moving a self-hosted JSON store in** (ADR 0046), once, before anyone signs in to the new database: with
+  `Data__ConnectionString` set, `dotnet Ghostman.Server.dll import <path to shared.json>`. It refuses a database that
+  already holds users or collections, and only reads the file.
 - **Logs:** `az webapp log tail -g $rg -n $app`. Bodies are never logged (ADR 0050).
 
 ## Before real users (ADR 0070, plan section 10)
