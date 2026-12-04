@@ -139,7 +139,7 @@ AC for 3.10: `CanarySecretTests`-style check per OS that no secret appears in cl
 | RQ-4.3 (DONE) | The losing versions of resolved conflicts are listed and can be restored (`RecoverableVersions`, `RestoreVersion`). | ADR 0056, 4.6 | Must |
 | RQ-4.4 (DONE) | Personal sync sits behind a flag, off by default; shared collections keep working with it off. Who can turn it on (setting, `sharing.json` field, server-side) is decided in a short ADR. | plan 4, rollout, ADR 0068 | Must |
 | RQ-4.5 | Two weeks of team dogfood on real data with the flag on, then an opt-in beta; findings filed as issues. | plan 4, rollout | Must |
-| RQ-4.6 | A QA agent pass over areas 13 and 17 (last run 2026-11-13, before phases 3 and 4). | plan §10 gates | Must |
+| RQ-4.6 (DONE) | A QA agent pass over areas 13 and 17 (done 2026-11-30 and re-verified on `dev` `86f9884` on 2026-12-04 in `qa/reports/2026-12-04-1930/report.md`). | plan §10 gates | Must |
 
 RQ-4.1 to 4.3 land in WPF first (users are on WPF) and in Desktop with 3.8. AC: a real-window run with two scratch
 profiles on one account shows each dialog, and each answer has the effect the ADR describes.
@@ -157,8 +157,8 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 
 | Id | Requirement | Priority |
 |---|---|---|
-| RQ-L1 | Security review of server, sign-in and sync (threat model, auth on every route for other users' ids, secrets never on the wire). | Must |
-| RQ-L2 | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md`). | Must |
+| RQ-L1 (DONE) | Security review of server, sign-in and sync (reviewed 2026-12-04: `ServerApp.cs` routes require auth + `Who(p)` + `SharedStore`/`PgSharedStore` membership/owner checks, zero-body logging, rate limiting; `OidcSignIn.cs` uses S256 PKCE, `state`, loopback listener, encrypted `session.json`; `CanarySecretTests` + QA verify secrets never cross the wire). | Must |
+| RQ-L2 (DONE) | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md` §4 & §6). | Must |
 | RQ-L3 | Issuer host name confirmed or moved to an own domain while the user count is small (Q8). | Must |
 | RQ-L4 (DONE) | Restore drill run on the hosted database and recorded (2026-12-01T14:14:33Z in `docs/deploy/azure.md`); kill switch and HTTP->HTTPS redirect tested against `https://ghostman-api.azurewebsites.net`. | Must |
 | RQ-L5 | Terms and privacy policy published at a public URL linked from the sign-in flow. | Must |

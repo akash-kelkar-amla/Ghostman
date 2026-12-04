@@ -27,6 +27,7 @@ public class SafeMoveTests : IDisposable
     [Fact]
     public void A_lock_that_stays_still_fails()
     {
+        if (!OperatingSystem.IsWindows()) return; // POSIX rename replaces an open target without locking
         var (tmp, target) = (Path.Combine(dir, "b.tmp"), Path.Combine(dir, "b.json"));
         File.WriteAllText(tmp, "new");
         File.WriteAllText(target, "old");
