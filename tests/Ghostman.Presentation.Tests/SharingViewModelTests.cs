@@ -1171,4 +1171,27 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.True(sharedCol.Requests[0].Revision > 0);
         Assert.Equal(0, localCol.Revision);
     }
+
+    [Fact]
+    public void Legal_commands_open_terms_and_privacy_urls_when_configured()
+    {
+        var unconfigured = new SharingViewModel(new ObservableCollection<Collection>(), null, null);
+        Assert.False(unconfigured.OpenTermsCommand.CanExecute(null));
+        Assert.False(unconfigured.OpenPrivacyCommand.CanExecute(null));
+
+        var opened = new List<string>();
+        var client = new HttpSharingClient(new HttpClient { BaseAddress = new Uri("https://s.example/") }, () => Task.FromResult("t"));
+        var vm = new SharingViewModel(new ObservableCollection<Collection>(), client, new FakeSignIn())
+        {
+            TermsUrl = "https://s.example/legal/terms",
+            PrivacyUrl = "https://s.example/legal/privacy",
+            OpenUrl = url => opened.Add(url)
+        };
+
+        Assert.True(vm.OpenTermsCommand.CanExecute(null));
+        Assert.True(vm.OpenPrivacyCommand.CanExecute(null));
+        vm.OpenTermsCommand.Execute(null);
+        vm.OpenPrivacyCommand.Execute(null);
+        Assert.Equal(["https://s.example/legal/terms", "https://s.example/legal/privacy"], opened);
+    }
 }

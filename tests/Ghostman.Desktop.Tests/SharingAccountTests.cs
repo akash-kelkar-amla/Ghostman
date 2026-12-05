@@ -180,7 +180,7 @@ public class SharingAccountTests
         Assert.Equal("me@x.com", header.Children.OfType<TextBlock>().First(t => t.Name == "AccountName").Text);
         Assert.Equal(vm.Sharing.Status, header.Children.OfType<TextBlock>().First(t => t.Name == "SharingStatus").Text);
         var items = menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).ToArray();
-        Assert.Equal(["Switch to", "Add account...", "Sign out..."], items.Select(i => (string)i.Header!));
+        Assert.Equal(["Switch to", "Add account...", "Sign out...", "Terms of Service", "Privacy Policy"], items.Select(i => (string)i.Header!));
         Assert.Equal(["Local only"], items[0].Items.OfType<MenuItem>().Select(i => (string)i.Header!));
 
         var signingOut = account.SignOutCommand.ExecuteAsync(null);

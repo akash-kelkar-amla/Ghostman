@@ -157,6 +157,8 @@ public partial class SharingViewModel : ObservableObject
         DeclineCommand = new(o => o is Invitation i ? Answer(i, accept: false) : Task.CompletedTask, o => o is Invitation);
         KeepMineCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: true); }, o => o is ConflictItem);
         TakeTheirsCommand = new(o => { if (o is ConflictItem c) Resolve(c, keepMine: false); }, o => o is ConflictItem);
+        OpenTermsCommand = new(() => OpenUrl(TermsUrl), () => IsConfigured);
+        OpenPrivacyCommand = new(() => OpenUrl(PrivacyUrl), () => IsConfigured);
     }
 
     public SharingViewModel(AppData data, ISharingClient? client, ISignIn? signIn, IAppDataStore store)
@@ -171,6 +173,11 @@ public partial class SharingViewModel : ObservableObject
     /// <summary>Collections someone invited this account to; nothing of them syncs until accepted (ADR 0033, point 9).</summary>
     public ObservableCollection<Invitation> Invitations { get; } = new();
 
+    /// <summary>Opens a URL in the system browser (for Terms of Service / Privacy Policy, RQ-L5). Set by the front end.</summary>
+    public Action<string> OpenUrl { get; set; } = _ => { };
+    public string TermsUrl { get; set; } = SharingConfig.Hosted.TermsUrl;
+    public string PrivacyUrl { get; set; } = SharingConfig.Hosted.PrivacyUrl;
+
     public AsyncRelayCommand SignInCommand { get; }
     public AsyncRelayCommand ShareCommand { get; }
     public AsyncRelayCommand InviteCommand { get; }
@@ -182,6 +189,8 @@ public partial class SharingViewModel : ObservableObject
     public AsyncRelayCommand<object?> DeclineCommand { get; }
     public RelayCommand<object?> KeepMineCommand { get; }
     public RelayCommand<object?> TakeTheirsCommand { get; }
+    public RelayCommand OpenTermsCommand { get; }
+    public RelayCommand OpenPrivacyCommand { get; }
 
     /// <summary>Raised when the Share dialog should open for <see cref="Target"/>; the view shows it.</summary>
     public event Action? DialogRequested;

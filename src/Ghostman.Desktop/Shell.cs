@@ -68,6 +68,9 @@ public sealed class Shell : IDisposable
             : null;
 
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), NewExecutor(dataPath), sharing, signIn, account);
+        vm.Sharing.TermsUrl = config.TermsUrl;
+        vm.Sharing.PrivacyUrl = config.PrivacyUrl;
+        vm.Sharing.OpenUrl = browser;
         return new Shell(held, dataPath, vm);
     }
 

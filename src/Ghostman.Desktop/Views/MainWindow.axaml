@@ -465,7 +465,8 @@
                         </Button>
                         <Button Name="SignInButton" Classes="quiet" Content="Sign in" Padding="6,2"
                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"
-                                Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding Sharing.ShowSignIn}"/>
+                                Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding Sharing.ShowSignIn}"
+                                ToolTip.Tip="Sign in to sync (by signing in you agree to the Terms of Service and Privacy Policy)"/>
                         <Button Name="SettingsButton" Classes="quiet"
                                 Command="{Binding SettingsCommand}"
                                 AutomationProperties.Name="Settings" ToolTip.Tip="Settings: requests, editor, security, appearance"><views:Icon Data="{StaticResource GearIcon}"/></Button>

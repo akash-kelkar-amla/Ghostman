@@ -546,12 +546,18 @@
                                     <MenuItem x:Name="AddAccountMenuItem" Header="Add account..." Command="{Binding Account.AddAccountCommand}"/>
                                     <MenuItem x:Name="SignOutMenuItem" Header="Sign out..." Command="{Binding Account.SignOutCommand}"
                                               Visibility="{Binding Account.IsAccount, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Separator Visibility="{Binding Sharing.IsConfigured, Converter={StaticResource BoolToVisibility}}"/>
+                                    <MenuItem x:Name="TermsOfServiceMenuItem" Header="Terms of Service" Command="{Binding Sharing.OpenTermsCommand}"
+                                              Visibility="{Binding Sharing.IsConfigured, Converter={StaticResource BoolToVisibility}}"/>
+                                    <MenuItem x:Name="PrivacyPolicyMenuItem" Header="Privacy Policy" Command="{Binding Sharing.OpenPrivacyCommand}"
+                                              Visibility="{Binding Sharing.IsConfigured, Converter={StaticResource BoolToVisibility}}"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
                         <Button x:Name="SignInButton" Style="{DynamicResource QuietButton}" Content="Sign in" Padding="6,0" Margin="2,0,0,0"
                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"
                                 Command="{Binding Sharing.SignInCommand}"
+                                ToolTip="Sign in to sync (by signing in you agree to the Terms of Service and Privacy Policy)"
                                 Visibility="{Binding Sharing.ShowSignIn, Converter={StaticResource BoolToVisibility}}"/>
                         <Button x:Name="SettingsButton" Style="{DynamicResource IconButton}" Content="&#xE713;" Margin="2,0,0,0" ToolTip="Settings: requests, security and appearance" Command="{Binding SettingsCommand}"/>
                     </StackPanel>

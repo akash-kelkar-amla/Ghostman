@@ -18,7 +18,7 @@ each remaining item must do and *how we know it is done*.
 |---|---|---|---|
 | M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* | **Done** |
 | M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Code complete** (RQ-4.5, RQ-4.6 open) |
-| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Open (hosted service live at `https://ghostman-api.azurewebsites.net`; RQ-2.3 & launch gates open) |
+| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done (redeploy server for `/legal/*`; RQ-4.5 dogfood open) |
 | M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | In progress (RQ-5.7, RQ-5.8 open) |
 | M5 WPF retired | One UI codebase | M1, M4, 5.6 | Open |
 
@@ -149,7 +149,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
 | RQ-2.1 (DONE) | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 (done 2026-11-26, `dd0950d`) | Must |
-| RQ-2.2 | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 | Should |
+| RQ-2.2 (Deferred) | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 (deferred post-launch 2026-12-05) | Should |
 | RQ-2.3 (DONE) | Built-in service address and client id: the app reaches the hosted service with no `sharing.json`; the file stays as an override (self-hosting, Q2). | 2.4, ADR 0033, ADR 0070 | Must |
 | RQ-3.1 (DONE) | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. Built as `Ghostman.Server import <store.json>`: it always refuses a non-empty database; to overwrite one, run `backup` on the JSON store and `restore` into PostgreSQL. | 3.1 step 3, ADR 0046 (amendment 2026-11-30) | Should |
 
@@ -159,9 +159,9 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 |---|---|---|
 | RQ-L1 (DONE) | Security review of server, sign-in and sync (reviewed 2026-12-04: `ServerApp.cs` routes require auth + `Who(p)` + `SharedStore`/`PgSharedStore` membership/owner checks, zero-body logging, rate limiting; `OidcSignIn.cs` uses S256 PKCE, `state`, loopback listener, encrypted `session.json`; `CanarySecretTests` + QA verify secrets never cross the wire). | Must |
 | RQ-L2 (DONE) | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md` §4 & §6). | Must |
-| RQ-L3 | Issuer host name confirmed or moved to an own domain while the user count is small (Q8). | Must |
+| RQ-L3 (DONE) | Issuer host name confirmed or moved to an own domain while the user count is small (Q8; confirmed keeping `dev-odfsvxv3n6n4zi14.us.auth0.com` on 2026-12-05). | Must |
 | RQ-L4 (DONE) | Restore drill run on the hosted database and recorded (2026-12-01T14:14:33Z in `docs/deploy/azure.md`); kill switch and HTTP->HTTPS redirect tested against `https://ghostman-api.azurewebsites.net`. | Must |
-| RQ-L5 | Terms and privacy policy published at a public URL linked from the sign-in flow. | Must |
+| RQ-L5 (DONE) | Terms and privacy policy published at a public URL linked from the sign-in flow (`Ghostman.Server` serves `/legal/terms` and `/legal/privacy` from `docs/legal/`; linked from Account menu and Sign-in tooltip in Desktop and WPF). | Must |
 
 ## 7. Phase 5 after the ports (milestones M4, M5)
 
@@ -209,7 +209,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 1. ~~Finish `RQ-3.1`~~ (**Done:** `import` command) and verify CI (`RQ-5.8`).
 2. ~~Deploy the hosted service per ADR 0070 ([`docs/deploy/azure.md`](../deploy/azure.md))~~ (**Done 2026-12-01:** `https://ghostman-api.azurewebsites.net`, `indiasouthcentral`) → unblocks `RQ-2.3` and launch gates `RQ-L2`–`RQ-L5`.
 3. Run `RQ-4.6` (QA pass over areas 13 and 17) and `RQ-4.5` (two weeks of dogfood with the personal sync flag on, then opt-in beta).
-4. Complete launch gates (`RQ-L1`–`RQ-L5`) and decide `RQ-2.2` ("Sign out everywhere").
+4. ~~Complete launch gates (`RQ-L1`–`RQ-L5`) and decide `RQ-2.2` ("Sign out everywhere")~~ (**Done 2026-12-05:** `RQ-L1`–`RQ-L5` done; `RQ-2.2` deferred post-launch; redeploy `Ghostman.Server` to publish `/legal/*`).
 5. Run per-OS charter and accessibility passes (`RQ-5.7`), then retire WPF (`RQ-5.6`).
 
 ## 11. Open questions for the owner
@@ -218,7 +218,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 |---|---|---|
 | OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (**Answered:** Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service live at `https://ghostman-api.azurewebsites.net` in `indiasouthcentral` as of 2026-12-01; unblocks RQ-2.3.) | M3 |
 | OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | **Answered 2026-11-27 (ADR 0068):** Server-side per account (`Sync:PersonalSyncUsers` / `Sync:PersonalSyncEnabled`), off by default, reported by `GET /v1/workspace/personal`. |
-| OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
+| OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? (**Answered 2026-12-05:** Deferred to post-launch.) | RQ-2.2 |
 | OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | **Answered:** built anyway as a one-off move, `Ghostman.Server import <store.json>` (ADR 0046, RQ-3.1). |
 | OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
 | OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | **Answered (`9a832ac`):** Send GET/HEAD bodies and their `Content-Type` like Postman. |

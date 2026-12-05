@@ -98,5 +98,11 @@ public partial class MainWindow
         menu.Items.Add(new MenuItem { Name = "AddAccountMenuItem", Header = "Add account...", Command = account.AddAccountCommand });
         if (account.IsAccount)
             menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Header = "Sign out...", Command = account.SignOutCommand });
+        if (sharing is { IsConfigured: true })
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.OpenTermsCommand });
+            menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.OpenPrivacyCommand });
+        }
     }
 }

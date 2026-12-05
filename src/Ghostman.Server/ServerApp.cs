@@ -237,6 +237,10 @@ public static class ServerApp
             }));
         }
 
+        // Legal documents (ADR 0052, RQ-L5): unauthenticated, available even during maintenance.
+        app.MapGet("/legal/terms", () => Results.Content(LegalPages.TermsHtml, "text/html; charset=utf-8"));
+        app.MapGet("/legal/privacy", () => Results.Content(LegalPages.PrivacyHtml, "text/html; charset=utf-8"));
+
         // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
         foreach (var prefix in new[] { "/v1", "" })
             Map(app.MapGroup(prefix).RequireRateLimiting("v1"));

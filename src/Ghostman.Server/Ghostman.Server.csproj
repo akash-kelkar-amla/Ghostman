@@ -16,6 +16,9 @@
   <ItemGroup>
     <!-- Numbered schema migrations, applied at startup by PgSharedStore (ADR 0046, point 7). -->
     <EmbeddedResource Include="Migrations\*.sql" />
+    <!-- Published legal pages served at /legal/terms and /legal/privacy (RQ-L5). -->
+    <EmbeddedResource Include="..\..\docs\legal\terms.md" LogicalName="Ghostman.Server.Legal.terms.md" />
+    <EmbeddedResource Include="..\..\docs\legal\privacy.md" LogicalName="Ghostman.Server.Legal.privacy.md" />
   </ItemGroup>
 
   <ItemGroup>

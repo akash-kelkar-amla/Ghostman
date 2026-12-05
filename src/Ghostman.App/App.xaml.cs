@@ -71,6 +71,9 @@ public partial class App : Application
             : null;
 
         var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account);
+        vm.Sharing.TermsUrl = config.TermsUrl;
+        vm.Sharing.PrivacyUrl = config.PrivacyUrl;
+        vm.Sharing.OpenUrl = browser;
         var window = new MainWindow(vm);
         if (account != null)
         {
