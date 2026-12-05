@@ -428,7 +428,7 @@ public class MvvmEquivalenceTests
         Assert.True(tab.SendCommand.CanExecute(null));
 
         tab.SendCommand.Execute(null);
-        await sendStarted.Task;
+        await sendStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(tab.IsSending);
         Assert.False(tab.SendCommand.CanExecute(null));
@@ -437,14 +437,14 @@ public class MvvmEquivalenceTests
         // Cancel the in-flight send
         tab.CancelCommand.Execute(null);
 
-        await cancellationObserved.Task;
+        await cancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(capturedToken.IsCancellationRequested);
 
-        await sendFinished.Task;
+        await sendFinished.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         // Wait for tab.IsSending to be cleared in the command finally block
-        var timeout = DateTime.UtcNow.AddSeconds(2);
-        while (tab.IsSending && DateTime.UtcNow < timeout)
+        var timeout = DateTime.UtcNow.AddSeconds(10);
+        while ((tab.IsSending || !tab.SendCommand.CanExecute(null)) && DateTime.UtcNow < timeout)
         {
             await Task.Delay(10);
         }
@@ -491,10 +491,10 @@ public class MvvmEquivalenceTests
         // First send -> cancel
         tab.SendCommand.Execute(null);
         tab.CancelCommand.Execute(null);
-        await firstCancelled.Task;
+        await firstCancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var timeout = DateTime.UtcNow.AddSeconds(10);
-        while (tab.IsSending && DateTime.UtcNow < timeout)
+        while ((tab.IsSending || !tab.SendCommand.CanExecute(null)) && DateTime.UtcNow < timeout)
         {
             await Task.Delay(10);
         }
@@ -504,10 +504,10 @@ public class MvvmEquivalenceTests
 
         // Second send -> complete normally
         tab.SendCommand.Execute(null);
-        await secondFinished.Task;
+        await secondFinished.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         timeout = DateTime.UtcNow.AddSeconds(10);
-        while (tab.IsSending && DateTime.UtcNow < timeout)
+        while ((tab.IsSending || !tab.SendCommand.CanExecute(null)) && DateTime.UtcNow < timeout)
         {
             await Task.Delay(10);
         }
