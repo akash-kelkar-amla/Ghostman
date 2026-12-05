@@ -10,8 +10,9 @@ public class MainViewModelTests
 {
     class MemoryStore(AppData data) : IAppDataStore
     {
+        public int SaveCount { get; private set; }
         public AppData Load() => data;
-        public void Save(AppData d) { }
+        public void Save(AppData d) => SaveCount++;
     }
 
     class GatedHandler(Task gate) : HttpMessageHandler
@@ -764,5 +765,64 @@ public class MainViewModelTests
         Assert.True(promptedSize >= 2.0);
         Assert.Single(data.Collections[0].Requests.Single().SavedResponses);
         Assert.StartsWith("Saved as", vm.Response.Notice);
+    }
+
+    [Fact]
+    public void Save_OnEnvironmentsTab_PersistsWithoutSaveRequestPopup()
+    {
+        var data = new AppData();
+        var store = new MemoryStore(data);
+        var vm = new MainViewModel(store, new RequestExecutor(new HttpClient(new GatedHandler(Task.CompletedTask))));
+        var prompted = false;
+        vm.AskSaveTarget = _ => { prompted = true; return true; };
+
+        vm.Tabs.OpenEnvironments();
+        var env = new EnvironmentSet { Name = "Prod" };
+        env.Vars.Add(new Variable { Key = "BASE_URL", Value = "https://api.example.com" });
+        vm.Environments.Items.Add(env);
+        vm.Environments.Selected = env;
+        var savesBefore = store.SaveCount;
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.False(prompted);
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(env.Id, data.ActiveEnvId);
+    }
+
+    [Fact]
+    public void Save_OnSettingsTab_PersistsWithoutSaveRequestPopup()
+    {
+        var data = new AppData();
+        var store = new MemoryStore(data);
+        var vm = new MainViewModel(store, new RequestExecutor(new HttpClient(new GatedHandler(Task.CompletedTask))));
+        var prompted = false;
+        vm.AskSaveTarget = _ => { prompted = true; return true; };
+
+        vm.Tabs.OpenSettings();
+        vm.Settings.TimeoutSeconds = 45;
+        var savesBefore = store.SaveCount;
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.False(prompted);
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(45, data.Settings.TimeoutSeconds);
+    }
+
+    [Fact]
+    public void SaveAs_OnNonRequestTabs_DoesNotOpenSaveRequestPopup()
+    {
+        var vm = Vm();
+        var prompted = false;
+        vm.AskSaveTarget = _ => { prompted = true; return true; };
+
+        vm.Tabs.OpenEnvironments();
+        vm.SaveAsCommand.Execute(null);
+        Assert.False(prompted);
+
+        vm.Tabs.OpenSettings();
+        vm.SaveAsCommand.Execute(null);
+        Assert.False(prompted);
     }
 }

@@ -106,7 +106,9 @@
         <KeyBinding Gesture="Ctrl+W" Command="{Binding Tabs.Selected.CloseCommand}"/>
         <KeyBinding Gesture="Ctrl+Alt+W" Command="{Binding Tabs.ForceCloseCommand}" CommandParameter="{Binding Tabs.Selected}"/>
         <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}"/>
+        <KeyBinding Gesture="Cmd+S" Command="{Binding SaveCommand}"/>
         <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}"/>
+        <KeyBinding Gesture="Cmd+Shift+S" Command="{Binding SaveAsCommand}"/>
     </Window.KeyBindings>
 
     <DockPanel>

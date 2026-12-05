@@ -389,9 +389,16 @@ public partial class MainViewModel : ObservableObject
     }
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
+    // Environments and Settings tabs persist their values directly without opening Save request.
     void Save()
     {
         var tab = Tabs.Selected;
+        if (tab.IsEnvironments || tab.IsSettings)
+        {
+            if (Persist() is { } error) ShowSaveError?.Invoke(error);
+            if (tab.IsEnvironments) Sharing.SyncSoon();
+            return;
+        }
         // A teammate saved this request after the tab took it: replacing it would erase their change without a word.
         if (tab.IsStale && ConfirmOverwriteNewer?.Invoke(tab) != true)
         {
@@ -423,6 +430,7 @@ public partial class MainViewModel : ObservableObject
     bool SaveAs()
     {
         var tab = Tabs.Selected;
+        if (tab.IsEnvironments || tab.IsSettings) return false;
         var editor = tab.Editor;
         var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
         if (AskSaveTarget?.Invoke(dialog) != true) return false;

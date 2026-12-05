@@ -200,6 +200,10 @@ public partial class MainWindow : Window
         e.Handled = true;
         // A grid cell still being typed in has not reached the request yet; a click on a button commits it by taking focus, a key does not.
         foreach (var grid in new[] { ParamsGrid, HeadersGrid, UrlEncodedGrid, FormDataGrid }) grid.CommitEdit(DataGridEditingUnit.Row, true);
+        EnvironmentsTabView.VarGrid.CommitEdit();
+        ParentSettingsTabView.ParentVariables.CommitEdit();
+        if (Keyboard.FocusedElement is TextBox focusedTextBox)
+            focusedTextBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
         if (command.CanExecute(null)) command.Execute(null);
         if (e.Key == Key.T) Dispatcher.BeginInvoke(() => UrlBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
     }
