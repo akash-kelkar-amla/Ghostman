@@ -16,6 +16,7 @@ jobs:
   portable:
     name: Core and server (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -25,16 +26,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet test tests/Ghostman.Core.Tests
-      - run: dotnet test tests/Ghostman.Presentation.Tests
-      - run: dotnet test tests/Ghostman.Desktop.Tests
+      - run: dotnet test tests/Ghostman.Core.Tests --blame-hang-timeout 30s
+      - run: dotnet test tests/Ghostman.Presentation.Tests --blame-hang-timeout 30s
+      - run: dotnet test tests/Ghostman.Desktop.Tests --blame-hang-timeout 30s
 
   windows-app:
     name: WPF app and view models
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet test tests/Ghostman.Tests
+      - run: dotnet test tests/Ghostman.Tests --blame-hang-timeout 30s

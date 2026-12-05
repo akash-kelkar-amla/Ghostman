@@ -237,7 +237,8 @@ public class MainViewModelTests
         var other = vm.Tabs.Selected;
 
         gate.SetResult();
-        await Task.Delay(200);
+        for (var i = 0; i < 500 && (sender.Response.Status == "Sending..." || vm.History.Items.Count == 0); i++)
+            await Task.Delay(10);
 
         Assert.StartsWith("200", sender.Response.Status);
         Assert.Equal("No response yet", other.Response.Status);
@@ -255,7 +256,8 @@ public class MainViewModelTests
         tab.Editor.Url = "http://x.test/edited";
 
         gate.SetResult();
-        await Task.Delay(200);
+        for (var i = 0; i < 500 && vm.History.Items.Count == 0; i++)
+            await Task.Delay(10);
 
         Assert.Equal("http://x.test/sent", Assert.Single(vm.History.Items).Url);
     }
