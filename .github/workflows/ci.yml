@@ -27,7 +27,7 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet test tests/Ghostman.Core.Tests --blame-hang-timeout 30s
-      - run: dotnet test tests/Ghostman.Presentation.Tests --blame-hang-timeout 30s -- xUnit.ParallelizeTestCollections=false
+      - run: dotnet test tests/Ghostman.Presentation.Tests --blame-hang-timeout 30s
       - run: dotnet test tests/Ghostman.Desktop.Tests --blame-hang-timeout 30s
 
   windows-app:
