@@ -123,7 +123,7 @@ public class BodyTypesTests : IDisposable
     [Theory]
     [InlineData("GET")]
     [InlineData("HEAD")]
-    public void Get_and_head_send_a_structured_body(string method)   // #48, like Postman
+    public async Task Get_and_head_send_a_structured_body(string method)   // #48, like Postman
     {
         var r = Post(BodyType.UrlEncoded);
         r.Method = method;
@@ -131,7 +131,7 @@ public class BodyTypesTests : IDisposable
 
         using var msg = RequestBuilder.Build(r, null);
 
-        Assert.Equal("k=v", msg.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        Assert.Equal("k=v", await msg.Content!.ReadAsStringAsync());
     }
 
     // ---- multipart form-data ----

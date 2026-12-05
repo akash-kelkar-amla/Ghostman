@@ -121,7 +121,7 @@ public class RawLanguageAndMultiFileTests : IDisposable
     }
 
     [Fact]
-    public void Rows_with_the_same_key_are_sent_as_separate_parts_of_that_field()
+    public async Task Rows_with_the_same_key_are_sent_as_separate_parts_of_that_field()
     {
         var a = Path.Combine(dir, "a.txt"); File.WriteAllText(a, "AAA");
         var b = Path.Combine(dir, "b.txt"); File.WriteAllText(b, "BBB");
@@ -130,7 +130,7 @@ public class RawLanguageAndMultiFileTests : IDisposable
         r.FormDataFields.Add(new FormField { Key = "docs", Value = b, IsFile = true });
 
         using var msg = RequestBuilder.Build(r, null);
-        var body = msg.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+        var body = await msg.Content!.ReadAsStringAsync();
 
         Assert.Equal(2, body.Split("name=docs").Length - 1);
         Assert.Contains("filename=a.txt", body);
