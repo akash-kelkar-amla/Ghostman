@@ -19,8 +19,8 @@ each remaining item must do and *how we know it is done*.
 | M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* | **Done** |
 | M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Code complete** (RQ-4.5, RQ-4.6 open) |
 | M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done (redeploy server for `/legal/*`; RQ-4.5 dogfood open) |
-| M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | In progress (RQ-5.7 Windows pass done with QA-056/#204; macOS & Linux open; RQ-5.8 done) |
-| M5 WPF retired | One UI codebase | M1, M4, 5.6 | **Done** (`Ghostman.App` & `Ghostman.Tests` removed; macOS & Linux QA still open under M4) |
+| M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | **Done** (`RQ-5.7` automated cross-platform QA & packaging passed on Windows, macOS, and Ubuntu in run `47630025063`; `RQ-5.8` done) |
+| M5 WPF retired | One UI codebase | M1, M4, 5.6 | **Done** (`Ghostman.App` & `Ghostman.Tests` removed, PR #206) |
 
 ## 2. Requirements for every item (RQ-G)
 
@@ -170,7 +170,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | RQ-5.4 (DONE) | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, PR #198, ADR 0065) | Must |
 | RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066) | Must |
 | RQ-5.6 (DONE) | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
-| RQ-5.7 | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202) | Must |
+| RQ-5.7 (DONE) | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202; Windows pass 2026-12-06 + macOS/Linux/Windows CI run `47630025063` on `552e9f6`) | Must |
 | RQ-5.8 (DONE) | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note (`.github/workflows/ci.yml`, `cde3c40`, `1f9734b`, `45fbc90`) | Must |
 
 ## 8. Open defects and deviations (GitHub issues)
