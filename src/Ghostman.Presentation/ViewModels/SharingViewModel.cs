@@ -21,21 +21,9 @@ public enum FirstSyncAction
 /// <summary>An item that was changed here and by a teammate or cloud; the user picks which version stays (ADR 0020, ADR 0056).</summary>
 public record ConflictItem(Collection? Collection, SyncConflict Conflict)
 {
-    public string Title =>
-        (Conflict.Remote.Request?.Name
-         ?? Conflict.Remote.Folder?.Name
-         ?? Conflict.Remote.Collection?.Name
-         ?? Conflict.Remote.Environment?.Name
-         ?? (Conflict.Remote.Globals != null ? "Global Variables" : null)) is { Length: > 0 } n
-            ? n
-            : (Conflict.Local?.Name ?? (Conflict.Remote.Id == "globals" ? "Global Variables" : "item"));
+    public string Title => Conflict.Remote.Title(Conflict.Local);
 
-    public bool IsRemoteDelete =>
-        Conflict.Remote.Request == null &&
-        Conflict.Remote.Folder == null &&
-        Conflict.Remote.Collection == null &&
-        Conflict.Remote.Environment == null &&
-        Conflict.Remote.Globals == null;
+    public bool IsRemoteDelete => Conflict.Remote.IsTombstone();
 
     public string Detail => Conflict.Local == null ? $"You deleted it; {Who} changed it."
         : IsRemoteDelete ? $"{char.ToUpperInvariant(Who[0])}{Who[1..]} deleted it; you changed it."
