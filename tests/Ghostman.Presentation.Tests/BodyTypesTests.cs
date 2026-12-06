@@ -353,13 +353,152 @@ public class BodyTypesTests : IDisposable
     }
 
     [Fact]
-    public void Postman_binary_bodies_are_still_reported_as_skipped()
+    public void Postman_unknown_body_modes_are_reported_as_skipped()
     {
-        var json = """{ "info": { "name": "x" }, "item": [ { "name": "g", "request": { "method": "POST", "url": "http://a", "body": { "mode": "file" } } } ] }""";
+        var json = """{ "info": { "name": "x" }, "item": [ { "name": "g", "request": { "method": "POST", "url": "http://a", "body": { "mode": "mystery" } } } ] }""";
 
         var result = PostmanImporter.Import(json);
 
         Assert.Contains(result.Warnings, w => w.Contains("binary-file"));
+    }
+
+    [Fact]
+    public void Postman_binary_file_import_and_export_round_trip()
+    {
+        var json = """{ "info": { "name": "x" }, "item": [ { "name": "bin", "request": { "method": "PUT", "url": "http://a/upload", "body": { "mode": "file", "file": { "src": "/tmp/archive.bin" } } } } ] }""";
+
+        var imported = PostmanImporter.Import(json);
+        Assert.Empty(imported.Warnings);
+        var req = imported.Collection.Requests.Single();
+        Assert.Equal(BodyType.Binary, req.BodyType);
+        Assert.Equal("/tmp/archive.bin", req.BinaryFilePath);
+
+        using var doc = System.Text.Json.JsonDocument.Parse(PostmanExporter.Export(imported.Collection));
+        var body = doc.RootElement.GetProperty("item")[0].GetProperty("request").GetProperty("body");
+        Assert.Equal("file", body.GetProperty("mode").GetString());
+        Assert.Equal("/tmp/archive.bin", body.GetProperty("file").GetProperty("src").GetString());
+    }
+
+    [Fact]
+    public async Task Binary_body_sends_raw_bytes_with_mime_type_and_no_multipart_wrapping()
+    {
+        byte[] payload = [0x00, 0xFF, 0x42, 0x13, 0x89];
+        var binPath = Path.Combine(dir, "payload.bin");
+        File.WriteAllBytes(binPath, payload);
+
+        var r = Post(BodyType.Binary);
+        r.Method = "PUT";
+        r.BinaryFilePath = binPath;
+
+        using var msg = RequestBuilder.Build(r, null);
+        Assert.NotNull(msg.Content);
+        Assert.IsNotType<MultipartContent>(msg.Content);
+        Assert.IsNotType<MultipartFormDataContent>(msg.Content);
+        Assert.Equal("application/octet-stream", msg.Content!.Headers.ContentType?.MediaType);
+        var sent = await msg.Content.ReadAsByteArrayAsync();
+        Assert.Equal(payload, sent);
+
+        var pngPath = Path.Combine(dir, "icon.png");
+        File.WriteAllBytes(pngPath, payload);
+        r.BinaryFilePath = pngPath;
+        using var pngMsg = RequestBuilder.Build(r, null);
+        Assert.Equal("image/png", pngMsg.Content!.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public void Binary_body_honours_explicit_content_type_header()
+    {
+        var binPath = Path.Combine(dir, "data.bin");
+        File.WriteAllBytes(binPath, [1, 2, 3]);
+
+        var r = Post(BodyType.Binary);
+        r.BinaryFilePath = binPath;
+        r.Headers.Add(new KeyValue { Key = "Content-Type", Value = "application/vnd.custom+bin", Enabled = true });
+
+        using var msg = RequestBuilder.Build(r, null);
+        Assert.Equal("application/vnd.custom+bin", msg.Content!.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Binary_body_resolves_variables_and_handles_empty_or_missing_file()
+    {
+        var binPath = Path.Combine(dir, "var.bin");
+        File.WriteAllBytes(binPath, [9, 8, 7]);
+        var env = new EnvironmentSet { Vars = { new() { Key = "dir", Value = dir } } };
+
+        var r = Post(BodyType.Binary);
+        using (var emptyMsg = RequestBuilder.Build(r, env))
+            Assert.Null(emptyMsg.Content);
+
+        r.BinaryFilePath = "{{dir}}/var.bin";
+        using (var varMsg = RequestBuilder.Build(r, env))
+            Assert.Equal([9, 8, 7], await varMsg.Content!.ReadAsByteArrayAsync());
+
+        r.BinaryFilePath = Path.Combine(dir, "does-not-exist.bin");
+        Assert.Throws<FileNotFoundException>(() => RequestBuilder.Build(r, null));
+    }
+
+    [Fact]
+    public void Binary_file_path_is_null_when_empty_so_non_binary_requests_hash_identically()
+    {
+        var a = Post(BodyType.Raw);
+        var b = Post(BodyType.Raw);
+        b.Id = a.Id;
+        b.BinaryFilePath = "";
+
+        Assert.Null(b.BinaryFilePath);
+        Assert.Equal(a.ContentHash(), b.ContentHash());
+    }
+
+    [Fact]
+    public void Editor_binary_body_updates_has_body_mime_type_and_browse_clear_commands()
+    {
+        var vm = new RequestEditorViewModel { AskFilePaths = () => [@"C:\uploads\clip.png"] };
+        vm.BodyType = BodyType.Binary;
+
+        Assert.True(vm.IsBinaryBody);
+        Assert.False(vm.HasBody);
+        Assert.Equal("application/octet-stream", vm.BinaryFileMimeType);
+
+        vm.BrowseBinaryFileCommand.Execute(null);
+        Assert.Equal(@"C:\uploads\clip.png", vm.BinaryFilePath);
+        Assert.Equal("image/png", vm.BinaryFileMimeType);
+        Assert.True(vm.HasBody);
+
+        vm.ClearBinaryFileCommand.Execute(null);
+        Assert.Equal("", vm.BinaryFilePath);
+        Assert.False(vm.HasBody);
+    }
+
+    [Fact]
+    public void CodeGenerator_emits_binary_file_upload_without_opening_file()
+    {
+        var r = Post(BodyType.Binary);
+        r.Method = "PUT";
+        r.BinaryFilePath = "/nonexistent/path/video.bin";
+
+        var curl = CodeGenerator.Generate("cURL", r, null);
+        Assert.Contains("--data-binary '@/nonexistent/path/video.bin'", curl);
+        Assert.Contains("Content-Type: application/octet-stream", curl);
+
+        var ps = CodeGenerator.Generate("PowerShell", r, null);
+        Assert.Contains("-InFile '/nonexistent/path/video.bin'", ps);
+
+        var cs = CodeGenerator.Generate("C# HttpClient", r, null);
+        Assert.Contains("new StreamContent(File.OpenRead(\"/nonexistent/path/video.bin\"))", cs);
+
+        var js = CodeGenerator.Generate("JavaScript fetch", r, null);
+        Assert.Contains("fs.readFileSync(\"/nonexistent/path/video.bin\")", js);
+    }
+
+    [Fact]
+    public void CurlImporter_upload_file_sets_binary_body_type_and_path()
+    {
+        var r = CurlImporter.Parse("curl -T /tmp/payload.bin https://x.test/upload")!;
+
+        Assert.Equal("PUT", r.Method);
+        Assert.Equal(BodyType.Binary, r.BodyType);
+        Assert.Equal("/tmp/payload.bin", r.BinaryFilePath);
     }
 
     [Fact]

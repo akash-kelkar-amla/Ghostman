@@ -146,6 +146,14 @@ public static class PostmanExporter
                 w.WriteEndObject();
                 w.WriteEndObject();
                 break;
+            case BodyType.Binary when !string.IsNullOrEmpty(r.BinaryFilePath):
+                w.WriteStartObject("body");
+                w.WriteString("mode", "file");
+                w.WriteStartObject("file");
+                w.WriteString("src", r.BinaryFilePath);
+                w.WriteEndObject();
+                w.WriteEndObject();
+                break;
         }
     }
 

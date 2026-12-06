@@ -307,6 +307,19 @@ public class RequestEditorTests
         vm.Editor.FormDataFields.Add(new FormField { Key = "upload", Value = "photo.png", IsFile = true, Enabled = true });
         Dispatcher.UIThread.RunJobs();
 
+        // Switch to Binary
+        var binaryPanel = window.FindControl<StackPanel>("BinaryPanel")!;
+        var binaryBox = window.FindControl<TextBox>("BinaryFilePathBox")!;
+        var binaryMime = window.FindControl<TextBlock>("BinaryMimeTypeText")!;
+        typePicker.SelectedItem = BodyType.Binary;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(binaryPanel.IsVisible);
+        Assert.False(formDataGrid.IsVisible);
+        binaryBox.Text = "/tmp/image.png";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("/tmp/image.png", vm.Editor.BinaryFilePath);
+        Assert.Equal("image/png", binaryMime.Text);
+
         // Switch back to Raw: body string was preserved!
         typePicker.SelectedItem = BodyType.Raw;
         Dispatcher.UIThread.RunJobs();

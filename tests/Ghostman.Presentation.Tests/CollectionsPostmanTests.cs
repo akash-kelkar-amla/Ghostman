@@ -24,7 +24,7 @@ public class CollectionsPostmanTests : IDisposable
     const string TwoRequests = """
     { "info": { "name": "Shop" }, "item": [
       { "name": "a", "request": { "method": "GET", "url": "http://x/a" } },
-      { "name": "b", "request": { "method": "POST", "url": "http://x/b", "body": { "mode": "file" } } } ] }
+      { "name": "b", "request": { "method": "POST", "url": "http://x/b", "body": { "mode": "unknown" } } } ] }
     """;
 
     [Fact]

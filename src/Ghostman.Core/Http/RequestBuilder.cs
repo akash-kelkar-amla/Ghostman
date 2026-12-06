@@ -158,6 +158,7 @@ public static partial class RequestBuilder
             BodyType.UrlEncoded => UrlEncoded(r, env),
             BodyType.FormData => FormData(r, env),
             BodyType.GraphQL => GraphQL(r, env),
+            BodyType.Binary => Binary(r, env),
             _ => Raw(r, env),
         };
 
@@ -260,5 +261,19 @@ public static partial class RequestBuilder
             throw;
         }
         return form;
+    }
+
+    /// <summary>
+    /// Raw binary file body without multipart wrapping. Streams from disk; the stream is owned by the returned
+    /// content and released when the request message is disposed.
+    /// </summary>
+    static HttpContent? Binary(RequestDef r, EnvironmentSet? env)
+    {
+        var path = Resolve(r.BinaryFilePath ?? "", env);
+        if (string.IsNullOrWhiteSpace(path)) return null;
+
+        var content = new StreamContent(File.OpenRead(path));
+        SetContentType(content, MimeTypes.For(Path.GetExtension(path)));
+        return content;
     }
 }

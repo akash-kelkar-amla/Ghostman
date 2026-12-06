@@ -92,7 +92,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>Fields sent when <see cref="BodyType"/> is UrlEncoded. Kept apart from <see cref="FormDataFields"/> so switching type loses nothing.</summary>
     public ObservableCollection<KeyValue> UrlEncodedFields { get; set; } = new();
     public ObservableCollection<FormField> FormDataFields { get; set; } = new();
-    string? graphQLQuery, graphQLVariables;
+    string? graphQLQuery, graphQLVariables, binaryFilePath;
 
     /// <summary>GraphQL query sent when <see cref="BodyType"/> is GraphQL. Null when empty so non-GraphQL requests hash identically.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -101,6 +101,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>GraphQL variables JSON sent when <see cref="BodyType"/> is GraphQL. Null when empty so non-GraphQL requests hash identically.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GraphQLVariables { get => graphQLVariables; set => graphQLVariables = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>File path sent raw when <see cref="BodyType"/> is Binary. Null when empty so non-Binary requests hash identically.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BinaryFilePath { get => binaryFilePath; set => binaryFilePath = string.IsNullOrEmpty(value) ? null : value; }
     /// <summary>A new request inherits from its folder or collection, as in Postman (ADR 0036); a stored one keeps the type it was saved with.</summary>
     public AuthDef Auth { get; set; } = new() { Type = AuthType.Inherit };
     string? preRequestScript, postResponseScript;
@@ -140,6 +144,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             RawLanguage = RawLanguage,
             GraphQLQuery = GraphQLQuery,
             GraphQLVariables = GraphQLVariables,
+            BinaryFilePath = BinaryFilePath,
             PreRequestScript = PreRequestScript,
             PostResponseScript = PostResponseScript,
             Auth = Auth?.Clone() ?? new() { Type = AuthType.Inherit },
@@ -212,6 +217,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         RawLanguage = o.RawLanguage;
         GraphQLQuery = o.GraphQLQuery;
         GraphQLVariables = o.GraphQLVariables;
+        BinaryFilePath = o.BinaryFilePath;
         UrlEncodedFields = o.UrlEncodedFields;
         FormDataFields = o.FormDataFields;
         Auth = o.Auth;

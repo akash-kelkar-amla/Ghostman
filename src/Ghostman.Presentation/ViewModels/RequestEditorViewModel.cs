@@ -19,6 +19,8 @@ public partial class RequestEditorViewModel : ObservableObject
     public RequestEditorViewModel()
     {
         BrowseFileCommand = new(o => { if (o is FormField field) BrowseFile(field); }, o => o is FormField);
+        BrowseBinaryFileCommand = new(BrowseBinaryFile);
+        ClearBinaryFileCommand = new(() => BinaryFilePath = "");
         BeautifyCommand = new(Beautify);
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
         ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
@@ -52,6 +54,7 @@ public partial class RequestEditorViewModel : ObservableObject
         BodyType.UrlEncoded => UrlEncodedFields.Any(HasKey),
         BodyType.FormData => FormDataFields.Any(HasKey),
         BodyType.GraphQL => !string.IsNullOrWhiteSpace(GraphQLQuery) || !string.IsNullOrWhiteSpace(GraphQLVariables),
+        BodyType.Binary => !string.IsNullOrWhiteSpace(BinaryFilePath),
         _ => !string.IsNullOrWhiteSpace(Body),
     };
     static bool HasKey(KeyValue row) => row.Key != "";
@@ -317,6 +320,7 @@ public partial class RequestEditorViewModel : ObservableObject
             OnPropertyChanged(nameof(IsUrlEncodedBody));
             OnPropertyChanged(nameof(IsFormDataBody));
             OnPropertyChanged(nameof(IsGraphQLBody));
+            OnPropertyChanged(nameof(IsBinaryBody));
             OnPropertyChanged(nameof(ShowBeautify));
             OnPropertyChanged(nameof(HasBody));
         }
@@ -327,7 +331,26 @@ public partial class RequestEditorViewModel : ObservableObject
     public bool IsUrlEncodedBody => BodyType == BodyType.UrlEncoded;
     public bool IsFormDataBody => BodyType == BodyType.FormData;
     public bool IsGraphQLBody => BodyType == BodyType.GraphQL;
+    public bool IsBinaryBody => BodyType == BodyType.Binary;
     public bool ShowBeautify => IsRawBody || IsGraphQLBody;
+
+    public string BinaryFilePath
+    {
+        get => Request.BinaryFilePath ?? "";
+        set
+        {
+            if (BinaryFilePath == value) return;
+            Request.BinaryFilePath = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasBody));
+            OnPropertyChanged(nameof(BinaryFileMimeType));
+        }
+    }
+
+    public string BinaryFileMimeType =>
+        string.IsNullOrWhiteSpace(BinaryFilePath)
+            ? "application/octet-stream"
+            : MimeTypes.For(Path.GetExtension(BinaryFilePath));
 
     public string GraphQLQuery
     {
@@ -357,6 +380,14 @@ public partial class RequestEditorViewModel : ObservableObject
     /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
     /// </summary>
     public RelayCommand<object?> BrowseFileCommand { get; }
+    public RelayCommand BrowseBinaryFileCommand { get; }
+    public RelayCommand ClearBinaryFileCommand { get; }
+
+    void BrowseBinaryFile()
+    {
+        if (AskFilePaths?.Invoke() is not { Count: > 0 } paths) return;
+        BinaryFilePath = paths[0];
+    }
 
     void BrowseFile(FormField field)
     {

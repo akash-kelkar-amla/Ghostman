@@ -276,6 +276,7 @@ public static class ScriptRunner
                     : body.TryGetProperty("urlencoded", out _) ? "urlencoded"
                     : body.TryGetProperty("formdata", out _) ? "formdata"
                     : body.TryGetProperty("graphql", out _) ? "graphql"
+                    : body.TryGetProperty("file", out _) ? "file"
                     : null;
 
                 switch (mode)
@@ -310,6 +311,14 @@ public static class ScriptRunner
                         {
                             if (gql.TryGetProperty("query", out var qEl)) def.GraphQLQuery = JsonText(qEl);
                             if (gql.TryGetProperty("variables", out var vEl)) def.GraphQLVariables = vEl.ValueKind == JsonValueKind.String ? vEl.GetString() : vEl.GetRawText();
+                        }
+                        break;
+                    case "file":
+                        def.BodyType = BodyType.Binary;
+                        if (body.TryGetProperty("file", out var fileEl) && fileEl.ValueKind == JsonValueKind.Object
+                            && fileEl.TryGetProperty("src", out var srcEl) && srcEl.ValueKind == JsonValueKind.String)
+                        {
+                            def.BinaryFilePath = srcEl.GetString();
                         }
                         break;
                 }

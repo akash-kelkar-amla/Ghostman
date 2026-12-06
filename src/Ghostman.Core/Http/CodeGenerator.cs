@@ -15,7 +15,7 @@ public static class CodeGenerator
 
     record Header(string Name, string Value, bool IsContent);
     record Field(string Name, string Value, bool IsFile);
-    record Plan(string Method, string Url, List<Header> Headers, string? Body, List<Field>? Form);
+    record Plan(string Method, string Url, List<Header> Headers, string? Body, List<Field>? Form, string? BinaryFile);
 
     /// <summary>Throws what <see cref="RequestBuilder.Build"/> throws for a request that cannot be sent (bad URL, header).</summary>
     public static string Generate(string language, RequestDef r, EnvironmentSet? env)
@@ -35,19 +35,23 @@ public static class CodeGenerator
     {
         var copy = r.Clone();
         var multipart = r.BodyType == BodyType.FormData;
-        if (multipart) { copy.BodyType = BodyType.Raw; copy.Body = ""; }   // no content: files stay unopened, the tool sets the boundary
+        var binaryPath = r.BodyType == BodyType.Binary ? Resolve(r.BinaryFilePath ?? "", env) : null;
+        var hasBinary = !string.IsNullOrWhiteSpace(binaryPath);
+        if (multipart || r.BodyType == BodyType.Binary) { copy.BodyType = BodyType.Raw; copy.Body = ""; }   // no content: files stay unopened, the tool sets the boundary
         using var m = RequestBuilder.Build(copy, env);
 
         var headers = m.Headers.NonValidated.SelectMany(h => h.Value.Select(v => new Header(h.Key, v, false))).ToList();
         if (m.Content != null)
             headers.AddRange(m.Content.Headers.NonValidated.Where(h => h.Key != "Content-Length")
                 .SelectMany(h => h.Value.Select(v => new Header(h.Key, v, true))));
+        if (hasBinary && !headers.Any(h => h.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)))
+            headers.Add(new Header("Content-Type", MimeTypes.For(Path.GetExtension(binaryPath!)), true));
         var form = multipart
             ? r.FormDataFields.Where(f => f.Enabled && f.Key != "").Select(f => new Field(Resolve(f.Key, env), Resolve(f.Value, env), f.IsFile)).ToList()
             : null;
-        // The content is a string or url-encoded pairs already in memory (multipart was left out above), so this read is synchronous.
+        // The content is a string or url-encoded pairs already in memory (multipart/binary were left out above), so this read is synchronous.
         // AbsoluteUri is the escaped URL HttpClient sends (a b -> a%20b); OriginalString kept spaces, which curl rejects.
-        return new(m.Method.Method, m.RequestUri!.AbsoluteUri, headers, m.Content?.ReadAsStringAsync().GetAwaiter().GetResult(), form);
+        return new(m.Method.Method, m.RequestUri!.AbsoluteUri, headers, m.Content?.ReadAsStringAsync().GetAwaiter().GetResult(), form, hasBinary ? binaryPath : null);
     }
 
     static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
@@ -61,12 +65,13 @@ public static class CodeGenerator
         var parts = new List<string> { "curl --location" + p.Method switch
         {
             "HEAD" => " --head",
-            "GET" when p.Body == null && p.Form is not { Count: > 0 } => "",
-            "POST" when p.Body != null || p.Form is { Count: > 0 } => "",   // implied by the data
+            "GET" when p.Body == null && p.Form is not { Count: > 0 } && p.BinaryFile == null => "",
+            "POST" when p.Body != null || p.Form is { Count: > 0 } || p.BinaryFile != null => "",   // implied by the data
             var m => " --request " + m,
         } + " " + Sh(p.Url) };
         parts.AddRange(p.Headers.Select(h => "--header " + Sh($"{h.Name}: {h.Value}")));
         if (p.Body != null) parts.Add("--data-raw " + Sh(p.Body));
+        if (p.BinaryFile != null) parts.Add("--data-binary " + Sh("@" + p.BinaryFile));
         // --form-string: a text value starting with @ or < must not be read as a file name
         foreach (var f in p.Form ?? []) parts.Add(f.IsFile ? "--form " + Sh($"{f.Name}=@\"{f.Value}\"") : "--form-string " + Sh($"{f.Name}={f.Value}"));
         return string.Join(" \\\n  ", parts);
@@ -96,6 +101,7 @@ public static class CodeGenerator
             lines.Add($"$body = {Ps(p.Body)}");
             args += " -Body $body";
         }
+        if (p.BinaryFile != null) args += $" -InFile {Ps(p.BinaryFile)}";
         if (p.Form is { Count: > 0 })
         {
             string Value(Field f) => f.IsFile ? $"(Get-Item -LiteralPath {Ps(f.Value)})" : Ps(f.Value);
@@ -128,6 +134,12 @@ public static class CodeGenerator
             lines.Add("request.Content.Headers.ContentType = null;");
             lines.AddRange(p.Headers.Where(h => h.IsContent).Select(h => $"request.Content.Headers.TryAddWithoutValidation({Str(h.Name)}, {Str(h.Value)});"));
         }
+        if (p.BinaryFile != null)
+        {
+            lines.Add($"request.Content = new StreamContent(File.OpenRead({Str(p.BinaryFile)}));");
+            lines.Add("request.Content.Headers.ContentType = null;");
+            lines.AddRange(p.Headers.Where(h => h.IsContent).Select(h => $"request.Content.Headers.TryAddWithoutValidation({Str(h.Name)}, {Str(h.Value)});"));
+        }
         if (p.Form is { Count: > 0 })
         {
             lines.Add("var form = new MultipartFormDataContent();");
@@ -154,6 +166,11 @@ public static class CodeGenerator
         if (p.Body != null)
         {
             lines.Add($"const body = {Str(p.Body)};");
+            options.Add("body");
+        }
+        if (p.BinaryFile != null)
+        {
+            lines.Add($"const body = fs.readFileSync({Str(p.BinaryFile)}); // or fileInput.files[0] in browser");
             options.Add("body");
         }
         if (p.Form is { Count: > 0 })

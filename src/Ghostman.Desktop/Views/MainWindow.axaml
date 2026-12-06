@@ -700,6 +700,31 @@
                                                 </Border>
                                             </DockPanel>
                                         </Grid>
+                                        <StackPanel Name="BinaryPanel" Spacing="8" IsVisible="{Binding Editor.IsBinaryBody}">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <TextBox Name="BinaryFilePathBox" Grid.Column="0"
+                                                         Text="{Binding Editor.BinaryFilePath}"
+                                                         Watermark="Path to binary file (supports {{variables}})"
+                                                         AutomationProperties.Name="Binary file path"/>
+                                                <Button Name="BrowseBinaryFileButton" Grid.Column="1" Margin="6,0,0,0"
+                                                        Content="Select File"
+                                                        Command="{Binding Editor.BrowseBinaryFileCommand}"
+                                                        AutomationProperties.Name="Select binary file"/>
+                                                <Button Name="ClearBinaryFileButton" Grid.Column="2" Margin="6,0,0,0"
+                                                        Content="Clear"
+                                                        Command="{Binding Editor.ClearBinaryFileCommand}"
+                                                        AutomationProperties.Name="Clear binary file"/>
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Classes="caption" Text="Default Content-Type:" VerticalAlignment="Center"/>
+                                                <TextBlock Name="BinaryMimeTypeText" Classes="caption"
+                                                           Text="{Binding Editor.BinaryFileMimeType}"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <TextBlock Classes="caption"
+                                                           Text="(override with a Content-Type header; sent raw without multipart wrapping)"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </StackPanel>
                                     </Panel>
                                 </DockPanel>
                             </ScrollViewer>
