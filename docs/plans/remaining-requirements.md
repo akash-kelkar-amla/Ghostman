@@ -20,7 +20,7 @@ each remaining item must do and *how we know it is done*.
 | M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Code complete** (RQ-4.5, RQ-4.6 open) |
 | M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done (redeploy server for `/legal/*`; RQ-4.5 dogfood open) |
 | M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | In progress (RQ-5.7 Windows pass done with QA-056/#204; macOS & Linux open; RQ-5.8 done) |
-| M5 WPF retired | One UI codebase | M1, M4, 5.6 | Open |
+| M5 WPF retired | One UI codebase | M1, M4, 5.6 | **Done** (`Ghostman.App` & `Ghostman.Tests` removed; macOS & Linux QA still open under M4) |
 
 ## 2. Requirements for every item (RQ-G)
 
@@ -169,7 +169,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 |---|---|---|---|
 | RQ-5.4 (DONE) | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, PR #198, ADR 0065) | Must |
 | RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066) | Must |
-| RQ-5.6 | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
+| RQ-5.6 (DONE) | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
 | RQ-5.7 | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202) | Must |
 | RQ-5.8 (DONE) | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note (`.github/workflows/ci.yml`, `cde3c40`, `1f9734b`, `45fbc90`) | Must |
 
@@ -191,7 +191,8 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 | #52, #57, #122 | Beautify undo & literal numbers; long single-line bodies | S4 | **Fixed** in `ddd2ce9` |
 | #59 | Cryptic send and import errors | S4 | **Fixed** in `92f3bdd` |
 | #55 | Esc on Environments dialog; no "No environment" | S4 | **Fixed** in `df2c2d8` (WPF) and earlier in Desktop |
-| #60 | Known gaps vs Postman | S4 | Tracking only, see §9 |
+| #204 | `QA-056`: SettingsTabView clips right-hand controls at 820x520 | S3 | **Fixed** in `91e50d7` (PR `#205`); close on GitHub |
+| #60 | Known gaps vs Postman | S4 | Tracking only, see §9 and groomed backlog in §12 |
 
 ## 9. Not required (deferred or out of scope)
 
@@ -222,3 +223,45 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 | OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | **Answered:** built anyway as a one-off move, `Ghostman.Server import <store.json>` (ADR 0046, RQ-3.1). |
 | OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
 | OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | **Answered (`9a832ac`):** Send GET/HEAD bodies and their `Content-Type` like Postman. |
+
+## 12. Groomed post-M5 backlog (Postman parity & polish)
+
+Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md`, `handover.md`). Each item in P1–P3 requires an ADR where it introduces a new layer, package, or storage format (`RQ-G2`).
+
+### P0 — Release & Platform Readiness
+| Id | Item | Source | Effort | Notes |
+|---|---|---|---|---|
+| `BL-01` | macOS 13+ & Ubuntu LTS QA and accessibility passes (`RQ-5.7`) | §7, ADR 0063 | M | Verifies Keychain / `secret-tool` key stores and packaging on real OSes. |
+| `BL-02` | Personal sync dogfood & opt-in beta (`RQ-4.5`) | §4, ADR 0068 | S | 2 weeks team dogfood behind `Sync:PersonalSyncEnabled`. |
+| `BL-03` | GitHub issue housekeeping (`#204`, `#60`) | §8 | XS | Close `#204` (fixed in PR `#205`); split `#60` into tracked backlog issues. |
+
+### P1 — High-Value Postman Core Parity
+| Id | Item | Postman Baseline / Gap | Effort | Notes |
+|---|---|---|---|---|
+| `BL-04` | `gm.sendRequest` (async HTTP in scripts) | `pm.sendRequest(req, cb)` for token fetching/seeding | M | Currently fails with `"not supported by Ghostman yet"` (`qa/CHARTER.md`). |
+| `BL-05` | Proxy settings (global & per-app) | HTTP/HTTPS/SOCKS proxy, auth, and bypass list | M | Essential for corporate networks and local interceptors (Charles/Fiddler/mitmproxy). |
+| `BL-06` | Collection Runner + `setNextRequest` | Sequential/data-driven (CSV/JSON) runs with iterations, delay, and chaining | L | Core Postman feature for regression/smoke suites and multi-step flows. |
+| `BL-07` | Binary file body (`BodyType.Binary`) | Raw binary file upload without multipart wrapping | S | Common for presigned `PUT`s and media endpoints; skipped on Postman import today. |
+| `BL-08` | URL ↔ Query Params two-way sync | Editing `?a=1` in URL updates Params grid and vice versa | S | Currently kept separate and both sent (`qa/CHARTER.md` §1 deviation). |
+| `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | `VariableResolver` currently resolves static scope keys only. |
+
+### P2 — Medium-Value Postman Parity (Power-User & Team Ergonomics)
+| Id | Item | Postman Baseline / Gap | Effort | Notes |
+|---|---|---|---|---|
+| `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
+| `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | Currently session-only and read/delete-only. |
+| `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | Visual rendering for HTML errors, images, and custom response views. |
+| `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | Currently global only in Settings > General. |
+| `BL-14` | Common script modules (`require`) | Built-in `uuid`, `lodash`, `moment`, `cheerio`, etc. | M | Currently `require` throws `"not supported by Ghostman yet"`. |
+| `BL-15` | WebSocket / SSE client | Real-time WS and Server-Sent Events request tabs | L | Split from gRPC to keep scope manageable. |
+| `BL-16` | Collection-level auth & scripts sync | Share collection auth/scripts with teammates (like folders) | M | Currently folder auth/scripts sync while collection-level ones stay local. |
+
+### P3 — Nice-to-Have / Strategic / Post-Launch
+| Id | Item | Source / Baseline | Effort | Notes |
+|---|---|---|---|---|
+| `BL-17` | Local mock server | Serve Saved Responses (Examples) on a local HTTP port | L | Builds on existing Saved Responses data model. |
+| `BL-18` | gRPC client | Protobuf reflection / `.proto` import and unary/streaming calls | L | Separate protocol engine from HTTP/WS. |
+| `BL-19` | API docs / Markdown viewer | Render collection, folder, and request Markdown descriptions | S–M | Improves team onboarding on shared collections. |
+| `BL-20` | "Sign out everywhere" (`RQ-2.2`) | Revoke all refresh tokens via Auth0 management API | M | Deferred post-launch (§5). |
+| `BL-21` | Desktop cosmetic polish | Title-bar icon, Settings Close button, "No response yet" placeholder, dark fold markers, collapsible sidebar | S | Recorded in `handover.md` §9. |
+| `BL-22` | Deferred sync enhancements (`R1`–`R6`) | E2EE secret sync, push notifications, field-level merge, viewer role / version history, SQLite store, per-device sign-out | L | Revisit after personal sync dogfood (`RQ-4.5`). |

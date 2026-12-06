@@ -159,40 +159,27 @@ public class PaletteParityTests
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 
     public static string DesktopPalette(ThemeChoice choice) => Path.Combine(Repo(), "src", "Ghostman.Desktop", "Themes", $"{choice}.axaml");
-    static string WpfPalette(ThemeChoice choice) => Path.Combine(Repo(), "src", "Ghostman.App", "Themes", $"{choice}.xaml");
 
-    /// <summary>The plain-named brushes of a palette file (WPF's SystemColors entries are left out).</summary>
+    /// <summary>The plain-named brushes of a palette file.</summary>
     public static Dictionary<string, Color> Read(string path) =>
         Regex.Matches(File.ReadAllText(path), "<SolidColorBrush x:Key=\"(\\w+)\" Color=\"(#[0-9A-Fa-f]+)\"")
             .ToDictionary(m => m.Groups[1].Value, m => Color.Parse(m.Groups[2].Value));
 
     [Fact]
-    public void Desktop_palettes_have_the_wpf_keys_and_colours()
+    public void Desktop_palettes_have_all_required_keys()
     {
+        var expectedKeys = Read(DesktopPalette(ThemeChoice.Light)).Keys.OrderBy(k => k).ToArray();
+        Assert.Equal(24, expectedKeys.Length);
         foreach (var choice in ThemeVariants.Palettes.Keys)
         {
             var desktop = Read(DesktopPalette(choice));
-            Assert.Equal(24, desktop.Count);
-            Assert.Equal(Read(WpfPalette(choice)), desktop);
+            Assert.Equal(expectedKeys, desktop.Keys.OrderBy(k => k).ToArray());
         }
     }
 }
 
 public class DeviceKeyCompatibilityTests
 {
-    [Fact]
-    public void Desktop_key_store_is_the_same_code_as_the_wpf_one()
-    {
-        static string Body(string file)
-        {
-            var text = File.ReadAllText(file);
-            return Regex.Replace(text[text.IndexOf("public byte[]? Key()", StringComparison.Ordinal)..], "\\s+", " ");
-        }
-        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        Assert.Equal(Body(Path.Combine(repo, "src", "Ghostman.App", "Storage", "DpapiKeyStore.cs")),
-                     Body(Path.Combine(repo, "src", "Ghostman.Desktop", "Storage", "DpapiKeyStore.cs")));
-    }
-
     [Fact]
     public void A_key_file_written_with_plain_dpapi_is_read_back_and_never_replaced()
     {
