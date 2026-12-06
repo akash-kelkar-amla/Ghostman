@@ -476,7 +476,9 @@
                 </Border>
             </Grid>
 
-            <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0">
+            <Panel>
+            <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0"
+                  IsVisible="{Binding Tabs.Selected.IsRequest}">
                 <!-- Request -->
                 <Border Name="RequestPane" Grid.Row="0" Grid.Column="0"
                         IsVisible="{Binding Tabs.Selected.IsRequest}"
@@ -1077,15 +1079,17 @@
                 </DockPanel>
                 </Border>
 
-                <Panel Grid.RowSpan="3" Grid.ColumnSpan="3" IsVisible="{Binding Tabs.Selected.IsEnvironments}">
-                    <views:EnvironmentsView Name="EnvironmentsTabView" DataContext="{Binding Environments}"/>
-                </Panel>
-                <views:SettingsView Name="SettingsTabView" Grid.RowSpan="3" Grid.ColumnSpan="3"
-                                  IsVisible="{Binding Tabs.Selected.IsSettings}"/>
-                <Panel Grid.RowSpan="3" Grid.ColumnSpan="3" IsVisible="{Binding Tabs.Selected.IsParentSettings}">
-                    <views:ParentSettingsView Name="ParentSettingsTabView" DataContext="{Binding Tabs.Selected.ParentSettings}"/>
-                </Panel>
             </Grid>
+
+            <Panel IsVisible="{Binding Tabs.Selected.IsEnvironments}">
+                <views:EnvironmentsView Name="EnvironmentsTabView" DataContext="{Binding Environments}"/>
+            </Panel>
+            <views:SettingsView Name="SettingsTabView"
+                              IsVisible="{Binding Tabs.Selected.IsSettings}"/>
+            <Panel IsVisible="{Binding Tabs.Selected.IsParentSettings}">
+                <views:ParentSettingsView Name="ParentSettingsTabView" DataContext="{Binding Tabs.Selected.ParentSettings}"/>
+            </Panel>
+            </Panel>
         </DockPanel>
     </Grid>
     </DockPanel>
