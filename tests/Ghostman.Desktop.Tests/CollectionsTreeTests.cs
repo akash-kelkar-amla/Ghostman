@@ -296,7 +296,7 @@ public class CollectionsTreeTests
         Assert.Single(vm.Collections.Items);
 
         // Fast-path confirm delete without showing modal dialog
-        vm.Collections.ConfirmDeleteCollection = c => c.Name;
+        vm.Collections.ConfirmDeleteCollection = c => Task.FromResult<string?>(c.Name);
         vm.Collections.Selected = col;
         vm.Collections.DeleteCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
@@ -324,7 +324,7 @@ public class CollectionsTreeTests
             askedConfirmation = true;
             Assert.Same(folder, f);
             Assert.Equal(1, count);
-            return true;
+            return Task.FromResult(true);
         };
 
         vm.Collections.Selected = folder;
@@ -356,7 +356,7 @@ public class CollectionsTreeTests
             var question = window.OwnedWindows.OfType<MessageDialog>().Single();
             Assert.Contains("Delete the request \"Endpoint\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
             Click(question.GetVisualDescendants().OfType<Button>().First(b => b.Name == answer));
-            await window.TreeQuestions;
+            Dispatcher.UIThread.RunJobs();
             Assert.Equal(kept, col.Requests.Contains(req));
         }
         window.Close();

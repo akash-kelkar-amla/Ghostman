@@ -108,7 +108,7 @@ public class QueryParamsSyncTests
             Params = [new KeyValue("page", "2"), new KeyValue("off", "1", enabled: false)]
         };
 
-        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => { }, stored, stored);
+        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => Task.CompletedTask, stored, stored);
 
         Assert.Equal("https://api.example.com/items?page=2", tab.Editor.Url);
         Assert.False(tab.IsDirty);

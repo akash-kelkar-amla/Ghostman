@@ -25,7 +25,7 @@ public class CollectionsManageTests
         var c = Col("old");
         var vm = Vm(c);
         vm.OnSelectionChanged(c);
-        vm.AskRename = cur => { Assert.Equal("old", cur); return "  new "; };
+        vm.AskRename = cur => { Assert.Equal("old", cur); return Task.FromResult<string?>("  new "); };
         var raised = new List<string?>();
         c.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
@@ -41,7 +41,7 @@ public class CollectionsManageTests
         var r = Req("old");
         var vm = Vm(Col("c", r));
         vm.OnSelectionChanged(r);
-        vm.AskRename = _ => "new";
+        vm.AskRename = _ => Task.FromResult<string?>("new");
         (RequestDef, string)? seen = null;
         vm.RequestRenamed += (req, old) => seen = (req, old);
 
@@ -60,7 +60,7 @@ public class CollectionsManageTests
         var r = Req("same");
         var vm = Vm(Col("c", r));
         vm.OnSelectionChanged(r);
-        vm.AskRename = _ => answer;
+        vm.AskRename = _ => Task.FromResult(answer);
         var renamed = false;
         vm.RequestRenamed += (_, _) => renamed = true;
 

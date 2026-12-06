@@ -36,7 +36,7 @@ public partial class MainViewModel : ObservableObject
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
-            Sharing.SignedIn = account.SignedIn;
+            Sharing.Membership.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
         }
         Cookies = new(executor.Cookies);
@@ -73,12 +73,12 @@ public partial class MainViewModel : ObservableObject
         Tabs.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(Editor)); OnPropertyChanged(nameof(Response)); FollowSelectedTab(); };
         FollowSelectedTab();
 
-        SaveCommand = new(Save);
-        SaveAsCommand = new(() => SaveAs());
-        SaveResponseCommand = new(SaveResponse);
-        RenameResponseCommand = new(RenameResponse);
+        SaveCommand = new(SaveAsync);
+        SaveAsCommand = new(() => SaveAsAsync());
+        SaveResponseCommand = new(SaveResponseAsync);
+        RenameResponseCommand = new(RenameResponseAsync);
         DeleteResponseCommand = new(DeleteResponse);
-        ExportResponseCommand = new(ExportResponse);
+        ExportResponseCommand = new(ExportResponseAsync);
         if (store.ReadOnly) readOnlyStart = Fingerprint();
     }
 
@@ -234,15 +234,15 @@ public partial class MainViewModel : ObservableObject
     public RelayCommand CodeCommand { get; }
     public event Action<CodeViewModel>? CodeRequested;
 
-    public RelayCommand SaveCommand { get; }
-    public RelayCommand SaveAsCommand { get; }
-    public RelayCommand SaveResponseCommand { get; }
-    public RelayCommand RenameResponseCommand { get; }
+    public AsyncRelayCommand SaveCommand { get; }
+    public AsyncRelayCommand SaveAsCommand { get; }
+    public AsyncRelayCommand SaveResponseCommand { get; }
+    public AsyncRelayCommand RenameResponseCommand { get; }
     public RelayCommand DeleteResponseCommand { get; }
-    public RelayCommand ExportResponseCommand { get; }
+    public AsyncRelayCommand ExportResponseCommand { get; }
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
-    public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
+    public Func<SaveRequestViewModel, Task<bool>>? AskSaveTarget { get; set; }
 
     /// <summary>Set by the view to pick a CSV/JSON data file for the Collection Runner.</summary>
     public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
@@ -255,13 +255,13 @@ public partial class MainViewModel : ObservableObject
     public Action<string>? SetClipboardText { get; set; }
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
-    public Func<string, string?>? AskExportPath { get; set; }
+    public Func<string, Task<string?>>? AskExportPath { get; set; }
 
     /// <summary>Set by the view: asked when Save would replace a teammate's newer version of the stored request; true saves anyway. Unset counts as no.</summary>
-    public Func<RequestTabViewModel, bool>? ConfirmOverwriteNewer { get; set; }
+    public Func<RequestTabViewModel, Task<bool>>? ConfirmOverwriteNewer { get; set; }
 
     /// <summary>Set by the view to ask for a new name; takes the current name, returns the new one or null.</summary>
-    public Func<string, string?>? AskRename { get; set; }
+    public Func<string, Task<string?>>? AskRename { get; set; }
 
     public const int MaxSafeResponseBytes = 2 * 1024 * 1024; // 2 MB
 
@@ -395,7 +395,7 @@ public partial class MainViewModel : ObservableObject
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
     // Environments and Settings tabs persist their values directly without opening Save request.
-    void Save()
+    async Task SaveAsync()
     {
         var tab = Tabs.Selected;
         if (tab.IsEnvironments || tab.IsSettings)
@@ -405,7 +405,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
         // A teammate saved this request after the tab took it: replacing it would erase their change without a word.
-        if (tab.IsStale && ConfirmOverwriteNewer?.Invoke(tab) != true)
+        if (tab.IsStale && (ConfirmOverwriteNewer == null || !await ConfirmOverwriteNewer(tab)))
         {
             tab.Response.Notice = "Not saved: a teammate changed this request. Use Save as to keep yours as a copy, or close the tab and reopen it to see theirs.";
             return;
@@ -415,9 +415,12 @@ public partial class MainViewModel : ObservableObject
         {
             tab.Origin = saved;
             tab.Editor.Request.FolderId = saved.FolderId;
+            Sharing.SyncSoon(); // a saved change reaches teammates right away
         }
-        else SaveAs();
-        Sharing.SyncSoon(); // a saved change reaches teammates right away
+        else
+        {
+            await SaveAsAsync();
+        }
     }
 
     // A teammate's saved change shows in tabs that have no unsaved edits; a tab with edits keeps them (its Save then wins).
@@ -432,18 +435,20 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <returns>True when the request was stored; false when the user cancelled.</returns>
-    bool SaveAs()
+    async Task<bool> SaveAsAsync()
     {
         var tab = Tabs.Selected;
         if (tab.IsEnvironments || tab.IsSettings) return false;
         var editor = tab.Editor;
         var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
-        if (AskSaveTarget?.Invoke(dialog) != true) return false;
+        if (AskSaveTarget == null || !await AskSaveTarget(dialog)) return false;
 
-        var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection!;
+        var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection;
+        if (target == null) return false;
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
         editor.Request.FolderId = tab.Origin.FolderId;
+        Sharing.SyncSoon();
         return true;
     }
 
@@ -552,7 +557,7 @@ public partial class MainViewModel : ObservableObject
 
     // Adds the live response to the stored request's saved responses. A request that is not stored yet
     // goes through the save dialog first; cancelling it saves nothing.
-    void SaveResponse()
+    async Task SaveResponseAsync()
     {
         var tab = Tabs.Selected;
         var response = tab.Response;
@@ -570,7 +575,7 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        if (!Collections.IsStored(tab.Origin) && !SaveAs())
+        if (!Collections.IsStored(tab.Origin) && !await SaveAsAsync())
         {
             response.Notice = "Response not saved.";
             return;
@@ -582,11 +587,11 @@ public partial class MainViewModel : ObservableObject
         Sharing.SyncSoon();
     }
 
-    void RenameResponse()
+    async Task RenameResponseAsync()
     {
         var response = Tabs.Selected.Response;
         if (response.SelectedSaved is not { } saved) return;
-        var name = AskRename?.Invoke(saved.Name)?.Trim();
+        var name = (AskRename != null ? await AskRename(saved.Name) : null)?.Trim();
         if (string.IsNullOrEmpty(name) || name == saved.Name) return;
         saved.Name = name;
         response.Notice = "Renamed.";
@@ -613,11 +618,11 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    void ExportResponse()
+    async Task ExportResponseAsync()
     {
         var response = Tabs.Selected.Response;
         if (response.Last is not { IsHttpResponse: true } shown) return;
-        var path = AskExportPath?.Invoke(ResponseFile.SuggestedName(shown));
+        var path = AskExportPath != null ? await AskExportPath(ResponseFile.SuggestedName(shown)) : null;
         if (path == null) return;
         try
         {

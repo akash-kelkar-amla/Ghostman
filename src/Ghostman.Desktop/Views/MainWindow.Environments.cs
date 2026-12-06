@@ -32,33 +32,11 @@ public partial class MainWindow
             }
         });
 
-        // The view model asks synchronously; each question is answered "not now", asked in a dialog, and the command is
-        // run again with the answer ready (ADR 0059, amendment 1).
-        string? newName = null, renamed = null, importPath = null, exportPath = null;
-        EnvironmentSet? confirmed = null;
-        envs.AskEnvironmentName = () => Take(ref newName) ?? AskThen(
-            () => TextPromptDialog.Ask(TopWindow(), "New environment", "Name", "New environment"),
-            name => { newName = name; envs.NewEnvironmentCommand.Execute(null); });
-        envs.AskRename = current => Take(ref renamed) ?? AskThen(
-            () => TextPromptDialog.Ask(TopWindow(), "Rename environment", "Name", current),
-            name => { renamed = name; envs.RenameCommand.Execute(envs.Items.FirstOrDefault(e => e.Name == current)); });
-        envs.ConfirmDelete = env =>
-        {
-            if (confirmed == env) { confirmed = null; return true; }
-            AskThen(async () => await MessageDialog.Show(TopWindow(), $"Delete the environment \"{env.Name}\"? This cannot be undone.", yesNo: true) ? env : null,
-                yes => { confirmed = yes; envs.DeleteCommand.Execute(yes); });
-            return false;
-        };
-        envs.AskImportPath = () => Take(ref importPath) ?? AskThen(
-            () => PickOpenPath("Import an environment"),
-            path => { importPath = path; envs.ImportCommand.Execute(null); });
-        envs.AskExportPath = suggested =>
-        {
-            var target = envs.Editing ?? envs.Selected;
-            return Take(ref exportPath) ?? AskThen(
-                () => PickSavePath("Export environment", suggested),
-                path => { exportPath = path; envs.ExportCommand.Execute(target); });
-        };
+        envs.AskEnvironmentName = () => TextPromptDialog.Ask(TopWindow(), "New environment", "Name", "New environment");
+        envs.AskRename = current => TextPromptDialog.Ask(TopWindow(), "Rename environment", "Name", current);
+        envs.ConfirmDelete = env => MessageDialog.Show(TopWindow(), $"Delete the environment \"{env.Name}\"? This cannot be undone.", yesNo: true);
+        envs.AskImportPath = () => PickOpenPath("Import an environment");
+        envs.AskExportPath = suggested => PickSavePath("Export environment", suggested);
     }
 
     /// <summary>The window a new dialog belongs to: the innermost open dialog, or this window.</summary>
@@ -67,31 +45,6 @@ public partial class MainWindow
         Window top = this;
         while (top.OwnedWindows.LastOrDefault() is { } owned) top = owned;
         return top;
-    }
-
-    static T? Take<T>(ref T? slot) where T : class
-    {
-        var value = slot;
-        slot = null;
-        return value;
-    }
-
-    /// <summary>Asks after the questions already queued, runs <paramref name="then"/> on an answer; returns null ("not now").</summary>
-    T? AskThen<T>(Func<Task<T?>> ask, Action<T> then) where T : class
-    {
-        var before = treeQuestions;
-        var done = new TaskCompletionSource();
-        treeQuestions = done.Task;
-        Dispatcher.UIThread.Post(async () =>
-        {
-            try
-            {
-                await before;
-                if (await ask() is { } answer) then(answer);
-            }
-            finally { done.SetResult(); }
-        });
-        return null;
     }
 
     static readonly FilePickerFileType[] EnvironmentFiles =

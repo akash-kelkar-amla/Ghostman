@@ -17,49 +17,52 @@ public partial class MainWindow
     void WireSharing()
     {
         var sharing = vm.Sharing;
-        sharing.DialogRequested += () => _ = new ShareDialog(sharing).ShowDialog(TopWindow());
+        sharing.DialogRequested += () => _ = new ShareDialog(sharing.Membership).ShowDialog(TopWindow());
 
-        // Saving over a teammate's newer version asks first; the save runs again on Yes (ADR 0059, amendment 1).
-        RequestTabViewModel? overwriteConfirmed = null;
-        vm.ConfirmOverwriteNewer = tab =>
-        {
-            if (overwriteConfirmed == tab) { overwriteConfirmed = null; return true; }
-            AskThen(async () => await MessageDialog.Show(TopWindow(),
-                    $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true) ? tab : null,
-                yes => { if (vm.Tabs.Selected != yes) return; overwriteConfirmed = yes; vm.SaveCommand.Execute(null); });
-            return false;
-        };
+        // Saving over a teammate's newer version asks first.
+        vm.ConfirmOverwriteNewer = tab => MessageDialog.Show(TopWindow(),
+            $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true);
 
         InvitationList.AddHandler(Button.ClickEvent, (_, e) =>
         {
             if (e.Source is not Button { DataContext: Invitation invite } button) return;
-            if (button.Name == "AcceptInviteButton") sharing.AcceptCommand.Execute(invite);
-            else if (button.Name == "DeclineInviteButton") sharing.DeclineCommand.Execute(invite);
+            if (button.Name == "AcceptInviteButton") sharing.Membership.AcceptCommand.Execute(invite);
+            else if (button.Name == "DeclineInviteButton") sharing.Membership.DeclineCommand.Execute(invite);
         });
         ConflictList.AddHandler(Button.ClickEvent, (_, e) =>
         {
             if (e.Source is not Button { DataContext: ConflictItem conflict } button) return;
-            if (button.Name == "KeepMineButton") sharing.KeepMineCommand.Execute(conflict);
-            else if (button.Name == "TakeTheirsButton") sharing.TakeTheirsCommand.Execute(conflict);
+            if (button.Name == "KeepMineButton") sharing.ConflictResolution.KeepMineCommand.Execute(conflict);
+            else if (button.Name == "TakeTheirsButton") sharing.ConflictResolution.TakeTheirsCommand.Execute(conflict);
         });
 
         RecoverableList.AddHandler(Button.ClickEvent, (_, e) =>
         {
-            if (e.Source is Button { Name: "RestoreVersionButton", DataContext: RecoverableVersion version }) sharing.RestoreVersion(version);
+            if (e.Source is Button { Name: "RestoreVersionButton", DataContext: RecoverableVersion version }) sharing.ConflictResolution.RestoreVersion(version);
         });
 
         // Personal sync questions (ADRs 0056, 0057), already async in the view model; texts and mapping shared with WPF.
-        sharing.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
-        sharing.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);
+        sharing.Sync.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
+        sharing.Sync.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);
 
         if (vm.Account is { } account) WireAccount(account, sharing);
 
         if (!sharing.IsConfigured) return; // without sharing.json nothing here makes a network call
         // Pull teammates' changes and push ours; the view model never throws, so the timer just keeps ticking.
         syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        syncTimer.Tick += async (_, _) => await sharing.SyncAsync();
-        Opened += async (_, _) => { await sharing.SyncAsync(); syncTimer.Start(); };
+        syncTimer.Tick += (_, _) => _ = sharing.SyncAsync();
+        Opened += (_, _) => _ = StartSyncAsync(sharing);
         Closed += (_, _) => syncTimer.Stop();
+    }
+
+    async Task StartSyncAsync(SharingViewModel sharing)
+    {
+        try
+        {
+            await sharing.SyncAsync();
+            syncTimer?.Start();
+        }
+        catch (Exception) { }
     }
 
     void WireAccount(AccountViewModel account, SharingViewModel sharing)
@@ -101,8 +104,8 @@ public partial class MainWindow
         if (sharing is { IsConfigured: true })
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.OpenTermsCommand });
-            menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.OpenPrivacyCommand });
+            menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.Membership.OpenTermsCommand });
+            menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.Membership.OpenPrivacyCommand });
         }
     }
 }

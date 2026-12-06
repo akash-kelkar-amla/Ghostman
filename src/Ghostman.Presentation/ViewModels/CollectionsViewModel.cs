@@ -41,15 +41,15 @@ public partial class CollectionsViewModel : ObservableObject
     {
         Items = items;
         AddCommand = new(Add);
-        DeleteCommand = new(Delete);
-        ImportCommand = new(Import);
-        ExportCommand = new(o => Export(o as Collection));
-        RenameCommand = new(Rename);
+        DeleteCommand = new(DeleteAsync);
+        ImportCommand = new(ImportAsync);
+        ExportCommand = new(o => ExportAsync(o as Collection));
+        RenameCommand = new(RenameAsync);
         DuplicateCommand = new(Duplicate);
         MoveCommand = new(o => { if (o is MoveTarget t) MoveTo(t); }, o => o is MoveTarget);
-        NewFolderCommand = new(NewFolder);
-        NewFolderInCommand = new(o => { if (o is Collection c) NewFolderIn(c); }, o => o is Collection);
-        NewCollectionCommand = new(NewCollection);
+        NewFolderCommand = new(NewFolderAsync);
+        NewFolderInCommand = new(o => o is Collection c ? NewFolderInAsync(c) : Task.CompletedTask, o => o is Collection);
+        NewCollectionCommand = new(NewCollectionAsync);
         SortCommand = new(o => { if (o is RequestSort s) SortRequests(s); }, o => o is RequestSort);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
@@ -74,24 +74,24 @@ public partial class CollectionsViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<Collection> VisibleItems { get; } = new();
     public RelayCommand AddCommand { get; }
-    public RelayCommand DeleteCommand { get; }
-    public RelayCommand ImportCommand { get; }
-    public RelayCommand<object?> ExportCommand { get; }
-    public RelayCommand RenameCommand { get; }
+    public AsyncRelayCommand DeleteCommand { get; }
+    public AsyncRelayCommand ImportCommand { get; }
+    public AsyncRelayCommand<object?> ExportCommand { get; }
+    public AsyncRelayCommand RenameCommand { get; }
     public RelayCommand DuplicateCommand { get; }
     public RelayCommand<object?> MoveCommand { get; }
-    public RelayCommand NewFolderCommand { get; }
+    public AsyncRelayCommand NewFolderCommand { get; }
     /// <summary>New folder at the root of the given collection (the sidebar's New menu).</summary>
-    public RelayCommand<object?> NewFolderInCommand { get; }
+    public AsyncRelayCommand<object?> NewFolderInCommand { get; }
     /// <summary>Asks for a name and adds a collection (the sidebar's New menu).</summary>
-    public RelayCommand NewCollectionCommand { get; }
+    public AsyncRelayCommand NewCollectionCommand { get; }
 
     /// <summary>Set by the view: asks for a new collection's name; null when cancelled.</summary>
-    public Func<string?>? AskCollectionName { get; set; }
+    public Func<Task<string?>>? AskCollectionName { get; set; }
 
-    void NewCollection()
+    async Task NewCollectionAsync()
     {
-        var name = AskCollectionName?.Invoke()?.Trim();
+        var name = (AskCollectionName != null ? await AskCollectionName() : null)?.Trim();
         if (string.IsNullOrEmpty(name)) return;
         Create(UniqueName(name, Items.Select(c => c.Name))).IsExpanded = true;
     }
@@ -124,36 +124,36 @@ public partial class CollectionsViewModel : ObservableObject
     public bool CanCreateFolder => Selected is Collection or Folder;
 
     /// <summary>Set by the view: asks for the name of a new folder; null when cancelled.</summary>
-    public Func<string?>? AskFolderName { get; set; }
+    public Func<Task<string?>>? AskFolderName { get; set; }
 
     /// <summary>Set by the view: asked before deleting a folder that has requests or folders in it (the folder, how many items it holds); false keeps it.</summary>
-    public Func<Folder, int, bool>? ConfirmDeleteFolder { get; set; }
+    public Func<Folder, int, Task<bool>>? ConfirmDeleteFolder { get; set; }
 
     /// <summary>Set by the view: asked before deleting a request (#47); false keeps it.</summary>
-    public Func<RequestDef, bool>? ConfirmDeleteRequest { get; set; }
+    public Func<RequestDef, Task<bool>>? ConfirmDeleteRequest { get; set; }
 
     /// <summary>Set by the view: asks user to type the collection name to confirm deletion; returns the entered text or null if cancelled.</summary>
-    public Func<Collection, string?>? ConfirmDeleteCollection { get; set; }
+    public Func<Collection, Task<string?>>? ConfirmDeleteCollection { get; set; }
 
     /// <summary>Alias for ConfirmDeleteCollection.</summary>
-    public Func<Collection, string?>? AskConfirmDeleteCollection
+    public Func<Collection, Task<string?>>? AskConfirmDeleteCollection
     {
         get => ConfirmDeleteCollection;
         set => ConfirmDeleteCollection = value;
     }
 
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
-    public Func<string, string?>? AskRename { get; set; }
+    public Func<string, Task<string?>>? AskRename { get; set; }
 
     /// <summary>Raised after a request is renamed so open tabs can follow (request, old name).</summary>
     public event Action<RequestDef, string>? RequestRenamed;
 
     /// <summary>Set by the view: lets the user pick a Postman file to import; null when cancelled.</summary>
-    public Func<string?>? AskImportPath { get; set; }
+    public Func<Task<string?>>? AskImportPath { get; set; }
 
 
     /// <summary>Set by the view: takes a suggested file name, returns where to export; null when cancelled.</summary>
-    public Func<string, string?>? AskExportPath { get; set; }
+    public Func<string, Task<string?>>? AskExportPath { get; set; }
 
     public event Action<RequestDef>? RequestOpened;
 
@@ -257,9 +257,9 @@ public partial class CollectionsViewModel : ObservableObject
         return collection;
     }
 
-    void Import()
+    async Task ImportAsync()
     {
-        var path = AskImportPath?.Invoke();
+        var path = AskImportPath != null ? await AskImportPath() : null;
         if (path == null) return;
         try
         {
@@ -277,11 +277,11 @@ public partial class CollectionsViewModel : ObservableObject
         }
     }
 
-    void Export(Collection? target = null)
+    async Task ExportAsync(Collection? target = null)
     {
         var collection = target ?? (Selected as Collection) ?? Current;
         if (collection == null) { Notice = "Select a collection to export."; return; }
-        var path = AskExportPath?.Invoke(FileNameFor(collection.Name));
+        var path = AskExportPath != null ? await AskExportPath(FileNameFor(collection.Name)) : null;
         if (path == null) return;
         try
         {
@@ -372,33 +372,33 @@ public partial class CollectionsViewModel : ObservableObject
         FolderTree.SyncList(VisibleItems, Items.Where(c => !IsFiltering || c.Requests.Any(Matches)).ToList());
     }
 
-    void Rename()
+    async Task RenameAsync()
     {
         switch (Selected)
         {
-            case Collection c when Ask(c.Name) is { } name:
+            case Collection c when await AskAsync(c.Name) is { } name:
                 c.Name = name;
                 TreeChanged?.Invoke();
                 break;
-            case Folder f when Ask(f.Name) is { } name:
+            case Folder f when await AskAsync(f.Name) is { } name:
                 f.Name = name;
                 break;
-            case RequestDef r when Ask(r.Name) is { } name:
+            case RequestDef r when await AskAsync(r.Name) is { } name:
                 var old = r.Name;
                 r.Name = name;
                 RequestRenamed?.Invoke(r, old);
                 RefreshFilter();
                 break;
-            case SavedResponse s when OwnerOfExample(s) is { } owner && Ask(s.Name) is { } name:
+            case SavedResponse s when OwnerOfExample(s) is { } owner && await AskAsync(s.Name) is { } name:
                 s.Name = name;
                 break;
         }
     }
 
     // The trimmed new name, or null when cancelled, blank or unchanged.
-    string? Ask(string current)
+    async Task<string?> AskAsync(string current)
     {
-        var name = AskRename?.Invoke(current)?.Trim();
+        var name = (AskRename != null ? await AskRename(current) : null)?.Trim();
         return string.IsNullOrEmpty(name) || name == current ? null : name;
     }
 
@@ -423,7 +423,7 @@ public partial class CollectionsViewModel : ObservableObject
         }
     }
 
-    void NewFolder()
+    async Task NewFolderAsync()
     {
         var (collection, parent) = Selected switch
         {
@@ -431,13 +431,13 @@ public partial class CollectionsViewModel : ObservableObject
             Folder f => (OwnerOf(f), f),
             _ => (null, null),
         };
-        if (collection != null) NewFolderIn(collection, parent);
+        if (collection != null) await NewFolderInAsync(collection, parent);
     }
 
     /// <summary>Asks for a name and adds a folder to <paramref name="collection"/>, inside <paramref name="parent"/> or at its root.</summary>
-    public void NewFolderIn(Collection collection, Folder? parent = null)
+    public async Task NewFolderInAsync(Collection collection, Folder? parent = null)
     {
-        var name = AskFolderName?.Invoke()?.Trim();
+        var name = (AskFolderName != null ? await AskFolderName() : null)?.Trim();
         if (string.IsNullOrEmpty(name)) return;
         collection.AddFolder(UniqueName(name, collection.Folders.Where(f => f.ParentId == parent?.Id).Select(f => f.Name)), parent);
         if (parent != null) parent.IsExpanded = true;   // so the new folder is visible
@@ -621,7 +621,7 @@ public partial class CollectionsViewModel : ObservableObject
         return rank < 0 ? RequestEditorViewModel.Methods.Length : rank;
     }
 
-    void Delete()
+    async Task DeleteAsync()
     {
         switch (Selected)
         {
@@ -630,11 +630,11 @@ public partial class CollectionsViewModel : ObservableObject
                 Notice = "This collection is shared. Right-click it, choose Share..., then stop sharing or leave first.";
                 return;
             case Collection c:
-                if (ConfirmDeleteCollection != null && ConfirmDeleteCollection(c) != c.Name) return;
+                if (ConfirmDeleteCollection != null && await ConfirmDeleteCollection(c) != c.Name) return;
                 Items.Remove(c);
                 break;
             case RequestDef r:
-                if (ConfirmDeleteRequest?.Invoke(r) == false) return;
+                if (ConfirmDeleteRequest != null && !await ConfirmDeleteRequest(r)) return;
                 Items.First(c => c.Requests.Contains(r)).RemoveRequest(r);
                 break;
             case SavedResponse s when OwnerOfExample(s) is { } owner:
@@ -644,7 +644,7 @@ public partial class CollectionsViewModel : ObservableObject
             case Folder f when OwnerOf(f) is { } owner:
                 var inside = FolderTree.SelfAndDescendants(owner, f).Select(x => x.Id).ToHashSet();
                 var count = inside.Count - 1 + owner.Requests.Count(r => r.FolderId is { } id && inside.Contains(id));
-                if (count > 0 && ConfirmDeleteFolder?.Invoke(f, count) == false) return;
+                if (count > 0 && ConfirmDeleteFolder != null && !await ConfirmDeleteFolder(f, count)) return;
                 owner.RemoveFolderTree(f);
                 break;
         }

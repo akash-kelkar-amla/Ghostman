@@ -190,7 +190,7 @@ public class TabsViewModelTests
         clean = vm.Items[0];
         dirty = vm.Open();
         dirty.Editor.Url = "edited";
-        vm.ConfirmClose = t => { asked.Add(t); return false; };   // the user keeps every dirty tab
+        vm.ConfirmClose = t => { asked.Add(t); return Task.FromResult(false); };   // the user keeps every dirty tab
         return vm;
     }
 

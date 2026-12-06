@@ -22,7 +22,7 @@ public class CollectionsDeleteConfirmationTests
         var vm = Vm(col);
         vm.OnSelectionChanged(col);
         Collection? prompted = null;
-        vm.ConfirmDeleteCollection = c => { prompted = c; return null; };
+        vm.ConfirmDeleteCollection = c => { prompted = c; return Task.FromResult<string?>(null); };
 
         vm.DeleteCommand.Execute(null);
 
@@ -36,7 +36,7 @@ public class CollectionsDeleteConfirmationTests
         var col = Col("Production Services");
         var vm = Vm(col);
         vm.OnSelectionChanged(col);
-        vm.ConfirmDeleteCollection = c => c.Name;
+        vm.ConfirmDeleteCollection = c => Task.FromResult<string?>(c.Name);
 
         vm.DeleteCommand.Execute(null);
 
@@ -49,7 +49,7 @@ public class CollectionsDeleteConfirmationTests
         var col = Col("Production Services");
         var vm = Vm(col);
         vm.OnSelectionChanged(col);
-        vm.ConfirmDeleteCollection = _ => "Different Name";
+        vm.ConfirmDeleteCollection = _ => Task.FromResult<string?>("Different Name");
 
         vm.DeleteCommand.Execute(null);
 
@@ -62,7 +62,7 @@ public class CollectionsDeleteConfirmationTests
         var col = Col("Production Services");
         var vm = Vm(col);
         vm.OnSelectionChanged(col);
-        vm.ConfirmDeleteCollection = _ => "production services";
+        vm.ConfirmDeleteCollection = _ => Task.FromResult<string?>("production services");
 
         vm.DeleteCommand.Execute(null);
 
@@ -80,7 +80,7 @@ public class CollectionsDeleteConfirmationTests
         var col = Col("Production Services");
         var vm = Vm(col);
         vm.OnSelectionChanged(col);
-        vm.ConfirmDeleteCollection = _ => input;
+        vm.ConfirmDeleteCollection = _ => Task.FromResult(input);
 
         vm.DeleteCommand.Execute(null);
 
@@ -95,7 +95,7 @@ public class CollectionsDeleteConfirmationTests
         var vm = Vm(shared);
         vm.OnSelectionChanged(shared);
         var prompted = false;
-        vm.ConfirmDeleteCollection = _ => { prompted = true; return "Shared API"; };
+        vm.ConfirmDeleteCollection = _ => { prompted = true; return Task.FromResult<string?>("Shared API"); };
 
         vm.DeleteCommand.Execute(null);
 
@@ -110,7 +110,7 @@ public class CollectionsDeleteConfirmationTests
         var col = Col("Staging API");
         var vm = Vm(col);
         vm.OnSelectionChanged(col);
-        vm.AskConfirmDeleteCollection = c => c.Name;
+        vm.AskConfirmDeleteCollection = c => Task.FromResult<string?>(c.Name);
 
         vm.DeleteCommand.Execute(null);
 

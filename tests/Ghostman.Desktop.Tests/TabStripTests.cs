@@ -107,7 +107,7 @@ public class TabStripTests
             var dialog = window.OwnedWindows.OfType<MessageDialog>().Single();
             Assert.Contains("unsaved changes", dialog.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
             Click(Named(dialog, answer));
-            await window.CloseQuestions;
+            Dispatcher.UIThread.RunJobs();
             Assert.Equal(stays, vm.Tabs.Items.Contains(dirty));
         }
         window.Close();
