@@ -1,7 +1,6 @@
 # Plan: accounts, cloud sync and cross-platform
 
-Status (2026-11-24): phases 0, 1, 3 and 4 are done; phase 2 is done except 2.3 (c) and 2.4; phase 5 has started
-(5.1 and 5.2 done; 5.3 under way: tabs, request editor, response viewer, collections tree, environments, settings, code dialog, sharing, key stores and Edge fallback done: 5.3 complete). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
+Status (2026-12-06): phases 0, 1, 2 (except 2.3 (c), deferred post-launch), 3, and 4 (code complete + QA verified, behind server-side flag for dogfood) are done; phase 5 is done through 5.5 (5.6 WPF retirement remains, pending per-OS QA passes). Open items are listed under each phase. Written 2026-11-10 from a PM / Architect / Developer / QA planning session
 and the owner's decisions (ADR 0027). Each phase starts with its ADRs; this file is the map, the ADRs are the law.
 
 ## 1. Decisions already made (ADR 0027)
@@ -160,11 +159,8 @@ Order: 2.1 opens with a check of the broker's loopback-port rule against the rea
 must exist before 2.1 can be verified in the real window.
 
 2.1 is done: `OidcSignIn` in Core, `session.json` next to the data file, MSAL and the last package in
-`src/Ghostman.App` removed. Two things are left open by it:
-- The loopback-port check against the real Auth0 tenant (ADR 0033, point 4) has not been run, because the
-  tenant does not exist yet. The three ports are `OidcSignIn.DefaultPorts`.
-- Until 2.3 the session belongs to whatever data file is open, the local profile included, and there is no
-  sign-out in the window (delete `session.json`). ADR 0034, point 1, takes effect with 2.3.
+`src/Ghostman.App` removed. The loopback-port check against the Auth0 tenant (ADR 0033, point 4) was verified on 2026-11-26 (`dd0950d`).
+- Note: until 2.3 landed, the session belonged to whatever data file was open; ADR 0034 point 1 took effect with 2.3.
 
 2.2 is done: the server trusts a list of issuers (`Auth:Issuers`, one JWT scheme each), a user is
 `(issuer, subject)`, only a verified address can claim an open invite, and a bound seat keeps its user when the
@@ -175,17 +171,14 @@ adds the accept step.
 2.5 is done: invites wait for Accept or Decline in the sidebar, and a teammate's change to a request or folder is
 marked in the tree (and on an open tab until dismissed) with who made it (ADR 0033, amendment of 2026-11-18).
 
-2.3 is under way in three slices (ADR 0034, amendment of 2026-11-18). Slice (a) is done: profiles (`Profiles` in
+2.3 is done for slices (a) and (b) (ADR 0034, amendment of 2026-11-18). Slice (a): profiles (`Profiles` in
 Core, `accounts.json`, `accounts\<key>\`), start-up opens the listed account, the local profile is never signed in,
-and signing in asks "copy or start empty" once, then restarts on the account's folder. Slice (b) is done: an account
+and signing in asks "copy or start empty" once, then restarts on the account's folder. Slice (b): an account
 menu in the sidebar switches profile, adds an account and signs out (keep, or remove with a warning about unsynced
 shared changes; the refresh token is revoked where the issuer offers it; a removed folder is deleted by the next
-start). Invariant 11 is tested end to end. Left: (c) "Sign out everywhere", which needs the broker's management
-credentials on the server.
+start). Invariant 11 is tested end to end. Slice (c) "Sign out everywhere" is deferred post-launch (2026-12-05).
 
-2.4 is not built: `sharing.json` (or `GHOSTMAN_SHARING`) is still the only way to point the app at a server. It
-waits for the hosted service's address and the Auth0 tenant's client id. The address comes from deploying per
-ADR 0070 (`docs/deploy/azure.md`).
+2.4 is done (`3cf6f7d`): `SharingConfig.Hosted` builds in the Azure App Service URL (`https://ghostman-api.azurewebsites.net`) and Auth0 tenant (`dev-odfsvxv3n6n4zi14.us.auth0.com`, ADR 0070); `sharing.json` (or `GHOSTMAN_SHARING`) stays as an override for self-hosting.
 
 Outcome: existing sharing works with a remembered sign-in and no config file.
 
@@ -199,11 +192,11 @@ Outcome: existing sharing works with a remembered sign-in and no config file.
 | 3.5 | Account export and delete; terms of service and privacy policy published | M | 2.2, 3.1 | 0040 |
 | 3.6 | Tombstone compaction and full-resync path | M | 3.2 | 0038 |
 
-Phase 3 is done apart from one piece of 3.1. 3.1: `ISharedStore` is extracted and `PgSharedStore` runs the store
+Phase 3 is done (ADRs 0046, 0049–0053, 0070). `ISharedStore` is extracted and `PgSharedStore` runs the store
 contract and the sync invariants on PostgreSQL (ADR 0046, delivery steps 1 and 2); a multi-client soak test runs
 against it (`PgSoakTests`). The import command for an existing JSON store (ADR 0046, delivery step 3) is done:
 `Ghostman.Server import <store.json>`. 3.2 to 3.6 are done (ADRs 0049 to 0053; the ADR
-numbers in the table above were reserved before the numbering moved on).
+numbers in the table above were reserved before the numbering moved on), the hosted service is deployed on Azure App Service + PostgreSQL Flexible Server (`docs/deploy/azure.md`, ADR 0070), and `/legal/terms` + `/legal/privacy` are served by `Ghostman.Server` (`cc206f8`).
 
 ### Phase 4: personal sync
 | # | Work | Size | Needs | ADR |
@@ -218,13 +211,11 @@ numbers in the table above were reserved before the numbering moved on).
 
 Rollout: behind a flag, team dogfood on real data for two weeks, opt-in beta, then on by default after sign-in.
 
-Phase 4 is built in Core, Presentation and the server (ADRs 0054 to 0057; the ADR numbers in the table above were
-reserved before the numbering moved on). Left before the rollout can start:
-- ~~The window does not ask the first-sync question, run the token warning or show recoverable versions~~: done
-  2026-11-24 in both front ends (RQ-4.1 to 4.3). A "keep local only" answer and a declined token warning are not asked
-  again by the 5 s sync (until restart, or until the flagged values change). Not checked with a real sign-in.
-- There is no flag: personal sync runs for anyone signed in with a `sharing.json`.
-- No QA agent pass over sync and accounts yet (last run 2026-11-13).
+Phase 4 is built and QA-verified in Core, Presentation, the server, and both front ends (ADRs 0054–0057, 0068):
+- First-sync question, token-leak warning, and recoverable versions (RQ-4.1–4.3) are in both WPF and Desktop.
+- Server-side personal sync feature flag (ADR 0068, RQ-4.4) is implemented, off by default (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`).
+- QA pass over areas 13 and 17 (RQ-4.6) passed on 2026-12-04 (`qa/reports/2026-12-04-1930/report.md`).
+- Left: two weeks of team dogfood on real data (`RQ-4.5`), then opt-in beta.
 
 ### Phase 5: cross-platform (can start once 1.7 and 1.8 are in)
 | # | Work | Size | Needs | ADR |
@@ -276,6 +267,8 @@ for every other open item, are in [`remaining-requirements.md`](remaining-requir
   a Linux run before release
 - [x] Edge fallback (ADR 0064: WebView2 on Windows, a copy of the WPF engine with an Avalonia Bot check window; macOS /
   Linux and the setting off show a notice that the response is a bot-check page)
+
+5.4 is done (ADR 0065): `Ghostman.Desktop` includes the opt-in loopback `UiDriver` (`GHOSTMAN_UI_PORT`) and `qa/tools/ui.ps1` drives it cross-platform on Windows, macOS, and Linux.
 
 5.5 is done (ADR 0066): `Directory.Build.props` single-source versioning, `packaging/` scripts and `.github/workflows/release.yml` (Inno Setup + Authenticode on Windows, `.app`/`.dmg` + `codesign`/`notarytool` on macOS, `.deb` + `AppImage` on Linux; signing/notarisation runs when CI secrets are configured), and non-intrusive in-app update check via GitHub Releases (`UpdateChecker` in Core, `UpdatesViewModel` in Presentation, banner + Settings → General → Updates in Desktop).
 
