@@ -57,6 +57,7 @@ public partial class MainViewModel : ObservableObject
         Collections.ExampleDeleted += OnExampleDeleted;
         History.RequestOpened += r => Tabs.Open(r);
         Collections.SettingsRequested += EditParent;
+        Collections.RunRequested += OpenRunner;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
@@ -244,6 +245,8 @@ public partial class MainViewModel : ObservableObject
     public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
 
     /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
+    /// <summary>Set by the view to pick a CSV/JSON data file for the Collection Runner.</summary>
+    public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
     public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
@@ -462,6 +465,29 @@ public partial class MainViewModel : ObservableObject
             };
             settings.Auth.PropertyChanged += (_, _) => ApplyLive();
             return settings;
+        });
+    }
+
+    void OpenRunner(Collection owner, IRequestParent parent)
+    {
+        Tabs.OpenRunner(parent, () =>
+        {
+            var runner = new CollectionRunnerViewModel(owner, parent as Folder, async (col, reqs, opts, progress, ct) =>
+            {
+                var summary = await Core.Scripting.CollectionRunner.RunAsync(
+                    executor,
+                    col,
+                    reqs,
+                    Variables.ScriptScopesFor(col),
+                    opts,
+                    data.Settings,
+                    progress,
+                    ct);
+                Cookies.Refresh();
+                return summary;
+            });
+            runner.AskDataFilePathAsync = () => AskDataFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null);
+            return runner;
         });
     }
 

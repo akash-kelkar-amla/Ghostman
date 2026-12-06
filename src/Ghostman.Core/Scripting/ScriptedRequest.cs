@@ -8,15 +8,16 @@ namespace Ghostman.Core.Scripting;
 /// The three variable lists a request uses, kept apart so a script's write lands in the scope it names (ADR 0035,
 /// point 7). Environment is null when none is selected.
 /// </summary>
-public record ScriptScopes(EnvironmentSet? Environment, IList<Variable>? Collection, IList<Variable>? Globals)
+public record ScriptScopes(EnvironmentSet? Environment, IList<Variable>? Collection, IList<Variable>? Globals, IReadOnlyDictionary<string, string>? IterationData = null)
 {
     /// <summary>One set in lookup order, as the request is resolved against (ADR 0024).</summary>
-    public EnvironmentSet? Merge() => VariableScope.Merge(Environment, Collection, Globals);
+    public EnvironmentSet? Merge() => VariableScope.Merge(Environment, Collection, Globals, IterationData);
 
     public VariableSnapshot Snapshot() =>
         new(Environment == null ? null : VariableSnapshot.Of(Environment.Vars),
             Collection == null ? null : VariableSnapshot.Of(Collection),
-            VariableSnapshot.Of(Globals));
+            VariableSnapshot.Of(Globals),
+            IterationData == null ? null : new Dictionary<string, string>(IterationData));
 
     /// <summary>
     /// Applies a script's writes to the real lists. A set changes the first enabled variable of that name (else the
@@ -53,7 +54,8 @@ public record ScriptedResult(ResponseResult Response, ScriptReport? PreRequest, 
 public static class ScriptedRequest
 {
     public static async Task<ScriptedResult> SendAsync(RequestExecutor executor, RequestDef request, ScriptScopes scopes,
-        RequestSettings? settings = null, CancellationToken ct = default, Collection? owner = null)
+        RequestSettings? settings = null, CancellationToken ct = default, Collection? owner = null,
+        int iteration = 0, int iterationCount = 1)
     {
         var parents = RequestParents.Of(owner, request);
         var pres = Scripts(parents.Select(p => (p.PreRequestScript, RequestParents.Label(p))), request.PreRequestScript);
@@ -66,14 +68,14 @@ public static class ScriptedRequest
         Task<ResponseResult> SendFromScript(RequestDef r, EnvironmentSet? env, CancellationToken token) =>
             executor.ExecuteAsync(r, env, settings, token);
 
-        var pre = await RunAllAsync(pres, () => new("prerequest", sent.Name, null, sent), scopes, SendFromScript, ct);
+        var pre = await RunAllAsync(pres, () => new("prerequest", sent.Name, null, sent, iteration, iterationCount), scopes, SendFromScript, ct);
         if (pre?.Error != null)   // like Postman: nothing leaves the machine (point 8)
             return new(new(0, "", 0, 0, "", "", ct.IsCancellationRequested
                 ? "Request cancelled."
                 : $"The pre-request script failed, so the request was not sent: {pre.Error}"), pre, null);
 
         var response = await executor.ExecuteAsync(sent, scopes.Merge(), settings, ct);
-        var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent), scopes, SendFromScript, ct) : null;
+        var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent, iteration, iterationCount), scopes, SendFromScript, ct) : null;
         return new(response, pre, post);
     }
 
@@ -96,6 +98,11 @@ public static class ScriptedRequest
             all.Tests.AddRange(report.Tests);
             all.Console.AddRange(report.Console);
             all.Writes.AddRange(report.Writes);
+            if (report.HasNextRequest)
+            {
+                all.HasNextRequest = true;
+                all.NextRequest = report.NextRequest;
+            }
             if (report.Error == null) continue;
             all.Error = where == null ? report.Error : $"{where}: {report.Error}";
             break;

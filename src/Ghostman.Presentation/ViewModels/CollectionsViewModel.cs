@@ -53,6 +53,7 @@ public partial class CollectionsViewModel : ObservableObject
         SortCommand = new(o => { if (o is RequestSort s) SortRequests(s); }, o => o is RequestSort);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
+        RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, e) =>
         {
@@ -104,6 +105,10 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Opens the auth and scripts of the selected collection or folder, and a collection's variables (its context menu, ADR 0036): the collection it is in, and itself.</summary>
     public RelayCommand SettingsCommand { get; }
     public event Action<Collection, IRequestParent>? SettingsRequested;
+
+    /// <summary>Opens the Collection Runner for the selected collection or folder.</summary>
+    public RelayCommand RunCommand { get; }
+    public event Action<Collection, IRequestParent>? RunRequested;
 
     public bool IsFiltering => Filter.Trim() != "";
 
@@ -173,28 +178,28 @@ public partial class CollectionsViewModel : ObservableObject
         new[] { new MoveTarget(c, null, c.Name) }
             .Concat(c.Folders.Select(f => new MoveTarget(c, f, $"{c.Name} / {FolderTree.PathOf(c, f)}")));
 
-    public void OnSelectionChanged(object? node)
+    public void OnSelectionChanged(object? node, bool openTab = true)
     {
         Selected = node;
         switch (node)
         {
             case Collection c:
                 current = c; currentFolder = null;
-                SettingsRequested?.Invoke(c, c);
+                if (openTab) SettingsRequested?.Invoke(c, c);
                 break;
             case Folder f:
                 current = OwnerOf(f); currentFolder = f; f.ChangedBy = null; // selecting it is seeing the change (#65)
-                if (current != null) SettingsRequested?.Invoke(current, f);
+                if (openTab && current != null) SettingsRequested?.Invoke(current, f);
                 break;
             case RequestDef r:
                 current = OwnerOf(r);
                 currentFolder = r.FolderId is { } id ? current?.Folders.FirstOrDefault(x => x.Id == id) : null;
-                RequestOpened?.Invoke(r);
+                if (openTab) RequestOpened?.Invoke(r);
                 break;
             case SavedResponse s when OwnerOfExample(s) is { } owner:
                 current = OwnerOf(owner);
                 currentFolder = owner.FolderId is { } fid ? current?.Folders.FirstOrDefault(x => x.Id == fid) : null;
-                ExampleOpened?.Invoke(owner, s);
+                if (openTab) ExampleOpened?.Invoke(owner, s);
                 break;
         }
     }

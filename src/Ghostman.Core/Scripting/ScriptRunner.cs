@@ -31,20 +31,25 @@ public sealed class ScriptReport
     public List<VariableWrite> Writes { get; } = new();
     /// <summary>Why the script stopped early (with its line where known); null when it ran to the end.</summary>
     public string? Error { get; internal set; }
+    /// <summary>True when the script called <c>gm.execution.setNextRequest(...)</c>.</summary>
+    public bool HasNextRequest { get; internal set; }
+    /// <summary>Target request name/id passed to <c>gm.execution.setNextRequest</c>, or null to stop the run.</summary>
+    public string? NextRequest { get; internal set; }
 }
 
 /// <summary>
 /// What the script sees of the run. Response is null for a pre-request script. Request is the copy being sent: the
 /// script changes it through <c>gm.request</c>, so never pass the tab's or the saved request (ADR 0035, point 5).
 /// </summary>
-public record ScriptInput(string EventName, string RequestName, ResponseResult? Response, RequestDef? Request = null);
+public record ScriptInput(string EventName, string RequestName, ResponseResult? Response, RequestDef? Request = null, int Iteration = 0, int IterationCount = 1);
 
 /// <summary>
 /// The enabled variables of each scope (first enabled value per name), copied before the run so the script never
 /// touches the model. Environment is null when no environment is selected; Collection is null when the request is not
 /// saved in a collection.
 /// </summary>
-public record VariableSnapshot(Dictionary<string, string>? Environment, Dictionary<string, string>? Collection, Dictionary<string, string> Globals)
+public record VariableSnapshot(Dictionary<string, string>? Environment, Dictionary<string, string>? Collection, Dictionary<string, string> Globals,
+    Dictionary<string, string>? IterationData = null)
 {
     public static Dictionary<string, string> Of(IEnumerable<Variable>? list)
     {
@@ -85,8 +90,16 @@ public static class ScriptRunner
     {
         var report = new ScriptReport();
         Dictionary<string, string>?[] scopes = [variables.Environment is { } e ? new(e) : null, variables.Collection is { } c ? new(c) : null, new(variables.Globals)];
+        var dataScope = variables.IterationData is { } id ? new Dictionary<string, string>(id) : null;
 
         string? Get(int s, string key) => scopes[s] is { } d && d.TryGetValue(key, out var v) ? v : null;
+        string? GetData(string key) => dataScope != null && dataScope.TryGetValue(key, out var v) ? v : null;
+        string GetDataJson() => dataScope == null ? "{}" : JsonSerializer.Serialize(dataScope);
+        void SetNextRequest(string? name)
+        {
+            report.HasNextRequest = true;
+            report.NextRequest = name;
+        }
         bool Set(int s, string key, string value)
         {
             if (scopes[s] is not { } d) return false;   // no environment selected: dropped, the prelude warns
@@ -105,10 +118,12 @@ public static class ScriptRunner
             if (report.Console.Count < ConsoleLimit) report.Console.Add(new(level, text));
             else if (report.Console.Count == ConsoleLimit) report.Console.Add(new("warn", $"Console output stopped after {ConsoleLimit:N0} lines."));
         }
-        // Environment, then collection, then globals, as for {{variables}} in the request (ADR 0024).
+        // Iteration data, then environment, then collection, then globals, as for {{variables}} in the request (ADR 0024).
         EnvironmentSet CurrentEnv() => new()
         {
-            Vars = new(scopes.Where(d => d != null).SelectMany(d => d!).Select(kv => new Variable { Key = kv.Key, Value = kv.Value })),
+            Vars = new((dataScope ?? Enumerable.Empty<KeyValuePair<string, string>>())
+                .Concat(scopes.Where(d => d != null).SelectMany(d => d!))
+                .Select(kv => new Variable { Key = kv.Key, Value = kv.Value })),
         };
         string ReplaceIn(string text) => VariableResolver.Resolve(text, CurrentEnv());
 
@@ -183,11 +198,12 @@ public static class ScriptRunner
             var bridge = engine.Invoke(engine.Evaluate(Prelude, "ghostman"),
                 chaiExpect, chaiUse, (Action<int>)SetLastLine, (Action)OnResponseTo,
                 (Func<int, string, string?>)Get, (Func<int, string, string, bool>)Set, (Action<int, string>)Unset,
+                (Func<string, string?>)GetData, (Func<string>)GetDataJson, (Action<string?>)SetNextRequest,
                 (Action<string, string>)Log, (Action<string, bool, string?>)((n, ok, err) => report.Tests.Add(new(n, ok, err))),
                 (Func<string, string>)ReplaceIn, (Func<string, string?, string?, string?>)Request, (Func<string, string, string, string?>)Convert,
                 (Func<string, string, string?, string>)Hash, (Func<string, int>)EnqueueSendRequest, req != null,
                 r != null, r?.Status ?? 0, r?.Reason ?? "", r?.ElapsedMs ?? 0, r?.Headers ?? "", r?.Body ?? "",
-                input.EventName, input.RequestName);
+                input.EventName, input.RequestName, input.Iteration, input.IterationCount);
             var deliver = bridge.Get("deliver");
             engine.Execute(script, Source);
 
@@ -391,7 +407,7 @@ public static class ScriptRunner
     /// of being silently undefined (ADR 0035, point 6, amended by ADR 0047).
     /// </summary>
     const string Prelude = """
-        (function (chaiExpect, chaiUse, setLastLine, onResponseTo, get, set, unset, log, test, replaceIn, request, convert, hash, enqueueSendRequest, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName) {
+        (function (chaiExpect, chaiUse, setLastLine, onResponseTo, get, set, unset, getData, getDataJson, setNextRequest, log, test, replaceIn, request, convert, hash, enqueueSendRequest, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName, iteration, iterationCount) {
           'use strict';
           var g = globalThis;
           function show(v) {
@@ -546,23 +562,37 @@ public static class ScriptRunner
             if (typeof cb === 'function') pendingCallbacks[id] = cb;
           }
           // gm is Ghostman's name; pm is the same object, so Postman scripts run unchanged (ADR 0035, point 6).
+          var iterationData = unsupported('gm.iterationData.', {
+            get: function (k) { var v = getData(String(k)); return v === null ? undefined : v; },
+            has: function (k) { return getData(String(k)) !== null; },
+            toObject: function () { return JSON.parse(getDataJson()); }
+          });
+          var execution = unsupported('gm.execution.', {
+            setNextRequest: function (name) {
+              if (name === null || name === undefined) setNextRequest(null);
+              else setNextRequest(String(name));
+            }
+          });
           g.pm = g.gm = unsupported('gm.', {
             environment: environment, collectionVariables: collectionVariables, globals: globals,
+            iterationData: iterationData,
+            execution: execution,
             variables: {
               get: function (k) {
-                var v = environment.get(k);
+                var v = iterationData.get(k);
+                if (v === undefined) v = environment.get(k);
                 if (v === undefined) v = collectionVariables.get(k);
                 if (v === undefined) v = globals.get(k);
                 return v;
               },
-              has: function (k) { return environment.has(k) || collectionVariables.has(k) || globals.has(k); },
+              has: function (k) { return iterationData.has(k) || environment.has(k) || collectionVariables.has(k) || globals.has(k); },
               replaceIn: function (s) { return replaceIn(String(s)); }
             },
             request: requestApi,
             response: response,
             sendRequest: sendRequest,
             expect: wrapExpect,
-            info: { eventName: eventName, requestName: requestName },
+            info: { eventName: eventName, requestName: requestName, iteration: iteration, iterationCount: iterationCount },
             test: function (name, fn) {
               try { if (typeof fn === 'function') fn(); test(String(name), true, null); }
               catch (e) { test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }

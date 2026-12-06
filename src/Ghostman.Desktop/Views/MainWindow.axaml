@@ -1089,6 +1089,9 @@
             <Panel IsVisible="{Binding Tabs.Selected.IsParentSettings}">
                 <views:ParentSettingsView Name="ParentSettingsTabView" DataContext="{Binding Tabs.Selected.ParentSettings}"/>
             </Panel>
+            <Panel IsVisible="{Binding Tabs.Selected.IsRunner}">
+                <views:CollectionRunnerView Name="RunnerTabView" DataContext="{Binding Tabs.Selected.Runner}"/>
+            </Panel>
             </Panel>
         </DockPanel>
     </Grid>

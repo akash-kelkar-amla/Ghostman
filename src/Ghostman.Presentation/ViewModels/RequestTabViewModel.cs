@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, ParentSettings }
+public enum TabKind { Request, Environments, Settings, ParentSettings, Runner }
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -19,10 +19,12 @@ public partial class RequestTabViewModel : ObservableObject
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Action<RequestTabViewModel> close,
-        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null)
+        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
+        CollectionRunnerViewModel? runner = null)
     {
         Kind = kind;
         ParentSettings = parentSettings;
+        Runner = runner;
         if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
         Editor = new();
         if (request != null) Editor.Load(request);
@@ -49,10 +51,12 @@ public partial class RequestTabViewModel : ObservableObject
 
     public TabKind Kind { get; }
     public ParentSettingsViewModel? ParentSettings { get; }
+    public CollectionRunnerViewModel? Runner { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
     public bool IsParentSettings => Kind == TabKind.ParentSettings;
+    public bool IsRunner => Kind == TabKind.Runner;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -112,6 +116,7 @@ public partial class RequestTabViewModel : ObservableObject
             ParentSettings.PropertyChanged -= OnParentSettingsPropertyChanged;
             ParentSettings.Unhook();
         }
+        Runner?.Unhook();
     }
 
     /// <summary>
@@ -192,6 +197,7 @@ public partial class RequestTabViewModel : ObservableObject
         TabKind.Environments => "Environments",
         TabKind.Settings => "Settings",
         TabKind.ParentSettings => ParentSettings?.Name ?? "Folder",
+        TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 

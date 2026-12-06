@@ -67,6 +67,21 @@ public partial class MainWindow : Window
         Resized += (_, _) => RememberNormalBounds();
 
         vm.ShowSaveError = message => _ = MessageDialog.Show(this, message);
+        vm.AskDataFilePathAsync = async () =>
+        {
+            if (!StorageProvider.CanOpen) return null;
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Select iteration data file",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Data files (CSV, JSON)") { Patterns = ["*.csv", "*.json"] },
+                    FilePickerFileTypes.All,
+                ],
+            });
+            return files.FirstOrDefault()?.TryGetLocalPath();
+        };
         vm.Updates.OpenUrl = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         Opened += async (_, _) =>
         {
@@ -479,9 +494,10 @@ public partial class MainWindow : Window
             }
         };
 
+        bool rightClickSelecting = false;
         CollectionsTree.SelectionChanged += (_, _) =>
         {
-            vm.Collections.OnSelectionChanged(CollectionsTree.SelectedItem);
+            vm.Collections.OnSelectionChanged(CollectionsTree.SelectedItem, openTab: !rightClickSelecting);
         };
 
         CollectionsTree.AddHandler(InputElement.PointerPressedEvent, (s, e) =>
@@ -491,8 +507,18 @@ public partial class MainWindow : Window
                 var item = TreeDragDrop.FindItem(e.Source as Visual);
                 if (item?.DataContext != null)
                 {
-                    CollectionsTree.SelectedItem = item.DataContext;
-                    vm.Collections.OnSelectionChanged(item.DataContext);
+                    rightClickSelecting = true;
+                    try
+                    {
+                        if (ReferenceEquals(CollectionsTree.SelectedItem, item.DataContext))
+                            vm.Collections.OnSelectionChanged(item.DataContext, openTab: false);
+                        else
+                            CollectionsTree.SelectedItem = item.DataContext;
+                    }
+                    finally
+                    {
+                        rightClickSelecting = false;
+                    }
                 }
             }
         }, RoutingStrategies.Tunnel);
@@ -864,6 +890,8 @@ public partial class MainWindow : Window
                 {
                     Items =
                     {
+                        Item("Run...", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
+                        new Separator(),
                         Item("New folder...", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
                         Item("Rename...", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
@@ -880,6 +908,8 @@ public partial class MainWindow : Window
                 {
                     Items =
                     {
+                        Item("Run...", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
+                        new Separator(),
                         Item("New folder...", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
                         Item("Rename...", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = folder; vm.Collections.DuplicateCommand.Execute(null); }),

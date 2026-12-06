@@ -93,6 +93,20 @@ public partial class TabsViewModel : ObservableObject
             Close(tab, force: true);
     }
 
+    /// <summary>Opens a Collection Runner tab for <paramref name="target"/>, or selects it if already open.</summary>
+    public RequestTabViewModel OpenRunner(IRequestParent target, Func<CollectionRunnerViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Runner && t.Runner?.Target == target);
+        if (existing != null)
+        {
+            existing.Runner?.RefreshRequests();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, Close, kind: TabKind.Runner, runner: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
     RequestTabViewModel AddSpecial(TabKind kind)
     {
         var tab = new RequestTabViewModel(send, Close, kind: kind);
