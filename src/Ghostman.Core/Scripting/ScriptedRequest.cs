@@ -63,14 +63,17 @@ public static class ScriptedRequest
         // gm.request changes this copy, never the tab's or the saved request (point 5).
         if (ReferenceEquals(sent, request) && pres.Count + posts.Count > 0) sent = request.Clone();
 
-        var pre = await RunAllAsync(pres, () => new("prerequest", sent.Name, null, sent), scopes, ct);
+        Task<ResponseResult> SendFromScript(RequestDef r, EnvironmentSet? env, CancellationToken token) =>
+            executor.ExecuteAsync(r, env, settings, token);
+
+        var pre = await RunAllAsync(pres, () => new("prerequest", sent.Name, null, sent), scopes, SendFromScript, ct);
         if (pre?.Error != null)   // like Postman: nothing leaves the machine (point 8)
             return new(new(0, "", 0, 0, "", "", ct.IsCancellationRequested
                 ? "Request cancelled."
                 : $"The pre-request script failed, so the request was not sent: {pre.Error}"), pre, null);
 
         var response = await executor.ExecuteAsync(sent, scopes.Merge(), settings, ct);
-        var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent), scopes, ct) : null;
+        var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent), scopes, SendFromScript, ct) : null;
         return new(response, pre, post);
     }
 
@@ -82,13 +85,14 @@ public static class ScriptedRequest
 
     // One report for the phase (null when nothing ran). Each script sees the variables as the one before left them;
     // an error stops the scripts after it and names the parent the script lives in.
-    static async Task<ScriptReport?> RunAllAsync(List<(string Script, string? Where)> scripts, Func<ScriptInput> input, ScriptScopes scopes, CancellationToken ct)
+    static async Task<ScriptReport?> RunAllAsync(List<(string Script, string? Where)> scripts, Func<ScriptInput> input, ScriptScopes scopes,
+        Func<RequestDef, EnvironmentSet?, CancellationToken, Task<ResponseResult>> sendRequest, CancellationToken ct)
     {
         if (scripts.Count == 0) return null;
         var all = new ScriptReport();
         foreach (var (script, where) in scripts)
         {
-            var report = await RunAsync(script, input(), scopes, ct);
+            var report = await RunAsync(script, input(), scopes, sendRequest, ct);
             all.Tests.AddRange(report.Tests);
             all.Console.AddRange(report.Console);
             all.Writes.AddRange(report.Writes);
@@ -101,10 +105,11 @@ public static class ScriptedRequest
 
     // The snapshot and the writes happen on the caller's thread (the UI thread in the app), so the model never changes
     // while the script runs; the script itself runs on the thread pool so a slow one cannot freeze the window.
-    static async Task<ScriptReport> RunAsync(string script, ScriptInput input, ScriptScopes scopes, CancellationToken ct)
+    static async Task<ScriptReport> RunAsync(string script, ScriptInput input, ScriptScopes scopes,
+        Func<RequestDef, EnvironmentSet?, CancellationToken, Task<ResponseResult>> sendRequest, CancellationToken ct)
     {
         var snapshot = scopes.Snapshot();
-        var report = await Task.Run(() => ScriptRunner.Run(script, input, snapshot, ct));
+        var report = await Task.Run(() => ScriptRunner.RunAsync(script, input, snapshot, sendRequest, ct), ct);
         scopes.Apply(report.Writes);
         return report;
     }

@@ -26,7 +26,7 @@ public class ScriptCompletionTests
         var result = At("gm.|");
 
         Assert.Equal(3, result!.Start);
-        Assert.Equal(["environment", "collectionVariables", "globals", "variables", "request", "response", "info", "test", "expect"], result.Items.Select(i => i.Text));
+        Assert.Equal(["environment", "collectionVariables", "globals", "variables", "request", "response", "sendRequest", "info", "test", "expect"], result.Items.Select(i => i.Text));
     }
 
     [Theory]

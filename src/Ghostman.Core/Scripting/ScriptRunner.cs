@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -64,6 +65,7 @@ public static class ScriptRunner
     public const long MemoryLimitBytes = 64_000_000;
     public const int DepthLimit = 256;
     public const int ConsoleLimit = 1000;
+    public const int MaxSendRequests = 50;
 
     /// <summary>Chai 5.3.3 module AST prepared once per process (ADR 0047).</summary>
     private static readonly Lazy<Prepared<Acornima.Ast.Module>> PreparedChai = new(() =>
@@ -74,7 +76,12 @@ public static class ScriptRunner
         return Engine.PrepareModule(reader.ReadToEnd(), "chai.js");
     });
 
-    public static ScriptReport Run(string script, ScriptInput input, VariableSnapshot variables, CancellationToken ct = default)
+    public static ScriptReport Run(string script, ScriptInput input, VariableSnapshot variables, CancellationToken ct = default) =>
+        RunAsync(script, input, variables, sendRequest: null, ct).GetAwaiter().GetResult();
+
+    public static async Task<ScriptReport> RunAsync(string script, ScriptInput input, VariableSnapshot variables,
+        Func<RequestDef, EnvironmentSet?, CancellationToken, Task<ResponseResult>>? sendRequest = null,
+        CancellationToken ct = default)
     {
         var report = new ScriptReport();
         Dictionary<string, string>?[] scopes = [variables.Environment is { } e ? new(e) : null, variables.Collection is { } c ? new(c) : null, new(variables.Globals)];
@@ -99,10 +106,11 @@ public static class ScriptRunner
             else if (report.Console.Count == ConsoleLimit) report.Console.Add(new("warn", $"Console output stopped after {ConsoleLimit:N0} lines."));
         }
         // Environment, then collection, then globals, as for {{variables}} in the request (ADR 0024).
-        string ReplaceIn(string text) => VariableResolver.Resolve(text, new EnvironmentSet
+        EnvironmentSet CurrentEnv() => new()
         {
             Vars = new(scopes.Where(d => d != null).SelectMany(d => d!).Select(kv => new Variable { Key = kv.Key, Value = kv.Value })),
-        });
+        };
+        string ReplaceIn(string text) => VariableResolver.Resolve(text, CurrentEnv());
 
         var req = input.Request;
         // gm.request (point 6): url, method, the raw body and the headers of the copy being sent. A null value reads.
@@ -142,6 +150,21 @@ public static class ScriptRunner
                 lastLine = responseLines[responseIndex++];
         }
 
+        var pending = new Dictionary<int, Task<ResponseResult>>();
+        var nextRequestId = 0;
+        var totalRequests = 0;
+        int EnqueueSendRequest(string specJson)
+        {
+            if (sendRequest == null) return -1;
+            if (totalRequests >= MaxSendRequests) return -2;
+            totalRequests++;
+            var id = nextRequestId++;
+            var def = ParseSendRequest(specJson);
+            var envSnapshot = CurrentEnv();
+            pending[id] = sendRequest(def, envSnapshot, ct);
+            return id;
+        }
+
         Engine? engine = null;
         try
         {
@@ -157,15 +180,27 @@ public static class ScriptRunner
             var chaiUse = chai.Get("use");
 
             var r = input.Response;
-            engine.Invoke(engine.Evaluate(Prelude, "ghostman"),
+            var bridge = engine.Invoke(engine.Evaluate(Prelude, "ghostman"),
                 chaiExpect, chaiUse, (Action<int>)SetLastLine, (Action)OnResponseTo,
                 (Func<int, string, string?>)Get, (Func<int, string, string, bool>)Set, (Action<int, string>)Unset,
                 (Action<string, string>)Log, (Action<string, bool, string?>)((n, ok, err) => report.Tests.Add(new(n, ok, err))),
                 (Func<string, string>)ReplaceIn, (Func<string, string?, string?, string?>)Request, (Func<string, string, string, string?>)Convert,
-                (Func<string, string, string?, string>)Hash, req != null,
+                (Func<string, string, string?, string>)Hash, (Func<string, int>)EnqueueSendRequest, req != null,
                 r != null, r?.Status ?? 0, r?.Reason ?? "", r?.ElapsedMs ?? 0, r?.Headers ?? "", r?.Body ?? "",
                 input.EventName, input.RequestName);
+            var deliver = bridge.Get("deliver");
             engine.Execute(script, Source);
+
+            while (pending.Count > 0)
+            {
+                var completed = await Task.WhenAny(pending.Values).WaitAsync(ct);
+                var completedId = pending.First(kv => ReferenceEquals(kv.Value, completed)).Key;
+                pending.Remove(completedId);
+                var res = await completed;
+                ct.ThrowIfCancellationRequested();
+                var hasRes = res.Error == null && res.IsHttpResponse;
+                engine.Invoke(deliver, completedId, res.Error, hasRes, res.Status, res.Reason, res.ElapsedMs, res.Headers, res.Body);
+            }
         }
         catch (JavaScriptException j)
         {
@@ -176,9 +211,126 @@ public static class ScriptRunner
         catch (MemoryLimitExceededException) { report.Error = $"Script stopped: it used more than {MemoryLimitBytes / 1_000_000} MB."; }
         catch (RecursionDepthOverflowException) { report.Error = $"Script stopped: calls nested deeper than {DepthLimit}."; }
         catch (ExecutionCanceledException) { report.Error = "Script cancelled."; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { report.Error = "Script cancelled."; }
         catch (Exception x) { report.Error = x.Message; }   // the sandbox boundary: nothing a script does may end the app
         return report;
     }
+
+    /// <summary>Parses a JSON request specification from <c>gm.sendRequest</c> into a <see cref="RequestDef"/>.</summary>
+    static RequestDef ParseSendRequest(string specJson)
+    {
+        using var doc = JsonDocument.Parse(specJson);
+        var root = doc.RootElement;
+        var def = new RequestDef { Auth = new() { Type = AuthType.None } };
+
+        if (root.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(m.GetString()))
+            def.Method = m.GetString()!.Trim().ToUpperInvariant();
+
+        if (root.TryGetProperty("url", out var u))
+        {
+            if (u.ValueKind == JsonValueKind.String)
+            {
+                def.Url = u.GetString() ?? "";
+            }
+            else if (u.ValueKind == JsonValueKind.Object)
+            {
+                if (u.TryGetProperty("raw", out var raw) && raw.ValueKind == JsonValueKind.String)
+                    def.Url = raw.GetString() ?? "";
+                if (u.TryGetProperty("query", out var q) && q.ValueKind == JsonValueKind.Array)
+                    ReadKeyValues(q, def.Params);
+            }
+        }
+
+        if (root.TryGetProperty("header", out var hdr) || root.TryGetProperty("headers", out hdr))
+            ReadKeyValues(hdr, def.Headers);
+
+        if (root.TryGetProperty("body", out var body))
+        {
+            if (body.ValueKind == JsonValueKind.String)
+            {
+                def.BodyType = BodyType.Raw;
+                def.Body = body.GetString() ?? "";
+            }
+            else if (body.ValueKind == JsonValueKind.Object)
+            {
+                var mode = body.TryGetProperty("mode", out var modeEl) && modeEl.ValueKind == JsonValueKind.String
+                    ? modeEl.GetString()?.ToLowerInvariant()
+                    : null;
+                mode ??= body.TryGetProperty("raw", out _) ? "raw"
+                    : body.TryGetProperty("urlencoded", out _) ? "urlencoded"
+                    : body.TryGetProperty("formdata", out _) ? "formdata"
+                    : body.TryGetProperty("graphql", out _) ? "graphql"
+                    : null;
+
+                switch (mode)
+                {
+                    case "raw":
+                        def.BodyType = BodyType.Raw;
+                        def.Body = body.TryGetProperty("raw", out var rawBody) ? JsonText(rawBody) : "";
+                        if (body.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Object
+                            && opts.TryGetProperty("raw", out var rawOpts) && rawOpts.ValueKind == JsonValueKind.Object
+                            && rawOpts.TryGetProperty("language", out var lang) && lang.ValueKind == JsonValueKind.String)
+                        {
+                            def.RawLanguage = RawLanguages.FromPostman(lang.GetString()!);
+                        }
+                        break;
+                    case "urlencoded":
+                        def.BodyType = BodyType.UrlEncoded;
+                        if (body.TryGetProperty("urlencoded", out var ue)) ReadKeyValues(ue, def.UrlEncodedFields);
+                        break;
+                    case "formdata":
+                        def.BodyType = BodyType.FormData;
+                        if (body.TryGetProperty("formdata", out var fd))
+                        {
+                            var pairs = new List<KeyValue>();
+                            ReadKeyValues(fd, pairs);
+                            foreach (var kv in pairs)
+                                def.FormDataFields.Add(new FormField { Key = kv.Key, Value = kv.Value, Enabled = kv.Enabled });
+                        }
+                        break;
+                    case "graphql":
+                        def.BodyType = BodyType.GraphQL;
+                        if (body.TryGetProperty("graphql", out var gql) && gql.ValueKind == JsonValueKind.Object)
+                        {
+                            if (gql.TryGetProperty("query", out var qEl)) def.GraphQLQuery = JsonText(qEl);
+                            if (gql.TryGetProperty("variables", out var vEl)) def.GraphQLVariables = vEl.ValueKind == JsonValueKind.String ? vEl.GetString() : vEl.GetRawText();
+                        }
+                        break;
+                }
+            }
+        }
+
+        return def;
+    }
+
+    static void ReadKeyValues(JsonElement el, IList<KeyValue> target)
+    {
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in el.EnumerateObject())
+                if (!string.IsNullOrEmpty(prop.Name))
+                    target.Add(new KeyValue { Key = prop.Name, Value = JsonText(prop.Value) });
+        }
+        else if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in el.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                var key = item.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+                if (string.IsNullOrEmpty(key)) continue;
+                var disabled = item.TryGetProperty("disabled", out var d) && d.ValueKind == JsonValueKind.True;
+                var val = item.TryGetProperty("value", out var v) ? JsonText(v) : "";
+                target.Add(new KeyValue { Key = key, Value = val, Enabled = !disabled });
+            }
+        }
+    }
+
+    static string JsonText(JsonElement el) => el.ValueKind switch
+    {
+        JsonValueKind.String => el.GetString() ?? "",
+        JsonValueKind.Null or JsonValueKind.Undefined => "",
+        _ => el.GetRawText(),
+    };
 
     const string Source = "script";
 
@@ -239,7 +391,7 @@ public static class ScriptRunner
     /// of being silently undefined (ADR 0035, point 6, amended by ADR 0047).
     /// </summary>
     const string Prelude = """
-        (function (chaiExpect, chaiUse, setLastLine, onResponseTo, get, set, unset, log, test, replaceIn, request, convert, hash, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName) {
+        (function (chaiExpect, chaiUse, setLastLine, onResponseTo, get, set, unset, log, test, replaceIn, request, convert, hash, enqueueSendRequest, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName) {
           'use strict';
           var g = globalThis;
           function show(v) {
@@ -361,22 +513,38 @@ public static class ScriptRunner
               get raw() { var v = request('body', null, null); return v === null ? undefined : v; }, set raw(v) { request('body', null, value(v)); }
             })
           });
-          var response = !hasResponse ? undefined : {
-            _isResponse: true,
-            code: code, status: reason, responseTime: time,
-            headers: { get: function (n) {
-              n = String(n).toLowerCase();
-              var lines = headers.split('\n');
-              for (var i = 0; i < lines.length; i++) {
-                var c = lines[i].indexOf(':');
-                if (c > 0 && lines[i].slice(0, c).trim().toLowerCase() === n) return lines[i].slice(c + 1).trim();
-              }
-              return undefined;
-            } },
-            text: function () { return body; },
-            json: function () { return JSON.parse(body); },
-            get to() { onResponseTo(); return chaiExpect(response).to; }
-          };
+          function makeResponse(c, s, t, h, b) {
+            var res = {
+              _isResponse: true,
+              code: c, status: s, responseTime: t,
+              headers: { get: function (n) {
+                n = String(n).toLowerCase();
+                var lines = h.split('\n');
+                for (var i = 0; i < lines.length; i++) {
+                  var idx = lines[i].indexOf(':');
+                  if (idx > 0 && lines[i].slice(0, idx).trim().toLowerCase() === n) return lines[i].slice(idx + 1).trim();
+                }
+                return undefined;
+              } },
+              text: function () { return b; },
+              json: function () { return JSON.parse(b); },
+              get to() { onResponseTo(); markLine(); return chaiExpect(res).to; }
+            };
+            return res;
+          }
+          var response = !hasResponse ? undefined : makeResponse(code, reason, time, headers, body);
+          var pendingCallbacks = Object.create(null);
+          function sendRequest(req, cb) {
+            if (cb !== undefined && typeof cb !== 'function') throw new TypeError('gm.sendRequest: callback must be a function.');
+            var spec;
+            if (typeof req === 'string') spec = { url: req };
+            else if (req && typeof req === 'object') spec = req;
+            else throw new TypeError('gm.sendRequest: request must be a URL string or an object.');
+            var id = enqueueSendRequest(JSON.stringify(spec));
+            if (id === -1) throw new Error('gm.sendRequest is not available in this context.');
+            if (id === -2) throw new Error('Script stopped: too many gm.sendRequest calls.');
+            if (typeof cb === 'function') pendingCallbacks[id] = cb;
+          }
           // gm is Ghostman's name; pm is the same object, so Postman scripts run unchanged (ADR 0035, point 6).
           g.pm = g.gm = unsupported('gm.', {
             environment: environment, collectionVariables: collectionVariables, globals: globals,
@@ -392,6 +560,7 @@ public static class ScriptRunner
             },
             request: requestApi,
             response: response,
+            sendRequest: sendRequest,
             expect: wrapExpect,
             info: { eventName: eventName, requestName: requestName },
             test: function (name, fn) {
@@ -435,6 +604,16 @@ public static class ScriptRunner
           ['require', 'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval'].forEach(function (n) {
             g[n] = function () { throw new Error(n + ' is not supported by Ghostman yet.'); };
           });
+          return {
+            deliver: function (id, errMsg, hasRes, c, s, t, h, b) {
+              var cb = pendingCallbacks[id];
+              delete pendingCallbacks[id];
+              if (!cb) return;
+              var err = errMsg !== null ? new Error(errMsg) : null;
+              var res = hasRes ? makeResponse(c, s, t, h, b) : undefined;
+              cb(err, res);
+            }
+          };
         })
         """;
 }
