@@ -14,9 +14,8 @@ namespace Ghostman.Server;
 /// collection's row, so pushes to one collection are serialised across any number of server processes while other
 /// collections push in parallel. The schema is created and upgraded at construction from the embedded migrations.
 /// </summary>
-public sealed class PgSharedStore : ISharedStore
+public sealed class PgSharedStore : ISharedStore, IDisposable
 {
-    static readonly JsonSerializerOptions jsonOptions = new() { PropertyNameCaseInsensitive = true };
     readonly NpgsqlDataSource db;
     readonly StoreLimits caps;
 
@@ -26,6 +25,8 @@ public sealed class PgSharedStore : ISharedStore
         caps = limits ?? StoreLimits.Default;
         Migrate();
     }
+
+    public void Dispose() => db.Dispose();
 
     public bool CheckHealth()
     {
@@ -45,14 +46,14 @@ public sealed class PgSharedStore : ISharedStore
 
     public string Create(User user, string name)
     {
-        SharedStore.CheckName(name);
+        StoreRules.CheckName(name);
         return Tx((c, tx) =>
         {
             var id = Guid.NewGuid();
             var uid = UserId(c, tx, user);
             Exec(c, tx, "insert into scopes (id, name) values (@id, @name)", ("id", id), ("name", name.Trim()));
             Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
-                ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
+                ("id", id), ("email", StoreRules.Norm(user.Email)), ("uid", uid));
             Audit(c, tx, uid, id, "create", new { name = name.Trim() });
             return Key(id);
         });
@@ -73,7 +74,7 @@ public sealed class PgSharedStore : ISharedStore
         var id = Guid.NewGuid();
         Exec(c, tx, "insert into scopes (id, kind, name, revision, bytes) values (@id, 'personal', 'Personal Workspace', 0, 0)", ("id", id));
         Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
-            ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
+            ("id", id), ("email", StoreRules.Norm(user.Email)), ("uid", uid));
         Audit(c, tx, uid, id, "create_personal_scope", new { name = "Personal Workspace" });
         return new ScopeInfo(Key(id), "Personal Workspace", 0);
     });
@@ -87,8 +88,8 @@ public sealed class PgSharedStore : ISharedStore
 
     public void Invite(User user, string id, string email)
     {
-        email = SharedStore.Norm(email);
-        SharedStore.CheckInvite(email);
+        email = StoreRules.Norm(email);
+        StoreRules.CheckInvite(email);
         Tx((c, tx) =>
         {
             var (scope, me) = Get(c, tx, user, id, owner: true);
@@ -116,7 +117,7 @@ public sealed class PgSharedStore : ISharedStore
                               where b.scope_id = m.scope_id and u.issuer = @issuer and u.subject = @subject)
             order by s.created_at
             """, r => new Invitation(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)),
-            [.. Who(user), ("email", SharedStore.Norm(user.Email))]));
+            [.. Who(user), ("email", StoreRules.Norm(user.Email))]));
     }
 
     public void Accept(User user, string id) => Tx((c, tx) =>
@@ -126,19 +127,19 @@ public sealed class PgSharedStore : ISharedStore
         if (scope == null || !user.EmailVerified) throw new AccessDeniedException("No such invite.");
         var uid = UserId(c, tx, user);
         if (Exec(c, tx, "update members set user_id = @uid where scope_id = @id and email = @email and user_id is null",
-                ("uid", uid), ("id", scope.Value), ("email", SharedStore.Norm(user.Email))) == 0)
+                ("uid", uid), ("id", scope.Value), ("email", StoreRules.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
-        Audit(c, tx, uid, scope.Value, "accept", new { email = SharedStore.Norm(user.Email) });
+        Audit(c, tx, uid, scope.Value, "accept", new { email = StoreRules.Norm(user.Email) });
     });
 
     public void Decline(User user, string id) => Tx((c, tx) =>
     {
         if (Parse(id) is not { } scope || !user.EmailVerified ||
             Exec(c, tx, "delete from members where scope_id = @id and email = @email and user_id is null",
-                ("id", scope), ("email", SharedStore.Norm(user.Email))) == 0)
+                ("id", scope), ("email", StoreRules.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
         var uid = UserId(c, tx, user);
-        Audit(c, tx, uid, scope, "decline", new { email = SharedStore.Norm(user.Email) });
+        Audit(c, tx, uid, scope, "decline", new { email = StoreRules.Norm(user.Email) });
     });
 
     public void RemoveMember(User user, string id, string? email) => Tx((c, tx) =>
@@ -146,7 +147,7 @@ public sealed class PgSharedStore : ISharedStore
         var (scope, me) = Get(c, tx, user, id);
         var target = email == null ? me
             : Rows(c, tx, "select email, role from members where scope_id = @id and email = @email",
-                r => new Seat(r.GetString(0), r.GetString(1)), ("id", scope), ("email", SharedStore.Norm(email))).FirstOrDefault();
+                r => new Seat(r.GetString(0), r.GetString(1)), ("id", scope), ("email", StoreRules.Norm(email))).FirstOrDefault();
         if (target?.Email != me.Email && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that."); // anyone may leave
         if (target == null) return;
         if (target.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
@@ -177,7 +178,7 @@ public sealed class PgSharedStore : ISharedStore
             }
         }
 
-        if (since > 0 && since < compactedRevision)
+        if (StoreRules.ShouldFullResync(since, compactedRevision))
             return new ChangeSet(revision, [], FullResyncRequired: true);
 
         return new ChangeSet(revision, Items(c, tx, "scope_id = @id and revision > @since order by revision", ("id", scope), ("since", since)));
@@ -193,7 +194,7 @@ public sealed class PgSharedStore : ISharedStore
     {
         var (scope, me) = Get(c, tx, user, id);
         if (key != null && FindReceipt(c, tx, scope, key) is { } already) return already;
-        SharedStore.Check(changes, caps);
+        StoreRules.Check(changes, caps);
 
         // The row lock serialises pushes to this collection: revisions stay strict and no change is lost (ADR 0046, point 4).
         long revision = 0, before = 0;
@@ -202,52 +203,45 @@ public sealed class PgSharedStore : ISharedStore
         using (var r = Cmd(c, tx, "select revision, bytes, name, kind from scopes where id = @id for update", ("id", scope)).ExecuteReader())
             if (r.Read()) (revision, before, name, scopeKind) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3));
 
-        if (scopeKind != "personal" && changes.Any(ch => ch.Environment != null || ch.Globals != null))
-            throw new InvalidInputException("Environments and globals can only be synced to a personal workspace.");
+        StoreRules.ValidateScopeItems(scopeKind, changes);
 
         if (key != null && FindReceipt(c, tx, scope, key) is { } seen) return seen;
 
         var ids = changes.Select(ch => ch.Id).Distinct().ToArray();
         var current = Items(c, tx, "scope_id = @id and id = any(@ids)", ("id", scope), ("ids", ids)).ToDictionary(i => i.Id);
         var after = before;
-        var ok = new List<RemoteItem>();
-        var bad = new List<RemoteItem>();
-        foreach (var ch in changes)
+        var (ok, bad) = StoreRules.EvaluatePush(changes, me.Email, ref revision, itemId => current.GetValueOrDefault(itemId), (item, cur) =>
         {
-            var cur = current.GetValueOrDefault(ch.Id);
-            if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email, ch.Collection, ch.Environment, ch.Globals);
-            var size = SharedStore.Size(item);
-            after += size - (cur == null ? 0 : SharedStore.Size(cur));
+            var size = StoreRules.Size(item);
+            after += size - (cur == null ? 0 : StoreRules.Size(cur));
             Exec(c, tx, """
                 insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at)
                 values (@scope, @id, @kind, @revision, @body, @bytes, @by, now())
                 on conflict (scope_id, id) do update set kind = excluded.kind, revision = excluded.revision, body = excluded.body,
                     bytes = excluded.bytes, updated_by = excluded.updated_by, updated_at = excluded.updated_at
-                """, ("scope", scope), ("id", ch.Id), ("kind", Kind(item)), ("revision", revision), ("body", Body(item)),
+                """, ("scope", scope), ("id", item.Id), ("kind", StoreRules.Kind(item)), ("revision", item.Revision), ("body", StoreRules.Body(item)),
                 ("bytes", (int)size), ("by", me.Email));
-            current[ch.Id] = item;
-            ok.Add(item with { Request = null, Folder = null, Collection = null, Environment = null, Globals = null });
-        }
+            current[item.Id] = item;
+        });
         // Thrown before commit, so the transaction rolls back and nothing is applied.
-        if (after > caps.MaxCollectionBytes && after > before) throw SharedStore.CollectionFull(name, after, caps);
+        StoreRules.CheckCollectionCap(name, before, after, caps);
         if (after > before)
         {
             // ponytail: other collections are not locked, so concurrent pushes elsewhere can overshoot the store cap by one push each.
             var total = (long)Cmd(c, tx, "select coalesce(sum(bytes), 0)::bigint from scopes where id <> @id", ("id", scope)).ExecuteScalar()! + after;
-            if (total > caps.MaxStoreBytes) throw SharedStore.StoreFull(caps);
+            StoreRules.CheckStoreCap(total, before, after, caps);
         }
         if (ok.Count > 0)
         {
             Exec(c, tx, "update scopes set revision = @revision, bytes = @bytes where id = @id", ("revision", revision), ("bytes", after), ("id", scope));
-            if (key != null)
+            if (StoreRules.CreateReceipt(revision, ok, key) is { } receipt)
             {
-                var receiptJson = JsonSerializer.Serialize(new PushResult(revision, ok, []));
+                var receiptJson = JsonSerializer.Serialize(receipt);
                 Exec(c, tx, """
                     insert into push_receipts (scope_id, key, result, created_at)
                     values (@scope, @key, @result, now())
                     on conflict (scope_id, key) do update set result = excluded.result, created_at = excluded.created_at
-                    """, ("scope", scope), ("key", key), ("result", receiptJson));
+                    """, ("scope", scope), ("key", key!), ("result", receiptJson));
                 Exec(c, tx, "delete from push_receipts where scope_id = @scope and created_at < now() - interval '7 days'", ("scope", scope));
             }
             var uid = UserId(c, tx, user);
@@ -261,7 +255,7 @@ public sealed class PgSharedStore : ISharedStore
         var json = (string?)Cmd(c, tx,
             "select result::text from push_receipts where scope_id = @scope and key = @key and created_at >= now() - interval '7 days'",
             ("scope", scope), ("key", key)).ExecuteScalar();
-        return json == null ? null : JsonSerializer.Deserialize<PushResult>(json, jsonOptions);
+        return json == null ? null : JsonSerializer.Deserialize<PushResult>(json, StoreRules.JsonOptions);
     }
 
     // ---- membership ----
@@ -294,33 +288,14 @@ public sealed class PgSharedStore : ISharedStore
 
     // ---- items ----
 
-    static string Kind(RemoteItem i) =>
-        i.Request != null ? "request" :
-        i.Folder != null ? "folder" :
-        i.Collection != null ? "collection" :
-        i.Environment != null ? "environment" :
-        i.Globals != null ? "globals" : "deleted";
-
-    static string? Body(RemoteItem i) =>
-        i.Request != null ? JsonSerializer.Serialize(i.Request) :
-        i.Folder != null ? JsonSerializer.Serialize(i.Folder) :
-        i.Collection != null ? JsonSerializer.Serialize(i.Collection) :
-        i.Environment != null ? JsonSerializer.Serialize(i.Environment) :
-        i.Globals != null ? JsonSerializer.Serialize(i.Globals) : null;
-
     static List<RemoteItem> Items(NpgsqlConnection c, NpgsqlTransaction tx, string where, params (string, object?)[] args) =>
         Rows(c, tx, $"select id, revision, kind, body::text, updated_by from items where {where}", r =>
-        {
-            var body = r.IsDBNull(3) ? null : r.GetString(3);
-            var kind = r.GetString(2);
-            return new RemoteItem(r.GetString(0), r.GetInt64(1),
-                kind == "request" && body != null ? JsonSerializer.Deserialize<RequestDef>(body) : null,
-                kind == "folder" && body != null ? JsonSerializer.Deserialize<Folder>(body) : null,
-                r.IsDBNull(4) ? null : r.GetString(4),
-                kind == "collection" && body != null ? JsonSerializer.Deserialize<CollectionDef>(body, jsonOptions) : null,
-                kind == "environment" && body != null ? JsonSerializer.Deserialize<EnvironmentDef>(body, jsonOptions) : null,
-                kind == "globals" && body != null ? JsonSerializer.Deserialize<GlobalsDef>(body, jsonOptions) : null);
-        }, args);
+            StoreRules.DeserializeItem(
+                r.GetString(0),
+                r.GetInt64(1),
+                r.GetString(2),
+                r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4)), args);
 
     // ---- plumbing ----
 
@@ -585,7 +560,7 @@ public sealed class PgSharedStore : ISharedStore
             collections.Add(new AccountCollectionExport(Key(scopeId), name, folders, requests));
         }
 
-        return new AccountExport(SharedStore.Norm(user.Email), DateTime.UtcNow, collections);
+        return new AccountExport(StoreRules.Norm(user.Email), DateTime.UtcNow, collections);
     }, IsolationLevel.RepeatableRead);
 
     public void DeleteAccount(User user) => Tx((c, tx) =>
@@ -594,7 +569,7 @@ public sealed class PgSharedStore : ISharedStore
         if (uidObj == null)
         {
             Exec(c, tx, "delete from members where email = @email and user_id is null",
-                ("email", SharedStore.Norm(user.Email)));
+                ("email", StoreRules.Norm(user.Email)));
             return;
         }
 
@@ -640,7 +615,7 @@ public sealed class PgSharedStore : ISharedStore
         }
 
         Exec(c, tx, "delete from members where user_id = @uid or email = @email",
-            ("uid", uid), ("email", SharedStore.Norm(user.Email)));
+            ("uid", uid), ("email", StoreRules.Norm(user.Email)));
 
         Exec(c, tx, "delete from users where id = @uid", ("uid", uid));
 

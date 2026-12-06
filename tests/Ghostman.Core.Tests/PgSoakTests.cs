@@ -17,6 +17,7 @@ public class PgSoakTests : IDisposable
 {
     readonly string schema;
     readonly string connection;
+    readonly List<PgSharedStore> opened = new();
 
     static readonly User Admin = new(TestAuth.Issuer, "oid-admin", "admin@soak.test");
 
@@ -35,11 +36,16 @@ public class PgSoakTests : IDisposable
 
     public void Dispose()
     {
-        NpgsqlConnection.ClearAllPools();
+        foreach (var store in opened) store.Dispose();
         PgTestDb.Drop(schema);
     }
 
-    ISharedStore Open() => new PgSharedStore(connection);
+    ISharedStore Open()
+    {
+        var store = new PgSharedStore(connection);
+        opened.Add(store);
+        return store;
+    }
 
     static RequestDef Req(string id, string url = "http://soak.test") => new() { Id = id, Name = $"Req-{id}", Url = url };
     static ItemChange Put(string id, long baseRev, string url = "http://soak.test") => new(id, baseRev, Req(id, url));
