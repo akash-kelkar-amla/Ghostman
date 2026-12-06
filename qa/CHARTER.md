@@ -17,7 +17,7 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 
 ### 1. Request line and URL
 - Methods GET POST PUT PATCH DELETE HEAD OPTIONS; URL box with `{{variables}}`.
-- Verify: every method really goes out as that method (check the echo-server log); URL without scheme (Postman prepends `http://`), spaces/unicode/`#`/`?` and already-encoded `%20` in the URL (must not be double-encoded), trailing spaces, very long URL (8k), invalid URL and unreachable host give a readable error and never hang the UI, Enter in the URL box sends, query typed in the URL **and** rows in Params both reach the server (Postman keeps the two in sync; Ghostman keeps them separate - record how it behaves, including duplicates).
+- Verify: every method really goes out as that method (check the echo-server log); URL without scheme (Postman prepends `http://`), spaces/unicode/`#`/`?` and already-encoded `%20` in the URL (must not be double-encoded), trailing spaces, very long URL (8k), invalid URL and unreachable host give a readable error and never hang the UI, Enter in the URL box sends, editing `?a=1` in the URL updates the Params grid and vice versa (disabled rows stay in the grid and are omitted from the URL and sent request; descriptions are preserved).
 
 ### 2. Params and Headers grids
 - Rows with an On checkbox, add/remove rows, `{{variables}}` in keys and values.
