@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
 using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
@@ -11,8 +9,8 @@ using Ghostman.Core.Storage;
 namespace Ghostman.ViewModels;
 
 /// <summary>
-/// Sharing (ADR 0020): facade over <see cref="SyncCoordinator"/>, <see cref="SharingMembershipViewModel"/>,
-/// and <see cref="ConflictResolutionViewModel"/>.
+/// Sharing (ADR 0020): coordinates sync across <see cref="Sync"/>, <see cref="Membership"/>,
+/// and <see cref="ConflictResolution"/>.
 /// <paramref name="client"/> and <paramref name="signIn"/> are null when sharing is not configured.
 /// </summary>
 public partial class SharingViewModel : ObservableObject
@@ -53,8 +51,6 @@ public partial class SharingViewModel : ObservableObject
             Sync.Describe,
             target => ConflictResolution.RemoveForCollection(target),
             err => Status = err);
-
-        Membership.PropertyChanged += OnMembershipPropertyChanged;
     }
 
     public SharingViewModel(AppData data, ISharingClient? client, ISignIn? signIn, IAppDataStore store)
@@ -66,20 +62,7 @@ public partial class SharingViewModel : ObservableObject
 
     public AppData? Data => data;
     public IAppDataStore? Store => store;
-
-    public Func<Task<FirstSyncAction>>? AskFirstSyncAction
-    {
-        get => Sync.AskFirstSyncAction;
-        set => Sync.AskFirstSyncAction = value;
-    }
-
-    public Func<IReadOnlyList<TokenScanMatch>, Task<bool>>? AskTokenLeakWarning
-    {
-        get => Sync.AskTokenLeakWarning;
-        set => Sync.AskTokenLeakWarning = value;
-    }
-
-    public int CurrentBackoffSeconds => Sync.CurrentBackoffSeconds;
+    public bool IsConfigured => client != null;
 
     public const string FirstSyncQuestion = """
         Your account already has collections in the cloud, and this computer has collections of its own.
@@ -114,96 +97,11 @@ public partial class SharingViewModel : ObservableObject
             """;
     }
 
-    public string DialogMessage
-    {
-        get => Membership.DialogMessage;
-        set => Membership.DialogMessage = value;
-    }
-
-    public string NewInvite
-    {
-        get => Membership.NewInvite;
-        set => Membership.NewInvite = value;
-    }
-
-    public Collection? Target
-    {
-        get => Membership.Target;
-        set => Membership.Target = value;
-    }
-
-    public bool IsConfigured => client != null;
-    public bool IsSignedIn => Membership.IsSignedIn;
-    public bool ShowSignIn => Membership.ShowSignIn;
-    public string? Account => Membership.Account;
-    public bool IsOwner => Membership.IsOwner;
-    public bool CanLeave => Membership.CanLeave;
-    public bool HasLostAccess => Membership.HasLostAccess;
-
-    public ObservableCollection<ConflictItem> Conflicts => ConflictResolution.Conflicts;
-    public ObservableCollection<RecoverableVersion> RecoverableVersions => ConflictResolution.RecoverableVersions;
-    public ObservableCollection<Member> Members => Membership.Members;
-    public ObservableCollection<Invitation> Invitations => Membership.Invitations;
-
-    public Action<string> OpenUrl
-    {
-        get => Membership.OpenUrl;
-        set => Membership.OpenUrl = value;
-    }
-
-    public string TermsUrl
-    {
-        get => Membership.TermsUrl;
-        set => Membership.TermsUrl = value;
-    }
-
-    public string PrivacyUrl
-    {
-        get => Membership.PrivacyUrl;
-        set => Membership.PrivacyUrl = value;
-    }
-
-    public Func<Task<bool>>? SignedIn
-    {
-        get => Membership.SignedIn;
-        set => Membership.SignedIn = value;
-    }
-
-    public AsyncRelayCommand SignInCommand => Membership.SignInCommand;
-    public AsyncRelayCommand ShareCommand => Membership.ShareCommand;
-    public AsyncRelayCommand InviteCommand => Membership.InviteCommand;
-    public RelayCommand<object?> RemoveMemberCommand => Membership.RemoveMemberCommand;
-    public AsyncRelayCommand StopSharingCommand => Membership.StopSharingCommand;
-    public AsyncRelayCommand LeaveCommand => Membership.LeaveCommand;
-    public RelayCommand DisconnectCommand => Membership.DisconnectCommand;
-    public AsyncRelayCommand<object?> AcceptCommand => Membership.AcceptCommand;
-    public AsyncRelayCommand<object?> DeclineCommand => Membership.DeclineCommand;
-    public RelayCommand<object?> KeepMineCommand => ConflictResolution.KeepMineCommand;
-    public RelayCommand<object?> TakeTheirsCommand => ConflictResolution.TakeTheirsCommand;
-    public RelayCommand OpenTermsCommand => Membership.OpenTermsCommand;
-    public RelayCommand OpenPrivacyCommand => Membership.OpenPrivacyCommand;
-
-    /// <summary>Raised when the Share dialog should open for <see cref="Target"/>; the view shows it.</summary>
+    /// <summary>Raised when the Share dialog should open for <see cref="SharingMembershipViewModel.Target"/>; the view shows it.</summary>
     public event Action? DialogRequested;
 
     /// <summary>Raised after a sync with the requests whose server revision moved, so open tabs can refresh.</summary>
     public event Action<IReadOnlyList<RequestDef>>? RequestsUpdated;
-
-    void OnMembershipPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(SharingMembershipViewModel.DialogMessage)
-            or nameof(SharingMembershipViewModel.NewInvite)
-            or nameof(SharingMembershipViewModel.Target)
-            or nameof(SharingMembershipViewModel.IsSignedIn)
-            or nameof(SharingMembershipViewModel.ShowSignIn)
-            or nameof(SharingMembershipViewModel.Account)
-            or nameof(SharingMembershipViewModel.IsOwner)
-            or nameof(SharingMembershipViewModel.CanLeave)
-            or nameof(SharingMembershipViewModel.HasLostAccess))
-        {
-            OnPropertyChanged(e.PropertyName);
-        }
-    }
 
     /// <summary>Opens the Share dialog for a collection (called from its context menu).</summary>
     public void Open(Collection collection)
@@ -216,7 +114,7 @@ public partial class SharingViewModel : ObservableObject
     public async Task SyncAsync()
     {
         if (client == null || signIn == null || Sync.IsSyncing || Membership.IsMoving) return;
-        if (!IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
+        if (!Membership.IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
         Sync.IsSyncing = true;
         Status = "Syncing...";
         try
@@ -268,20 +166,17 @@ public partial class SharingViewModel : ObservableObject
     string SyncStatus()
     {
         var notes = new List<string>(tooLarge.Select(m => $"Not synced: {m}"));
-        if (Conflicts.Count > 0) notes.Add($"Conflict: {Conflicts.Count} conflict(s) to resolve.");
+        if (ConflictResolution.Conflicts.Count > 0) notes.Add($"Conflict: {ConflictResolution.Conflicts.Count} conflict(s) to resolve.");
         if (Membership.LostAccessCount > 0)
-            notes.Add($"No access to {Membership.LostAccessCount} shared collection(s) as {Account}. Sign in with the invited account, or open Share... and Disconnect.");
+            notes.Add($"No access to {Membership.LostAccessCount} shared collection(s) as {Membership.Account}. Sign in with the invited account, or open Share... and Disconnect.");
         return notes.Count > 0 ? string.Join(" ", notes) : $"Synced {DateTime.Now:t}.";
     }
 
     void UpdateStatusAfterResolve()
     {
-        Status = Conflicts.Count > 0 || Membership.LostAccessCount > 0 || tooLarge.Count > 0 ? SyncStatus() : Status;
+        Status = ConflictResolution.Conflicts.Count > 0 || Membership.LostAccessCount > 0 || tooLarge.Count > 0 ? SyncStatus() : Status;
     }
 
     /// <summary>Starts a sync without waiting for it (after a save).</summary>
     public void SyncSoon() { _ = SyncAsync(); } // SyncAsync handles its own errors
-
-    /// <summary>Restores a losing version saved during conflict resolution back into local state (ADR 0056).</summary>
-    public void RestoreVersion(RecoverableVersion version) => ConflictResolution.RestoreVersion(version);
 }

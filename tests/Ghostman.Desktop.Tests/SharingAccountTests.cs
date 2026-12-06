@@ -96,7 +96,7 @@ public class SharingAccountTests
         Assert.True(signIn.IsVisible);
         Assert.Equal("Sign in to sync shared collections.", vm.Sharing.Status);
 
-        await vm.Sharing.SignInCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.SignInCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
 
         Assert.False(signIn.IsVisible);
@@ -127,14 +127,14 @@ public class SharingAccountTests
         Assert.Equal("Shop", dialog.FindControl<TextBlock>("ShareTitle")!.Text);
         Assert.True(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
 
-        await vm.Sharing.ShareCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.ShareCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(["Shop"], server.Created);
         Assert.True(dialog.FindControl<StackPanel>("SharedPanel")!.IsVisible);
         Assert.False(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
 
         dialog.FindControl<TextBox>("InviteBox")!.Text = "bob@x.com";
-        await vm.Sharing.InviteCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.InviteCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(["me@x.com", "bob@x.com"], dialog.FindControl<ListBox>("MemberList")!.Items.Cast<Member>().Select(m => m.Email));
 
@@ -207,7 +207,7 @@ public class SharingAccountTests
         var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
         foreach (var (button, expected) in new[] { ("YesButton", FirstSyncAction.MergeAndUpload), ("NoButton", FirstSyncAction.ReplaceWithCloud), ("CancelButton", FirstSyncAction.KeepLocalOnly) })
         {
-            var asking = vm.Sharing.AskFirstSyncAction!();
+            var asking = vm.Sharing.Sync.AskFirstSyncAction!();
             Dispatcher.UIThread.RunJobs();
             var question = window.OwnedWindows.OfType<MessageDialog>().Single();
             Assert.Equal(SharingViewModel.FirstSyncQuestion, question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
@@ -224,7 +224,7 @@ public class SharingAccountTests
         IReadOnlyList<Ghostman.Core.Security.TokenScanMatch> leaks = [new("Create Charge", "Header 'Authorization'", "sk_l…cdef", "Stripe live secret key")];
         foreach (var (button, upload) in new[] { ("NoButton", false), ("YesButton", true) })
         {
-            var asking = vm.Sharing.AskTokenLeakWarning!(leaks);
+            var asking = vm.Sharing.Sync.AskTokenLeakWarning!(leaks);
             Dispatcher.UIThread.RunJobs();
             var warning = window.OwnedWindows.OfType<MessageDialog>().Single();
             var text = warning.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text!;
@@ -241,14 +241,14 @@ public class SharingAccountTests
         var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
         var env = new EnvironmentSet { Name = "Staging" };
         vm.Environments.Items.Add(env);
-        vm.Sharing.RecoverableVersions.Add(new RecoverableVersion("Staging", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null));
+        vm.Sharing.ConflictResolution.RecoverableVersions.Add(new RecoverableVersion("Staging", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null));
         Dispatcher.UIThread.RunJobs();
 
         var row = window.FindControl<ItemsControl>("RecoverableList")!.ContainerFromIndex(0)!;
         Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Accepted remote; local version preserved as backup");
         Click(Named<Button>(row, "RestoreVersionButton"));
 
-        Assert.Empty(vm.Sharing.RecoverableVersions);
+        Assert.Empty(vm.Sharing.ConflictResolution.RecoverableVersions);
         Assert.Contains(vm.Environments.Items, e => e.Name == "Staging (Restored)");
         window.Close();
     }

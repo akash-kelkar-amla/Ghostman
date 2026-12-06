@@ -4,7 +4,7 @@
         xmlns:views="using:Ghostman.Desktop.Views"
         xmlns:sharing="using:Ghostman.Core.Sharing"
         x:Class="Ghostman.Desktop.Views.ShareDialog"
-        x:DataType="vm:SharingViewModel"
+        x:DataType="vm:SharingMembershipViewModel"
         Title="Share collection" Width="440" SizeToContent="Height" MaxHeight="620" CanResize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBackground}"

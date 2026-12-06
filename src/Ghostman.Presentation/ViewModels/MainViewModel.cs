@@ -36,7 +36,7 @@ public partial class MainViewModel : ObservableObject
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
-            Sharing.SignedIn = account.SignedIn;
+            Sharing.Membership.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
         }
         Cookies = new(executor.Cookies);

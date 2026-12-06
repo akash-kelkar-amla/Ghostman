@@ -203,7 +203,7 @@
                 <!-- Sharing and account (ADRs 0020, 0033, 0034): only with a sharing.json, as in WPF. -->
                 <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0" IsVisible="{Binding Sharing.IsConfigured}">
                     <!-- Invites wait for an answer: nothing of the collection reaches this account before Accept (ADR 0033, point 9). -->
-                    <ItemsControl Name="InvitationList" ItemsSource="{Binding Sharing.Invitations}">
+                    <ItemsControl Name="InvitationList" ItemsSource="{Binding Sharing.Membership.Invitations}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="sharing:Invitation">
                                 <StackPanel Margin="0,6,0,0">
@@ -219,7 +219,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <ScrollViewer MaxHeight="150">
-                        <ItemsControl Name="ConflictList" ItemsSource="{Binding Sharing.Conflicts}">
+                        <ItemsControl Name="ConflictList" ItemsSource="{Binding Sharing.ConflictResolution.Conflicts}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ConflictItem">
                                     <StackPanel Margin="0,6,0,0">
@@ -236,7 +236,7 @@
                     </ScrollViewer>
                     <!-- The version that lost a resolved conflict, kept until restored (ADR 0056): Restore adds it as "(Restored)". -->
                     <ScrollViewer MaxHeight="120">
-                        <ItemsControl Name="RecoverableList" ItemsSource="{Binding Sharing.RecoverableVersions}">
+                        <ItemsControl Name="RecoverableList" ItemsSource="{Binding Sharing.ConflictResolution.RecoverableVersions}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="sharing:RecoverableVersion">
                                     <DockPanel Margin="0,6,0,0">
@@ -467,7 +467,7 @@
                         </Button>
                         <Button Name="SignInButton" Classes="quiet" Content="Sign in" Padding="6,2"
                                 Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"
-                                Command="{Binding Sharing.SignInCommand}" IsVisible="{Binding Sharing.ShowSignIn}"
+                                Command="{Binding Sharing.Membership.SignInCommand}" IsVisible="{Binding Sharing.Membership.ShowSignIn}"
                                 ToolTip.Tip="Sign in to sync (by signing in you agree to the Terms of Service and Privacy Policy)"/>
                         <Button Name="SettingsButton" Classes="quiet"
                                 Command="{Binding SettingsCommand}"
