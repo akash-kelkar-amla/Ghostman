@@ -19,7 +19,7 @@ public partial class RequestEditorViewModel : ObservableObject
     public RequestEditorViewModel()
     {
         BrowseFileCommand = new(o => { if (o is FormField field) BrowseFile(field); }, o => o is FormField);
-        BrowseBinaryFileCommand = new(BrowseBinaryFile);
+        BrowseBinaryFileCommand = new(BrowseBinaryFileAsync);
         ClearBinaryFileCommand = new(() => BinaryFilePath = "");
         BeautifyCommand = new(Beautify);
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
@@ -379,14 +379,19 @@ public partial class RequestEditorViewModel : ObservableObject
     /// Picks files for a form-data row and marks it as a file field. The first file goes in the row; each further
     /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
     /// </summary>
+    /// <summary>Set by the view: lets the user pick a single binary file asynchronously; null when cancelled.</summary>
+    public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
+
     public RelayCommand<object?> BrowseFileCommand { get; }
-    public RelayCommand BrowseBinaryFileCommand { get; }
+    public AsyncRelayCommand BrowseBinaryFileCommand { get; }
     public RelayCommand ClearBinaryFileCommand { get; }
 
-    void BrowseBinaryFile()
+    async Task BrowseBinaryFileAsync()
     {
-        if (AskFilePaths?.Invoke() is not { Count: > 0 } paths) return;
-        BinaryFilePath = paths[0];
+        var path = AskBinaryFilePathAsync != null ? await AskBinaryFilePathAsync() : null;
+        if (string.IsNullOrEmpty(path) && AskFilePaths?.Invoke() is { Count: > 0 } paths)
+            path = paths[0];
+        if (!string.IsNullOrEmpty(path)) BinaryFilePath = path;
     }
 
     void BrowseFile(FormField field)

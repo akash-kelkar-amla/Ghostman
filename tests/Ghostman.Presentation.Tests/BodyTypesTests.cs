@@ -451,16 +451,16 @@ public class BodyTypesTests : IDisposable
     }
 
     [Fact]
-    public void Editor_binary_body_updates_has_body_mime_type_and_browse_clear_commands()
+    public async Task Editor_binary_body_updates_has_body_mime_type_and_browse_clear_commands()
     {
-        var vm = new RequestEditorViewModel { AskFilePaths = () => [@"C:\uploads\clip.png"] };
+        var vm = new RequestEditorViewModel { AskBinaryFilePathAsync = () => Task.FromResult<string?>(@"C:\uploads\clip.png") };
         vm.BodyType = BodyType.Binary;
 
         Assert.True(vm.IsBinaryBody);
         Assert.False(vm.HasBody);
         Assert.Equal("application/octet-stream", vm.BinaryFileMimeType);
 
-        vm.BrowseBinaryFileCommand.Execute(null);
+        await vm.BrowseBinaryFileCommand.ExecuteAsync(null);
         Assert.Equal(@"C:\uploads\clip.png", vm.BinaryFilePath);
         Assert.Equal("image/png", vm.BinaryFileMimeType);
         Assert.True(vm.HasBody);

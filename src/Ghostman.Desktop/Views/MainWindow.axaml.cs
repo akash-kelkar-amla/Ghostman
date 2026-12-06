@@ -82,6 +82,16 @@ public partial class MainWindow : Window
             });
             return files.FirstOrDefault()?.TryGetLocalPath();
         };
+        vm.AskBinaryFilePathAsync = async () =>
+        {
+            if (!StorageProvider.CanOpen) return null;
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Select binary file to upload",
+                AllowMultiple = false,
+            });
+            return files.FirstOrDefault()?.TryGetLocalPath();
+        };
         vm.Updates.OpenUrl = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         Opened += async (_, _) =>
         {

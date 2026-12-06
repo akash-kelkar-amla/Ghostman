@@ -310,13 +310,16 @@ public class RequestEditorTests
         // Switch to Binary
         var binaryPanel = window.FindControl<StackPanel>("BinaryPanel")!;
         var binaryBox = window.FindControl<TextBox>("BinaryFilePathBox")!;
+        var binaryBrowse = window.FindControl<Button>("BrowseBinaryFileButton")!;
         var binaryMime = window.FindControl<TextBlock>("BinaryMimeTypeText")!;
         typePicker.SelectedItem = BodyType.Binary;
         Dispatcher.UIThread.RunJobs();
         Assert.True(binaryPanel.IsVisible);
         Assert.False(formDataGrid.IsVisible);
-        binaryBox.Text = "/tmp/image.png";
+        vm.AskBinaryFilePathAsync = () => Task.FromResult<string?>("/tmp/image.png");
+        Click(binaryBrowse);
         Dispatcher.UIThread.RunJobs();
+        Assert.Equal("/tmp/image.png", binaryBox.Text);
         Assert.Equal("/tmp/image.png", vm.Editor.BinaryFilePath);
         Assert.Equal("image/png", binaryMime.Text);
 

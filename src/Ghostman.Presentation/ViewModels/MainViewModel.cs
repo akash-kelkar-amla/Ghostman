@@ -244,9 +244,11 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
     public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
 
-    /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
     /// <summary>Set by the view to pick a CSV/JSON data file for the Collection Runner.</summary>
     public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
+    /// <summary>Set by the view to pick a single binary file asynchronously; null when cancelled.</summary>
+    public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
+    /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
     public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
@@ -520,6 +522,7 @@ public partial class MainViewModel : ObservableObject
     void Wire(RequestTabViewModel tab)
     {
         tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
+        tab.Editor.AskBinaryFilePathAsync = () => AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null);
         tab.Editor.IsKnownVariable = name => VariableScope.IsKnown(ScopeOf(tab), name);
         tab.Editor.BeautifyIndent = () => Settings.BeautifyIndent;
         tab.Editor.GetCollection = () => CollectionOf(tab);
