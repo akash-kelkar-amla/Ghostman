@@ -4,9 +4,8 @@ A baseline for whoever continues development: what exists, how it is built, how 
 Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-06 against `dev`
 at `179c91e` (Desktop Windows parity M1, launch gates RQ-L1..L5, GraphQL, Gemini AI, personal sync flag, built-in hosted config, and legal pages).
 
-Ghostman is a Postman-style HTTP client: a Windows desktop app in **WPF on .NET 10**, a sharing / sync server in
-**ASP.NET Core** (PostgreSQL or a JSON file, hosted on Azure App Service), and a cross-platform **Avalonia** front end (`Ghostman.Desktop`, at Windows parity).
-70 ADRs, 2,256 tests.
+Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
+70 ADRs, 1,984 tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -15,28 +14,26 @@ roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file 
 
 ## 1. Run, build, test
 
-Requirements: Windows 10/11 for the WPF app, **.NET 10 SDK** (`global.json` pins SDK 10).
+Requirements: Windows 10/11, macOS 13+, or Linux, and **.NET 10 SDK** (`global.json` pins SDK 10).
 
 ```bash
-dotnet run --project src/Ghostman.App       # the WPF app (Windows)
-dotnet run --project src/Ghostman.Desktop   # the Avalonia shell (any OS): your real data, WPF closed; features land in 5.3
+dotnet run --project src/Ghostman.Desktop   # the desktop app (Windows, macOS, Linux)
 dotnet run --project src/Ghostman.Server    # the sharing / sync server
 dotnet build
-dotnet test                                 # all four test projects, ~3 min
+dotnet test                                 # all three test projects
 ```
 
 | Test project | Count (2026-12-06) | Runs on |
 |---|---|---|
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1224 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 618 | Windows, Linux, macOS |
-| `tests/Ghostman.Tests` (WPF only) | 272 | Windows |
 | `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 142 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
   `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
   Each test uses its own schema and drops it.
-- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on three OSes and the WPF tests on Windows. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
+- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on three OSes. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
 - Real-window checks and manual runs: point `GHOSTMAN_DATA` (one data file, profiles off) or `GHOSTMAN_HOME`
   (a scratch profile root) at a scratch folder so autosave never touches your own data. `GHOSTMAN_SHARING` points
   at a `sharing.json`.
@@ -47,10 +44,8 @@ dotnet test                                 # all four test projects, ~3 min
 src/Ghostman.Core          net10.0  UI-free logic. Package: Jint (ADR 0035), nothing else.
   Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/
 src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: CommunityToolkit.Mvvm (ADR 0045).
-src/Ghostman.App           net10.0-windows  WPF views, assembly "Ghostman". Packages: AvalonEdit, WebView2.
-  Views/  Mvvm/ (converters, behaviours, ThemeManager)  Themes/  Http/  Storage/  App.xaml.cs (composition root)
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, stores). Packages: JwtBearer, Npgsql.
-src/Ghostman.Desktop       net10.0  Avalonia front end: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors,
+src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors,
                                     `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2 (ADRs 0058, 0059, 0064).
 packaging/                 Windows (Inno Setup), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
 tests/…                    see the table in section 1
@@ -228,7 +223,7 @@ macOS / Linux, screen-reader names.
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
 environments and variables, settings, cookies and code dialog, sharing and account, the macOS / Linux key stores and the Edge fallback done:
 5.3 is complete); 5.4 cross-platform UI test driver (done, ADR 0065); 5.5
-packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured); 5.6 retire WPF.
+packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured); 5.6 retire WPF (done: `Ghostman.App` and `tests/Ghostman.Tests` removed).
 
 **Open from earlier phases:**
 - **Phase 4 rollout:** personal sync is gated **server-side per account** (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`, off by default, ADR 0068). QA pass `RQ-4.6` is done (2026-12-04); two weeks of team dogfood (`RQ-4.5`) and opt-in beta remain open.
@@ -236,7 +231,7 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 - **2.4 built-in service address:** **done** (`3cf6f7d`, `SharingConfig.Hosted` points to `https://ghostman-api.azurewebsites.net` and Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com`, ADR 0070); `sharing.json` stays as an override for self-hosting.
 - **2.1 loopback-port check:** **done** against the Auth0 tenant (`dd0950d`, 2026-11-26).
 - **Launch gates (RQ-L1–L5):** **done** (security review 2026-12-04, region `indiasouthcentral` in `docs/legal/privacy.md`, issuer host confirmed 2026-12-05, PITR restore drill and kill switch verified 2026-12-01, `/legal/terms` and `/legal/privacy` served by `Ghostman.Server` and linked from sign-in).
-- **Remaining before macOS / Linux release & retiring WPF:** per-OS charter and accessibility passes on macOS 13+ and Ubuntu LTS (`RQ-5.7`, `.github/workflows/cross-platform-qa.yml`), fix `QA-056` (#204, Settings clipping at 820x520), then retire WPF (`RQ-5.6`).
+- **Remaining before macOS / Linux release:** per-OS charter and accessibility passes on macOS 13+ and Ubuntu LTS (`RQ-5.7`, `.github/workflows/cross-platform-qa.yml`). (`QA-056` / #204 and `RQ-5.6` retiring WPF are done.)
 - **Earlier QA issues (2026-11-25):** all defects listed from earlier QA runs (#36, #45, #46, #47, #48, #52–#59, #68, #118–#122, #142) are fixed or confirmed fixed in `dev` (see `docs/plans/remaining-requirements.md` §8).
 - **Desktop differences from WPF the QA run recorded but did not file** (cosmetic): no title-bar icon, Settings has
   no Close button, "No response yet" not drawn before the first send, code-fold markers bright in Dark, no

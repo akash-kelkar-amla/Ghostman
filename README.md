@@ -1,6 +1,6 @@
 # Ghostman
 
-A Postman-style HTTP client built on .NET 10, with a WPF app for Windows (`src/Ghostman.App`), a cross-platform Avalonia app (`src/Ghostman.Desktop`, ADR 0058), and an optional sharing / sync server (`src/Ghostman.Server`). Every package in `src` is chosen by an ADR (see `CLAUDE.md`). Current state and what is left: `handover.md`; roadmap: `docs/plans/cloud-sync-accounts.md`.
+A Postman-style HTTP client built on .NET 10, with a cross-platform Avalonia desktop app (`src/Ghostman.Desktop`, ADR 0058) and an optional sharing / sync server (`src/Ghostman.Server`). Every package in `src` is chosen by an ADR (see `CLAUDE.md`). Current state and what is left: `handover.md`; roadmap: `docs/plans/cloud-sync-accounts.md`.
 
 ## Requirements
 - Windows 10/11
@@ -8,9 +8,8 @@ A Postman-style HTTP client built on .NET 10, with a WPF app for Windows (`src/G
 
 ## Run
 ```bash
-dotnet run --project src/Ghostman.App       # the app
+dotnet run --project src/Ghostman.Desktop   # the desktop app (Windows, macOS, Linux)
 dotnet run --project src/Ghostman.Server    # the sharing / sync server (optional, see below)
-dotnet run --project src/Ghostman.Desktop   # the Avalonia version (Windows, macOS, Linux): close the WPF app first, both use the same data
 ```
 
 Build: `dotnet build`. Tests: `dotnet test`. The sharing server's PostgreSQL store is tested too when a test database is configured: a connection string in `GHOSTMAN_TEST_PG`, or in `%LOCALAPPDATA%\Ghostman\test-pg.txt` where environment variables cannot be set (rebuild after adding it); each test works in a schema of its own and drops it.
@@ -21,12 +20,10 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 ## Layout
 - `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
 - `src/Ghostman.Presentation` – view models, usable by any front end.
-- `src/Ghostman.App` – WPF views.
+- `src/Ghostman.Desktop` – the cross-platform Avalonia desktop app (views, themes, OS key stores, Windows Edge fallback; packaging in `packaging/`, ADR 0066).
 - `src/Ghostman.Server` – the sharing / sync server (ASP.NET Core; PostgreSQL or a JSON file).
-- `src/Ghostman.Desktop` – the cross-platform Avalonia front end (at Windows feature parity; packaging in `packaging/`, ADR 0066).
 - `tests/Ghostman.Core.Tests` – xUnit tests for Core and the server; run on Windows, macOS and Linux.
 - `tests/Ghostman.Presentation.Tests` – xUnit tests for view models; run on Windows, macOS and Linux.
-- `tests/Ghostman.Tests` – xUnit tests that need WPF; Windows only.
 - `tests/Ghostman.Desktop.Tests` – xUnit tests for the Avalonia controls (headless); any OS.
 - `docs/adr` – architecture decisions; `docs/plans` – the roadmap; `docs/deploy` – Azure deployment runbook; `docs/legal` – terms and privacy policy.
 
@@ -98,4 +95,4 @@ The repository's `nuget.config` restores from nuget.org only, so a private feed 
 Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. The file carries a data version: when a newer Ghostman upgrades it, the original is first kept as `data.json.v<old>.<time>.bak` (the five newest are kept), and a file written by a newer Ghostman is refused and left untouched rather than read (ADR 0028). Passwords, tokens, API keys and secret variable values are saved encrypted with a key kept in `data.json.key`, which only your Windows account on this machine can read; a data file copied elsewhere opens without them (ADR 0031). Only one Ghostman works on a data file at a time: a second one started on the same file says so and exits (ADR 0030). Delete the file to reset.
 
 ## Not included
-Collection runner, binary-file bodies, persistent cookies, WebSocket/gRPC, proxy settings. macOS and Linux packages are built via `Ghostman.Desktop` (`packaging/`), pending per-OS manual QA passes before retiring WPF.
+Collection runner, binary-file bodies, persistent cookies, WebSocket/gRPC, proxy settings. macOS and Linux packages are built via `Ghostman.Desktop` (`packaging/`), pending per-OS manual QA passes on macOS and Linux.
