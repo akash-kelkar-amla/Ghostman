@@ -15,7 +15,11 @@ public static partial class RequestBuilder
     public static HttpRequestMessage Build(RequestDef r, EnvironmentSet? env)
     {
         var auth = r.Auth;
-        var url = PathVariables.Apply(Resolve(r.Url, env), r.PathVariables, v => Resolve(v, env));
+        var rawUrl = r.Url;
+        var (basePart, rawQuery, fragment) = QueryParams.SplitUrl(rawUrl);
+        if (rawQuery != null && rawQuery == QueryParams.Format(r.Params))
+            rawUrl = basePart + fragment;
+        var url = PathVariables.Apply(Resolve(rawUrl, env), r.PathVariables, v => Resolve(v, env));
         // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.
         if (string.IsNullOrWhiteSpace(url)) throw new FormatException("Enter a request URL.");
         url = url.Trim();

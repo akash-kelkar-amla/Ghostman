@@ -498,4 +498,45 @@ public class RequestEditorTests
 
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Url_and_params_grid_stay_in_two_way_sync()
+    {
+        var (window, vm) = Shown();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+
+        var urlBox = window.FindControl<VariableTextBox>("UrlBox")!;
+        var paramsGrid = window.FindControl<KeyValueGrid>("ParamsGrid")!;
+        var paramsDot = window.FindControl<Ellipse>("ParamsDot")!;
+
+        // Editing URL updates ParamsGrid and ParamsDot
+        urlBox.Text = "https://api.example.com/items?a=1&b=2";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(paramsDot.IsVisible);
+        Assert.Equal(2, vm.Editor.Params.Count);
+        var valueBoxes = paramsGrid.GetVisualDescendants().OfType<VariableTextBox>()
+            .Where(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Value").ToArray();
+        Assert.Equal(2, valueBoxes.Length);
+        Assert.Equal("1", valueBoxes[0].Text);
+        Assert.Equal("2", valueBoxes[1].Text);
+
+        // Editing a cell in ParamsGrid updates UrlBox
+        valueBoxes[0].Text = "99";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("https://api.example.com/items?a=99&b=2", urlBox.Text);
+
+        // Unchecking a row removes it from UrlBox while keeping the row in ParamsGrid
+        var checks = paramsGrid.GetVisualDescendants().OfType<CheckBox>()
+            .Where(c => Avalonia.Automation.AutomationProperties.GetName(c) == "Enable row").ToArray();
+        checks[1].IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("https://api.example.com/items?a=99", urlBox.Text);
+        Assert.Equal(2, vm.Editor.Params.Count);
+
+        window.Close();
+    }
 }
