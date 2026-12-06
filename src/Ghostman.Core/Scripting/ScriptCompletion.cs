@@ -133,6 +133,7 @@ public static partial class ScriptCompletion
             new("variables", "variables: read in lookup order (environment, collection, globals)"),
             new("request", "request: the request being sent; a pre-request script can change it"),
             new("response", "response: the response (post-response script only)"),
+            new("sendRequest", "sendRequest(request, callback): send an HTTP request and run callback(err, res)"),
             new("info", "info: eventName, requestName"),
             new("test", "test(name, fn): a named check; passes unless fn throws"),
             new("expect", "expect(value): an assertion, e.g. gm.expect(x).to.equal(1)"),
