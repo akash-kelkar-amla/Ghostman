@@ -71,7 +71,7 @@ public class UiStateTests : IDisposable
         var data = new AppData();
         data.Collections.Add(new Collection { Name = "c" });
         var vm = new MainViewModel(new JsonAppDataStore(path, TestKeys.Fixed), new RequestExecutor(new HttpClient()));
-        vm.AskSaveTarget = d => { d.Name = "r"; d.SelectedCollection = vm.Collections.Items.FirstOrDefault() ?? d.SelectedCollection; d.NewCollectionName = "new"; return true; };
+        vm.AskSaveTarget = d => { d.Name = "r"; d.SelectedCollection = vm.Collections.Items.FirstOrDefault() ?? d.SelectedCollection; d.NewCollectionName = "new"; return Task.FromResult(true); };
         var tab = vm.Tabs.Selected;
         Assert.False(tab.IsDirty);
 
@@ -91,7 +91,7 @@ public class UiStateTests : IDisposable
         tab.Editor.Url = "http://x";
         var asked = 0;
         var answer = false;
-        vm.ConfirmClose = _ => { asked++; return answer; };
+        vm.ConfirmClose = _ => { asked++; return Task.FromResult(answer); };
 
         tab.CloseCommand.Execute(null);
         Assert.Equal(2, vm.Items.Count);

@@ -400,7 +400,7 @@ public class RequestEditorTests
         tab.Editor.Url = "https://example.com/updated";
         var saveBtn = window.FindControl<Button>("SaveButton")!;
         Click(saveBtn);
-        await window.SaveQuestions;
+        Dispatcher.UIThread.RunJobs();
 
         // Origin was overwritten silently
         Assert.Equal("https://example.com/updated", stored.Url);
@@ -458,7 +458,7 @@ public class RequestEditorTests
             Click(saveInDlg);
         }
 
-        await window.SaveQuestions;
+        Dispatcher.UIThread.RunJobs();
 
         Assert.NotNull(tab.Origin);
         Assert.Contains(col.Requests, r => r.Name == "New Request");

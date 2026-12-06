@@ -18,7 +18,7 @@ public partial class RequestTabViewModel : ObservableObject
     int seenPulls; // origin.PullCount when this tab last took the stored request as its starting point
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
-    public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Action<RequestTabViewModel> close,
+    public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Func<RequestTabViewModel, Task> close,
         RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
         CollectionRunnerViewModel? runner = null)
     {
@@ -60,7 +60,7 @@ public partial class RequestTabViewModel : ObservableObject
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
-    public RelayCommand CloseCommand { get; }
+    public AsyncRelayCommand CloseCommand { get; }
     /// <summary>Stops this tab's request in flight; other tabs keep sending.</summary>
     public RelayCommand CancelCommand { get; }
 

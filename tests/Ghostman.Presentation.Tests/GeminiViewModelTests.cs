@@ -34,7 +34,7 @@ public class GeminiViewModelTests
         }
     }
 
-    static RequestTabViewModel NewTab() => new((_, _) => Task.CompletedTask, _ => { });
+    static RequestTabViewModel NewTab() => new((_, _) => Task.CompletedTask, _ => Task.CompletedTask);
 
     [Fact]
     public async Task ExplainResponseCommand_requires_response_first()

@@ -19,16 +19,9 @@ public partial class MainWindow
         var sharing = vm.Sharing;
         sharing.DialogRequested += () => _ = new ShareDialog(sharing).ShowDialog(TopWindow());
 
-        // Saving over a teammate's newer version asks first; the save runs again on Yes (ADR 0059, amendment 1).
-        RequestTabViewModel? overwriteConfirmed = null;
-        vm.ConfirmOverwriteNewer = tab =>
-        {
-            if (overwriteConfirmed == tab) { overwriteConfirmed = null; return true; }
-            AskThen(async () => await MessageDialog.Show(TopWindow(),
-                    $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true) ? tab : null,
-                yes => { if (vm.Tabs.Selected != yes) return; overwriteConfirmed = yes; vm.SaveCommand.Execute(null); });
-            return false;
-        };
+        // Saving over a teammate's newer version asks first.
+        vm.ConfirmOverwriteNewer = tab => MessageDialog.Show(TopWindow(),
+            $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true);
 
         InvitationList.AddHandler(Button.ClickEvent, (_, e) =>
         {
@@ -57,9 +50,19 @@ public partial class MainWindow
         if (!sharing.IsConfigured) return; // without sharing.json nothing here makes a network call
         // Pull teammates' changes and push ours; the view model never throws, so the timer just keeps ticking.
         syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        syncTimer.Tick += async (_, _) => await sharing.SyncAsync();
-        Opened += async (_, _) => { await sharing.SyncAsync(); syncTimer.Start(); };
+        syncTimer.Tick += (_, _) => _ = sharing.SyncAsync();
+        Opened += (_, _) => _ = StartSyncAsync(sharing);
         Closed += (_, _) => syncTimer.Stop();
+    }
+
+    async Task StartSyncAsync(SharingViewModel sharing)
+    {
+        try
+        {
+            await sharing.SyncAsync();
+            syncTimer?.Start();
+        }
+        catch (Exception) { }
     }
 
     void WireAccount(AccountViewModel account, SharingViewModel sharing)

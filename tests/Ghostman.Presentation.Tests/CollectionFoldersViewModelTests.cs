@@ -521,7 +521,7 @@ public class CollectionFoldersViewModelTests
         var other = c.AddFolder("Other");
         data.Collections.Add(c);
         var vm = Main(data);
-        vm.AskSaveTarget = d => { d.Name = "login"; return true; };
+        vm.AskSaveTarget = d => { d.Name = "login"; return Task.FromResult(true); };
         vm.Collections.OnSelectionChanged(f);          // the folder is selected: Save defaults to it
         vm.Editor.Url = "http://x/login";
 

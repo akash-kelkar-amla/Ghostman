@@ -136,7 +136,7 @@ public class SharingViewModelTests : IAsyncLifetime
     public async Task A_teammates_change_marks_the_open_tab_until_dismissed()
     {
         var (alice, bob) = await Collaborating();
-        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => { }, alice.Shared.Requests[0], alice.Shared.Requests[0]);
+        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => Task.CompletedTask, alice.Shared.Requests[0], alice.Shared.Requests[0]);
 
         bob.Shared.Requests[0].Url = "http://x/evil";
         await bob.Vm.SyncAsync();
@@ -581,7 +581,7 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var (vm, tab, stored, bob) = await StaleTab();
         var asked = 0;
-        vm.ConfirmOverwriteNewer = _ => { asked++; return false; };
+        vm.ConfirmOverwriteNewer = _ => { asked++; return Task.FromResult(false); };
         Assert.True(tab.IsStale);
 
         vm.SaveCommand.Execute(null);
@@ -607,7 +607,7 @@ public class SharingViewModelTests : IAsyncLifetime
     public async Task Confirming_replaces_the_teammates_version_and_the_tab_is_no_longer_stale()
     {
         var (vm, tab, stored, bob) = await StaleTab();
-        vm.ConfirmOverwriteNewer = _ => true;
+        vm.ConfirmOverwriteNewer = _ => Task.FromResult(true);
 
         vm.SaveCommand.Execute(null);
         await Eventually(() => stored.SyncedHash == stored.ContentHash());
@@ -637,7 +637,7 @@ public class SharingViewModelTests : IAsyncLifetime
         {
             var twice = Restart(Restart(vm, path, data), path);
             var asked = 0;
-            twice.ConfirmOverwriteNewer = _ => { asked++; return false; };
+            twice.ConfirmOverwriteNewer = _ => { asked++; return Task.FromResult(false); };
 
             twice.SaveCommand.Execute(null);
 
@@ -657,7 +657,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var stored = data.Collections[0].Requests[0];
         vm.Collections.OnSelectionChanged(stored);
         var asked = 0;
-        vm.ConfirmOverwriteNewer = _ => { asked++; return true; };
+        vm.ConfirmOverwriteNewer = _ => { asked++; return Task.FromResult(true); };
 
         foreach (var url in new[] { "http://x/1", "http://x/2", "http://x/3" })
         {

@@ -326,7 +326,7 @@ public class ResponseViewerTests
     }
 
     [AvaloniaFact]
-    public void Saved_response_lifecycle_save_rename_delete()
+    public async Task Saved_response_lifecycle_save_rename_delete()
     {
         var (window, vm) = Shown();
         var tab = vm.Tabs.Selected;
@@ -356,8 +356,8 @@ public class ResponseViewerTests
         Assert.True(deleteBtn.IsVisible);
 
         // Rename response
-        vm.AskRename = _ => "v1 Success";
-        vm.RenameResponseCommand.Execute(null);
+        vm.AskRename = _ => Task.FromResult<string?>("v1 Success");
+        await vm.RenameResponseCommand.ExecuteAsync(null);
         Assert.Equal("v1 Success", tab.Origin.SavedResponses[0].Name);
 
         // Delete saved response

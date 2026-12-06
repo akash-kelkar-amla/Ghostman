@@ -1,0 +1,248 @@
+using System.Collections.ObjectModel;
+using System.Net;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ghostman.Core.Models;
+using Ghostman.Core.Sharing;
+
+namespace Ghostman.ViewModels;
+
+/// <summary>
+/// Manages sharing sign-in state, collection members, invitations, and Share/Invite/Remove/StopSharing/Leave commands (ADR 0020).
+/// </summary>
+public partial class SharingMembershipViewModel : ObservableObject
+{
+    readonly ISharingClient? client;
+    readonly ISignIn? signIn;
+    readonly Func<Task> syncAsync;
+    readonly Func<Exception, string> describeError;
+    readonly Action<Collection?> onDetach;
+    readonly Dictionary<string, string> roles = new();
+    readonly HashSet<string> lostAccess = new();
+    bool moving;
+
+    [ObservableProperty]
+    string dialogMessage = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(InviteCommand))]
+    string newInvite = "";
+
+    [ObservableProperty]
+    Collection? target;
+
+    public SharingMembershipViewModel(
+        ISharingClient? client,
+        ISignIn? signIn,
+        Func<Task> syncAsync,
+        Func<Exception, string> describeError,
+        Action<Collection?> onDetach,
+        Action<string>? onStatusError = null)
+    {
+        this.client = client;
+        this.signIn = signIn;
+        this.syncAsync = syncAsync;
+        this.describeError = describeError;
+        this.onDetach = onDetach;
+        this.onStatusError = onStatusError;
+
+        SignInCommand = new(SignInAsync, () => IsConfigured && !IsSignedIn);
+        ShareCommand = new(() => RunAsync(ShareTargetAsync), () => IsConfigured && Target is { IsShared: false });
+        InviteCommand = new(() => RunAsync(InviteAsync), () => Target is { IsShared: true } && IsOwner && NewInvite.Trim() != "");
+        RemoveMemberCommand = new(o => { if (o is Member m) _ = RunAsync(() => RemoveMemberAsync(m)); }, o => o is Member);
+        StopSharingCommand = new(() => RunAsync(StopSharingAsync), () => Target is { IsShared: true } && IsOwner);
+        LeaveCommand = new(() => RunAsync(LeaveAsync), () => CanLeave);
+        DisconnectCommand = new(Disconnect, () => HasLostAccess);
+        AcceptCommand = new(o => o is Invitation i ? AnswerAsync(i, accept: true) : Task.CompletedTask, o => o is Invitation);
+        DeclineCommand = new(o => o is Invitation i ? AnswerAsync(i, accept: false) : Task.CompletedTask, o => o is Invitation);
+        OpenTermsCommand = new(() => OpenUrl(TermsUrl), () => IsConfigured);
+        OpenPrivacyCommand = new(() => OpenUrl(PrivacyUrl), () => IsConfigured);
+    }
+
+    readonly Action<string>? onStatusError;
+
+    public bool IsConfigured => client != null;
+    public bool IsSignedIn => signIn?.Account != null;
+    public bool ShowSignIn => IsConfigured && !IsSignedIn;
+    public string? Account => signIn?.Account;
+    public bool IsMoving => moving;
+
+    public ObservableCollection<Member> Members { get; } = new();
+    /// <summary>Collections someone invited this account to; nothing of them syncs until accepted (ADR 0033, point 9).</summary>
+    public ObservableCollection<Invitation> Invitations { get; } = new();
+
+    /// <summary>Opens a URL in the system browser (for Terms of Service / Privacy Policy, RQ-L5). Set by the front end.</summary>
+    public Action<string> OpenUrl { get; set; } = _ => { };
+    public string TermsUrl { get; set; } = SharingConfig.Hosted.TermsUrl;
+    public string PrivacyUrl { get; set; } = SharingConfig.Hosted.PrivacyUrl;
+
+    /// <summary>Profiles (ADR 0034): after a sign-in, true when the window is leaving for the account's profile or the user cancelled. Null without profiles (GHOSTMAN_DATA).</summary>
+    public Func<Task<bool>>? SignedIn { get; set; }
+
+    public AsyncRelayCommand SignInCommand { get; }
+    public AsyncRelayCommand ShareCommand { get; }
+    public AsyncRelayCommand InviteCommand { get; }
+    public RelayCommand<object?> RemoveMemberCommand { get; }
+    public AsyncRelayCommand StopSharingCommand { get; }
+    public AsyncRelayCommand LeaveCommand { get; }
+    public RelayCommand DisconnectCommand { get; }
+    public AsyncRelayCommand<object?> AcceptCommand { get; }
+    public AsyncRelayCommand<object?> DeclineCommand { get; }
+    public RelayCommand OpenTermsCommand { get; }
+    public RelayCommand OpenPrivacyCommand { get; }
+
+    public bool IsOwner => Target?.SharedId is { } id && roles.GetValueOrDefault(id) == "owner";
+    /// <summary>A member who is not the owner (the role is only known once signed in), so Leave applies.</summary>
+    public bool CanLeave => Target?.SharedId is { } id && roles.TryGetValue(id, out var role) && role != "owner";
+    /// <summary>The collection is still linked to the server but this account cannot see it (removed, owner stopped sharing, or the wrong account is signed in).</summary>
+    public bool HasLostAccess => Target?.SharedId is { } id && lostAccess.Contains(id);
+    public int LostAccessCount => lostAccess.Count;
+    public bool IsLostAccess(string sharedId) => lostAccess.Contains(sharedId);
+
+    partial void OnTargetChanged(Collection? value) => RaiseTarget();
+
+    public void PrepareOpen(Collection collection)
+    {
+        Target = collection;
+        DialogMessage = IsConfigured ? "" : "Sharing is not set up. Add sharing.json with an https server to %APPDATA%\\Ghostman (see the README).";
+        NewInvite = "";
+        Members.Clear();
+        if (HasLostAccess)
+            DialogMessage = "This account can no longer see this collection (it was removed, sharing was stopped, or you are signed in as someone else). Disconnect keeps your local copy.";
+        _ = collection.IsShared && !HasLostAccess ? RunAsync(RefreshMembersAsync) : Task.CompletedTask;
+    }
+
+    public void UpdateVisibleState(IReadOnlyList<SharedCollectionInfo> visible, IReadOnlyList<Invitation> invited, ObservableCollection<Collection> items)
+    {
+        Invitations.Clear();
+        foreach (var i in invited) Invitations.Add(i);
+        foreach (var i in visible) roles[i.Id] = i.Role;
+        foreach (var i in visible.Where(i => items.All(c => c.SharedId != i.Id)))
+            items.Add(new Collection { Name = CollectionsViewModel.UniqueName(i.Name, items.Select(c => c.Name)), SharedId = i.Id });
+
+        lostAccess.Clear();
+        foreach (var c in items.Where(c => c.IsShared && visible.All(i => i.Id != c.SharedId)))
+            lostAccess.Add(c.SharedId!);
+    }
+
+    public void NotifyAuthAndTargetChanged()
+    {
+        OnPropertyChanged(nameof(Account));
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(ShowSignIn));
+        SignInCommand.NotifyCanExecuteChanged();
+        RaiseTarget();
+    }
+
+    public void RaiseTarget()
+    {
+        OnPropertyChanged(nameof(IsOwner));
+        OnPropertyChanged(nameof(CanLeave));
+        OnPropertyChanged(nameof(HasLostAccess));
+        DisconnectCommand.NotifyCanExecuteChanged();
+        foreach (var c in new[] { ShareCommand, InviteCommand, StopSharingCommand, LeaveCommand }) c.NotifyCanExecuteChanged();
+    }
+
+    async Task AnswerAsync(Invitation invite, bool accept)
+    {
+        try
+        {
+            if (accept) await client!.AcceptAsync(invite.Id);
+            else await client!.DeclineAsync(invite.Id);
+            Invitations.Remove(invite);
+        }
+        catch (Exception e) { onStatusError?.Invoke(describeError(e)); return; }
+        if (accept) await syncAsync();
+    }
+
+    void Disconnect() => Detach();
+
+    async Task SignInAsync()
+    {
+        try
+        {
+            if (!await SignInHereAsync()) return;
+        }
+        catch (Exception e) { onStatusError?.Invoke($"Sign-in failed: {e.Message}"); return; }
+        await syncAsync();
+    }
+
+    async Task<bool> SignInHereAsync()
+    {
+        await signIn!.SignInAsync();
+        if (SignedIn == null) return true;
+        moving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
+        try { return !await SignedIn(); }
+        finally { moving = false; }
+    }
+
+    async Task ShareTargetAsync()
+    {
+        if (!await EnsureSignedInAsync()) return;
+        var c = Target!;
+        c.SharedId = await client!.CreateAsync(c.Name);
+        roles[c.SharedId] = "owner";
+        RaiseTarget();
+        await syncAsync(); // uploads the requests
+        await RefreshMembersAsync();
+    }
+
+    async Task InviteAsync()
+    {
+        await client!.InviteAsync(Target!.SharedId!, NewInvite.Trim());
+        NewInvite = "";
+        await RefreshMembersAsync();
+    }
+
+    async Task RemoveMemberAsync(Member? m)
+    {
+        if (m == null || Target?.SharedId is not { } id) return;
+        await client!.RemoveMemberAsync(id, m.Email);
+        await RefreshMembersAsync();
+    }
+
+    async Task StopSharingAsync()
+    {
+        await client!.DeleteAsync(Target!.SharedId!);
+        Detach();
+    }
+
+    async Task LeaveAsync()
+    {
+        await client!.RemoveMemberAsync(Target!.SharedId!, "me");
+        Detach();
+    }
+
+    void Detach()
+    {
+        onDetach(Target);
+        Target!.Unshare();
+        Members.Clear();
+        RaiseTarget();
+    }
+
+    async Task RefreshMembersAsync()
+    {
+        var list = await client!.MembersAsync(Target!.SharedId!);
+        Members.Clear();
+        foreach (var m in list) Members.Add(m);
+    }
+
+    async Task<bool> EnsureSignedInAsync()
+    {
+        if (IsSignedIn) return true;
+        if (!await SignInHereAsync()) return false;
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(ShowSignIn));
+        OnPropertyChanged(nameof(Account));
+        return IsSignedIn;
+    }
+
+    async Task RunAsync(Func<Task> action)
+    {
+        DialogMessage = "";
+        try { await action(); }
+        catch (Exception e) { DialogMessage = e is SharingException { Status: not HttpStatusCode.Unauthorized, IsKillSwitchActive: false, IsClientOutdated: false } s ? s.Message : describeError(e); }
+        RaiseTarget();
+    }
+}
