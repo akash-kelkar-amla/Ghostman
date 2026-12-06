@@ -523,7 +523,7 @@ public class MainViewModelTests
         var data = new AppData { Collections = { new Collection { Name = "c", Requests = { saved } } } };
         var vm = Vm(data);
         vm.Collections.OnSelectionChanged(saved);
-        vm.Collections.AskRename = _ => "new";
+        vm.Collections.AskRename = _ => Task.FromResult<string?>("new");
 
         vm.Collections.RenameCommand.Execute(null);
         vm.SaveCommand.Execute(null);
@@ -540,7 +540,7 @@ public class MainViewModelTests
         var vm = Vm(data);
         vm.Collections.OnSelectionChanged(saved);
         vm.Editor.Name = "my edit";
-        vm.Collections.AskRename = _ => "new";
+        vm.Collections.AskRename = _ => Task.FromResult<string?>("new");
 
         vm.Collections.RenameCommand.Execute(null);
 

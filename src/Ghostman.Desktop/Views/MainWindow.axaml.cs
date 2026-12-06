@@ -200,13 +200,6 @@ public partial class MainWindow : Window
 
     // ---- Collections and History (ADR 0062) ----
 
-    Task treeQuestions = Task.CompletedTask;
-    internal Task TreeQuestions => treeQuestions;
-
-    Collection? pendingFolderCollection;
-    Folder? pendingFolderParent;
-    Collection? pendingExportCollection;
-
     void WireCollections()
     {
         UpdateEmptyStates();
@@ -287,252 +280,36 @@ public partial class MainWindow : Window
         UpdateSidebarNewMenu();
 
         // View model delegates
-        string? nextCollectionName = null;
-        vm.Collections.AskCollectionName = () =>
+        vm.Collections.AskCollectionName = () => TextPromptDialog.Ask(this, "New collection", "Name", "New collection");
+        vm.Collections.AskFolderName = () => TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
+        vm.Collections.AskRename = current => TextPromptDialog.Ask(this, "Rename", "Name", current);
+        vm.Collections.ConfirmDeleteCollection = c => DeleteCollectionDialog.Ask(this, c.Name);
+        vm.Collections.ConfirmDeleteFolder = (folder, count) => MessageDialog.Show(this, $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true);
+        vm.Collections.ConfirmDeleteRequest = request => MessageDialog.Show(this, $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true);
+
+        vm.Collections.AskImportPath = async () =>
         {
-            if (nextCollectionName != null)
+            if (!StorageProvider.CanOpen) return null;
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                var ans = nextCollectionName;
-                nextCollectionName = null;
-                return ans;
-            }
-            var prev = treeQuestions;
-            var tcs = new TaskCompletionSource();
-            treeQuestions = tcs.Task;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await prev;
-                    var name = await TextPromptDialog.Ask(this, "New collection", "Name", "New collection");
-                    if (!string.IsNullOrWhiteSpace(name))
-                    {
-                        nextCollectionName = name.Trim();
-                        vm.Collections.NewCollectionCommand.Execute(null);
-                    }
-                }
-                finally { tcs.SetResult(); }
+                Title = "Import a collection",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
             });
-            return null;
+            return files.FirstOrDefault()?.Path.LocalPath;
         };
 
-        string? nextFolderName = null;
-        vm.Collections.AskFolderName = () =>
+        vm.Collections.AskExportPath = async suggested =>
         {
-            if (nextFolderName != null)
+            if (!StorageProvider.CanSave) return null;
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                var ans = nextFolderName;
-                nextFolderName = null;
-                return ans;
-            }
-            var target = vm.Collections.Selected;
-            var (col, parent) = target switch
-            {
-                Collection c => (c, (Folder?)null),
-                Folder f => (vm.Collections.OwnerOf(f), f),
-                _ => (null, null),
-            };
-            var targetCol = pendingFolderCollection ?? col;
-            var targetParent = pendingFolderParent ?? parent;
-            pendingFolderCollection = null;
-            pendingFolderParent = null;
-
-            if (targetCol == null) return null;
-
-            var prev = treeQuestions;
-            var tcs = new TaskCompletionSource();
-            treeQuestions = tcs.Task;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await prev;
-                    var name = await TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
-                    if (!string.IsNullOrWhiteSpace(name))
-                    {
-                        nextFolderName = name.Trim();
-                        vm.Collections.NewFolderIn(targetCol, targetParent);
-                    }
-                }
-                finally { tcs.SetResult(); }
+                Title = "Export collection",
+                SuggestedFileName = suggested,
+                DefaultExtension = "json",
+                FileTypeChoices = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
             });
-            return null;
-        };
-
-        string? nextRenameAnswer = null;
-        vm.Collections.AskRename = current =>
-        {
-            if (nextRenameAnswer != null)
-            {
-                var ans = nextRenameAnswer;
-                nextRenameAnswer = null;
-                return ans;
-            }
-            var target = vm.Collections.Selected;
-            if (target == null) return null;
-            var prev = treeQuestions;
-            var tcs = new TaskCompletionSource();
-            treeQuestions = tcs.Task;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await prev;
-                    var name = await TextPromptDialog.Ask(this, "Rename", "Name", current);
-                    if (!string.IsNullOrWhiteSpace(name) && name.Trim() != current)
-                    {
-                        nextRenameAnswer = name.Trim();
-                        vm.Collections.RenameCommand.Execute(null);
-                    }
-                }
-                finally { tcs.SetResult(); }
-            });
-            return null;
-        };
-
-        Collection? nextConfirmedCollection = null;
-        vm.Collections.ConfirmDeleteCollection = c =>
-        {
-            if (nextConfirmedCollection == c)
-            {
-                nextConfirmedCollection = null;
-                return c.Name;
-            }
-            var prev = treeQuestions;
-            var tcs = new TaskCompletionSource();
-            treeQuestions = tcs.Task;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await prev;
-                    var entered = await DeleteCollectionDialog.Ask(this, c.Name);
-                    if (entered == c.Name)
-                    {
-                        nextConfirmedCollection = c;
-                        vm.Collections.DeleteCommand.Execute(null);
-                    }
-                }
-                finally { tcs.SetResult(); }
-            });
-            return null;
-        };
-
-        Folder? nextConfirmedFolder = null;
-        vm.Collections.ConfirmDeleteFolder = (folder, count) =>
-        {
-            if (nextConfirmedFolder == folder)
-            {
-                nextConfirmedFolder = null;
-                return true;
-            }
-            var prev = treeQuestions;
-            var tcs = new TaskCompletionSource();
-            treeQuestions = tcs.Task;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await prev;
-                    if (await MessageDialog.Show(this, $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true))
-                    {
-                        nextConfirmedFolder = folder;
-                        vm.Collections.DeleteCommand.Execute(null);
-                    }
-                }
-                finally { tcs.SetResult(); }
-            });
-            return false;
-        };
-
-        RequestDef? nextConfirmedRequest = null;
-        vm.Collections.ConfirmDeleteRequest = request =>
-        {
-            if (nextConfirmedRequest == request)
-            {
-                nextConfirmedRequest = null;
-                return true;
-            }
-            var prev = treeQuestions;
-            var tcs = new TaskCompletionSource();
-            treeQuestions = tcs.Task;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    await prev;
-                    if (await MessageDialog.Show(this, $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true))
-                    {
-                        nextConfirmedRequest = request;
-                        vm.Collections.DeleteCommand.Execute(null);
-                    }
-                }
-                finally { tcs.SetResult(); }
-            });
-            return false;
-        };
-
-        string? nextImportPath = null;
-        vm.Collections.AskImportPath = () =>
-        {
-            if (nextImportPath != null)
-            {
-                var ans = nextImportPath;
-                nextImportPath = null;
-                return ans;
-            }
-            Dispatcher.UIThread.Post(async () =>
-            {
-                if (StorageProvider.CanOpen)
-                {
-                    var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                    {
-                        Title = "Import a collection",
-                        AllowMultiple = false,
-                        FileTypeFilter = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-                    });
-                    if (files.Count > 0)
-                    {
-                        nextImportPath = files[0].Path.LocalPath;
-                        vm.Collections.ImportCommand.Execute(null);
-                    }
-                }
-            });
-            return null;
-        };
-
-        string? nextExportPath = null;
-        vm.Collections.AskExportPath = suggested =>
-        {
-            if (nextExportPath != null)
-            {
-                var ans = nextExportPath;
-                nextExportPath = null;
-                return ans;
-            }
-            var target = pendingExportCollection ?? vm.Collections.Selected as Collection ?? vm.Collections.Items.FirstOrDefault();
-            pendingExportCollection = null;
-            if (target == null) return null;
-
-            Dispatcher.UIThread.Post(async () =>
-            {
-                if (StorageProvider.CanSave)
-                {
-                    var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-                    {
-                        Title = "Export collection",
-                        SuggestedFileName = suggested,
-                        DefaultExtension = "json",
-                        FileTypeChoices = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-                    });
-                    if (file != null)
-                    {
-                        nextExportPath = file.Path.LocalPath;
-                        vm.Collections.ExportCommand.Execute(target);
-                    }
-                }
-            });
-            return null;
+            return file?.Path.LocalPath;
         };
     }
 
@@ -546,14 +323,12 @@ public partial class MainWindow : Window
         folderItem.IsEnabled = vm.Collections.Items.Count > 0;
         foreach (var c in vm.Collections.Items)
         {
-            var sub = new MenuItem { Header = c.Name };
-            sub.Click += (_, _) =>
+            folderItem.Items.Add(new MenuItem
             {
-                pendingFolderCollection = c;
-                pendingFolderParent = null;
-                vm.Collections.NewFolderIn(c, null);
-            };
-            folderItem.Items.Add(sub);
+                Header = c.Name,
+                Command = vm.Collections.NewFolderInCommand,
+                CommandParameter = c,
+            });
         }
     }
 
@@ -635,7 +410,7 @@ public partial class MainWindow : Window
                         Item("Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
                         sortMenu,
                         Item("Share...", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
-                        Item("Export...", () => { vm.Collections.Selected = col; pendingExportCollection = col; vm.Collections.ExportCommand.Execute(col); }),
+                        Item("Export...", () => { vm.Collections.Selected = col; vm.Collections.ExportCommand.Execute(col); }),
                         new Separator(),
                         Item("Delete", () => { vm.Collections.Selected = col; vm.Collections.DeleteCommand.Execute(null); }),
                     },

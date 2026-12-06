@@ -123,17 +123,17 @@ public class CollectionsFilterTests
         vm.Filter = "login";
 
         vm.OnSelectionChanged(users.Requests.Single(r => r.Name == "logout"));
-        vm.AskRename = _ => "login again";                           // now matches
+        vm.AskRename = _ => Task.FromResult<string?>("login again");                           // now matches
         vm.RenameCommand.Execute(null);
         Assert.Equal(["login", "login again"], VisibleRequests(users));
 
         vm.OnSelectionChanged(users.Requests[0]);
-        vm.AskRename = _ => "sign in";                               // no longer matches
+        vm.AskRename = _ => Task.FromResult<string?>("sign in");                               // no longer matches
         vm.RenameCommand.Execute(null);
         Assert.Equal(["login again"], VisibleRequests(users));
 
         vm.OnSelectionChanged(orders.Requests[1]);
-        vm.AskRename = _ => "audit";                                 // last match in Orders: the collection drops out
+        vm.AskRename = _ => Task.FromResult<string?>("audit");                                 // last match in Orders: the collection drops out
         vm.RenameCommand.Execute(null);
         Assert.Equal(["Users"], VisibleCollections(vm));
     }
