@@ -82,7 +82,7 @@
                               ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"
                               PlaceholderText="No environment"
                               AutomationProperties.Name="Active environment"
-                              ToolTip.Tip="Active environment: its variables fill {{name}} placeholders in the requests you send">
+                              ToolTip.Tip="{Binding Environments.PickerToolTip}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="core:EnvironmentSet">
                                 <DockPanel>

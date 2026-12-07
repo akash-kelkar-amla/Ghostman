@@ -195,4 +195,22 @@ public class EnvironmentsTests
         Assert.Empty(window.OwnedWindows);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Picker_tooltip_shows_selected_environment_name_and_help_text_on_next_line()
+    {
+        var (window, vm) = Shown();
+        var picker = window.FindControl<ComboBox>("EnvironmentPicker")!;
+        vm.Environments.Items.Add(new EnvironmentSet { Name = "Production" });
+
+        Assert.Equal("Development\nActive environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
+
+        picker.SelectedItem = vm.Environments.Items[1];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Production\nActive environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
+
+        Click(window.FindControl<Button>("NoEnvironmentButton")!);
+        Assert.Equal("Active environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
+        window.Close();
+    }
 }

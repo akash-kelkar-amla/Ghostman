@@ -270,4 +270,23 @@ public class EnvironmentsViewModelTests
         Assert.Null(vm.Editing);
         Assert.True(editRequested);
     }
+
+    [Fact]
+    public void Picker_tooltip_shows_selected_name_then_help_text_and_tracks_changes()
+    {
+        var vm = Vm();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Equal("local\nActive environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
+
+        vm.Selected!.Name = "production";
+        Assert.Equal("production\nActive environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
+        Assert.Contains(nameof(EnvironmentsViewModel.PickerToolTip), changed);
+
+        changed.Clear();
+        vm.Selected = null;
+        Assert.Equal("Active environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
+        Assert.Contains(nameof(EnvironmentsViewModel.PickerToolTip), changed);
+    }
 }

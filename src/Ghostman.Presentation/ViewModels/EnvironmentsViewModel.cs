@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,12 +22,15 @@ public partial class EnvironmentsViewModel : ObservableObject
     [ObservableProperty]
     EnvironmentSet? selected;
 
+    const string PickerHelpText = "Active environment: its variables fill {{name}} placeholders in the requests you send";
+
     readonly VariableListWatcher watcher;
 
     public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId)
     {
         Items = items;
         selected = activeId == null ? null : items.FirstOrDefault(e => e.Id == activeId);
+        if (selected != null) selected.PropertyChanged += OnSelectedPropertyChanged;
         watcher = new(() => VariablesChanged?.Invoke());
         watcher.Watch(selected?.Vars);
         AddCommand = new(Add);
@@ -47,10 +51,23 @@ public partial class EnvironmentsViewModel : ObservableObject
 
     public ObservableCollection<EnvironmentSet> Items { get; }
 
-    partial void OnSelectedChanged(EnvironmentSet? value)
+    public string PickerToolTip => Selected is { Name: { Length: > 0 } name }
+        ? $"{name}\n{PickerHelpText}"
+        : PickerHelpText;
+
+    partial void OnSelectedChanged(EnvironmentSet? oldValue, EnvironmentSet? newValue)
     {
-        watcher.Watch(value?.Vars);
+        if (oldValue != null) oldValue.PropertyChanged -= OnSelectedPropertyChanged;
+        if (newValue != null) newValue.PropertyChanged += OnSelectedPropertyChanged;
+        watcher.Watch(newValue?.Vars);
+        OnPropertyChanged(nameof(PickerToolTip));
         VariablesChanged?.Invoke();
+    }
+
+    void OnSelectedPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EnvironmentSet.Name))
+            OnPropertyChanged(nameof(PickerToolTip));
     }
 
     /// <summary>Raised when the active environment, or one of its variables, changes - what counts as a known variable has moved.</summary>
