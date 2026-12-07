@@ -93,4 +93,33 @@ public class ServerIssuerTests : IAsyncLifetime
         var response = await As(token).GetAsync("/collections");
         Assert.True(expected == response.StatusCode, $"{why}: got {response.StatusCode}");
     }
+
+    [Fact]
+    public async Task Rate_limiter_partitions_by_issuer_plus_subject_claim()
+    {
+        await using var limited = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
+            new SharedStore(),
+            Issuers,
+            auth => ServerApp.AddIssuers(auth, Issuers, o => { o.Authority = null; o.TokenValidationParameters.IssuerSigningKey = Key; }));
+        await limited.StartAsync();
+
+        var limitedUrl = limited.Urls.First();
+        HttpClient ClientFor(string token)
+        {
+            var http = new HttpClient { BaseAddress = new Uri(limitedUrl) };
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return http;
+        }
+
+        using var brokerClient = ClientFor(BrokerToken("shared-id"));
+        using var entraClient = ClientFor(EntraToken("shared-id"));
+
+        Assert.Equal(HttpStatusCode.OK, (await brokerClient.GetAsync("/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await brokerClient.GetAsync("/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await brokerClient.GetAsync("/collections")).StatusCode);
+
+        // Same subject value from a different issuer (with SubjectClaim="oid") has its own rate-limit bucket.
+        Assert.Equal(HttpStatusCode.OK, (await entraClient.GetAsync("/collections")).StatusCode);
+    }
 }
