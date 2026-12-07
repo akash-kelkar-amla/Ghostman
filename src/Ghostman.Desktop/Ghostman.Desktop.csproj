@@ -33,12 +33,4 @@
     <InternalsVisibleTo Include="Ghostman.Desktop.Tests" />
   </ItemGroup>
 
-  <!-- Only WebView2's Core API is used (ADR 0064): its WPF and WinForms assemblies would pull Windows Desktop
-       references into this cross-platform project. -->
-  <Target Name="WebView2CoreOnly" BeforeTargets="ResolveAssemblyReferences">
-    <ItemGroup>
-      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
-    </ItemGroup>
-  </Target>
-
 </Project>
