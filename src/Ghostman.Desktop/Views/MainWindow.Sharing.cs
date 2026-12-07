@@ -17,14 +17,6 @@ public partial class MainWindow
         var sharing = vm.Sharing;
         sharing.DialogRequested += () => _ = new ShareDialog(sharing.Membership).ShowDialog(TopWindow());
 
-        // Saving over a teammate's newer version asks first.
-        vm.ConfirmOverwriteNewer = tab => MessageDialog.Show(TopWindow(),
-            $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true);
-
-        // Personal sync questions (ADRs 0056, 0057), already async in the view model; texts and mapping shared with WPF.
-        sharing.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
-        sharing.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);
-
         if (vm.Account is { } account) WireAccount(account, sharing);
 
         if (!sharing.IsConfigured) return; // without sharing.json nothing here makes a network call
@@ -48,17 +40,6 @@ public partial class MainWindow
         var menu = (MenuFlyout)AccountButton.Flyout!;
         menu.Opening += (_, _) => FillAccountMenu(menu, account, sharing);
         FillAccountMenu(menu, account, sharing);
-
-        // The account questions are async (ADR 0059, amendment 2): they come in the middle of a sign-in or sign-out.
-        account.AskCopyLocal = () => MessageDialog.Ask(TopWindow(),
-            "This account is new on this computer.\n\nYes: start it with a copy of your local collections and environments.\nNo: start it empty.\n\n"
-            + "Your local data stays as it is either way, and is what you see again when you are signed out.");
-        account.AskKeep = () => MessageDialog.Ask(TopWindow(),
-            $"Sign out of {account.Current}?\n\nYes: keep this account's data on this computer. You see it again when you sign in to it.\n"
-            + "No: remove this account's data from this computer.\n\nEither way Ghostman restarts on your local data.");
-        account.ConfirmRemove = count => MessageDialog.Show(TopWindow(),
-            $"{count} change(s) in shared collections have not reached the server yet and will be lost.\n\nRemove this account's data anyway?", yesNo: true);
-        account.ShowMessage = text => _ = MessageDialog.Show(TopWindow(), text);
     }
 
     /// <summary>Account details and sync status, then Switch to, Add account, Sign out: rebuilt each time, as the profiles change.</summary>

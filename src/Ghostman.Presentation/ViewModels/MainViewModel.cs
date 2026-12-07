@@ -21,7 +21,7 @@ public partial class MainViewModel : ObservableObject
     readonly RequestExecutor executor;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null)
     {
         Account = account;
         this.store = store;
@@ -80,7 +80,41 @@ public partial class MainViewModel : ObservableObject
         RenameResponseCommand = new(RenameResponseAsync);
         DeleteResponseCommand = new(DeleteResponse);
         ExportResponseCommand = new(ExportResponseAsync);
+        if (prompts != null) AttachPrompts(prompts);
         if (store.ReadOnly) readOnlyStart = Fingerprint();
+    }
+
+    public IWorkspacePrompts Prompts { get; private set; } = NullWorkspacePrompts.Instance;
+
+    /// <summary>Wires all prompt, picker, and clipboard delegates across workspace ViewModels to <paramref name="prompts"/>.</summary>
+    public void AttachPrompts(IWorkspacePrompts prompts)
+    {
+        Prompts = prompts;
+        AskSaveTarget = prompts.AskSaveTargetAsync;
+        AskDataFilePathAsync = prompts.AskDataFilePathAsync;
+        AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
+        AskFilePaths = prompts.AskFormFilePaths;
+        SetClipboardText = prompts.SetClipboardText;
+        AskExportPath = prompts.AskExportResponsePathAsync;
+        ConfirmOverwriteNewer = prompts.ConfirmOverwriteNewerAsync;
+        AskRename = prompts.AskRenameResponseAsync;
+        AskSaveLargeResponse = prompts.AskSaveLargeResponse;
+        ShowSaveError = prompts.ShowSaveError;
+        Tabs.ConfirmClose = prompts.ConfirmCloseTabAsync;
+        Environments.AskEnvironmentName = prompts.AskEnvironmentNameAsync;
+        Environments.AskRename = prompts.AskRenameEnvironmentAsync;
+        Environments.ConfirmDelete = prompts.ConfirmDeleteEnvironmentAsync;
+        Environments.AskImportPath = prompts.AskImportEnvironmentPathAsync;
+        Environments.AskExportPath = prompts.AskExportEnvironmentPathAsync;
+        Sharing.AskFirstSyncAction = prompts.AskFirstSyncActionAsync;
+        Sharing.AskTokenLeakWarning = prompts.AskTokenLeakWarningAsync;
+        if (Account != null)
+        {
+            Account.AskCopyLocal = prompts.AskCopyLocalOnSignInAsync;
+            Account.AskKeep = () => prompts.AskKeepAccountDataOnSignOutAsync(Account.Current);
+            Account.ConfirmRemove = prompts.ConfirmRemoveUnsyncedAccountAsync;
+            Account.ShowMessage = prompts.ShowAccountMessage;
+        }
     }
 
     // A read-only store (a newer or unreadable file kept as it was, ADR 0028) saves nothing. What the session started
