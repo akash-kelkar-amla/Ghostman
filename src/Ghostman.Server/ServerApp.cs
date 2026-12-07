@@ -4,6 +4,7 @@ using Ghostman.Core.Sharing;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.JsonWebTokens;
 
@@ -70,6 +71,12 @@ public static class ServerApp
         builder.Logging.AddFilter("Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware", LogLevel.Warning);
 
         configureLogging?.Invoke(builder.Logging);
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
 
@@ -151,9 +158,7 @@ public static class ServerApp
                 var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
                 options.AddPolicy("v1", httpContext =>
                 {
-                    var partitionKey = httpContext.User.FindFirstValue("sub")
-                        ?? httpContext.Connection.RemoteIpAddress?.ToString()
-                        ?? "anonymous";
+                    var partitionKey = ResolveRateLimitPartitionKey(httpContext, issuers);
                     return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = limit,
@@ -165,6 +170,7 @@ public static class ServerApp
         });
 
         var app = builder.Build();
+        app.UseForwardedHeaders();
         app.UseHttpLogging();
 
         // Kill switch and client version enforcement on sync routes
@@ -359,6 +365,30 @@ public static class ServerApp
             throw new AccessDeniedException($"Your token does not include the \"{requiredScope}\" scope.");
         var verified = string.IsNullOrEmpty(entry.EmailVerifiedClaim) || string.Equals(p.FindFirstValue(entry.EmailVerifiedClaim), "true", StringComparison.OrdinalIgnoreCase);
         return new(iss, subject, email, verified);
+    }
+
+    static string ResolveRateLimitPartitionKey(HttpContext httpContext, IReadOnlyList<IssuerSettings> issuers)
+    {
+        var p = httpContext.User;
+        if (p.Identity?.IsAuthenticated == true)
+        {
+            var rawIss = p.FindFirstValue("iss");
+            if (!string.IsNullOrEmpty(rawIss))
+            {
+                var iss = User.NormIssuer(rawIss);
+                var entry = issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == iss);
+                if (entry != null)
+                {
+                    var subject = p.FindFirstValue(entry.SubjectClaim);
+                    if (!string.IsNullOrEmpty(subject))
+                        return $"user:{iss}|{subject}";
+                }
+            }
+        }
+
+        return httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip
+            ? $"ip:{ip}"
+            : "anonymous";
     }
 
     static Task Fail(HttpContext ctx, int status, string message)
