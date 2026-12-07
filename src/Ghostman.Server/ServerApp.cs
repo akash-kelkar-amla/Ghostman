@@ -46,6 +46,7 @@ public class SyncState
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
 public static class ServerApp
 {
+    static readonly JsonWebTokenHandler TokenReader = new();
     /// <summary>
     /// Builds the app. <paramref name="auth"/> registers the "Bearer" scheme (<see cref="AddIssuers"/> in production, a stub
     /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,
@@ -224,6 +225,18 @@ public static class ServerApp
             catch (AccessDeniedException e) { await Fail(ctx, e.Message.StartsWith("No such") ? 404 : 403, e.Message); }
             catch (InvalidInputException e) { await Fail(ctx, 400, e.Message); }
             catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
+            catch (Exception ex)
+            {
+                app.Logger.LogError(ex, "Unhandled exception processing {Method} {Path}", ctx.Request.Method, ctx.Request.Path.Value);
+                if (!ctx.Response.HasStarted)
+                {
+                    ctx.Response.Clear();
+                    await Results.Problem(
+                        title: "An unexpected error occurred.",
+                        statusCode: StatusCodes.Status500InternalServerError
+                    ).ExecuteAsync(ctx);
+                }
+            }
         });
 
         // Health check endpoint (ADR 0050): unauthenticated, checks store/database health.
@@ -344,8 +357,7 @@ public static class ServerApp
         auth.AddPolicyScheme("Bearer", "Bearer", o => o.ForwardDefaultSelector = ctx =>
         {
             var token = ctx.Request.Headers.Authorization.ToString() is var h && h.StartsWith("Bearer ") ? h["Bearer ".Length..] : "";
-            var reader = new JsonWebTokenHandler();
-            var i = reader.CanReadToken(token) ? keys.IndexOf(User.NormIssuer(reader.ReadJsonWebToken(token).Issuer)) : -1;
+            var i = TokenReader.CanReadToken(token) ? keys.IndexOf(User.NormIssuer(TokenReader.ReadJsonWebToken(token).Issuer)) : -1;
             return $"issuer{Math.Max(i, 0)}";
         });
     }
