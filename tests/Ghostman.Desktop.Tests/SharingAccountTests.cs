@@ -207,7 +207,7 @@ public class SharingAccountTests
         var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
         foreach (var (button, expected) in new[] { ("YesButton", FirstSyncAction.MergeAndUpload), ("NoButton", FirstSyncAction.ReplaceWithCloud), ("CancelButton", FirstSyncAction.KeepLocalOnly) })
         {
-            var asking = vm.Sharing.Sync.AskFirstSyncAction!();
+            var asking = vm.Sharing.AskFirstSyncAction!();
             Dispatcher.UIThread.RunJobs();
             var question = window.OwnedWindows.OfType<MessageDialog>().Single();
             Assert.Equal(SharingViewModel.FirstSyncQuestion, question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
@@ -224,7 +224,7 @@ public class SharingAccountTests
         IReadOnlyList<Ghostman.Core.Security.TokenScanMatch> leaks = [new("Create Charge", "Header 'Authorization'", "sk_l…cdef", "Stripe live secret key")];
         foreach (var (button, upload) in new[] { ("NoButton", false), ("YesButton", true) })
         {
-            var asking = vm.Sharing.Sync.AskTokenLeakWarning!(leaks);
+            var asking = vm.Sharing.AskTokenLeakWarning!(leaks);
             Dispatcher.UIThread.RunJobs();
             var warning = window.OwnedWindows.OfType<MessageDialog>().Single();
             var text = warning.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text!;

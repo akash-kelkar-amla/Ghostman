@@ -12,8 +12,6 @@ namespace Ghostman.Desktop.Views;
 /// </summary>
 public partial class MainWindow
 {
-    DispatcherTimer? syncTimer;
-
     void WireSharing()
     {
         var sharing = vm.Sharing;
@@ -24,25 +22,23 @@ public partial class MainWindow
             $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true);
 
         // Personal sync questions (ADRs 0056, 0057), already async in the view model; texts and mapping shared with WPF.
-        sharing.Sync.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
-        sharing.Sync.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);
+        sharing.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
+        sharing.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);
 
         if (vm.Account is { } account) WireAccount(account, sharing);
 
         if (!sharing.IsConfigured) return; // without sharing.json nothing here makes a network call
-        // Pull teammates' changes and push ours; the view model never throws, so the timer just keeps ticking.
-        syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        syncTimer.Tick += (_, _) => _ = sharing.SyncAsync();
+        // Pull teammates' changes and push ours; SharingViewModel owns the periodic timer and backoff.
         Opened += (_, _) => _ = StartSyncAsync(sharing);
-        Closed += (_, _) => syncTimer.Stop();
+        Closed += (_, _) => sharing.StopPeriodicSync();
     }
 
-    async Task StartSyncAsync(SharingViewModel sharing)
+    static async Task StartSyncAsync(SharingViewModel sharing)
     {
         try
         {
             await sharing.SyncAsync();
-            syncTimer?.Start();
+            sharing.StartPeriodicSync();
         }
         catch (Exception) { }
     }
