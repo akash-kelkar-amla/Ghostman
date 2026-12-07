@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
@@ -18,13 +19,14 @@ public sealed class Shell : IDisposable
     readonly RequestExecutor executor;
     readonly HttpClient issuerHttp;
     readonly HttpClient http;
+    readonly HttpClient geminiHttp;
 
     public MainViewModel ViewModel { get; }
     public string DataPath { get; }
 
-    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor, HttpClient issuerHttp, HttpClient http) =>
-        (this.dataLock, DataPath, ViewModel, this.executor, this.issuerHttp, this.http) =
-            (dataLock, dataPath, vm, executor, issuerHttp, http);
+    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor, HttpClient issuerHttp, HttpClient http, HttpClient geminiHttp) =>
+        (this.dataLock, DataPath, ViewModel, this.executor, this.issuerHttp, this.http, this.geminiHttp) =
+            (dataLock, dataPath, vm, executor, issuerHttp, http, geminiHttp);
 
     /// <summary>
     /// Opens the data file: <paramref name="dataPath"/> when given, else GHOSTMAN_DATA (one file, profiles off), else
@@ -72,12 +74,13 @@ public sealed class Shell : IDisposable
             ? new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys), KeysFor, sharing)
             : null;
 
+        var geminiHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var executor = NewExecutor(dataPath);
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account);
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account, geminiClient: new GeminiClient(geminiHttp));
         vm.Sharing.Membership.TermsUrl = config.TermsUrl;
         vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
         vm.Sharing.Membership.OpenUrl = browser;
-        return new Shell(held, dataPath, vm, executor, issuerHttp, http);
+        return new Shell(held, dataPath, vm, executor, issuerHttp, http, geminiHttp);
     }
 
     /// <summary>
@@ -102,6 +105,7 @@ public sealed class Shell : IDisposable
     {
         (executor.Browser as IDisposable)?.Dispose();
         executor.Dispose();
+        geminiHttp.Dispose();
         http.Dispose();
         issuerHttp.Dispose();
         dataLock.Dispose();

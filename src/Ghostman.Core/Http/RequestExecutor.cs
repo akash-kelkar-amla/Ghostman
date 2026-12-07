@@ -13,26 +13,12 @@ namespace Ghostman.Core.Http;
 /// </summary>
 public class RequestExecutor : IDisposable
 {
-    readonly Func<RequestSettings, HttpClient> clientFor;
-    readonly bool hasCustomClient;
-    readonly Dictionary<(bool, bool), HttpClient> clients = new();
-    bool disposed;
+    readonly HttpClientPool? pool;
+    readonly HttpClient? customClient;
 
-    public RequestExecutor()
-    {
-        clientFor = s =>
-        {
-            var key = (s.FollowRedirects, s.VerifyTls);
-            lock (clients)
-            {
-                ObjectDisposedException.ThrowIf(disposed, this);
-                if (clients.TryGetValue(key, out var client)) return client;
-                return clients[key] = new HttpClient(CreateHandler(s, credentials: null)) { Timeout = Timeout.InfiniteTimeSpan };   // the timeout is a token, see ExecuteAsync
-            }
-        };
-    }
+    public RequestExecutor() => pool = new HttpClientPool();
 
-    SocketsHttpHandler CreateHandler(RequestSettings s, ICredentials? credentials)
+    protected virtual HttpMessageHandler CreateHandler(RequestSettings s, ICredentials? credentials)
     {
         var handler = new SocketsHttpHandler
         {
@@ -49,7 +35,7 @@ public class RequestExecutor : IDisposable
     }
 
     /// <summary>Sends everything through <paramref name="http"/> whatever the settings say (tests); the timeout still applies.</summary>
-    public RequestExecutor(HttpClient http) { clientFor = _ => http; hasCustomClient = true; }
+    public RequestExecutor(HttpClient http) => customClient = http;
 
     /// <summary>Cookies kept from responses and sent with later requests. In memory only.</summary>
     public System.Net.CookieContainer Cookies { get; } = new();
@@ -73,15 +59,109 @@ public class RequestExecutor : IDisposable
 
     public void Dispose()
     {
-        lock (clients)
-        {
-            if (disposed) return;
-            disposed = true;
-            foreach (var client in clients.Values) client.Dispose();
-            clients.Clear();
-        }
+        pool?.Dispose();
         Interlocked.Exchange(ref browserClient, null)?.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    sealed class HttpClientPool : IDisposable
+    {
+        const int MaxNtlmClients = 32;
+        public readonly record struct PoolKey(bool FollowRedirects, bool VerifyTls, string? User, string? Domain)
+        {
+            public bool IsNtlm => User != null || Domain != null;
+        }
+
+        public sealed class Lease(PoolKey key, string? pass, HttpClient client)
+        {
+            public PoolKey Key { get; } = key;
+            public string? Pass { get; } = pass;
+            public HttpClient Client { get; } = client;
+            public int InFlight;
+            public bool Retired;
+        }
+
+        readonly object sync = new();
+        readonly Dictionary<PoolKey, Lease> entries = new();
+        readonly LinkedList<Lease> ntlmOrder = new();
+        bool disposed;
+
+        public Lease Acquire(RequestSettings s, string? user, string? pass, string? domain, Func<RequestSettings, ICredentials?, HttpMessageHandler> createHandler)
+        {
+            var key = new PoolKey(s.FollowRedirects, s.VerifyTls, user, domain);
+            HttpClient? retiredToDispose = null;
+            Lease? result;
+
+            lock (sync)
+            {
+                ObjectDisposedException.ThrowIf(disposed, nameof(RequestExecutor));
+                if (entries.TryGetValue(key, out var existing))
+                {
+                    if (existing.Pass == pass)
+                    {
+                        if (key.IsNtlm)
+                        {
+                            ntlmOrder.Remove(existing);
+                            ntlmOrder.AddFirst(existing);
+                        }
+                        existing.InFlight++;
+                        return existing;
+                    }
+
+                    entries.Remove(key);
+                    if (key.IsNtlm) ntlmOrder.Remove(existing);
+                    existing.Retired = true;
+                    if (existing.InFlight == 0) retiredToDispose = existing.Client;
+                }
+
+                if (key.IsNtlm && ntlmOrder.Count >= MaxNtlmClients && ntlmOrder.Last is { Value: var oldest })
+                {
+                    ntlmOrder.RemoveLast();
+                    entries.Remove(oldest.Key);
+                    oldest.Retired = true;
+                    if (oldest.InFlight == 0) retiredToDispose = oldest.Client;
+                }
+
+                var creds = key.IsNtlm ? new NetworkCredential(user, pass, domain) : null;
+                var client = new HttpClient(createHandler(s, creds)) { Timeout = Timeout.InfiniteTimeSpan };
+                result = new Lease(key, pass, client) { InFlight = 1 };
+                entries[key] = result;
+                if (key.IsNtlm) ntlmOrder.AddFirst(result);
+            }
+
+            retiredToDispose?.Dispose();
+            return result;
+        }
+
+        public void Release(Lease lease)
+        {
+            bool disposeNow;
+            lock (sync)
+            {
+                lease.InFlight--;
+                disposeNow = lease.Retired && lease.InFlight == 0;
+            }
+            if (disposeNow) lease.Client.Dispose();
+        }
+
+        public void Dispose()
+        {
+            List<HttpClient> toDispose;
+            lock (sync)
+            {
+                if (disposed) return;
+                disposed = true;
+                toDispose = new List<HttpClient>(entries.Count);
+                foreach (var entry in entries.Values)
+                {
+                    entry.Retired = true;
+                    if (entry.InFlight == 0) toDispose.Add(entry.Client);
+                }
+                entries.Clear();
+                ntlmOrder.Clear();
+            }
+            foreach (var client in toDispose) client.Dispose();
+        }
     }
 
     /// <summary>The settings a request is sent with, attached to each message for <see cref="Browser"/>.</summary>
@@ -147,16 +227,24 @@ public class RequestExecutor : IDisposable
                 message.Options.Set(SettingsOption, settings);
                 return await browserClient!.SendAsync(message, limit.Token);
             }
-            if (!hasCustomClient && request.Auth.Type == AuthType.Ntlm)
+            if (customClient != null)
+                return await customClient.SendAsync(AddDefaultHeaders(message), limit.Token);
+
+            var isNtlm = request.Auth.Type == AuthType.Ntlm;
+            var lease = pool!.Acquire(
+                settings,
+                isNtlm ? Resolve(request.Auth.User, env) : null,
+                isNtlm ? Resolve(request.Auth.Pass, env) : null,
+                isNtlm ? Resolve(request.Auth.NtlmDomain, env) : null,
+                CreateHandler);
+            try
             {
-                var creds = new NetworkCredential(
-                    Resolve(request.Auth.User, env),
-                    Resolve(request.Auth.Pass, env),
-                    Resolve(request.Auth.NtlmDomain, env));
-                using var ntlmClient = new HttpClient(CreateHandler(settings, creds)) { Timeout = Timeout.InfiniteTimeSpan };
-                return await ntlmClient.SendAsync(AddDefaultHeaders(message), limit.Token);
+                return await lease.Client.SendAsync(AddDefaultHeaders(message), limit.Token);
             }
-            return await clientFor(settings).SendAsync(AddDefaultHeaders(message), limit.Token);
+            finally
+            {
+                pool.Release(lease);
+            }
         }
 
         static string? FindDigestChallenge(HttpResponseMessage res) =>

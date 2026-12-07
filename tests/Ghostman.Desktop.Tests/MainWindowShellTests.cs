@@ -165,7 +165,7 @@ public class ShellCompositionTests
             .Where(f => f.FieldType == typeof(HttpClient))
             .Select(f => (HttpClient)f.GetValue(shell)!)
             .ToArray();
-        Assert.Equal(2, clients.Length);
+        Assert.Equal(3, clients.Length);
 
         shell.Dispose();
 
