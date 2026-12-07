@@ -280,19 +280,7 @@ public static class ServerApp
             await store.RemoveMember(user, id, email == "me" ? null : email, ct);
             return Results.NoContent();
         });
-        api.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
-        {
-            var changes = await store.Pull(Who(p), id, since ?? 0, ct);
-            if (changes.FullResyncRequired)
-                res.Headers["X-Ghostman-Full-Resync"] = "true";
-            return Results.Ok(changes);
-        });
-        api.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
-        api.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
-        api.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
-            await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+        MapScopeSyncRoutes(api);
 
         var workspace = root.MapGroup("/workspace").RequireAuthorization();
         workspace.MapGet("/personal", async (ClaimsPrincipal p, CancellationToken ct) =>
@@ -305,19 +293,7 @@ public static class ServerApp
         });
 
         var scopes = root.MapGroup("/scopes").RequireAuthorization();
-        scopes.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
-        {
-            var changes = await store.Pull(Who(p), id, since ?? 0, ct);
-            if (changes.FullResyncRequired)
-                res.Headers["X-Ghostman-Full-Resync"] = "true";
-            return Results.Ok(changes);
-        });
-        scopes.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
-        scopes.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
-        scopes.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
-            await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+        MapScopeSyncRoutes(scopes);
 
         var invites = root.MapGroup("/invitations").RequireAuthorization();
         invites.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.Invitations(Who(p), ct)));
@@ -327,6 +303,26 @@ public static class ServerApp
         var account = root.MapGroup("/account").RequireAuthorization();
         account.MapGet("/export", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ExportAccount(Who(p), ct)));
         account.MapDelete("/", async (ClaimsPrincipal p, CancellationToken ct) => { await store.DeleteAccount(Who(p), ct); return Results.NoContent(); });
+        }
+
+        void MapScopeSyncRoutes(RouteGroupBuilder group)
+        {
+            static string? IdempotencyKey(HttpRequest req) =>
+                req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null;
+
+            group.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
+            {
+                var changes = await store.Pull(Who(p), id, since ?? 0, ct);
+                if (changes.FullResyncRequired)
+                    res.Headers["X-Ghostman-Full-Resync"] = "true";
+                return Results.Ok(changes);
+            });
+            group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct)));
+            group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct)));
+            group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
+                await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
         }
     }
 
