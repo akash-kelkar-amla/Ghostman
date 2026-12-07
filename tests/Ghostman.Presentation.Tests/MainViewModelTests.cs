@@ -825,4 +825,35 @@ public class MainViewModelTests
         vm.SaveAsCommand.Execute(null);
         Assert.False(prompted);
     }
+
+    [Fact]
+    public void Closing_a_tab_unsubscribes_MainViewModel_from_its_PropertyChanged()
+    {
+        var data = WithCollections("api", "other-col");
+        var stored = new RequestDef { Name = "users", Url = "https://example.test/users" };
+        var other = new RequestDef { Name = "other", Url = "https://example.test/other" };
+        data.Collections[0].Requests.Add(stored);
+        data.Collections[1].Requests.Add(other);
+        var vm = Vm(data);
+
+        var tab = vm.Tabs.Open(stored, stored);
+        var authSummaryNotifications = 0;
+        tab.Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RequestEditorViewModel.ParentAuthSummary))
+                authSummaryNotifications++;
+        };
+
+        // While wired and selected, changing Origin triggers Editor.Origin (1) + FollowSelectedTab (1) + RefreshParentAuthSummary (1) = 3.
+        tab.Origin = other;
+        Assert.Equal(3, authSummaryNotifications);
+
+        tab.CloseCommand.Execute(null);
+        Assert.DoesNotContain(tab, vm.Tabs.Items);
+
+        // After closing, MainViewModel's PropertyChanged handler is detached, so only Editor.Origin (1) fires.
+        authSummaryNotifications = 0;
+        tab.Origin = stored;
+        Assert.Equal(1, authSummaryNotifications);
+    }
 }

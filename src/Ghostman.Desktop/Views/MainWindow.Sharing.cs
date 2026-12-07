@@ -23,24 +23,6 @@ public partial class MainWindow
         vm.ConfirmOverwriteNewer = tab => MessageDialog.Show(TopWindow(),
             $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true);
 
-        InvitationList.AddHandler(Button.ClickEvent, (_, e) =>
-        {
-            if (e.Source is not Button { DataContext: Invitation invite } button) return;
-            if (button.Name == "AcceptInviteButton") sharing.Membership.AcceptCommand.Execute(invite);
-            else if (button.Name == "DeclineInviteButton") sharing.Membership.DeclineCommand.Execute(invite);
-        });
-        ConflictList.AddHandler(Button.ClickEvent, (_, e) =>
-        {
-            if (e.Source is not Button { DataContext: ConflictItem conflict } button) return;
-            if (button.Name == "KeepMineButton") sharing.ConflictResolution.KeepMineCommand.Execute(conflict);
-            else if (button.Name == "TakeTheirsButton") sharing.ConflictResolution.TakeTheirsCommand.Execute(conflict);
-        });
-
-        RecoverableList.AddHandler(Button.ClickEvent, (_, e) =>
-        {
-            if (e.Source is Button { Name: "RestoreVersionButton", DataContext: RecoverableVersion version }) sharing.ConflictResolution.RestoreVersion(version);
-        });
-
         // Personal sync questions (ADRs 0056, 0057), already async in the view model; texts and mapping shared with WPF.
         sharing.Sync.AskFirstSyncAction = async () => SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(TopWindow(), SharingViewModel.FirstSyncQuestion));
         sharing.Sync.AskTokenLeakWarning = leaks => MessageDialog.Show(TopWindow(), SharingViewModel.TokenLeakMessage(leaks), yesNo: true);

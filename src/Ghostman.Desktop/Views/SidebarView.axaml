@@ -1,0 +1,306 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Ghostman.Desktop.Views"
+             xmlns:vm="using:Ghostman.ViewModels"
+             xmlns:core="using:Ghostman.Core.Models"
+             xmlns:sharing="using:Ghostman.Core.Sharing"
+             x:Class="Ghostman.Desktop.Views.SidebarView"
+             x:DataType="vm:MainViewModel">
+
+    <UserControl.Resources>
+        <!-- One variable in Quick Look: key, value (masked when secret), copy. -->
+        <DataTemplate x:Key="QuickLookRow" x:DataType="core:Variable">
+            <DockPanel Margin="0,1">
+                <Button Name="CopyVariableButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
+                        AutomationProperties.Name="Copy variable value" ToolTip.Tip="Copy value"><views:Icon Data="{StaticResource CopyIcon}"/></Button>
+                <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding Key}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Panel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Value}" FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" TextTrimming="CharacterEllipsis" IsVisible="{Binding !Secret}"/>
+                    <TextBlock Classes="muted" Text="••••••••" ToolTip.Tip="Secret masked" IsVisible="{Binding Secret}"/>
+                </Panel>
+            </DockPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Name="SidebarBorder" Background="{DynamicResource SidebarBackground}" Padding="12">
+        <DockPanel>
+            <StackPanel Name="EnvironmentRegion" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
+                <TextBlock Classes="caption" Text="ENVIRONMENT"/>
+                <!-- Active environment (charter area 8): empty selection reads "No environment"; x goes back to none (#55). -->
+                <DockPanel>
+                    <Button Name="ManageEnvironmentsButton" DockPanel.Dock="Right" Classes="quiet" Margin="2,0,0,0"
+                            Command="{Binding Environments.EditCommand}"
+                            AutomationProperties.Name="Manage environments"
+                            ToolTip.Tip="Manage environments and globals: add, rename, import, export and edit their variables"><views:Icon Data="{StaticResource GearIcon}"/></Button>
+                    <Button Name="QuickLookButton" DockPanel.Dock="Right" Classes="quiet" Margin="2,0,0,0"
+                            AutomationProperties.Name="Environment Quick Look"
+                            ToolTip.Tip="Environment Quick Look: view active environment, collection and global variables"><views:Icon Data="{StaticResource EyeIcon}"/>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <ScrollViewer Name="QuickLookPanel" Width="340" MaxHeight="460" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Spacing="2">
+                                        <DockPanel>
+                                            <Button Name="QuickLookEditEnvironmentButton" DockPanel.Dock="Right" Classes="quiet" Content="Edit"
+                                                    AutomationProperties.Name="Edit active environment"/>
+                                            <TextBlock Text="{Binding Variables.ActiveEnvironmentTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock Classes="muted" Text="No active environment selected." IsVisible="{Binding Variables.IsActiveEnvironmentNone}"/>
+                                        <TextBlock Classes="muted" Text="No variables defined in this environment." IsVisible="{Binding Variables.IsActiveEnvironmentEmpty}"/>
+                                        <ItemsControl Name="QuickLookEnvironmentVars" ItemsSource="{Binding Variables.ActiveEnvironmentVars}"
+                                                      ItemTemplate="{StaticResource QuickLookRow}"/>
+                                        <Border Height="1" Background="{DynamicResource BorderBrushX}" Margin="0,8"/>
+                                        <DockPanel>
+                                            <Button Name="QuickLookEditCollectionButton" DockPanel.Dock="Right" Classes="quiet" Content="Edit"
+                                                    IsVisible="{Binding Variables.Collection, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                    AutomationProperties.Name="Edit collection variables"/>
+                                            <TextBlock Text="{Binding Variables.CollectionScopeTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock Classes="muted" Text="Unsaved requests have no collection scope." IsVisible="{Binding Variables.IsCollectionScopeNone}"/>
+                                        <TextBlock Classes="muted" Text="No collection variables." IsVisible="{Binding Variables.IsCollectionScopeEmpty}"/>
+                                        <ItemsControl Name="QuickLookCollectionVars" ItemsSource="{Binding Variables.CollectionScopeVars}"
+                                                      ItemTemplate="{StaticResource QuickLookRow}"/>
+                                        <Border Height="1" Background="{DynamicResource BorderBrushX}" Margin="0,8"/>
+                                        <DockPanel>
+                                            <Button Name="QuickLookEditGlobalsButton" DockPanel.Dock="Right" Classes="quiet" Content="Edit"
+                                                    AutomationProperties.Name="Edit global variables"/>
+                                            <TextBlock Text="Globals" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock Classes="muted" Text="No global variables defined." IsVisible="{Binding !Variables.HasGlobals}"/>
+                                        <ItemsControl Name="QuickLookGlobalVars" ItemsSource="{Binding Variables.GlobalVars}"
+                                                      ItemTemplate="{StaticResource QuickLookRow}"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Name="NoEnvironmentButton" DockPanel.Dock="Right" Classes="quiet" Margin="2,0,0,0"
+                            IsVisible="{Binding Environments.Selected, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            AutomationProperties.Name="No environment"
+                            ToolTip.Tip="Use no environment"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
+                    <ComboBox Name="EnvironmentPicker" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding Environments.Items}" SelectedItem="{Binding Environments.Selected}"
+                              PlaceholderText="No environment"
+                              AutomationProperties.Name="Active environment"
+                              ToolTip.Tip="Active environment: its variables fill {{name}} placeholders in the requests you send">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="core:EnvironmentSet">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+                                               Text="{Binding Vars.Count, StringFormat='{}{0} vars'}"/>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </DockPanel>
+            </StackPanel>
+
+            <!-- Sharing and account (ADRs 0020, 0033, 0034): only with a sharing.json, as in WPF. -->
+            <StackPanel Name="AccountRegion" DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0" IsVisible="{Binding Sharing.IsConfigured}">
+                <!-- Invites wait for an answer: nothing of the collection reaches this account before Accept (ADR 0033, point 9). -->
+                <ItemsControl Name="InvitationList" ItemsSource="{Binding Sharing.Membership.Invitations}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="sharing:Invitation">
+                            <StackPanel Margin="0,6,0,0">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Classes="muted" TextWrapping="Wrap"
+                                           Text="{Binding InvitedBy, StringFormat='{}{0} invited you to edit this shared collection. Its members can change requests and scripts you run.'}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                                    <Button Name="AcceptInviteButton" Content="Accept"/>
+                                    <Button Name="DeclineInviteButton" Content="Decline"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ScrollViewer MaxHeight="150">
+                    <ItemsControl Name="ConflictList" ItemsSource="{Binding Sharing.ConflictResolution.Conflicts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ConflictItem">
+                                <StackPanel Margin="0,6,0,0">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Classes="muted" Text="{Binding Detail}" TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                                        <Button Name="KeepMineButton" Content="Keep mine"/>
+                                        <Button Name="TakeTheirsButton" Content="Take theirs"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <!-- The version that lost a resolved conflict, kept until restored (ADR 0056): Restore adds it as "(Restored)". -->
+                <ScrollViewer MaxHeight="120">
+                    <ItemsControl Name="RecoverableList" ItemsSource="{Binding Sharing.ConflictResolution.RecoverableVersions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="sharing:RecoverableVersion">
+                                <DockPanel Margin="0,6,0,0">
+                                    <Button Name="RestoreVersionButton" DockPanel.Dock="Right" Content="Restore" Margin="6,0,0,0" VerticalAlignment="Top"
+                                            ToolTip.Tip="Add this version back as a copy named (Restored)"
+                                            AutomationProperties.Name="{Binding Title, StringFormat='Restore {0}'}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+
+            <Grid Name="CollectionsRegion">
+                <TabControl Name="SidebarTabs">
+                    <!-- Tab 1: Collections -->
+                    <TabItem Header="Collections" Name="CollectionsTab">
+                        <DockPanel Margin="0,4,0,0">
+                            <!-- Filter Bar -->
+                            <Grid DockPanel.Dock="Top" Margin="0,4,0,4">
+                                <TextBox Name="FilterBox" Text="{Binding Collections.Filter}" Padding="4,4,24,4"
+                                         Watermark="Filter requests by name" ToolTip.Tip="Filter requests by name (Esc clears)"
+                                         AutomationProperties.Name="Filter requests"/>
+                                <Button Name="ClearFilterButton" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Width="22" Height="22" Margin="0,0,2,0" Classes="quiet"
+                                        ToolTip.Tip="Clear filter" AutomationProperties.Name="Clear filter"
+                                        Command="{Binding Collections.ClearFilterCommand}"
+                                        IsVisible="{Binding Collections.IsFiltering}"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
+                            </Grid>
+                            <!-- Filter Summary -->
+                            <TextBlock Name="FilterSummary" DockPanel.Dock="Top" Margin="2,0,0,4"
+                                       Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                       Text="{Binding Collections.MatchCount, StringFormat='{}{0} matching request(s)'}"
+                                       IsVisible="{Binding Collections.IsFiltering}"/>
+                            <!-- Bottom controls: Notice -->
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,6,0,0">
+                                <TextBlock Name="CollectionsNotice" Text="{Binding Collections.Notice}"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11"
+                                           IsVisible="{Binding Collections.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                            <!-- Tree + Empty States -->
+                            <Grid>
+                                <views:AccessibleTreeView Name="CollectionsTree"
+                                          ItemsSource="{Binding Collections.VisibleItems}"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          views:TreeDragDrop.IsEnabled="True">
+                                    <views:AccessibleTreeView.DataTemplates>
+                                        <!-- Collection -->
+                                        <TreeDataTemplate DataType="core:Collection" ItemsSource="{Binding Children}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="shared" FontSize="11" Margin="2,2,0,0"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           ToolTip.Tip="Shared with other people"
+                                                           IsVisible="{Binding IsShared}"/>
+                                            </StackPanel>
+                                        </TreeDataTemplate>
+                                        <!-- Folder -->
+                                        <TreeDataTemplate DataType="core:Folder" ItemsSource="{Binding Children}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
+                                                <views:Icon Data="{StaticResource FolderIcon}" Width="14" Height="14" VerticalAlignment="Center"
+                                                           TextElement.Foreground="{DynamicResource MutedBrush}"/>
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="●" FontSize="9" Margin="2,0,0,0" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           ToolTip.Tip="{Binding ChangedBy, StringFormat='Changed by {0}'}"
+                                                           AutomationProperties.Name="{Binding ChangedBy, StringFormat='Changed by {0}'}"
+                                                           IsVisible="{Binding ChangedBy, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                            </StackPanel>
+                                        </TreeDataTemplate>
+                                        <!-- Request -->
+                                        <TreeDataTemplate DataType="core:RequestDef" ItemsSource="{Binding SavedResponses}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
+                                                <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
+                                                           Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="●" FontSize="9" Margin="2,0,0,0" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           ToolTip.Tip="{Binding ChangedBy, StringFormat='Changed by {0}'}"
+                                                           AutomationProperties.Name="{Binding ChangedBy, StringFormat='Changed by {0}'}"
+                                                           IsVisible="{Binding ChangedBy, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                            </StackPanel>
+                                        </TreeDataTemplate>
+                                        <!-- SavedResponse -->
+                                        <DataTemplate DataType="core:SavedResponse">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1"
+                                                        ToolTip.Tip="Saved response (example): click to open the request showing it">
+                                                <Border BorderBrush="{DynamicResource MutedBrush}" BorderThickness="1" CornerRadius="2"
+                                                        Padding="2,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="e.g." FontSize="9" Foreground="{DynamicResource MutedBrush}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </views:AccessibleTreeView.DataTemplates>
+                                </views:AccessibleTreeView>
+                                <!-- Empty state: No collections yet -->
+                                <StackPanel Name="CollectionsEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+                                    <TextBlock Classes="emptyTitle" Text="No collections yet"/>
+                                    <TextBlock Classes="emptySubtitle" Text="Organize your requests into collections to save, share, and reuse them."/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+                                        <Button Name="EmptyCreateCollectionButton" Classes="accent" Content="Create collection"
+                                                Command="{Binding Collections.NewCollectionCommand}" Padding="8,4"/>
+                                        <Button Name="EmptyImportCollectionButton" Classes="quiet" Content="Import..."
+                                                Command="{Binding Collections.ImportCommand}" Padding="8,4"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <!-- Empty state: Filter match count is 0 -->
+                                <StackPanel Name="CollectionsFilterEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
+                                            IsVisible="False">
+                                    <TextBlock Classes="emptyTitle" Text="No matching requests"/>
+                                    <TextBlock Classes="emptySubtitle" Text="No requests found matching your filter."/>
+                                    <Button Name="EmptyClearFilterButton" Classes="quiet" Content="Clear filter"
+                                            Command="{Binding Collections.ClearFilterCommand}" HorizontalAlignment="Center" Padding="8,4"/>
+                                </StackPanel>
+                            </Grid>
+                        </DockPanel>
+                    </TabItem>
+                    <!-- Tab 2: History -->
+                    <TabItem Header="History" Name="HistoryTab">
+                        <Grid Margin="0,4,0,0">
+                            <ListBox Name="HistoryList" Background="Transparent"
+                                     ItemsSource="{Binding History.Items}"
+                                     SelectedItem="{Binding History.Selected}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="core:RequestDef">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
+                                            <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
+                                                       Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                                            <TextBlock Text="{Binding Url}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <!-- Empty state: History is empty -->
+                            <StackPanel Name="HistoryEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
+                                        IsHitTestVisible="False">
+                                <TextBlock Classes="emptyTitle" Text="No history yet"/>
+                                <TextBlock Classes="emptySubtitle" Text="Requests you send will automatically be recorded here for quick reloading."/>
+                            </StackPanel>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+                <!-- "+ New" button positioned top-right of sidebar tabs -->
+                <Button Name="SidebarNewButton" Classes="quiet" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Margin="0,2,0,0" Padding="8,4" ToolTip.Tip="Create a request, folder, collection or environment"
+                        AutomationProperties.Name="New">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <views:Icon Data="{StaticResource PlusIcon}" Width="14" Height="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="New" VerticalAlignment="Center"/>
+                        <views:Icon Data="{StaticResource ChevronDownIcon}" Width="12" Height="12" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuItem Name="NewRequestMenuItem" Header="Request" InputGesture="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
+                            <MenuItem Name="NewFolderMenuItem" Header="Folder in..."/>
+                            <MenuItem Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
+                            <MenuItem Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}"/>
+                            <Separator/>
+                            <MenuItem Name="ImportButton" Header="Import..." Command="{Binding Collections.ImportCommand}" ToolTip.Tip="Import a collection (v2.0/v2.1 JSON)"/>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </DockPanel>
+    </Border>
+</UserControl>

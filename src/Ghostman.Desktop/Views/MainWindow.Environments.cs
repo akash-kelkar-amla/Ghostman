@@ -15,23 +15,6 @@ public partial class MainWindow
         envs.EditRequested = () => vm.Tabs.OpenEnvironments();
         vm.Variables.EditRequested = (title, list) => _ = new VariablesDialog(title, list).ShowDialog(TopWindow());
 
-        NoEnvironmentButton.Click += (_, _) => envs.Selected = null;
-        QuickLookEditEnvironmentButton.Click += (_, _) => { QuickLookButton.Flyout!.Hide(); envs.EditCommand.Execute(envs.Selected); };
-        QuickLookEditCollectionButton.Click += (_, _) =>
-        {
-            QuickLookButton.Flyout!.Hide();
-            if (vm.Variables.Collection is { } c) vm.Variables.EditRequested?.Invoke($"{c.Name} variables", c.Variables);
-        };
-        QuickLookEditGlobalsButton.Click += (_, _) => { QuickLookButton.Flyout!.Hide(); envs.GlobalsCommand.Execute(null); };
-        QuickLookPanel.AddHandler(Button.ClickEvent, (_, e) =>
-        {
-            if (e.Source is Button { Name: "CopyVariableButton", DataContext: Variable v } button)
-            {
-                vm.SetClipboardText?.Invoke(v.Value ?? "");
-                ToolTip.SetTip(button, "Copied!");
-            }
-        });
-
         envs.AskEnvironmentName = () => TextPromptDialog.Ask(TopWindow(), "New environment", "Name", "New environment");
         envs.AskRename = current => TextPromptDialog.Ask(TopWindow(), "Rename environment", "Name", current);
         envs.ConfirmDelete = env => MessageDialog.Show(TopWindow(), $"Delete the environment \"{env.Name}\"? This cannot be undone.", yesNo: true);

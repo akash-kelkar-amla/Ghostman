@@ -1,0 +1,132 @@
+using System.ComponentModel;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Ghostman.ViewModels;
+
+namespace Ghostman.Desktop.Views;
+
+/// <summary>
+/// Request editor and response viewer workspace, supporting stacked and side-by-side layouts.
+/// </summary>
+public partial class RequestWorkspaceView : UserControl
+{
+    MainViewModel? vm;
+    ResponseViewModel? watchedResponse;
+
+    public RequestWorkspaceView()
+    {
+        InitializeComponent();
+    }
+
+    public void Wire(MainViewModel viewModel)
+    {
+        vm = viewModel;
+        UrlBox.ImportCurl = text => viewModel.Editor.ImportCurl(text);
+        RequestNameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                viewModel.SaveCommand.Execute(null);
+                e.Handled = true;
+            }
+        };
+        SearchBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                    viewModel.Response.PreviousMatchCommand.Execute(null);
+                else
+                    viewModel.Response.NextMatchCommand.Execute(null);
+                e.Handled = true;
+            }
+        };
+        ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
+        viewModel.PropertyChanged += OnViewModelChanged;
+        WatchResponse();
+    }
+
+    void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide): ApplyPaneLayout(); break;
+            case nameof(MainViewModel.Response): WatchResponse(); break;
+        }
+    }
+
+    public void FocusUrlBox() => UrlBox.Focus();
+
+    internal void WatchResponse()
+    {
+        if (vm == null) return;
+        if (watchedResponse != null) watchedResponse.PropertyChanged -= OnResponseChanged;
+        watchedResponse = vm.Response;
+        watchedResponse.PropertyChanged += OnResponseChanged;
+        ApplyPaneLayout();
+    }
+
+    void OnResponseChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (vm == null) return;
+        if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
+        if (e.PropertyName is nameof(ResponseViewModel.Status) or null or "")
+        {
+            Dispatcher.UIThread.Post(() => AutomationProperties.SetName(StatusText, vm.Response.Status));
+        }
+    }
+
+    internal void RecordSplitRatio()
+    {
+        if (vm == null) return;
+        if (vm.IsSideBySide)
+        {
+            double w0 = RequestPane.Bounds.Width, w2 = ResponsePane.Bounds.Width;
+            if (w0 > 0 && w2 > 0) vm.SideBySideSplitRatio = Math.Clamp(w0 / (w0 + w2), 0.1, 0.9);
+        }
+        else
+        {
+            double h0 = RequestPane.Bounds.Height, h2 = ResponsePane.Bounds.Height;
+            if (h0 > 0 && h2 > 0) vm.StackedSplitRatio = Math.Clamp(h0 / (h0 + h2), 0.1, 0.9);
+        }
+    }
+
+    internal void ApplyPaneLayout()
+    {
+        if (vm == null) return;
+        var rows = WorkspaceGrid.RowDefinitions;
+        var cols = WorkspaceGrid.ColumnDefinitions;
+        if (vm.IsSideBySide)
+        {
+            var ratio = vm.SideBySideSplitRatio ?? 0.5;
+            Set(rows[0], new GridLength(1, GridUnitType.Star), 0);
+            Set(rows[1], new GridLength(0), 0);
+            Set(rows[2], new GridLength(0), 0);
+            Set(cols[0], new GridLength(ratio, GridUnitType.Star), 360);
+            Set(cols[1], GridLength.Auto, 0);
+            Set(cols[2], new GridLength(1 - ratio, GridUnitType.Star), 360);
+            Place(ResponseSplitter, 0, 1);
+            Place(ResponsePane, 0, 2);
+            (ResponseSplitter.Width, ResponseSplitter.Height, ResponseSplitter.ResizeDirection) = (8, double.NaN, GridResizeDirection.Columns);
+        }
+        else
+        {
+            var request = vm.StackedSplitRatio ?? (vm.Response.HasResponse ? 0.5 : 2.0 / 3);
+            Set(cols[0], new GridLength(1, GridUnitType.Star), 0);
+            Set(cols[1], new GridLength(0), 0);
+            Set(cols[2], new GridLength(0), 0);
+            Set(rows[0], new GridLength(request, GridUnitType.Star), 120);
+            Set(rows[1], GridLength.Auto, 0);
+            Set(rows[2], new GridLength(1 - request, GridUnitType.Star), 120);
+            Place(ResponseSplitter, 1, 0);
+            Place(ResponsePane, 2, 0);
+            (ResponseSplitter.Width, ResponseSplitter.Height, ResponseSplitter.ResizeDirection) = (double.NaN, 8, GridResizeDirection.Rows);
+        }
+    }
+
+    static void Set(RowDefinition row, GridLength height, double min) => (row.Height, row.MinHeight) = (height, min);
+    static void Set(ColumnDefinition col, GridLength width, double min) => (col.Width, col.MinWidth) = (width, min);
+    static void Place(Control control, int row, int column) { Grid.SetRow(control, row); Grid.SetColumn(control, column); }
+}

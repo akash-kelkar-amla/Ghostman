@@ -35,31 +35,19 @@ public partial class MainWindow : Window
         InitializeComponent();
         VariableTextBox.SetSource(this, vm.Variables);
         VariableTextBox.SetHeaderNames(this, vm.HeaderNames);
-        UrlBox.ImportCurl = text => vm.Editor.ImportCurl(text);
-        RequestNameBox.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                vm.SaveCommand.Execute(null);
-                e.Handled = true;
-            }
-        };
+        Sidebar.Wire(vm, () => this);
+        RequestWorkspace.Wire(vm);
 
         ThemeVariants.Use(vm.Theme);
         ApplyEditorSettings();
         vm.SettingsRequested += () => vm.Tabs.OpenSettings();
         vm.CodeRequested += code => _ = new CodeDialog(code).ShowDialog(this);
-        ApplyPaneLayout();
         vm.PropertyChanged += OnViewModelChanged;
-        WatchResponse();
         WireTabs();
         WireSave();
         WireResponse();
-        WireCollections();
         WireEnvironments();
         WireSharing();
-
-        ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
 
         RestorePlacement();
         PositionChanged += (_, _) => RememberNormalBounds();
@@ -124,8 +112,6 @@ public partial class MainWindow : Window
         {
             case nameof(MainViewModel.Theme): ThemeVariants.Use(vm.Theme); break;
             case nameof(MainViewModel.EditorFont) or nameof(MainViewModel.EditorFontSize) or nameof(MainViewModel.WordWrap): ApplyEditorSettings(); break;
-            case nameof(MainViewModel.PaneLayout) or nameof(MainViewModel.IsSideBySide): ApplyPaneLayout(); break;
-            case nameof(MainViewModel.Response): WatchResponse(); break;
         }
     }
 
@@ -158,18 +144,6 @@ public partial class MainWindow : Window
             });
             return file?.Path.LocalPath;
         };
-
-        SearchBox.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter)
-            {
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-                    vm.Response.PreviousMatchCommand.Execute(null);
-                else
-                    vm.Response.NextMatchCommand.Execute(null);
-                e.Handled = true;
-            }
-        };
     }
 
     // ---- Close: save first; if saving fails, ask before anything is lost (ADR 0022). ----
@@ -178,7 +152,7 @@ public partial class MainWindow : Window
     {
         if (closeConfirmed) return;
         autoSave.Stop();
-        RecordSplitRatio();
+        RequestWorkspace.RecordSplitRatio();
         SavePlacement();
         if (vm.Persist() is not { } error) return;
 
@@ -198,266 +172,12 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---- Collections and History (ADR 0062) ----
-
-    void WireCollections()
-    {
-        UpdateEmptyStates();
-        ExpandFilterMatches();
-
-        vm.Collections.Items.CollectionChanged += (_, _) =>
-        {
-            UpdateEmptyStates();
-            UpdateSidebarNewMenu();
-        };
-        vm.Collections.VisibleItems.CollectionChanged += (_, _) =>
-        {
-            UpdateEmptyStates();
-            ExpandFilterMatches();
-        };
-        vm.History.Items.CollectionChanged += (_, _) => UpdateEmptyStates();
-        vm.Collections.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(CollectionsViewModel.IsFiltering) or nameof(CollectionsViewModel.MatchCount) or nameof(CollectionsViewModel.Filter))
-            {
-                UpdateEmptyStates();
-                ExpandFilterMatches();
-            }
-        };
-
-        bool rightClickSelecting = false;
-        CollectionsTree.SelectionChanged += (_, _) =>
-        {
-            vm.Collections.OnSelectionChanged(CollectionsTree.SelectedItem, openTab: !rightClickSelecting);
-        };
-
-        CollectionsTree.AddHandler(InputElement.PointerPressedEvent, (s, e) =>
-        {
-            if (e.GetCurrentPoint(CollectionsTree).Properties.IsRightButtonPressed)
-            {
-                var item = TreeDragDrop.FindItem(e.Source as Visual);
-                if (item?.DataContext != null)
-                {
-                    rightClickSelecting = true;
-                    try
-                    {
-                        if (ReferenceEquals(CollectionsTree.SelectedItem, item.DataContext))
-                            vm.Collections.OnSelectionChanged(item.DataContext, openTab: false);
-                        else
-                            CollectionsTree.SelectedItem = item.DataContext;
-                    }
-                    finally
-                    {
-                        rightClickSelecting = false;
-                    }
-                }
-            }
-        }, RoutingStrategies.Tunnel);
-
-        CollectionsTree.ContainerPrepared += (_, e) =>
-        {
-            if (e.Container is TreeViewItem tvi && tvi.DataContext != null)
-            {
-                tvi.ContextMenu ??= NodeContextMenu(tvi.DataContext);
-                if (tvi.DataContext is Collection c)
-                    tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Collection.IsExpanded)) { Source = c, Mode = BindingMode.TwoWay });
-                else if (tvi.DataContext is Folder f)
-                    tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Folder.IsExpanded)) { Source = f, Mode = BindingMode.TwoWay });
-            }
-        };
-
-        FilterBox.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape)
-            {
-                vm.Collections.ClearFilterCommand.Execute(null);
-                e.Handled = true;
-            }
-        };
-
-        var newMenu = (MenuFlyout)SidebarNewButton.Flyout!;
-        newMenu.Opening += (_, _) => UpdateSidebarNewMenu();
-        UpdateSidebarNewMenu();
-
-        // View model delegates
-        vm.Collections.AskCollectionName = () => TextPromptDialog.Ask(this, "New collection", "Name", "New collection");
-        vm.Collections.AskFolderName = () => TextPromptDialog.Ask(this, "New folder", "Name", "New folder");
-        vm.Collections.AskRename = current => TextPromptDialog.Ask(this, "Rename", "Name", current);
-        vm.Collections.ConfirmDeleteCollection = c => DeleteCollectionDialog.Ask(this, c.Name);
-        vm.Collections.ConfirmDeleteFolder = (folder, count) => MessageDialog.Show(this, $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true);
-        vm.Collections.ConfirmDeleteRequest = request => MessageDialog.Show(this, $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true);
-
-        vm.Collections.AskImportPath = async () =>
-        {
-            if (!StorageProvider.CanOpen) return null;
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Import a collection",
-                AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-            });
-            return files.FirstOrDefault()?.Path.LocalPath;
-        };
-
-        vm.Collections.AskExportPath = async suggested =>
-        {
-            if (!StorageProvider.CanSave) return null;
-            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export collection",
-                SuggestedFileName = suggested,
-                DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-            });
-            return file?.Path.LocalPath;
-        };
-    }
-
-    void UpdateSidebarNewMenu()
-    {
-        var flyout = SidebarNewButton.Flyout as MenuFlyout;
-        var folderItem = flyout?.Items.OfType<MenuItem>().FirstOrDefault(i => i.Name == "NewFolderMenuItem");
-        if (folderItem == null) return;
-
-        folderItem.Items.Clear();
-        folderItem.IsEnabled = vm.Collections.Items.Count > 0;
-        foreach (var c in vm.Collections.Items)
-        {
-            folderItem.Items.Add(new MenuItem
-            {
-                Header = c.Name,
-                Command = vm.Collections.NewFolderInCommand,
-                CommandParameter = c,
-            });
-        }
-    }
-
-    void UpdateEmptyStates()
-    {
-        var count = vm.Collections.Items.Count;
-        var filtering = vm.Collections.IsFiltering;
-        var matches = vm.Collections.MatchCount;
-
-        CollectionsEmptyState.IsVisible = count == 0;
-        CollectionsFilterEmptyState.IsVisible = count > 0 && filtering && matches == 0;
-        HistoryEmptyState.IsVisible = vm.History.Items.Count == 0;
-    }
-
-    void ExpandFilterMatches()
-    {
-        if (vm.Collections.IsFiltering)
-        {
-            foreach (var c in vm.Collections.VisibleItems)
-            {
-                c.IsExpanded = true;
-                foreach (var f in c.Folders) f.IsExpanded = true;
-            }
-        }
-    }
-
-    internal ContextMenu NodeContextMenu(object node)
-    {
-        MenuItem Item(string header, Action execute, string? gesture = null)
-        {
-            var item = new MenuItem
-            {
-                Header = header,
-                Command = new CommunityToolkit.Mvvm.Input.RelayCommand(execute),
-                InputGesture = gesture != null ? KeyGesture.Parse(gesture) : null,
-            };
-            return item;
-        }
-
-        MenuItem MoveToMenu(object item)
-        {
-            var menu = new MenuItem { Header = "Move to" };
-            void RefreshTargets()
-            {
-                menu.Items.Clear();
-                vm.Collections.Selected = item;
-                foreach (var t in vm.Collections.MoveTargets)
-                {
-                    var sub = new MenuItem { Header = t.Label };
-                    sub.Click += (_, _) =>
-                    {
-                        vm.Collections.Selected = item;
-                        vm.Collections.MoveCommand.Execute(t);
-                    };
-                    menu.Items.Add(sub);
-                }
-                menu.IsVisible = menu.Items.Count > 0;
-            }
-            RefreshTargets();
-            return menu;
-        }
-
-        switch (node)
-        {
-            case Collection col:
-                var sortMenu = new MenuItem { Header = "Sort requests" };
-                sortMenu.Items.Add(Item("By name (A to Z)", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.NameAscending); }));
-                sortMenu.Items.Add(Item("By name (Z to A)", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.NameDescending); }));
-                sortMenu.Items.Add(Item("By method", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.Method); }));
-
-                return new ContextMenu
-                {
-                    Items =
-                    {
-                        Item("Run...", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
-                        new Separator(),
-                        Item("New folder...", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
-                        Item("Rename...", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
-                        Item("Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
-                        sortMenu,
-                        Item("Share...", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
-                        Item("Export...", () => { vm.Collections.Selected = col; vm.Collections.ExportCommand.Execute(col); }),
-                        new Separator(),
-                        Item("Delete", () => { vm.Collections.Selected = col; vm.Collections.DeleteCommand.Execute(null); }),
-                    },
-                };
-
-            case Folder folder:
-                return new ContextMenu
-                {
-                    Items =
-                    {
-                        Item("Run...", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
-                        new Separator(),
-                        Item("New folder...", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
-                        Item("Rename...", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
-                        Item("Duplicate", () => { vm.Collections.Selected = folder; vm.Collections.DuplicateCommand.Execute(null); }),
-                        MoveToMenu(folder),
-                        new Separator(),
-                        Item("Delete", () => { vm.Collections.Selected = folder; vm.Collections.DeleteCommand.Execute(null); }),
-                    },
-                };
-
-            case RequestDef req:
-                return new ContextMenu
-                {
-                    Items =
-                    {
-                        Item("Rename...", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
-                        Item("Duplicate", () => { vm.Collections.Selected = req; vm.Collections.DuplicateCommand.Execute(null); }),
-                        MoveToMenu(req),
-                        new Separator(),
-                        Item("Delete", () => { vm.Collections.Selected = req; vm.Collections.DeleteCommand.Execute(null); }),
-                    },
-                };
-
-            case SavedResponse resp:
-                return new ContextMenu
-                {
-                    Items =
-                    {
-                        Item("Rename...", () => { vm.Collections.Selected = resp; vm.Collections.RenameCommand.Execute(null); }),
-                        new Separator(),
-                        Item("Delete", () => { vm.Collections.Selected = resp; vm.Collections.DeleteCommand.Execute(null); }),
-                    },
-                };
-
-            default:
-                return new ContextMenu();
-        }
-    }
+    /// <summary>
+    /// Searches this window's name scope first, then the extracted <see cref="Sidebar"/> and
+    /// <see cref="RequestWorkspace"/> user controls so callers (and tests) can resolve named controls uniformly.
+    /// </summary>
+    public T? FindControl<T>(string name) where T : Control =>
+        NameScope.GetNameScope(this)?.Find<T>(name)
+        ?? Sidebar?.FindControl<T>(name)
+        ?? RequestWorkspace?.FindControl<T>(name);
 }

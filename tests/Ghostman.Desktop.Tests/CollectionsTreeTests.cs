@@ -216,7 +216,7 @@ public class CollectionsTreeTests
         Dispatcher.UIThread.RunJobs();
 
         // Check context menus for all node types
-        var colMenu = window.NodeContextMenu(col);
+        var colMenu = window.Sidebar.NodeContextMenu(col);
         Assert.NotNull(colMenu);
         var colHeaders = colMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("New folder...", colHeaders);
@@ -228,7 +228,7 @@ public class CollectionsTreeTests
         Assert.Contains("Export...", colHeaders);
         Assert.Contains("Delete", colHeaders);
 
-        var folderMenu = window.NodeContextMenu(folder);
+        var folderMenu = window.Sidebar.NodeContextMenu(folder);
         Assert.NotNull(folderMenu);
         var folderHeaders = folderMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("New folder...", folderHeaders);
@@ -238,7 +238,7 @@ public class CollectionsTreeTests
         Assert.DoesNotContain("Auth and scripts...", folderHeaders);
         Assert.Contains("Delete", folderHeaders);
 
-        var reqMenu = window.NodeContextMenu(req);
+        var reqMenu = window.Sidebar.NodeContextMenu(req);
         Assert.NotNull(reqMenu);
         var reqHeaders = reqMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("Rename...", reqHeaders);
@@ -246,7 +246,7 @@ public class CollectionsTreeTests
         Assert.Contains("Move to", reqHeaders);
         Assert.Contains("Delete", reqHeaders);
 
-        var exampleMenu = window.NodeContextMenu(example);
+        var exampleMenu = window.Sidebar.NodeContextMenu(example);
         Assert.NotNull(exampleMenu);
         var exHeaders = exampleMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("Rename...", exHeaders);

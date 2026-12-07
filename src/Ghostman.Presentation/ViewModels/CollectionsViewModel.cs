@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,6 +9,8 @@ namespace Ghostman.ViewModels;
 
 public partial class CollectionsViewModel : ObservableObject
 {
+    readonly CollectionTreeFilter treeFilter;
+    readonly CollectionOrganizer organizer;
     Collection? current;         // collection that Save writes into
     Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
 
@@ -34,12 +34,27 @@ public partial class CollectionsViewModel : ObservableObject
 
     partial void OnFilterChanged(string value)
     {
-        RefreshFilter();
+        treeFilter.Filter = value;
     }
 
     public CollectionsViewModel(ObservableCollection<Collection> items)
     {
         Items = items;
+        treeFilter = new CollectionTreeFilter(items);
+        treeFilter.TreeChanged += () => TreeChanged?.Invoke();
+        treeFilter.FilterStateChanged += () =>
+        {
+            OnPropertyChanged(nameof(IsFiltering));
+            OnPropertyChanged(nameof(MatchCount));
+        };
+        organizer = new CollectionOrganizer(items, OwnerOf, (col, folder) =>
+        {
+            current = col;
+            currentFolder = folder;
+            OnPropertyChanged(nameof(MoveTargets));
+            OnPropertyChanged(nameof(CanMove));
+        });
+
         AddCommand = new(Add);
         DeleteCommand = new(DeleteAsync);
         ImportCommand = new(ImportAsync);
@@ -55,14 +70,7 @@ public partial class CollectionsViewModel : ObservableObject
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
         RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
         ClearFilterCommand = new(() => Filter = "");
-        Items.CollectionChanged += (_, e) =>
-        {
-            OnPropertyChanged(nameof(MoveTargets));
-            if (e.NewItems != null) foreach (Collection c in e.NewItems) Track(c);
-            RefreshFilter();
-        };
-        foreach (var c in Items) Track(c);
-        RefreshFilter();
+        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MoveTargets));
     }
 
     public ObservableCollection<Collection> Items { get; }
@@ -72,7 +80,7 @@ public partial class CollectionsViewModel : ObservableObject
     /// <see cref="Items"/> and the filter here, so no front end needs a filtering view of its own (ADR 0032). Anything
     /// else that lists collections (move targets, the save dialog) binds to <see cref="Items"/> and shows them all.
     /// </summary>
-    public ObservableCollection<Collection> VisibleItems { get; } = new();
+    public ObservableCollection<Collection> VisibleItems => treeFilter.VisibleItems;
     public RelayCommand AddCommand { get; }
     public AsyncRelayCommand DeleteCommand { get; }
     public AsyncRelayCommand ImportCommand { get; }
@@ -110,10 +118,10 @@ public partial class CollectionsViewModel : ObservableObject
     public RelayCommand RunCommand { get; }
     public event Action<Collection, IRequestParent>? RunRequested;
 
-    public bool IsFiltering => Filter.Trim() != "";
+    public bool IsFiltering => treeFilter.IsFiltering;
 
     /// <summary>How many requests match the filter, across all collections.</summary>
-    public int MatchCount => Items.Sum(c => c.Requests.Count(Matches));
+    public int MatchCount => treeFilter.MatchCount;
 
     /// <summary>True when a collection (not a request or folder) is selected; only collections can be sorted or shared.</summary>
     public bool IsCollectionSelected => Selected is Collection;
@@ -164,19 +172,7 @@ public partial class CollectionsViewModel : ObservableObject
     /// Where the selected item can go. A request: the root and every folder of every collection except where it is now.
     /// A folder: the root and every folder of its own collection except itself, what is inside it, and where it is now.
     /// </summary>
-    public IReadOnlyList<MoveTarget> MoveTargets => Selected switch
-    {
-        RequestDef r when OwnerOf(r) is { } home =>
-            Items.SelectMany(c => Targets(c)).Where(t => !(t.Collection == home && t.Folder?.Id == r.FolderId)).ToList(),
-        Folder f when OwnerOf(f) is { } home =>
-            Targets(home).Where(t => home.CanMoveFolder(f, t.Folder) && t.Folder?.Id != f.ParentId).ToList(),
-        _ => [],
-    };
-
-    // The collection's root, then each of its folders by path.
-    static IEnumerable<MoveTarget> Targets(Collection c) =>
-        new[] { new MoveTarget(c, null, c.Name) }
-            .Concat(c.Folders.Select(f => new MoveTarget(c, f, $"{c.Name} / {FolderTree.PathOf(c, f)}")));
+    public IReadOnlyList<MoveTarget> MoveTargets => organizer.MoveTargets(Selected);
 
     public void OnSelectionChanged(object? node, bool openTab = true)
     {
@@ -326,51 +322,8 @@ public partial class CollectionsViewModel : ObservableObject
         NewName = "";
     }
 
-    // The tree shows Collection.Children, which FolderTree derives from the flat request and folder lists (ADR 0021).
-    // It is rebuilt whenever those lists change, whenever something that decides where an item sits changes
-    // (a request's FolderId, a folder's ParentId), and when the filter changes; the lists themselves, and every
-    // command that works on them, stay complete while filtering.
-    void Track(Collection collection)
-    {
-        PropertyChangedEventHandler onItem = (_, e) =>
-        {
-            if (e.PropertyName is "FolderId" or "ParentId" or "" or null) Rebuild(collection);
-            else if (e.PropertyName == nameof(Folder.Name)) TreeChanged?.Invoke();
-        };
-        void Hook(System.Collections.IEnumerable items) { foreach (INotifyPropertyChanged i in items) i.PropertyChanged += onItem; }
-        void Unhook(System.Collections.IEnumerable items) { foreach (INotifyPropertyChanged i in items) i.PropertyChanged -= onItem; }
-
-        Hook(collection.Requests);
-        Hook(collection.Folders);
-        System.Collections.Specialized.NotifyCollectionChangedEventHandler changed = (_, e) =>
-        {
-            if (e.OldItems != null) Unhook(e.OldItems);
-            if (e.NewItems != null) Hook(e.NewItems);
-            RefreshFilter();
-        };
-        collection.Requests.CollectionChanged += changed;
-        collection.Folders.CollectionChanged += changed;
-        Rebuild(collection);
-    }
-
-    void Rebuild(Collection collection)
-    {
-        FolderTree.Rebuild(collection, IsFiltering ? Matches : null);
-        TreeChanged?.Invoke();
-    }
-
     /// <summary>Raised when an item moves, is added or removed, or a collection, folder or request is renamed - where a request sits, or what its path reads, may have changed.</summary>
     public event Action? TreeChanged;
-
-    bool Matches(RequestDef request) => !IsFiltering || request.Name.Contains(Filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
-
-    void RefreshFilter()
-    {
-        OnPropertyChanged(nameof(IsFiltering));
-        OnPropertyChanged(nameof(MatchCount));
-        foreach (var c in Items) Rebuild(c);
-        FolderTree.SyncList(VisibleItems, Items.Where(c => !IsFiltering || c.Requests.Any(Matches)).ToList());
-    }
 
     async Task RenameAsync()
     {
@@ -378,7 +331,6 @@ public partial class CollectionsViewModel : ObservableObject
         {
             case Collection c when await AskAsync(c.Name) is { } name:
                 c.Name = name;
-                TreeChanged?.Invoke();
                 break;
             case Folder f when await AskAsync(f.Name) is { } name:
                 f.Name = name;
@@ -387,7 +339,6 @@ public partial class CollectionsViewModel : ObservableObject
                 var old = r.Name;
                 r.Name = name;
                 RequestRenamed?.Invoke(r, old);
-                RefreshFilter();
                 break;
             case SavedResponse s when OwnerOfExample(s) is { } owner && await AskAsync(s.Name) is { } name:
                 s.Name = name;
@@ -445,137 +396,13 @@ public partial class CollectionsViewModel : ObservableObject
     }
 
     /// <summary>Checks whether <paramref name="source"/> can be dropped onto <paramref name="target"/>.</summary>
-    public bool CanDrop(object? source, object? target)
-    {
-        if (source == null || target == null) return false;
-        if (ReferenceEquals(source, target)) return false;
-
-        switch (source)
-        {
-            case RequestDef r when OwnerOf(r) is { } from:
-                return target switch
-                {
-                    Collection c => Items.Contains(c),
-                    Folder f => OwnerOf(f) is { } targetC && Items.Contains(targetC),
-                    RequestDef targetR => !ReferenceEquals(r, targetR) && OwnerOf(targetR) is { } targetC && Items.Contains(targetC),
-                    _ => false,
-                };
-
-            case Folder f when OwnerOf(f) is { } from:
-                return target switch
-                {
-                    Collection c => c == from,
-                    Folder targetF => OwnerOf(targetF) == from && from.CanMoveFolder(f, targetF),
-                    _ => false,
-                };
-
-            default:
-                return false;
-        }
-    }
+    public bool CanDrop(object? source, object? target) => organizer.CanDrop(source, target);
 
     /// <summary>
     /// Attempts to drop <paramref name="source"/> onto <paramref name="target"/> according to the drag-and-drop validation rules.
     /// Returns true if moved; false if disallowed or invalid.
     /// </summary>
-    public bool TryDrop(object? source, object? target)
-    {
-        if (!CanDrop(source, target)) return false;
-
-        switch (source)
-        {
-            case RequestDef r when OwnerOf(r) is { } from:
-                Collection? targetCollection = null;
-                Folder? targetFolder = null;
-                RequestDef? targetRequest = null;
-
-                switch (target)
-                {
-                    case Collection c:
-                        targetCollection = c;
-                        targetFolder = null;
-                        break;
-                    case Folder f:
-                        targetCollection = OwnerOf(f);
-                        targetFolder = f;
-                        break;
-                    case RequestDef tr:
-                        targetCollection = OwnerOf(tr);
-                        targetFolder = tr.FolderId is { } fid ? targetCollection?.Folders.FirstOrDefault(x => x.Id == fid) : null;
-                        targetRequest = tr;
-                        break;
-                    default:
-                        return false;
-                }
-
-                if (targetCollection == null || !Items.Contains(targetCollection)) return false;
-
-                if (from == targetCollection)
-                {
-                    if (!from.MoveRequest(r, targetFolder)) return false;
-
-                    if (targetRequest != null)
-                    {
-                        var oldIndex = targetCollection.Requests.IndexOf(r);
-                        var newIndex = targetCollection.Requests.IndexOf(targetRequest);
-                        if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
-                        {
-                            targetCollection.Requests.Move(oldIndex, newIndex);
-                        }
-                    }
-                }
-                else
-                {
-                    from.RemoveRequest(r);
-                    r.ResetIdentity();
-                    r.FolderId = targetFolder?.Id;
-                    if (targetRequest != null)
-                    {
-                        var targetIndex = targetCollection.Requests.IndexOf(targetRequest);
-                        if (targetIndex >= 0)
-                            targetCollection.Requests.Insert(targetIndex, r);
-                        else
-                            targetCollection.Requests.Add(r);
-                    }
-                    else
-                    {
-                        targetCollection.Requests.Add(r);
-                    }
-                }
-
-                if (targetFolder != null) targetFolder.IsExpanded = true;
-                targetCollection.IsExpanded = true;
-                current = targetCollection;
-                currentFolder = targetFolder;
-                OnPropertyChanged(nameof(MoveTargets));
-                OnPropertyChanged(nameof(CanMove));
-                return true;
-
-            case Folder f when OwnerOf(f) is { } from:
-                switch (target)
-                {
-                    case Collection c when c == from:
-                        if (!from.MoveFolder(f, null)) return false;
-                        break;
-                    case Folder targetF when OwnerOf(targetF) == from:
-                        if (!from.MoveFolder(f, targetF)) return false;
-                        targetF.IsExpanded = true;
-                        break;
-                    default:
-                        return false;
-                }
-
-                from.IsExpanded = true;
-                current = from;
-                currentFolder = target as Folder;
-                OnPropertyChanged(nameof(MoveTargets));
-                OnPropertyChanged(nameof(CanMove));
-                return true;
-
-            default:
-                return false;
-        }
-    }
+    public bool TryDrop(object? source, object? target) => organizer.TryDrop(source, target);
 
     // Moves the selected request or folder itself (not a copy), so tabs that have it open stay linked to it.
     // A folder only moves within its own collection (ADR 0021).
@@ -585,40 +412,10 @@ public partial class CollectionsViewModel : ObservableObject
         TryDrop(Selected, (object?)target.Folder ?? target.Collection);
     }
 
-    // Reorders the selected collection's requests in place (so the tree and open tabs keep their items).
-    // The sort is stable and the new order is what gets saved.
     void SortRequests(RequestSort mode)
     {
-        if (Selected is not Collection collection) return;
-
-        var names = StringComparer.CurrentCultureIgnoreCase;
-        IOrderedEnumerable<RequestDef> sorted = mode switch
-        {
-            RequestSort.NameAscending => collection.Requests.OrderBy(r => r.Name, names),
-            RequestSort.NameDescending => collection.Requests.OrderByDescending(r => r.Name, names),
-            _ => collection.Requests.OrderBy(r => MethodRank(r.Method)).ThenBy(r => r.Name, names),
-        };
-
-        Reorder(collection.Requests, sorted.ToList());
-        if (mode != RequestSort.Method)   // folders sort by name only
-            Reorder(collection.Folders, (mode == RequestSort.NameAscending
-                ? collection.Folders.OrderBy(f => f.Name, names) : collection.Folders.OrderByDescending(f => f.Name, names)).ToList());
-    }
-
-    static void Reorder<T>(ObservableCollection<T> list, List<T> target)
-    {
-        for (var i = 0; i < target.Count; i++)
-        {
-            var at = list.IndexOf(target[i]);
-            if (at != i) list.Move(at, i);
-        }
-    }
-
-    // Unknown methods go after the standard ones.
-    static int MethodRank(string method)
-    {
-        var rank = Array.IndexOf(RequestEditorViewModel.Methods, method.ToUpperInvariant());
-        return rank < 0 ? RequestEditorViewModel.Methods.Length : rank;
+        if (Selected is Collection collection)
+            CollectionOrganizer.SortRequests(collection, mode);
     }
 
     async Task DeleteAsync()

@@ -56,7 +56,7 @@ public partial class MainWindow
         // A new tab (+, Ctrl+T, Duplicate) is for typing a URL.
         vm.Tabs.Items.CollectionChanged += (_, e) =>
         {
-            if (e.Action == NotifyCollectionChangedAction.Add) Dispatcher.UIThread.Post(() => UrlBox.Focus(), DispatcherPriority.Input);
+            if (e.Action == NotifyCollectionChangedAction.Add) Dispatcher.UIThread.Post(() => RequestWorkspace.FocusUrlBox(), DispatcherPriority.Input);
         };
     }
 

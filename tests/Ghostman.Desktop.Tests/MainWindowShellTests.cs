@@ -62,13 +62,13 @@ public class MainWindowShellTests
         window.Show();
         window.UpdateLayout();
 
-        window.RecordSplitRatio(); // no response yet: the request has two thirds
+        window.RequestWorkspace.RecordSplitRatio(); // no response yet: the request has two thirds
         Assert.InRange(vm.StackedSplitRatio!.Value, 0.6, 0.72);
 
         vm.StackedSplitRatio = 0.3;
-        window.ApplyPaneLayout();
+        window.RequestWorkspace.ApplyPaneLayout();
         window.UpdateLayout();
-        window.RecordSplitRatio();
+        window.RequestWorkspace.RecordSplitRatio();
         Assert.InRange(vm.StackedSplitRatio!.Value, 0.25, 0.35);
         window.Close();
     }
