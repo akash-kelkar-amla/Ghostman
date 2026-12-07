@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Avalonia;
@@ -150,6 +151,26 @@ public class ShellCompositionTests
         }
         using var again = Shell.Open(path, out _);
         Assert.NotNull(again);
+    }
+
+    [Fact]
+    public async Task Disposing_shell_disposes_its_http_clients()
+    {
+        var path = TestShell.ScratchDataPath();
+        var shell = Shell.Open(path, out _);
+        Assert.NotNull(shell);
+
+        var clients = typeof(Shell)
+            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Where(f => f.FieldType == typeof(HttpClient))
+            .Select(f => (HttpClient)f.GetValue(shell)!)
+            .ToArray();
+        Assert.Equal(2, clients.Length);
+
+        shell.Dispose();
+
+        foreach (var client in clients)
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => client.GetAsync("http://localhost/"));
     }
 }
 

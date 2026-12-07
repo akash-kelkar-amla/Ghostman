@@ -16,12 +16,15 @@ public sealed class Shell : IDisposable
 {
     readonly DataLock dataLock; // held while the app runs: one Ghostman per data file (ADR 0030)
     readonly RequestExecutor executor;
+    readonly HttpClient issuerHttp;
+    readonly HttpClient http;
 
     public MainViewModel ViewModel { get; }
     public string DataPath { get; }
 
-    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor) =>
-        (this.dataLock, DataPath, ViewModel, this.executor) = (dataLock, dataPath, vm, executor);
+    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor, HttpClient issuerHttp, HttpClient http) =>
+        (this.dataLock, DataPath, ViewModel, this.executor, this.issuerHttp, this.http) =
+            (dataLock, dataPath, vm, executor, issuerHttp, http);
 
     /// <summary>
     /// Opens the data file: <paramref name="dataPath"/> when given, else GHOSTMAN_DATA (one file, profiles off), else
@@ -74,7 +77,7 @@ public sealed class Shell : IDisposable
         vm.Sharing.Membership.TermsUrl = config.TermsUrl;
         vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
         vm.Sharing.Membership.OpenUrl = browser;
-        return new Shell(held, dataPath, vm, executor);
+        return new Shell(held, dataPath, vm, executor, issuerHttp, http);
     }
 
     /// <summary>
@@ -99,6 +102,8 @@ public sealed class Shell : IDisposable
     {
         (executor.Browser as IDisposable)?.Dispose();
         executor.Dispose();
+        http.Dispose();
+        issuerHttp.Dispose();
         dataLock.Dispose();
     }
 }
