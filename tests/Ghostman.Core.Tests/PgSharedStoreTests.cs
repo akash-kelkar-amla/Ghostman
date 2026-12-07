@@ -6,6 +6,7 @@ namespace Ghostman.Tests;
 
 #if PG_TESTS
 /// <summary>The PostgreSQL store runs the same contract as the JSON store, each test in a schema of its own (ADR 0046, point 10).</summary>
+[Collection("PostgreSQL")]
 public class PgSharedStoreTests : SharedStoreContract
 {
     readonly string schema;
@@ -257,6 +258,7 @@ public class PgSharedStoreTests : SharedStoreContract
 }
 
 /// <summary>The sync invariants against the PostgreSQL store.</summary>
+[Collection("PostgreSQL")]
 public class PgSyncInvariantsTests : SyncInvariants
 {
     readonly string schema;

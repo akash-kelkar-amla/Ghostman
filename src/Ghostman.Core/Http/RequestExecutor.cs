@@ -11,11 +11,12 @@ namespace Ghostman.Core.Http;
 /// Sends requests and reports failures as a result, never as an exception. The body is kept exactly as received; views format it.
 /// Owns one HttpClient per redirect/TLS setting, all sharing one cookie jar (ADR 0023).
 /// </summary>
-public class RequestExecutor
+public class RequestExecutor : IDisposable
 {
     readonly Func<RequestSettings, HttpClient> clientFor;
     readonly bool hasCustomClient;
     readonly Dictionary<(bool, bool), HttpClient> clients = new();
+    bool disposed;
 
     public RequestExecutor()
     {
@@ -24,16 +25,18 @@ public class RequestExecutor
             var key = (s.FollowRedirects, s.VerifyTls);
             lock (clients)
             {
+                ObjectDisposedException.ThrowIf(disposed, this);
                 if (clients.TryGetValue(key, out var client)) return client;
                 return clients[key] = new HttpClient(CreateHandler(s, credentials: null)) { Timeout = Timeout.InfiniteTimeSpan };   // the timeout is a token, see ExecuteAsync
             }
         };
     }
 
-    HttpClientHandler CreateHandler(RequestSettings s, ICredentials? credentials)
+    SocketsHttpHandler CreateHandler(RequestSettings s, ICredentials? credentials)
     {
-        var handler = new HttpClientHandler
+        var handler = new SocketsHttpHandler
         {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             AutomaticDecompression = DecompressionMethods.All,
             AllowAutoRedirect = s.FollowRedirects,
             MaxAutomaticRedirections = MaxRedirects,
@@ -41,7 +44,7 @@ public class RequestExecutor
             UseCookies = true,
         };
         if (credentials != null) handler.Credentials = credentials;
-        if (!s.VerifyTls) handler.ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        if (!s.VerifyTls) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
         return handler;
     }
 
@@ -58,10 +61,28 @@ public class RequestExecutor
     public HttpMessageHandler? Browser
     {
         get => browser;
-        set { browser = value; browserClient = value == null ? null : new HttpClient(value, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan }; }
+        set
+        {
+            browser = value;
+            var next = value == null ? null : new HttpClient(value, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+            Interlocked.Exchange(ref browserClient, next)?.Dispose();
+        }
     }
     HttpMessageHandler? browser;
     HttpClient? browserClient;
+
+    public void Dispose()
+    {
+        lock (clients)
+        {
+            if (disposed) return;
+            disposed = true;
+            foreach (var client in clients.Values) client.Dispose();
+            clients.Clear();
+        }
+        Interlocked.Exchange(ref browserClient, null)?.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     /// <summary>The settings a request is sent with, attached to each message for <see cref="Browser"/>.</summary>
     public static readonly HttpRequestOptionsKey<RequestSettings> SettingsOption = new("Ghostman.RequestSettings");
