@@ -14,8 +14,6 @@ public partial class MainWindow
 {
     void WireTabs()
     {
-        vm.Tabs.ConfirmClose = tab => MessageDialog.Show(this, $"\"{tab.FullTitle}\" has unsaved changes. Close it anyway?", yesNo: true);
-
         // One scrolling line: keep the whole selected tab in view when the selection changes, when the strip's width
         // changes, and when the selected tab itself grows (a new tab's title fills in as its URL is typed, #184).
         void UpdateTabListVisibility()

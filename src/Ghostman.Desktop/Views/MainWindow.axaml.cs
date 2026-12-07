@@ -42,10 +42,9 @@ public partial class MainWindow : Window
         ApplyEditorSettings();
         vm.SettingsRequested += () => vm.Tabs.OpenSettings();
         vm.CodeRequested += code => _ = new CodeDialog(code).ShowDialog(this);
+        vm.AttachPrompts(new AvaloniaWorkspacePrompts(this));
         vm.PropertyChanged += OnViewModelChanged;
         WireTabs();
-        WireSave();
-        WireResponse();
         WireEnvironments();
         WireSharing();
 
@@ -53,32 +52,6 @@ public partial class MainWindow : Window
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
 
-        vm.ShowSaveError = message => _ = MessageDialog.Show(this, message);
-        vm.AskDataFilePathAsync = async () =>
-        {
-            if (!StorageProvider.CanOpen) return null;
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Select iteration data file",
-                AllowMultiple = false,
-                FileTypeFilter =
-                [
-                    new FilePickerFileType("Data files (CSV, JSON)") { Patterns = ["*.csv", "*.json"] },
-                    FilePickerFileTypes.All,
-                ],
-            });
-            return files.FirstOrDefault()?.TryGetLocalPath();
-        };
-        vm.AskBinaryFilePathAsync = async () =>
-        {
-            if (!StorageProvider.CanOpen) return null;
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Select binary file to upload",
-                AllowMultiple = false,
-            });
-            return files.FirstOrDefault()?.TryGetLocalPath();
-        };
         vm.Updates.OpenUrl = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         Opened += async (_, _) =>
         {
@@ -113,37 +86,6 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.Theme): ThemeVariants.Use(vm.Theme); break;
             case nameof(MainViewModel.EditorFont) or nameof(MainViewModel.EditorFontSize) or nameof(MainViewModel.WordWrap): ApplyEditorSettings(); break;
         }
-    }
-
-    // ---- Save and Save As (ADR 0059 amendment 1, ADR 0060) ----
-
-    void WireSave()
-    {
-        vm.AskSaveTarget = dialog => SaveRequestDialog.Show(this, dialog);
-    }
-
-    // ---- Response Viewer (ADR 0061) ----
-
-    void WireResponse()
-    {
-        vm.SetClipboardText = text =>
-        {
-            if (Clipboard is { } clipboard)
-                Dispatcher.UIThread.Post(() => _ = clipboard.SetTextAsync(text));
-        };
-
-        vm.AskRename = current => TextPromptDialog.Ask(this, "Rename response", "Name", current);
-
-        vm.AskExportPath = async suggested =>
-        {
-            if (!StorageProvider.CanSave) return null;
-            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export response body",
-                SuggestedFileName = suggested,
-            });
-            return file?.Path.LocalPath;
-        };
     }
 
     // ---- Close: save first; if saving fails, ask before anything is lost (ADR 0022). ----
