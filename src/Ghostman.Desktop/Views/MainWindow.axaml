@@ -101,7 +101,12 @@
             </DockPanel>
         </Border>
 
-    <Grid ColumnDefinitions="270,Auto,*">
+    <Grid Name="ShellGrid">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="270"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
         <!-- Sidebar -->
         <views:SidebarView Name="Sidebar" Grid.Column="0"/>
 

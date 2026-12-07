@@ -49,6 +49,8 @@ public partial class MainWindow : Window
         WireSharing();
 
         RestorePlacement();
+        Loaded += (_, _) => UpdateSidebarConstraints();
+        SizeChanged += (_, _) => UpdateSidebarConstraints();
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
 
