@@ -8,11 +8,13 @@ namespace Ghostman.ViewModels;
 public partial class TabsViewModel : ObservableObject
 {
     readonly Func<RequestTabViewModel, CancellationToken, Task> send;
+    readonly TabHost? host;
     RequestTabViewModel selected;
 
-    public TabsViewModel(Func<RequestTabViewModel, CancellationToken, Task> send)
+    public TabsViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, TabHost? host = null)
     {
         this.send = send;
+        this.host = host;
         NewCommand = new(() => Open());
         SelectCommand = new(o => { if (o is RequestTabViewModel tab) Selected = tab; }, o => o is RequestTabViewModel);
         DuplicateCommand = new(o => { if (o is RequestTabViewModel tab) Selected = Add(tab.Editor.Request, null); }, o => o is RequestTabViewModel);
@@ -123,14 +125,13 @@ public partial class TabsViewModel : ObservableObject
         {
             var tab = Add(origin, origin);
             tab.Editor.Load(working);
-            if (origin != null) tab.Editor.Request.FolderId = origin.FolderId;
         }
         Selected = Items[Math.Clamp(selected, 0, Items.Count - 1)];
     }
 
     RequestTabViewModel Add(RequestDef? request, RequestDef? origin)
     {
-        var tab = new RequestTabViewModel(send, CloseAsync, request, origin);
+        var tab = new RequestTabViewModel(send, CloseAsync, request, origin, host: host);
         Items.Add(tab);
         return tab;
     }

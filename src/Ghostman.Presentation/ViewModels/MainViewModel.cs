@@ -1,5 +1,3 @@
-using System.Collections.Specialized;
-using System.ComponentModel;
 using System.IO;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -21,7 +19,6 @@ public partial class MainViewModel : ObservableObject
     readonly AppData data;
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
-    readonly HashSet<RequestTabViewModel> wiredTabs = new();
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
         AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null)
@@ -31,11 +28,18 @@ public partial class MainViewModel : ObservableObject
         this.executor = executor;
         data = store.Load();
 
-        Tabs = new(SendAsync);
         Collections = new(data.Collections);
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
+        Tabs = new(SendAsync, new TabHost(
+            () => AskFilePaths?.Invoke(),
+            () => AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null),
+            (tab, name) => VariableScope.IsKnown(ScopeOf(tab), name),
+            () => Settings.BeautifyIndent,
+            CollectionOf,
+            text => SetClipboardText?.Invoke(text),
+            tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); }));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -51,12 +55,8 @@ public partial class MainViewModel : ObservableObject
         CodeCommand = new(() =>
         {
             var tab = Tabs.Selected;
-            if (tab.Origin != null) tab.Editor.Request.FolderId = tab.Origin.FolderId;
             CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab)));
         });
-        // Wire tabs before RestoreUi so restored tabs (and Reset on Restore) are tracked and unwired cleanly.
-        foreach (var tab in Tabs.Items) WireTab(tab);
-        Tabs.Items.CollectionChanged += OnTabsCollectionChanged;
         RestoreUi();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
@@ -344,7 +344,6 @@ public partial class MainViewModel : ObservableObject
     async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
-        if (tab.Origin != null) request.FolderId = tab.Origin.FolderId;
         tab.Response.Status = "Sending...";
         var sent = request.Clone();   // taken now: the user may edit the tab while the request is in flight (#115)
         var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
@@ -375,7 +374,6 @@ public partial class MainViewModel : ObservableObject
         if (saved != null)
         {
             tab.Origin = saved;
-            tab.Editor.Request.FolderId = saved.FolderId;
             Sharing.SyncSoon(); // a saved change reaches teammates right away
         }
         else
@@ -397,7 +395,6 @@ public partial class MainViewModel : ObservableObject
         if (target == null) return false;
         editor.Name = dialog.Name.Trim();
         tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
-        editor.Request.FolderId = tab.Origin.FolderId;
         Sharing.SyncSoon();
         return true;
     }
@@ -411,52 +408,6 @@ public partial class MainViewModel : ObservableObject
             ? [c.Name, .. FolderTree.ChainOf(c, origin.FolderId).Select(f => f.Name), .. Tabs.Selected.Example != null ? [origin.Name] : Array.Empty<string>()]
             : [];
 
-    void OnTabsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.Action == NotifyCollectionChangedAction.Reset)
-        {
-            foreach (var tab in wiredTabs.ToList()) UnwireTab(tab);
-            foreach (var tab in Tabs.Items) WireTab(tab);
-            return;
-        }
-        if (e.OldItems != null)
-            foreach (RequestTabViewModel tab in e.OldItems) UnwireTab(tab);
-        if (e.NewItems != null)
-            foreach (RequestTabViewModel tab in e.NewItems) WireTab(tab);
-    }
-
-    void WireTab(RequestTabViewModel tab)
-    {
-        tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
-        tab.Editor.AskBinaryFilePathAsync = () => AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null);
-        tab.Editor.IsKnownVariable = name => VariableScope.IsKnown(ScopeOf(tab), name);
-        tab.Editor.BeautifyIndent = () => Settings.BeautifyIndent;
-        tab.Editor.GetCollection = () => CollectionOf(tab);
-        tab.Editor.Origin = tab.Origin;
-        tab.Editor.RefreshParentAuthSummary();
-        if (wiredTabs.Add(tab))
-            tab.PropertyChanged += OnTabPropertyChanged;
-        tab.Response.IndentSize = () => Settings.BeautifyIndent;
-        tab.Response.CopyToClipboard = text => SetClipboardText?.Invoke(text);
-    }
-
-    void UnwireTab(RequestTabViewModel tab)
-    {
-        if (wiredTabs.Remove(tab))
-            tab.PropertyChanged -= OnTabPropertyChanged;
-    }
-
-    void OnTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (sender is RequestTabViewModel tab && e.PropertyName == nameof(RequestTabViewModel.Origin))
-        {
-            tab.Editor.Origin = tab.Origin;
-            if (tab == Tabs.Selected) FollowSelectedTab();
-            tab.Editor.RefreshVariables();
-            tab.Editor.RefreshParentAuthSummary();
-        }
-    }
-
     Collection? CollectionOf(RequestTabViewModel? tab) =>
         tab?.Origin is { } origin ? data.Collections.FirstOrDefault(c => c.Requests.Contains(origin)) : null;
 
@@ -464,8 +415,6 @@ public partial class MainViewModel : ObservableObject
 
     void FollowSelectedTab()
     {
-        if (Tabs.Selected?.Origin is { } origin)
-            Tabs.Selected.Editor.Request.FolderId = origin.FolderId;
         Variables.Collection = CollectionOf(Tabs.Selected);
         Tabs.Selected?.Editor.RefreshParentAuthSummary();
         OnPropertyChanged(nameof(Breadcrumb));

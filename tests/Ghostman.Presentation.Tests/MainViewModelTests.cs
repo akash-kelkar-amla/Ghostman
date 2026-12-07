@@ -844,9 +844,9 @@ public class MainViewModelTests
                 authSummaryNotifications++;
         };
 
-        // While wired and selected, changing Origin triggers Editor.Origin (1) + FollowSelectedTab (1) + RefreshParentAuthSummary (1) = 3.
+        // While wired and selected, changing Origin triggers Editor.Origin (1) + FollowSelectedTab (1) = 2.
         tab.Origin = other;
-        Assert.Equal(3, authSummaryNotifications);
+        Assert.Equal(2, authSummaryNotifications);
 
         tab.CloseCommand.Execute(null);
         Assert.DoesNotContain(tab, vm.Tabs.Items);

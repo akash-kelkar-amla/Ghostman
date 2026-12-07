@@ -40,7 +40,6 @@ internal static class UiStateSerializer
             Tabs = requestTabs.Select(t =>
             {
                 var stored = t.Origin != null && data.Collections.Any(c => c.Requests.Contains(t.Origin)); // not a request that was deleted under the tab
-                if (stored) t.Editor.Request.FolderId = t.Origin!.FolderId;
                 return new TabState
                 {
                     Request = t.Editor.Request,
