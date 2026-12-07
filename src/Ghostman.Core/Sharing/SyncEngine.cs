@@ -25,12 +25,9 @@ internal interface ISyncScope
     ISyncItem? Find(string id);
     void RemoveById(string id);
     void ApplyRemote(RemoteItem item, ISyncItem? local, bool mark);
-    bool TryApplySpecial(RemoteItem item);
     bool IsWipeDetected(ChangeSet pulled);
 
     void CollectDirtyChanges(Dictionary<string, (ISyncItem? Item, string Hash)> sent, List<ItemChange> changes);
-    bool TryAcceptSpecial(RemoteItem accepted);
-    bool TrySameAsHereSpecial(RemoteItem server, out bool matched);
 }
 
 /// <summary>
@@ -116,7 +113,6 @@ internal static class SyncEngine
 
         foreach (var a in result.Accepted)
         {
-            if (scope.TryAcceptSpecial(a)) continue;
             if (!sent.TryGetValue(a.Id, out var s) || s.Item == null) continue;
             s.Item.Revision = a.Revision;
             s.Item.SyncedHash = s.Hash;
@@ -143,7 +139,6 @@ internal static class SyncEngine
     {
         foreach (var a in receipt.Accepted)
         {
-            if (scope.TryAcceptSpecial(a)) continue;
             if (!sent.TryGetValue(a.Id, out var hash)) continue;
             scope.PendingDeletes.RemoveAll(d => d.Id == a.Id);
             if (hash == "") continue; // our delete landed
@@ -159,7 +154,6 @@ internal static class SyncEngine
         {
             var tombstone = item.IsTombstone();
             if (tombstone) scope.PendingDeletes.RemoveAll(d => d.Id == item.Id); // we both deleted it: nothing to resolve
-            if (scope.TryApplySpecial(item)) continue;
 
             var local = scope.Find(item.Id);
             if (local != null && IsDirty(local))
@@ -188,7 +182,6 @@ internal static class SyncEngine
     /// </summary>
     static bool SameAsHere(ISyncScope scope, RemoteItem server)
     {
-        if (scope.TrySameAsHereSpecial(server, out var matched)) return matched;
         var local = scope.Find(server.Id);
         if (server.IsTombstone())
         {

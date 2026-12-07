@@ -101,7 +101,6 @@ public static class CollectionSync
         public ISyncItem? Find(string itemId) => CollectionSync.Find(c, itemId);
         public void RemoveById(string itemId) => Remove(c, CollectionSync.Find(c, itemId));
         public void ApplyRemote(RemoteItem item, ISyncItem? local, bool mark) => Apply(c, item, local, mark);
-        public bool TryApplySpecial(RemoteItem item) => false;
         public bool IsWipeDetected(ChangeSet pulled) => false;
 
         public void CollectDirtyChanges(Dictionary<string, (ISyncItem? Item, string Hash)> sent, List<ItemChange> changes)
@@ -112,8 +111,5 @@ public static class CollectionSync
                 changes.Add(Change(item));
             }
         }
-
-        public bool TryAcceptSpecial(RemoteItem accepted) => false;
-        public bool TrySameAsHereSpecial(RemoteItem server, out bool matched) { matched = false; return false; }
     }
 }

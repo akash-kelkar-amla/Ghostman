@@ -82,6 +82,9 @@ public static class WorkspaceSync
         var env = data.Envs.FirstOrDefault(x => x.Id == id);
         if (env != null) return env;
 
+        if (id == "globals" && (data.Globals.Count > 0 || data.GlobalsRevision > 0))
+            return new GlobalsSyncItem(data);
+
         foreach (var col in data.Collections)
         {
             var f = col.Folders.FirstOrDefault(x => x.Id == id);
@@ -148,6 +151,11 @@ public static class WorkspaceSync
             }
             env.CopyFrom(eDef);
             stored = env;
+        }
+        else if (item.Globals is { } gDef)
+        {
+            data.CopyGlobalsFrom(gDef);
+            stored = local ?? new GlobalsSyncItem(data);
         }
 
         if (stored != null)
@@ -296,23 +304,12 @@ public static class WorkspaceSync
             data.Collections.Cast<ISyncItem>()
                 .Concat(data.Collections.SelectMany(c => c.Folders))
                 .Concat(data.Collections.SelectMany(c => c.Requests))
-                .Concat(data.Envs);
+                .Concat(data.Envs)
+                .Concat(data.Globals.Count > 0 || data.GlobalsRevision > 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
 
         public ISyncItem? Find(string id) => FindItem(data, id);
         public void RemoveById(string id) => RemoveAny(data, id);
         public void ApplyRemote(RemoteItem item, ISyncItem? local, bool mark) => ApplyRemoteItem(data, item, local, mark);
-
-        public bool TryApplySpecial(RemoteItem item)
-        {
-            if (item.Globals is not { } gDef) return false;
-            if (data.GlobalsRevision == 0 || data.GlobalsContentHash() == data.GlobalsSyncedHash || gDef.ContentHash() == data.GlobalsContentHash())
-            {
-                data.CopyGlobalsFrom(gDef);
-                data.GlobalsRevision = item.Revision;
-                data.GlobalsSyncedHash = data.GlobalsContentHash();
-            }
-            return true;
-        }
 
         // Anti-Wipe Guard (Step 4.4): an empty or quarantined local store must never push deletes of server collections.
         public bool IsWipeDetected(ChangeSet pulled) =>
@@ -349,26 +346,22 @@ public static class WorkspaceSync
                 changes.Add(new ItemChange(env.Id, env.Revision, null, null, null, env.Snapshot(), null));
             }
 
-            if (data.Globals.Count > 0 && (data.GlobalsRevision == 0 || data.GlobalsContentHash() != data.GlobalsSyncedHash))
+            var globals = new GlobalsSyncItem(data);
+            if (data.Globals.Count > 0 && IsDirty(globals))
             {
-                sent["globals"] = (null, data.GlobalsContentHash());
-                changes.Add(new ItemChange("globals", data.GlobalsRevision, null, null, null, null, data.GlobalsSnapshot()));
+                sent[globals.Id] = (globals, globals.ContentHash());
+                changes.Add(new ItemChange(globals.Id, globals.Revision, null, null, null, null, data.GlobalsSnapshot()));
             }
         }
+    }
 
-        public bool TryAcceptSpecial(RemoteItem accepted)
-        {
-            if (accepted.Id != "globals") return false;
-            data.GlobalsRevision = accepted.Revision;
-            data.GlobalsSyncedHash = data.GlobalsContentHash();
-            return true;
-        }
-
-        public bool TrySameAsHereSpecial(RemoteItem server, out bool matched)
-        {
-            if (server.Id != "globals") { matched = false; return false; }
-            matched = server.Globals != null && server.Globals.ContentHash() == data.GlobalsContentHash();
-            return true;
-        }
+    sealed class GlobalsSyncItem(AppData data) : ISyncItem
+    {
+        public string Id { get => "globals"; set { } }
+        public string Name { get => "Global Variables"; set { } }
+        public long Revision { get => data.GlobalsRevision; set => data.GlobalsRevision = value; }
+        public string SyncedHash { get => data.GlobalsSyncedHash; set => data.GlobalsSyncedHash = value; }
+        public string? ChangedBy { get => null; set { } }
+        public string ContentHash() => data.GlobalsContentHash();
     }
 }
