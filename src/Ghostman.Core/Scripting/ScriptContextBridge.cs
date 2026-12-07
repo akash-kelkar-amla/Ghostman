@@ -128,12 +128,14 @@ internal sealed class ScriptContextBridge
     }
 
     // Iteration data, then environment, then collection, then globals, as for {{variables}} in the request (ADR 0024).
-    private EnvironmentSet CurrentEnv() => new()
-    {
-        Vars = new((_dataScope ?? Enumerable.Empty<KeyValuePair<string, string>>())
-            .Concat(_scopes.Where(d => d != null).SelectMany(d => d!))
-            .Select(kv => new Variable { Key = kv.Key, Value = kv.Value })),
-    };
+    private EnvironmentSet? CurrentEnv() => VariableScope.Merge(
+        _scopes[0] is { } env ? new EnvironmentSet { Vars = new(ToVars(env)) } : null,
+        _scopes[1] is { } col ? ToVars(col) : null,
+        _scopes[2] is { } glb ? ToVars(glb) : null,
+        _dataScope);
+
+    private static IEnumerable<Variable> ToVars(Dictionary<string, string> d) =>
+        d.Select(kv => new Variable { Key = kv.Key, Value = kv.Value });
 
     private string ReplaceIn(string text) => VariableResolver.Resolve(text, CurrentEnv());
 
