@@ -510,7 +510,7 @@ public class CollectionFoldersViewModelTests
         public void Save(AppData d) { }
     }
 
-    static MainViewModel Main(AppData data) => new(new MemoryStore(data), new RequestExecutor(new HttpClient()));
+    static MainViewModel CreateMain(AppData data) => new(new MemoryStore(data), new RequestExecutor(new HttpClient()));
 
     [Fact]
     public void Save_as_puts_the_request_in_the_selected_folder_and_a_later_save_keeps_it_there_even_if_it_was_moved_meanwhile()
@@ -520,7 +520,7 @@ public class CollectionFoldersViewModelTests
         var f = c.AddFolder("Auth");
         var other = c.AddFolder("Other");
         data.Collections.Add(c);
-        var vm = Main(data);
+        var vm = CreateMain(data);
         vm.AskSaveTarget = d => { d.Name = "login"; return Task.FromResult(true); };
         vm.Collections.OnSelectionChanged(f);          // the folder is selected: Save defaults to it
         vm.Editor.Url = "http://x/login";

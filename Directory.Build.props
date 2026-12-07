@@ -5,6 +5,7 @@
     <Company>Ghostman</Company>
     <Copyright>Copyright (c) 2026 Ghostman</Copyright>
     <RepositoryUrl>https://github.com/akash-kelkar-amla/Ghostman</RepositoryUrl>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <!-- Only WebView2's Core API is used (ADR 0064): its WPF and WinForms assemblies would pull Windows Desktop

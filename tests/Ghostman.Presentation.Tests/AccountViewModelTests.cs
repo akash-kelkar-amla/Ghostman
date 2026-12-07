@@ -407,9 +407,9 @@ public class AccountViewModelTests : IDisposable
     public async Task SignInCommand_SyncTicksWhileAskingCopy_DoesNotSyncHere()
     {
         var client = new CountingClient();
-        MainViewModel vm = null!;
-        var account = Account(ask: () => { vm.Sharing.SyncAsync().GetAwaiter().GetResult(); return true; });
-        vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+        var account = Account();
+        var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+        account.AskCopyLocal = async () => { await vm.Sharing.SyncAsync(); return true; };
 
         await vm.Sharing.Membership.SignInCommand.ExecuteAsync(null);
 
