@@ -401,11 +401,18 @@ public class VariableTextBox : TextBox
             var top = TopLevel.GetTopLevel(this);
             if (top?.Clipboard != null)
             {
-                var text = await top.Clipboard.GetTextAsync();
-                if (!string.IsNullOrWhiteSpace(text) && ImportCurl(text))
+                try
                 {
-                    e.Handled = true;
-                    return;
+                    var text = await top.Clipboard.GetTextAsync();
+                    if (!string.IsNullOrWhiteSpace(text) && ImportCurl(text))
+                    {
+                        e.Handled = true;
+                        return;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Never allow an async void KeyDown handler to crash the desktop process on clipboard/UI errors.
                 }
             }
         }

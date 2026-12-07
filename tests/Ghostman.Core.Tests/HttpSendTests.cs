@@ -80,9 +80,25 @@ public sealed class HttpSendTests : IAsyncLifetime
     [Fact]   // with Follow redirects off the 3xx itself is shown, never the redirect error
     public async Task Redirect_with_follow_off_shows_the_3xx()
     {
-        var r = await new RequestExecutor().ExecuteAsync(new RequestDef { Url = url + "/redirect/12" }, null, new RequestSettings { FollowRedirects = false });
+        using var executor = new RequestExecutor();
+        var r = await executor.ExecuteAsync(new RequestDef { Url = url + "/redirect/12" }, null, new RequestSettings { FollowRedirects = false });
 
         Assert.Equal(302, r.Status);
         Assert.Null(r.RedirectedTo);
+    }
+
+    [Fact]
+    public async Task Dispose_is_idempotent_and_subsequent_execute_returns_error_result()
+    {
+        var executor = new RequestExecutor();
+        var ok = await executor.ExecuteAsync(new RequestDef { Url = url + "/echo", Method = "GET" }, null);
+        Assert.Equal(200, ok.Status);
+
+        executor.Dispose();
+        executor.Dispose();
+
+        var afterDispose = await executor.ExecuteAsync(new RequestDef { Url = url + "/echo", Method = "GET" }, null);
+        Assert.Equal(0, afterDispose.Status);
+        Assert.False(string.IsNullOrWhiteSpace(afterDispose.Error));
     }
 }

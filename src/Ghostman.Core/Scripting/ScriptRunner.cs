@@ -81,8 +81,14 @@ public static class ScriptRunner
         return Engine.PrepareModule(reader.ReadToEnd(), "chai.js");
     });
 
+    /// <summary>
+    /// Synchronous convenience wrapper for synchronous tests (no <c>sendRequest</c> handler).
+    /// Runs off the caller's <see cref="SynchronizationContext"/> so it cannot deadlock UI/dispatcher threads.
+    /// </summary>
     public static ScriptReport Run(string script, ScriptInput input, VariableSnapshot variables, CancellationToken ct = default) =>
-        RunAsync(script, input, variables, sendRequest: null, ct).GetAwaiter().GetResult();
+        SynchronizationContext.Current == null
+            ? RunAsync(script, input, variables, sendRequest: null, ct).GetAwaiter().GetResult()
+            : Task.Run(() => RunAsync(script, input, variables, sendRequest: null, ct)).GetAwaiter().GetResult();
 
     public static async Task<ScriptReport> RunAsync(string script, ScriptInput input, VariableSnapshot variables,
         Func<RequestDef, EnvironmentSet?, CancellationToken, Task<ResponseResult>>? sendRequest = null,

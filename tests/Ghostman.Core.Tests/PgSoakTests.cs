@@ -13,6 +13,7 @@ namespace Ghostman.Tests;
 /// Simulates 50 to 100 concurrent clients performing pushes, idempotency retries,
 /// personal scope provisioning, and optimistic concurrency conflict resolution.
 /// </summary>
+[Collection("PostgreSQL")]
 public class PgSoakTests : IDisposable
 {
     readonly string schema;
