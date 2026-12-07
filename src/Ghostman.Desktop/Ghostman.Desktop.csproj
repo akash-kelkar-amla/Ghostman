@@ -8,6 +8,8 @@
     <RootNamespace>Ghostman.Desktop</RootNamespace>
     <AssemblyName>Ghostman.Desktop</AssemblyName>
     <ApplicationIcon>Assets\Ghostman.ico</ApplicationIcon>
+    <!-- MainWindow requires MainViewModel via constructor injection and is never loaded via runtime XAML loader. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
