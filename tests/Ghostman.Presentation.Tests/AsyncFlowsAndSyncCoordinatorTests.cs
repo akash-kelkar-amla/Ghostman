@@ -125,38 +125,37 @@ public class AsyncFlowsAndSyncCoordinatorTests
     }
 
     [Fact]
-    public void SyncCoordinator_exponential_backoff_progresses_and_resets()
+    public void SharingViewModel_exponential_backoff_progresses_and_resets()
     {
-        using var coordinator = new SyncCoordinator();
-        Assert.Equal(0, coordinator.CurrentBackoffSeconds);
+        using var vm = new SharingViewModel(new System.Collections.ObjectModel.ObservableCollection<Collection>(), null, null);
+        Assert.Equal(0, vm.CurrentBackoffSeconds);
 
-        var msg1 = coordinator.Describe(new HttpRequestException("offline"));
+        var msg1 = vm.Describe(new HttpRequestException("offline"));
         Assert.Equal("Offline (retrying in 5s)", msg1);
-        Assert.Equal(5, coordinator.CurrentBackoffSeconds);
+        Assert.Equal(5, vm.CurrentBackoffSeconds);
 
-        coordinator.Describe(new HttpRequestException("offline"));
-        Assert.Equal(10, coordinator.CurrentBackoffSeconds);
+        vm.Describe(new HttpRequestException("offline"));
+        Assert.Equal(10, vm.CurrentBackoffSeconds);
 
-        coordinator.Describe(new HttpRequestException("offline"));
-        Assert.Equal(20, coordinator.CurrentBackoffSeconds);
+        vm.Describe(new HttpRequestException("offline"));
+        Assert.Equal(20, vm.CurrentBackoffSeconds);
 
-        coordinator.Describe(new HttpRequestException("offline"));
-        Assert.Equal(40, coordinator.CurrentBackoffSeconds);
+        vm.Describe(new HttpRequestException("offline"));
+        Assert.Equal(40, vm.CurrentBackoffSeconds);
 
-        coordinator.Describe(new HttpRequestException("offline"));
-        Assert.Equal(60, coordinator.CurrentBackoffSeconds);
+        vm.Describe(new HttpRequestException("offline"));
+        Assert.Equal(60, vm.CurrentBackoffSeconds);
 
-        coordinator.Describe(new HttpRequestException("offline"));
-        Assert.Equal(60, coordinator.CurrentBackoffSeconds);
+        vm.Describe(new HttpRequestException("offline"));
+        Assert.Equal(60, vm.CurrentBackoffSeconds);
 
-        coordinator.ResetBackoff();
-        Assert.Equal(0, coordinator.CurrentBackoffSeconds);
+        vm.ResetBackoff();
+        Assert.Equal(0, vm.CurrentBackoffSeconds);
     }
 
     [Fact]
-    public async Task SyncCoordinator_token_leak_check_aborts_when_declined_and_skips_repeat_prompt()
+    public async Task SharingViewModel_token_leak_check_aborts_when_declined_and_skips_repeat_prompt()
     {
-        using var coordinator = new SyncCoordinator();
         var col = new Collection { Name = "Shared", SharedId = "s-1" };
         col.Requests.Add(new RequestDef
         {
@@ -164,24 +163,24 @@ public class AsyncFlowsAndSyncCoordinatorTests
             Url = "https://api.example.com",
             Headers = [new KeyValue { Key = "Authorization", Value = "Bearer ghp_1234567890abcdefghijklmnopqrstuvwxyz", Enabled = true }],
         });
+        using var vm = new SharingViewModel(new System.Collections.ObjectModel.ObservableCollection<Collection>([col]), null, null);
 
         var prompts = 0;
-        coordinator.AskTokenLeakWarning = leaks =>
+        vm.AskTokenLeakWarning = leaks =>
         {
             prompts++;
             Assert.NotEmpty(leaks);
             return Task.FromResult(false);
         };
 
-        Assert.True(await coordinator.ShouldAbortForTokenLeaksAsync(null, null, [col]));
-        Assert.True(await coordinator.ShouldAbortForTokenLeaksAsync(null, null, [col]));
+        Assert.True(await vm.ShouldAbortForTokenLeaksAsync(null));
+        Assert.True(await vm.ShouldAbortForTokenLeaksAsync(null));
         Assert.Equal(1, prompts);
     }
 
     [Fact]
-    public async Task SyncCoordinator_first_sync_keep_local_only_defers_for_session()
+    public async Task SharingViewModel_first_sync_keep_local_only_defers_for_session()
     {
-        using var coordinator = new SyncCoordinator();
         var data = new AppData();
         data.Collections.Add(new Collection { Name = "Local" });
         var store = new InMemoryStore(data);
@@ -189,12 +188,13 @@ public class AsyncFlowsAndSyncCoordinatorTests
         {
             PreviewResult = new ChangeSet(1, [new RemoteItem("c-remote", 1, null, Collection: new CollectionDef("c-remote", "Remote"))]),
         };
+        using var vm = new SharingViewModel(data, client, null, store);
 
         var asked = 0;
-        coordinator.AskFirstSyncAction = () => { asked++; return Task.FromResult(FirstSyncAction.KeepLocalOnly); };
+        vm.AskFirstSyncAction = () => { asked++; return Task.FromResult(FirstSyncAction.KeepLocalOnly); };
 
-        var first = await coordinator.SyncPersonalWorkspaceAsync(data, client, store, client.PersonalWorkspace);
-        var second = await coordinator.SyncPersonalWorkspaceAsync(data, client, store, client.PersonalWorkspace);
+        var first = await vm.SyncPersonalWorkspaceAsync(data, client, store, client.PersonalWorkspace);
+        var second = await vm.SyncPersonalWorkspaceAsync(data, client, store, client.PersonalWorkspace);
 
         Assert.Null(first);
         Assert.Null(second);

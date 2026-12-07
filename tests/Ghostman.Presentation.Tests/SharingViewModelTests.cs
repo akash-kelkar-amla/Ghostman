@@ -704,7 +704,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
         var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
         var asked = false;
-        vm.Sync.AskFirstSyncAction = () =>
+        vm.AskFirstSyncAction = () =>
         {
             asked = true;
             return Task.FromResult(FirstSyncAction.MergeAndUpload);
@@ -738,7 +738,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
         var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
         var asked = false;
-        vm.Sync.AskFirstSyncAction = () =>
+        vm.AskFirstSyncAction = () =>
         {
             asked = true;
             return Task.FromResult(FirstSyncAction.ReplaceWithCloud);
@@ -769,7 +769,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
         var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
         var asked = false;
-        vm.Sync.AskFirstSyncAction = () =>
+        vm.AskFirstSyncAction = () =>
         {
             asked = true;
             return Task.FromResult(FirstSyncAction.KeepLocalOnly);
@@ -796,7 +796,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
         var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
         var asked = false;
-        vm.Sync.AskFirstSyncAction = () =>
+        vm.AskFirstSyncAction = () =>
         {
             asked = true;
             return Task.FromResult(FirstSyncAction.MergeAndUpload);
@@ -832,38 +832,38 @@ public class SharingViewModelTests : IAsyncLifetime
         // 1st failure: 5s
         await vm.SyncAsync();
         Assert.Equal("Offline (retrying in 5s)", vm.Status);
-        Assert.Equal(5, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(5, vm.CurrentBackoffSeconds);
 
         // 2nd failure: 10s
         await vm.SyncAsync();
         Assert.Equal("Offline (retrying in 10s)", vm.Status);
-        Assert.Equal(10, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(10, vm.CurrentBackoffSeconds);
 
         // 3rd failure: 20s
         await vm.SyncAsync();
         Assert.Equal("Offline (retrying in 20s)", vm.Status);
-        Assert.Equal(20, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(20, vm.CurrentBackoffSeconds);
 
         // 4th failure: 40s
         await vm.SyncAsync();
         Assert.Equal("Offline (retrying in 40s)", vm.Status);
-        Assert.Equal(40, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(40, vm.CurrentBackoffSeconds);
 
         // 5th failure: 60s
         await vm.SyncAsync();
         Assert.Equal("Offline (retrying in 60s)", vm.Status);
-        Assert.Equal(60, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(60, vm.CurrentBackoffSeconds);
 
         // 6th failure: capped at 60s
         await vm.SyncAsync();
         Assert.Equal("Offline (retrying in 60s)", vm.Status);
-        Assert.Equal(60, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(60, vm.CurrentBackoffSeconds);
 
         // Recovery: backoff resets
         shouldFail = false;
         await vm.SyncAsync();
         Assert.StartsWith("Synced", vm.Status);
-        Assert.Equal(0, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(0, vm.CurrentBackoffSeconds);
     }
 
     [Fact]
@@ -883,7 +883,7 @@ public class SharingViewModelTests : IAsyncLifetime
         await vm.SyncAsync();
 
         Assert.Equal("Offline (retrying in 35s)", vm.Status);
-        Assert.Equal(35, vm.Sync.CurrentBackoffSeconds);
+        Assert.Equal(35, vm.CurrentBackoffSeconds);
     }
 
     [Fact]
@@ -981,7 +981,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
         IReadOnlyList<TokenScanMatch>? receivedLeaks = null;
         var prompted = false;
-        vm.Sync.AskTokenLeakWarning = leaks =>
+        vm.AskTokenLeakWarning = leaks =>
         {
             prompted = true;
             receivedLeaks = leaks;
@@ -1020,7 +1020,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), store);
 
         var prompted = false;
-        vm.Sync.AskTokenLeakWarning = leaks =>
+        vm.AskTokenLeakWarning = leaks =>
         {
             prompted = true;
             return Task.FromResult(true); // User accepts and proceeds
@@ -1051,7 +1051,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), store);
 
         var prompted = false;
-        vm.Sync.AskTokenLeakWarning = leaks =>
+        vm.AskTokenLeakWarning = leaks =>
         {
             prompted = true;
             return Task.FromResult(false);
@@ -1075,7 +1075,7 @@ public class SharingViewModelTests : IAsyncLifetime
         data.Collections.Add(new Collection { Name = "Private Local API" });
         var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), new MemStore(data));
         var asked = 0;
-        vm.Sync.AskFirstSyncAction = () => { asked++; return Task.FromResult(FirstSyncAction.KeepLocalOnly); };
+        vm.AskFirstSyncAction = () => { asked++; return Task.FromResult(FirstSyncAction.KeepLocalOnly); };
 
         await vm.SyncAsync();
         await vm.SyncAsync(); // the 5 s timer
@@ -1102,7 +1102,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), new MemStore(data));
         var asked = 0;
         var answer = false;
-        vm.Sync.AskTokenLeakWarning = _ => { asked++; return Task.FromResult(answer); };
+        vm.AskTokenLeakWarning = _ => { asked++; return Task.FromResult(answer); };
 
         await vm.SyncAsync();
         await vm.SyncAsync(); // the 5 s timer: same values, no second warning, still not uploaded
@@ -1160,8 +1160,8 @@ public class SharingViewModelTests : IAsyncLifetime
         var vm = new SharingViewModel(data, client, new FakeSignIn("alice@x.com"), new MemStore(data));
         var askedFirstSync = false;
         var askedLeak = false;
-        vm.Sync.AskFirstSyncAction = () => { askedFirstSync = true; return Task.FromResult(FirstSyncAction.MergeAndUpload); };
-        vm.Sync.AskTokenLeakWarning = _ => { askedLeak = true; return Task.FromResult(true); };
+        vm.AskFirstSyncAction = () => { askedFirstSync = true; return Task.FromResult(FirstSyncAction.MergeAndUpload); };
+        vm.AskTokenLeakWarning = _ => { askedLeak = true; return Task.FromResult(true); };
 
         await vm.SyncAsync();
 

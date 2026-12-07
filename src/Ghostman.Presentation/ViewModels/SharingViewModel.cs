@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ghostman.Core.Models;
 using Ghostman.Core.Security;
@@ -8,12 +10,20 @@ using Ghostman.Core.Storage;
 
 namespace Ghostman.ViewModels;
 
+/// <summary>Action to take on first sign-in when both local and remote collections exist (ADR 0056).</summary>
+public enum FirstSyncAction
+{
+    MergeAndUpload,
+    ReplaceWithCloud,
+    KeepLocalOnly
+}
+
 /// <summary>
-/// Sharing (ADR 0020): coordinates sync across <see cref="Sync"/>, <see cref="Membership"/>,
-/// and <see cref="ConflictResolution"/>.
+/// Sharing (ADR 0020): owns periodic sync, exponential backoff, pre-upload token scanning (ADR 0057),
+/// first-sync decisions (ADR 0056), <see cref="Membership"/>, and <see cref="ConflictResolution"/>.
 /// <paramref name="client"/> and <paramref name="signIn"/> are null when sharing is not configured.
 /// </summary>
-public partial class SharingViewModel : ObservableObject
+public partial class SharingViewModel : ObservableObject, IDisposable
 {
     readonly ObservableCollection<Collection> items;
     readonly ISharingClient? client;
@@ -21,6 +31,11 @@ public partial class SharingViewModel : ObservableObject
     readonly AppData? data;
     readonly IAppDataStore? store;
     readonly List<string> tooLarge = new(); // why the server refused a collection's push in the last sync (#68)
+
+    int consecutiveFailures;
+    bool keepLocalThisSession;
+    string? declinedLeaks;
+    CancellationTokenSource? periodicCts;
 
     [ObservableProperty]
     string status = "";
@@ -37,7 +52,6 @@ public partial class SharingViewModel : ObservableObject
         this.store = store;
         status = IsConfigured ? "Sign in to sync shared collections." : "";
 
-        Sync = new SyncCoordinator();
         ConflictResolution = new ConflictResolutionViewModel(
             data,
             store,
@@ -48,7 +62,7 @@ public partial class SharingViewModel : ObservableObject
             client,
             signIn,
             SyncAsync,
-            Sync.Describe,
+            Describe,
             target => ConflictResolution.RemoveForCollection(target),
             err => Status = err);
     }
@@ -56,9 +70,20 @@ public partial class SharingViewModel : ObservableObject
     public SharingViewModel(AppData data, ISharingClient? client, ISignIn? signIn, IAppDataStore store)
         : this(data.Collections, client, signIn, data, store) { }
 
-    public SyncCoordinator Sync { get; }
     public SharingMembershipViewModel Membership { get; }
     public ConflictResolutionViewModel ConflictResolution { get; }
+
+    public int CurrentBackoffSeconds { get; private set; }
+    public bool IsSyncing { get; private set; }
+
+    /// <summary>Asked on the first personal sync when this device and the account both have collections (ADR 0056).</summary>
+    public Func<Task<FirstSyncAction>>? AskFirstSyncAction { get; set; }
+
+    /// <summary>
+    /// Optional delegate invoked when pre-upload scanning detects literal tokens or credentials (ADR 0057, Step 4.7).
+    /// Returning true proceeds with upload; returning false cancels the push, keeping local changes queued.
+    /// </summary>
+    public Func<IReadOnlyList<TokenScanMatch>, Task<bool>>? AskTokenLeakWarning { get; set; }
 
     public AppData? Data => data;
     public IAppDataStore? Store => store;
@@ -113,9 +138,9 @@ public partial class SharingViewModel : ObservableObject
     /// <summary>Pulls teammates' changes and pushes ours for every shared collection; also picks up collections shared with us. Never throws: problems show in <see cref="Status"/>.</summary>
     public async Task SyncAsync()
     {
-        if (client == null || signIn == null || Sync.IsSyncing || Membership.IsMoving) return;
+        if (client == null || signIn == null || IsSyncing || Membership.IsMoving) return;
         if (!Membership.IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
-        Sync.IsSyncing = true;
+        IsSyncing = true;
         Status = "Syncing...";
         try
         {
@@ -125,7 +150,7 @@ public partial class SharingViewModel : ObservableObject
                 personalWs = await client.GetPersonalWorkspaceAsync();
             }
 
-            if (await Sync.ShouldAbortForTokenLeaksAsync(data, personalWs, items))
+            if (await ShouldAbortForTokenLeaksAsync(personalWs))
             {
                 Status = "Sync cancelled: potential credential leak detected.";
                 return;
@@ -133,7 +158,7 @@ public partial class SharingViewModel : ObservableObject
 
             if (data != null && personalWs is { Enabled: true })
             {
-                var wsConflicts = await Sync.SyncPersonalWorkspaceAsync(data, client, store, personalWs);
+                var wsConflicts = await SyncPersonalWorkspaceAsync(data, client, store, personalWs);
                 if (wsConflicts != null) ConflictResolution.SetWorkspaceConflicts(wsConflicts);
             }
 
@@ -152,13 +177,13 @@ public partial class SharingViewModel : ObservableObject
 
             var changed = items.Where(c => c.IsShared).SelectMany(c => c.Requests).Where(r => before.GetValueOrDefault(r) != r.Revision).ToList();
             if (changed.Count > 0) RequestsUpdated?.Invoke(changed);
-            Sync.ResetBackoff();
+            ResetBackoff();
             Status = SyncStatus();
         }
-        catch (Exception e) { Status = Sync.Describe(e); }
+        catch (Exception e) { Status = Describe(e); }
         finally
         {
-            Sync.IsSyncing = false;
+            IsSyncing = false;
             Membership.NotifyAuthAndTargetChanged();
         }
     }
@@ -179,4 +204,166 @@ public partial class SharingViewModel : ObservableObject
 
     /// <summary>Starts a sync without waiting for it (after a save).</summary>
     public void SyncSoon() { _ = SyncAsync(); } // SyncAsync handles its own errors
+
+    /// <summary>Starts a periodic sync loop that respects <see cref="CurrentBackoffSeconds"/>; calling again replaces any previous loop.</summary>
+    public void StartPeriodicSync(TimeSpan? interval = null)
+    {
+        StopPeriodicSync();
+        var cts = new CancellationTokenSource();
+        periodicCts = cts;
+        var baseInterval = interval ?? TimeSpan.FromSeconds(5);
+        _ = RunPeriodicAsync(baseInterval, cts.Token);
+    }
+
+    /// <summary>Stops any active periodic sync loop.</summary>
+    public void StopPeriodicSync()
+    {
+        periodicCts?.Cancel();
+        periodicCts?.Dispose();
+        periodicCts = null;
+    }
+
+    async Task RunPeriodicAsync(TimeSpan baseInterval, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var delay = CurrentBackoffSeconds > 0
+                    ? TimeSpan.FromSeconds(Math.Max(baseInterval.TotalSeconds, CurrentBackoffSeconds))
+                    : baseInterval;
+                await Task.Delay(delay, ct);
+                try { await SyncAsync(); }
+                catch (Exception) when (!ct.IsCancellationRequested) { }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public async Task<bool> ShouldAbortForTokenLeaksAsync(ScopeInfo? personalWs)
+    {
+        if (AskTokenLeakWarning == null) return false;
+
+        var leaks = new List<TokenScanMatch>();
+        if (data != null && personalWs is { Enabled: true })
+            leaks.AddRange(TokenScanner.ScanDirty(data));
+
+        foreach (var c in items.Where(c => c.IsShared))
+        {
+            foreach (var r in c.Requests.Where(CollectionSync.IsDirty))
+                leaks.AddRange(TokenScanner.Scan(r, c.Name));
+        }
+
+        if (leaks.Count == 0) return false;
+
+        var key = string.Join('\n', leaks.Select(l => $"{l.ItemName}|{l.Location}|{l.MaskedValue}"));
+        if (key == declinedLeaks || !await AskTokenLeakWarning(leaks))
+        {
+            declinedLeaks = key;
+            return true;
+        }
+
+        declinedLeaks = null;
+        return false;
+    }
+
+    public async Task<IReadOnlyList<SyncConflict>?> SyncPersonalWorkspaceAsync(
+        AppData data, ISharingClient client, IAppDataStore? store, ScopeInfo ws)
+    {
+        if (string.IsNullOrEmpty(data.WorkspaceId))
+        {
+            if (keepLocalThisSession) return null;
+            var scopeId = ws.Id;
+
+            var preview = await client.PullScopeAsync(scopeId, 0);
+            var hasRemoteCollections = preview.Items.Any(i => i.Collection != null);
+            var hasLocalCollections = data.Collections.Any(c => !c.IsShared);
+
+            if (hasLocalCollections && hasRemoteCollections)
+            {
+                var action = AskFirstSyncAction != null
+                    ? await AskFirstSyncAction()
+                    : FirstSyncAction.MergeAndUpload;
+
+                switch (action)
+                {
+                    case FirstSyncAction.KeepLocalOnly:
+                        keepLocalThisSession = true;
+                        return null;
+
+                    case FirstSyncAction.ReplaceWithCloud:
+                        store?.Backup("first-sync-replace");
+                        foreach (var c in data.Collections.Where(c => !c.IsShared).ToList())
+                            data.Collections.Remove(c);
+                        data.PendingDeletes.Clear();
+                        data.WorkspaceId = scopeId;
+                        data.WorkspaceRevision = 0;
+                        break;
+
+                    case FirstSyncAction.MergeAndUpload:
+                    default:
+                        store?.Backup("first-sync");
+                        data.WorkspaceId = scopeId;
+                        break;
+                }
+            }
+            else
+            {
+                if (hasLocalCollections) store?.Backup("first-sync");
+                data.WorkspaceId = scopeId;
+            }
+        }
+
+        return await WorkspaceSync.SyncAsync(data, client);
+    }
+
+    public int NextBackoff()
+    {
+        var seconds = consecutiveFailures switch
+        {
+            0 => 5,
+            1 => 10,
+            2 => 20,
+            3 => 40,
+            _ => 60
+        };
+        consecutiveFailures++;
+        CurrentBackoffSeconds = seconds;
+        return seconds;
+    }
+
+    public void ResetBackoff()
+    {
+        consecutiveFailures = 0;
+        CurrentBackoffSeconds = 0;
+    }
+
+    public string Describe(Exception e) => e switch
+    {
+        NotSignedInException => "Sign in to sync shared collections.",
+        SharingException { Status: HttpStatusCode.Unauthorized } => "Sign in again to sync shared collections.",
+        SharingException { IsKillSwitchActive: true } => "Sync temporarily paused for maintenance.",
+        SharingException { IsClientOutdated: true } => "App update required to sync.",
+        SharingException { IsRateLimited: true } s => DescribeRateLimited(s),
+        HttpRequestException or TaskCanceledException or SocketException => DescribeNetworkOffline(),
+        SharingException s => $"Server refused: {s.Message}",
+        _ => $"Sync failed: {e.Message}",
+    };
+
+    string DescribeRateLimited(SharingException s)
+    {
+        var delay = s.RetryAfter is { } ra && ra.TotalSeconds > 0
+            ? (int)Math.Ceiling(ra.TotalSeconds)
+            : NextBackoff();
+        CurrentBackoffSeconds = delay;
+        return $"Offline (retrying in {delay}s)";
+    }
+
+    string DescribeNetworkOffline()
+    {
+        var delay = NextBackoff();
+        return $"Offline (retrying in {delay}s)";
+    }
+
+    public void Dispose() => StopPeriodicSync();
 }
