@@ -27,7 +27,7 @@ public abstract class SyncInvariants : IDisposable
     {
         this.open = open;
         store = open(null);
-        id = store.Create(Alice, "API");
+        id = store.Create(Alice, "API").GetAwaiter().GetResult();
     }
 
     public abstract void Dispose();
@@ -54,7 +54,7 @@ public abstract class SyncInvariants : IDisposable
 
     Device New(User? user = null) => new(store, id, user ?? Alice);
 
-    string[] ServerState() => store.Pull(Alice, id, 0).Items.Where(i => i.Request != null || i.Folder != null)
+    async Task<string[]> ServerState() => (await store.Pull(Alice, id, 0)).Items.Where(i => i.Request != null || i.Folder != null)
         .Select(i => $"{i.Id}={((ISyncItem?)i.Request ?? i.Folder!).ContentHash()}").Order().ToArray();
 
     static async Task Settle(params Device[] devices)
@@ -78,7 +78,7 @@ public abstract class SyncInvariants : IDisposable
         Assert.Equal(new[] { "one", "three" }, a.Data.Requests.Select(r => r.Name).Order());
         Assert.Equal(a.State(), b.State());
         Assert.Equal(a.State(), c.State());
-        Assert.Equal(a.State(), ServerState());
+        Assert.Equal(a.State(), await ServerState());
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public abstract class SyncInvariants : IDisposable
         Assert.Equal("http://from-b", b.Get("one").Url);        // b's edit is still there to resolve
         Assert.Empty(await a.Sync());
         Assert.Equal("http://from-a", a.Get("one").Url);        // and a's acknowledged write survived
-        Assert.Equal(a.State(), ServerState());
+        Assert.Equal(a.State(), await ServerState());
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public abstract class SyncInvariants : IDisposable
         var conflict = Assert.Single(await c.Sync());           // c's push is refused: no resurrection without a decision
 
         Assert.Null(conflict.Remote.Request);                   // the server side is the delete
-        Assert.Empty(ServerState());
+        Assert.Empty(await ServerState());
         await Settle(a, b);
         Assert.Empty(a.Data.Requests);
         Assert.Empty(b.Data.Requests);
@@ -130,14 +130,14 @@ public abstract class SyncInvariants : IDisposable
         a.Data.RemoveRequest(a.Get("one"));
         Assert.Empty(await a.Sync());
 
-        store.CompactTombstones(TimeSpan.Zero);
+        await store.CompactTombstones(TimeSpan.Zero);
 
         Assert.Empty(await b.Sync());
 
         Assert.Single(b.Data.Requests);
         Assert.Equal("two", b.Data.Requests[0].Name);
         Assert.Equal(a.State(), b.State());
-        Assert.Equal(a.State(), ServerState());
+        Assert.Equal(a.State(), await ServerState());
 
         await Settle(a, b);
         Assert.Single(b.Data.Requests);
@@ -152,8 +152,8 @@ public abstract class SyncInvariants : IDisposable
         await Assert.ThrowsAsync<HttpRequestException>(a.Sync);
 
         Assert.Empty(await a.Sync());                           // the retry is not a conflict
-        Assert.Equal(a.State(), ServerState());
-        Assert.Single(store.Pull(Alice, id, 0).Items);
+        Assert.Equal(a.State(), await ServerState());
+        Assert.Single((await store.Pull(Alice, id, 0)).Items);
     }
 
     [Theory]
@@ -171,14 +171,14 @@ public abstract class SyncInvariants : IDisposable
         b.Add("three");
 
         foreach (var who in order.Split(',')) Assert.Empty(await (who == "a" ? a : b).Sync());
-        var revision = store.Pull(Alice, id, 0).Revision;
+        var revision = (await store.Pull(Alice, id, 0)).Revision;
         await Settle(a, b);                                      // further syncs are no-ops
 
         Assert.Equal(new[] { "one=http://from-a", "three=http://x", "two=http://from-b" },
             a.Data.Requests.Select(r => $"{r.Name}={r.Url}").Order());
         Assert.Equal(a.State(), b.State());
-        Assert.Equal(a.State(), ServerState());
-        Assert.Equal(revision, store.Pull(Alice, id, 0).Revision);
+        Assert.Equal(a.State(), await ServerState());
+        Assert.Equal(revision, (await store.Pull(Alice, id, 0)).Revision);
     }
 
     [Fact]
@@ -187,52 +187,52 @@ public abstract class SyncInvariants : IDisposable
         var a = New();
         a.Add("secret-plans");
         await a.Sync();
-        store.Invite(Alice, id, Bob.Email);
-        store.Accept(Bob, id);
-        Assert.Single(store.Pull(Bob, id, 0).Items);            // bob is in...
-        store.RemoveMember(Alice, id, Bob.Email);               // ...and out again
-        store.Invite(Alice, id, Eve.Email);                     // eve is invited but has not accepted
+        await store.Invite(Alice, id, Bob.Email);
+        await store.Accept(Bob, id);
+        Assert.Single((await store.Pull(Bob, id, 0)).Items);            // bob is in...
+        await store.RemoveMember(Alice, id, Bob.Email);               // ...and out again
+        await store.Invite(Alice, id, Eve.Email);                     // eve is invited but has not accepted
 
         var never = new User(TestAuth.Issuer, "oid-carol", "carol@x.com");
         foreach (var outsider in new[] { never, Eve, Bob, new User(TestAuth.Issuer, "oid-other", Alice.Email) }) // never invited; invited, not accepted; removed; right email, wrong account
         {
-            Assert.Empty(store.List(outsider));
-            Assert.Throws<AccessDeniedException>(() => store.Pull(outsider, id, 0));
-            Assert.Throws<AccessDeniedException>(() => store.Push(outsider, id, new[] { new ItemChange("x", 0, new RequestDef { Id = "x" }) }));
-            Assert.Throws<AccessDeniedException>(() => store.Members(outsider, id));
-            Assert.Throws<AccessDeniedException>(() => store.Invite(outsider, id, "eve@x.com"));
-            Assert.Throws<AccessDeniedException>(() => store.RemoveMember(outsider, id, Alice.Email));
-            Assert.Throws<AccessDeniedException>(() => store.Delete(outsider, id));
+            Assert.Empty(await store.List(outsider));
+            await Assert.ThrowsAsync<AccessDeniedException>(() => store.Pull(outsider, id, 0));
+            await Assert.ThrowsAsync<AccessDeniedException>(() => store.Push(outsider, id, new[] { new ItemChange("x", 0, new RequestDef { Id = "x" }) }));
+            await Assert.ThrowsAsync<AccessDeniedException>(() => store.Members(outsider, id));
+            await Assert.ThrowsAsync<AccessDeniedException>(() => store.Invite(outsider, id, "eve@x.com"));
+            await Assert.ThrowsAsync<AccessDeniedException>(() => store.RemoveMember(outsider, id, Alice.Email));
+            await Assert.ThrowsAsync<AccessDeniedException>(() => store.Delete(outsider, id));
             await Assert.ThrowsAsync<AccessDeniedException>(() => new Device(store, id, outsider).Sync());
         }
-        Assert.Single(store.Pull(Alice, id, 0).Items);          // and nothing they tried changed anything
+        Assert.Single((await store.Pull(Alice, id, 0)).Items);          // and nothing they tried changed anything
     }
 
     [Fact]
-    public void I07_revisions_only_go_up_and_are_never_reused_even_across_a_restart()
+    public async Task I07_revisions_only_go_up_and_are_never_reused_even_across_a_restart()
     {
         var s = Open();
-        var col = s.Create(Alice, "API");
+        var col = await s.Create(Alice, "API");
         var seen = new List<long>();
         long last = 0;
-        void Push(ISharedStore to, params ItemChange[] changes)
+        async Task Push(ISharedStore to, params ItemChange[] changes)
         {
-            var result = to.Push(Alice, col, changes);
+            var result = await to.Push(Alice, col, changes);
             seen.AddRange(result.Accepted.Select(x => x.Revision));
             Assert.True(result.Revision >= last, "the collection revision went backwards");
             last = result.Revision;
         }
         ItemChange Put(string name, long baseRevision) => new(name, baseRevision, new RequestDef { Id = name, Name = name });
 
-        Push(s, Put("a", 0), Put("b", 0));
-        Push(s, Put("a", 99));                              // refused: uses no revision
-        Push(s, new ItemChange("a", 1, null));              // delete
-        Push(s, Put("a", 3));                               // recreated on top of the tombstone
+        await Push(s, Put("a", 0), Put("b", 0));
+        await Push(s, Put("a", 99));                              // refused: uses no revision
+        await Push(s, new ItemChange("a", 1, null));              // delete
+        await Push(s, Put("a", 3));                               // recreated on top of the tombstone
         s = Open();                                         // restart
-        Push(s, Put("c", 0), Put("b", 2));
+        await Push(s, Put("c", 0), Put("b", 2));
 
         Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6 }, seen);
-        Assert.Equal(6, s.Pull(Alice, col, 0).Revision);
+        Assert.Equal(6, (await s.Pull(Alice, col, 0)).Revision);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public abstract class SyncInvariants : IDisposable
     public async Task I13_a_push_the_server_refuses_leaves_local_data_intact_and_still_queued()
     {
         var small = Open(new(MaxRequestBytes: 2_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000));
-        var col = small.Create(Alice, "API");
+        var col = await small.Create(Alice, "API");
         var (a, b) = (new Device(small, col, Alice), new Device(small, col, Alice));
         a.Add("fine");
         a.Add("huge").Body = new string('x', 5_000);
@@ -271,7 +271,7 @@ public abstract class SyncInvariants : IDisposable
         await Assert.ThrowsAsync<TooLargeException>(a.Sync);
 
         Assert.Equal(before, a.State());                        // nothing lost or altered locally
-        Assert.Empty(small.Pull(Alice, col, 0).Items);          // refused whole
+        Assert.Empty((await small.Pull(Alice, col, 0)).Items);          // refused whole
         a.Get("huge").Body = "now small";                       // the user fixes it; no other step is needed
         Assert.Empty(await a.Sync());
         Assert.Empty(await b.Sync());
@@ -318,18 +318,18 @@ public class SyncInvariantsTests : SyncInvariants
     }
 
     [Fact]
-    public void I08_a_server_killed_in_the_middle_of_a_write_starts_again_with_the_last_complete_state()
+    public async Task I08_a_server_killed_in_the_middle_of_a_write_starts_again_with_the_last_complete_state()
     {
         var file = Path.Combine(dir, "shared.json");
         var s = new SharedStore(file);
-        var col = s.Create(Alice, "API");
-        s.Push(Alice, col, new[] { new ItemChange("a", 0, new RequestDef { Id = "a", Name = "a" }) });
+        var col = await s.Create(Alice, "API");
+        await s.Push(Alice, col, new[] { new ItemChange("a", 0, new RequestDef { Id = "a", Name = "a" }) });
         File.WriteAllText(file + ".tmp", "{\"half\":{\"Id\":\"ha");   // what a kill during the next write leaves behind
 
         var restarted = new SharedStore(file);
 
-        Assert.Equal("a", Assert.Single(restarted.Pull(Alice, col, 0).Items).Id);
-        restarted.Push(Alice, col, new[] { new ItemChange("b", 0, new RequestDef { Id = "b", Name = "b" }) });
-        Assert.Equal(2, new SharedStore(file).Pull(Alice, col, 0).Items.Count);
+        Assert.Equal("a", Assert.Single((await restarted.Pull(Alice, col, 0)).Items).Id);
+        await restarted.Push(Alice, col, new[] { new ItemChange("b", 0, new RequestDef { Id = "b", Name = "b" }) });
+        Assert.Equal(2, (await new SharedStore(file).Pull(Alice, col, 0)).Items.Count);
     }
 }

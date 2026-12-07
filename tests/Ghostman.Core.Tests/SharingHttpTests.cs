@@ -464,11 +464,11 @@ public class SharingHttpTests : IAsyncLifetime
         await server.StartAsync();
 
         var aliceUser = new User(TestAuth.Issuer, "a", "alice@x.com");
-        var id = store.Create(aliceUser, "ResyncTest");
-        store.Push(aliceUser, id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "R1" })]);
-        store.Push(aliceUser, id, [new ItemChange("r-1", 1, null)]); // delete -> tombstone at rev 2
+        var id = await store.Create(aliceUser, "ResyncTest");
+        await store.Push(aliceUser, id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "R1" })]);
+        await store.Push(aliceUser, id, [new ItemChange("r-1", 1, null)]); // delete -> tombstone at rev 2
 
-        store.CompactTombstones(TimeSpan.Zero);
+        await store.CompactTombstones(TimeSpan.Zero);
 
         var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
         http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");

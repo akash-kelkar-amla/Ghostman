@@ -57,25 +57,27 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     Dictionary<string, Shared> all = Load(path, legacyIssuer);
     long? storeBytes; // size of the state last written (null until the first write)
 
-    public string Create(User user, string name)
+    public Task<string> Create(User user, string name, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         StoreRules.CheckName(name);
         lock (gate)
         {
             var s = new Shared { Id = Guid.NewGuid().ToString("N"), Name = name.Trim() };
             s.People.Add(new() { Email = StoreRules.Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
             Commit(next => next[s.Id] = s);
-            return s.Id;
+            return Task.FromResult(s.Id);
         }
     }
 
-    public ScopeInfo EnsurePersonalScope(User user)
+    public Task<ScopeInfo> EnsurePersonalScope(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var existing = all.Values.FirstOrDefault(s => s.Kind == "personal" && Find(s, user)?.Role == "owner");
             if (existing != null)
-                return new ScopeInfo(existing.Id, existing.Name, existing.Revision);
+                return Task.FromResult(new ScopeInfo(existing.Id, existing.Name, existing.Revision));
 
             var id = Guid.NewGuid().ToString("N");
             var s = new Shared
@@ -87,108 +89,128 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             };
             s.People.Add(new() { Email = StoreRules.Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
             Commit(next => next[s.Id] = s);
-            return new ScopeInfo(s.Id, s.Name, s.Revision);
+            return Task.FromResult(new ScopeInfo(s.Id, s.Name, s.Revision));
         }
     }
 
-    public IReadOnlyList<SharedCollectionInfo> List(User user)
+    public Task<IReadOnlyList<SharedCollectionInfo>> List(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
-            return all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)).Select(s => (s, p: Find(s, user))).Where(x => x.p != null)
-                .Select(x => new SharedCollectionInfo(x.s.Id, x.s.Name, x.p!.Role)).ToList();
+            return Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(
+                all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)).Select(s => (s, p: Find(s, user))).Where(x => x.p != null)
+                    .Select(x => new SharedCollectionInfo(x.s.Id, x.s.Name, x.p!.Role)).ToList());
     }
 
-    public void Invite(User user, string id, string email)
+    public Task Invite(User user, string id, string email, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         email = StoreRules.Norm(email);
         StoreRules.CheckInvite(email);
         lock (gate)
         {
             var s = Get(user, id, owner: true);
-            if (s.People.Any(p => p.Email == email)) return; // already invited or a member
+            if (s.People.Any(p => p.Email == email)) return Task.CompletedTask; // already invited or a member
             var by = Find(s, user)!.Email;
             Edit(id, e => { e.People.Add(new() { Email = email, InvitedBy = by }); return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public IReadOnlyList<Member> Members(User user, string id)
+    public Task<IReadOnlyList<Member>> Members(User user, string id, CancellationToken ct = default)
     {
-        lock (gate) return Get(user, id).People.Select(p => new Member(p.Email, p.Subject == null ? "invited" : p.Role)).ToList();
-    }
-
-    public IReadOnlyList<Invitation> Invitations(User user)
-    {
-        if (!user.EmailVerified) return [];
+        ct.ThrowIfCancellationRequested();
         lock (gate)
-            return all.Values.Where(s => Find(s, user) == null && Open(s, user) != null)
-                .Select(s => new Invitation(s.Id, s.Name, Open(s, user)!.InvitedBy ?? "")).ToList();
+            return Task.FromResult<IReadOnlyList<Member>>(
+                Get(user, id).People.Select(p => new Member(p.Email, p.Subject == null ? "invited" : p.Role)).ToList());
     }
 
-    public void Accept(User user, string id)
+    public Task<IReadOnlyList<Invitation>> Invitations(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+        if (!user.EmailVerified) return Task.FromResult<IReadOnlyList<Invitation>>([]);
+        lock (gate)
+            return Task.FromResult<IReadOnlyList<Invitation>>(
+                all.Values.Where(s => Find(s, user) == null && Open(s, user) != null)
+                    .Select(s => new Invitation(s.Id, s.Name, Open(s, user)!.InvitedBy ?? "")).ToList());
+    }
+
+    public Task Accept(User user, string id, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = all.GetValueOrDefault(id);
-            if (s != null && Find(s, user) != null) return; // already a member
+            if (s != null && Find(s, user) != null) return Task.CompletedTask; // already a member
             if (s == null || !user.EmailVerified || Open(s, user) == null) throw new AccessDeniedException("No such invite.");
             Edit(id, e => { var seat = Open(e, user)!; seat.Issuer = user.Issuer; seat.Subject = user.Subject; return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public void Decline(User user, string id)
+    public Task Decline(User user, string id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = all.GetValueOrDefault(id);
             if (s == null || !user.EmailVerified || Open(s, user) is not { } seat) throw new AccessDeniedException("No such invite.");
             Edit(id, e => { e.People.RemoveAll(x => x.Subject == null && x.Email == seat.Email); return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public void RemoveMember(User user, string id, string? email)
+    public Task RemoveMember(User user, string id, string? email, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = Get(user, id);
             var me = Find(s, user)!;
             var p = email == null ? me : s.People.FirstOrDefault(x => x.Email == StoreRules.Norm(email));
             if (p != me && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that."); // anyone may leave
-            if (p == null) return;
+            if (p == null) return Task.CompletedTask;
             if (p.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
             Edit(id, e => { e.People.RemoveAll(x => x.Email == p.Email); return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public void Delete(User user, string id)
+    public Task Delete(User user, string id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate) { Get(user, id, owner: true); Commit(next => next.Remove(id)); }
+        return Task.CompletedTask;
     }
 
-    public ChangeSet Pull(User user, string id, long since)
+    public Task<ChangeSet> Pull(User user, string id, long since, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = Get(user, id);
             if (StoreRules.ShouldFullResync(since, s.CompactedRevision))
-                return new(s.Revision, [], FullResyncRequired: true);
+                return Task.FromResult(new ChangeSet(s.Revision, [], FullResyncRequired: true));
 
-            return new(s.Revision, s.Items.Values.Where(i => i.Revision > since).ToList());
+            return Task.FromResult(new ChangeSet(s.Revision, s.Items.Values.Where(i => i.Revision > since).ToList()));
         }
     }
 
-    public PushResult? Receipt(User user, string id, string key)
+    public Task<PushResult?> Receipt(User user, string id, string key, CancellationToken ct = default)
     {
-        lock (gate) return Get(user, id).Receipts.FirstOrDefault(r => r.Key == key)?.Result;
+        ct.ThrowIfCancellationRequested();
+        lock (gate) return Task.FromResult(Get(user, id).Receipts.FirstOrDefault(r => r.Key == key)?.Result);
     }
 
-    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null)
+    public Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var shared = Get(user, id);
             StoreRules.ValidateScopeItems(shared.Kind, changes);
 
-            if (key != null && shared.Receipts.FirstOrDefault(r => r.Key == key) is { } seen) return seen.Result; // sent again: same answer, nothing changes
+            if (key != null && shared.Receipts.FirstOrDefault(r => r.Key == key) is { } seen) return Task.FromResult(seen.Result); // sent again: same answer, nothing changes
             var by = Find(shared, user)!.Email; // shown to teammates as who changed it (#65)
             StoreRules.Check(changes, caps);
 
@@ -215,7 +237,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 }
                 return true;
             });
-            return new(copy.Revision, ok, bad);
+            return Task.FromResult(new PushResult(copy.Revision, ok, bad));
         }
     }
 
@@ -284,13 +306,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         Ghostman.Core.Storage.SafeMove.Over(tmp, path);
     }
 
-    public void Backup(string filePath)
+    public async Task Backup(string filePath, CancellationToken ct = default)
     {
         var backup = Snapshot();
         var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(filePath, json);
+        await File.WriteAllTextAsync(filePath, json, ct);
     }
 
     /// <summary>The whole store in the backup format both stores share; what <c>import</c> copies into PostgreSQL (ADR 0046, point 9).</summary>
@@ -386,9 +408,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         return backup;
     }
 
-    public void Restore(string filePath)
+    public async Task Restore(string filePath, CancellationToken ct = default)
     {
-        var json = File.ReadAllText(filePath);
+        var json = await File.ReadAllTextAsync(filePath, ct);
         var backup = JsonSerializer.Deserialize<StoreBackupData>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Invalid backup file.");
 
@@ -453,8 +475,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         }
     }
 
-    public AccountExport ExportAccount(User user)
+    public Task<AccountExport> ExportAccount(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var owned = all.Values
@@ -467,12 +490,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     s.Items.Values.Where(i => i.Request != null).Select(i => i.Request!).ToList()
                 )).ToList();
 
-            return new AccountExport(StoreRules.Norm(user.Email), DateTime.UtcNow, owned);
+            return Task.FromResult(new AccountExport(StoreRules.Norm(user.Email), DateTime.UtcNow, owned));
         }
     }
 
-    public void DeleteAccount(User user)
+    public Task DeleteAccount(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             Commit(next =>
@@ -510,10 +534,12 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 }
             });
         }
+        return Task.CompletedTask;
     }
 
-    public int CompactTombstones(TimeSpan retention)
+    public Task<int> CompactTombstones(TimeSpan retention, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var cutoff = DateTime.UtcNow - retention;
         var totalDeleted = 0;
         lock (gate)
@@ -542,7 +568,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 }
             });
         }
-        return totalDeleted;
+        return Task.FromResult(totalDeleted);
     }
 }
 

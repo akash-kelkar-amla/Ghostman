@@ -55,7 +55,7 @@ public class PgSoakTests : IDisposable
     public async Task Heavy_Concurrent_Pushes_100_Clients_To_Shared_Scope()
     {
         var store = Open();
-        var scopeId = store.Create(Admin, "High Concurrency Scope");
+        var scopeId = await store.Create(Admin, "High Concurrency Scope");
 
         const int memberCount = 10;
         const int clientCount = 100;
@@ -67,8 +67,8 @@ public class PgSoakTests : IDisposable
         // Invite and accept team members
         foreach (var user in members)
         {
-            store.Invite(Admin, scopeId, user.Email);
-            store.Accept(user, scopeId);
+            await store.Invite(Admin, scopeId, user.Email);
+            await store.Accept(user, scopeId);
         }
 
         var sw = Stopwatch.StartNew();
@@ -82,7 +82,7 @@ public class PgSoakTests : IDisposable
             var key = $"idemp-client-{i}";
             var change = Put($"item-{i}", 0, $"https://api.test/item/{i}");
 
-            var result = store.Push(user, scopeId, [change], key);
+            var result = await store.Push(user, scopeId, [change], key, ct);
             receipts.Add((i, result));
         });
 
@@ -105,7 +105,7 @@ public class PgSoakTests : IDisposable
         Assert.Equal(expectedRevisions, acceptedRevisions);
 
         // Verify pull gets all 100 items
-        var snapshot = store.Pull(Admin, scopeId, 0);
+        var snapshot = await store.Pull(Admin, scopeId, 0);
         Assert.Equal(clientCount, snapshot.Revision);
         Assert.Equal(clientCount, snapshot.Items.Count);
         for (var i = 0; i < clientCount; i++)
@@ -118,7 +118,7 @@ public class PgSoakTests : IDisposable
     public async Task Concurrent_Idempotent_Retries_Under_Heavy_Load()
     {
         var store = Open();
-        var scopeId = store.Create(Admin, "Idempotency Soak Scope");
+        var scopeId = await store.Create(Admin, "Idempotency Soak Scope");
 
         const int uniqueClients = 50;
         const int duplicateAttempts = 4; // Total 200 concurrent pushes
@@ -129,8 +129,8 @@ public class PgSoakTests : IDisposable
 
         foreach (var user in users)
         {
-            store.Invite(Admin, scopeId, user.Email);
-            store.Accept(user, scopeId);
+            await store.Invite(Admin, scopeId, user.Email);
+            await store.Accept(user, scopeId);
         }
 
         var results = new ConcurrentBag<(int ClientId, PushResult Result)>();
@@ -140,13 +140,13 @@ public class PgSoakTests : IDisposable
             .Select(attempt =>
             {
                 var clientId = attempt % uniqueClients;
-                return Task.Run(() =>
+                return Task.Run(async () =>
                 {
                     var user = users[clientId];
                     var key = $"idem-key-stable-{clientId}";
                     var change = Put($"idem-item-{clientId}", 0, $"https://api.test/idem/{clientId}");
 
-                    var res = store.Push(user, scopeId, [change], key);
+                    var res = await store.Push(user, scopeId, [change], key);
                     results.Add((clientId, res));
                 });
             });
@@ -166,7 +166,7 @@ public class PgSoakTests : IDisposable
         }
 
         // Final pull must have exactly uniqueClients items (no duplicates)
-        var snapshot = store.Pull(Admin, scopeId, 0);
+        var snapshot = await store.Pull(Admin, scopeId, 0);
         Assert.Equal(uniqueClients, snapshot.Revision);
         Assert.Equal(uniqueClients, snapshot.Items.Count);
     }
@@ -186,7 +186,7 @@ public class PgSoakTests : IDisposable
             await Task.Yield();
 
             // 1. Ensure personal scope concurrently
-            var scope = store.EnsurePersonalScope(user);
+            var scope = await store.EnsurePersonalScope(user, ct);
             Assert.Equal("Personal Workspace", scope.Name);
 
             // 2. Push collection and environment to personal scope
@@ -196,17 +196,17 @@ public class PgSoakTests : IDisposable
             var colChange = new ItemChange(colId, 0, null, Collection: new CollectionDef(colId, "My API", "a0"));
             var envChange = new ItemChange(envId, 0, null, Environment: new EnvironmentDef(envId, "Production", [new Variable { Key = "URL", Value = "https://prod.api" }]));
 
-            var pushRes = store.Push(user, scope.Id, [colChange, envChange], $"init-{user.Email}");
+            var pushRes = await store.Push(user, scope.Id, [colChange, envChange], $"init-{user.Email}", ct);
             Assert.Equal(2, pushRes.Accepted.Count);
 
             // 3. Pull personal workspace and verify items
-            var pull = store.Pull(user, scope.Id, 0);
+            var pull = await store.Pull(user, scope.Id, 0, ct);
             Assert.Equal(2, pull.Items.Count);
             Assert.Contains(pull.Items, item => item.Id == colId);
             Assert.Contains(pull.Items, item => item.Id == envId);
 
             // 4. EnsurePersonalScope on subsequent calls returns the exact same scope
-            var sameScope = store.EnsurePersonalScope(user);
+            var sameScope = await store.EnsurePersonalScope(user, ct);
             Assert.Equal(scope.Id, sameScope.Id);
         });
     }
@@ -215,10 +215,10 @@ public class PgSoakTests : IDisposable
     public async Task Concurrent_Competing_Edits_On_Same_Item_Serializes_Strictly()
     {
         var store = Open();
-        var scopeId = store.Create(Admin, "Competing Edits Scope");
+        var scopeId = await store.Create(Admin, "Competing Edits Scope");
 
         // Initial item creation
-        var initRes = store.Push(Admin, scopeId, [Put("contested-item", 0, "http://v0")], "k-init");
+        var initRes = await store.Push(Admin, scopeId, [Put("contested-item", 0, "http://v0")], "k-init");
         var baseRev = initRes.Accepted[0].Revision;
         Assert.Equal(1, baseRev);
 
@@ -229,8 +229,8 @@ public class PgSoakTests : IDisposable
 
         foreach (var user in competitors)
         {
-            store.Invite(Admin, scopeId, user.Email);
-            store.Accept(user, scopeId);
+            await store.Invite(Admin, scopeId, user.Email);
+            await store.Accept(user, scopeId);
         }
 
         // All 20 competitors simultaneously try to edit "contested-item" from baseRev 1
@@ -242,7 +242,7 @@ public class PgSoakTests : IDisposable
             var user = competitors[i];
             var change = Put("contested-item", baseRev, $"http://v-comp-{i}");
 
-            var res = store.Push(user, scopeId, [change], $"k-comp-{i}");
+            var res = await store.Push(user, scopeId, [change], $"k-comp-{i}", ct);
             attempts.Add((i, res));
         });
 
@@ -257,7 +257,7 @@ public class PgSoakTests : IDisposable
         Assert.Equal(2, acceptedWins[0].Result.Accepted[0].Revision);
 
         // Store revision must now be 2
-        var snapshot = store.Pull(Admin, scopeId, 0);
+        var snapshot = await store.Pull(Admin, scopeId, 0);
         Assert.Equal(2, snapshot.Revision);
     }
 }

@@ -179,35 +179,35 @@ public class FolderSyncTests
     static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
 
     [Fact]
-    public void The_server_stores_and_returns_folders_and_refuses_an_item_that_is_both_request_and_folder()
+    public async Task The_server_stores_and_returns_folders_and_refuses_an_item_that_is_both_request_and_folder()
     {
         var s = new SharedStore();
-        var id = s.Create(Alice, "API");
+        var id = await s.Create(Alice, "API");
         var folder = new Folder { Name = "Auth" };
 
-        var ok = s.Push(Alice, id, [new ItemChange(folder.Id, 0, null, folder)]);
-        var pulled = Assert.Single(s.Pull(Alice, id, 0).Items);
+        var ok = await s.Push(Alice, id, [new ItemChange(folder.Id, 0, null, folder)]);
+        var pulled = Assert.Single((await s.Pull(Alice, id, 0)).Items);
 
         Assert.Single(ok.Accepted);
         Assert.Equal("Auth", pulled.Folder!.Name);
         Assert.Null(pulled.Request);
 
         var request = new RequestDef();
-        Assert.Throws<InvalidInputException>(() => s.Push(Alice, id, [new ItemChange(request.Id, 0, request, new Folder { Id = request.Id })]));
-        Assert.Throws<InvalidInputException>(() => s.Push(Alice, id, [new ItemChange("other-id", 0, null, folder)]));
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Push(Alice, id, [new ItemChange(request.Id, 0, request, new Folder { Id = request.Id })]));
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Push(Alice, id, [new ItemChange("other-id", 0, null, folder)]));
     }
 
     [Fact]
-    public void A_deleted_folder_leaves_a_tombstone_like_a_request_does()
+    public async Task A_deleted_folder_leaves_a_tombstone_like_a_request_does()
     {
         var s = new SharedStore();
-        var id = s.Create(Alice, "API");
+        var id = await s.Create(Alice, "API");
         var folder = new Folder { Name = "Auth" };
-        var first = s.Push(Alice, id, [new ItemChange(folder.Id, 0, null, folder)]);
+        var first = await s.Push(Alice, id, [new ItemChange(folder.Id, 0, null, folder)]);
 
-        s.Push(Alice, id, [new ItemChange(folder.Id, first.Accepted[0].Revision, null)]);
+        await s.Push(Alice, id, [new ItemChange(folder.Id, first.Accepted[0].Revision, null)]);
 
-        var item = Assert.Single(s.Pull(Alice, id, first.Revision).Items);
+        var item = Assert.Single((await s.Pull(Alice, id, first.Revision)).Items);
         Assert.Null(item.Folder);
         Assert.Null(item.Request);
     }

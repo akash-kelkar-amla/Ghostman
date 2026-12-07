@@ -221,7 +221,7 @@ public static class ServerApp
         });
 
         // Health check endpoint (ADR 0050): unauthenticated, checks store/database health.
-        app.MapGet("/health", () => store.CheckHealth()
+        app.MapGet("/health", async (CancellationToken ct) => await store.CheckHealth(ct)
             ? Results.Ok(new { status = "healthy" })
             : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 
@@ -249,65 +249,65 @@ public static class ServerApp
         void Map(RouteGroupBuilder root)
         {
         var api = root.MapGroup("/collections").RequireAuthorization();
-        api.MapPost("/", (ClaimsPrincipal p, NameBody b) => Results.Ok(new { id = store.Create(Who(p), b.Name) }));
-        api.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.List(Who(p))));
-        api.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Delete(Who(p), id); return Results.NoContent(); });
-        api.MapGet("/{id}/members", (ClaimsPrincipal p, string id) => Results.Ok(store.Members(Who(p), id)));
-        api.MapPost("/{id}/members", (ClaimsPrincipal p, string id, EmailBody b) => { store.Invite(Who(p), id, b.Email); return Results.NoContent(); });
+        api.MapPost("/", async (ClaimsPrincipal p, NameBody b, CancellationToken ct) => Results.Ok(new { id = await store.Create(Who(p), b.Name, ct) }));
+        api.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.List(Who(p), ct)));
+        api.MapDelete("/{id}", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Delete(Who(p), id, ct); return Results.NoContent(); });
+        api.MapGet("/{id}/members", async (ClaimsPrincipal p, string id, CancellationToken ct) => Results.Ok(await store.Members(Who(p), id, ct)));
+        api.MapPost("/{id}/members", async (ClaimsPrincipal p, string id, EmailBody b, CancellationToken ct) => { await store.Invite(Who(p), id, b.Email, ct); return Results.NoContent(); });
         // "me" stands for the caller, so a member can leave without knowing which address the token carries.
-        api.MapDelete("/{id}/members/{email}", (ClaimsPrincipal p, string id, string email) =>
+        api.MapDelete("/{id}/members/{email}", async (ClaimsPrincipal p, string id, string email, CancellationToken ct) =>
         {
             var user = Who(p);
-            store.RemoveMember(user, id, email == "me" ? null : email);
+            await store.RemoveMember(user, id, email == "me" ? null : email, ct);
             return Results.NoContent();
         });
-        api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since, HttpResponse res) =>
+        api.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
         {
-            var changes = store.Pull(Who(p), id, since ?? 0);
+            var changes = await store.Pull(Who(p), id, since ?? 0, ct);
             if (changes.FullResyncRequired)
                 res.Headers["X-Ghostman-Full-Resync"] = "true";
             return Results.Ok(changes);
         });
-        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        api.MapPost("/{id}/push", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        api.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
-            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+        api.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
+        api.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
+        api.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
+            await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
 
         var workspace = root.MapGroup("/workspace").RequireAuthorization();
-        workspace.MapGet("/personal", (ClaimsPrincipal p) =>
+        workspace.MapGet("/personal", async (ClaimsPrincipal p, CancellationToken ct) =>
         {
             var user = Who(p);
             if (!sync.IsPersonalSyncEnabledFor(user))
                 return Results.Ok(new { id = "", name = "Personal Workspace", revision = 0L, enabled = false });
-            var scope = store.EnsurePersonalScope(user);
+            var scope = await store.EnsurePersonalScope(user, ct);
             return Results.Ok(new { id = scope.Id, name = scope.Name, revision = scope.Revision, enabled = true });
         });
 
         var scopes = root.MapGroup("/scopes").RequireAuthorization();
-        scopes.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since, HttpResponse res) =>
+        scopes.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
         {
-            var changes = store.Pull(Who(p), id, since ?? 0);
+            var changes = await store.Pull(Who(p), id, since ?? 0, ct);
             if (changes.FullResyncRequired)
                 res.Headers["X-Ghostman-Full-Resync"] = "true";
             return Results.Ok(changes);
         });
-        scopes.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        scopes.MapPost("/{id}/push", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        scopes.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
-            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+        scopes.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
+        scopes.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+            Results.Ok(await store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null, ct)));
+        scopes.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
+            await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
 
         var invites = root.MapGroup("/invitations").RequireAuthorization();
-        invites.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.Invitations(Who(p))));
-        invites.MapPost("/{id}/accept", (ClaimsPrincipal p, string id) => { store.Accept(Who(p), id); return Results.NoContent(); });
-        invites.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Decline(Who(p), id); return Results.NoContent(); });
+        invites.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.Invitations(Who(p), ct)));
+        invites.MapPost("/{id}/accept", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Accept(Who(p), id, ct); return Results.NoContent(); });
+        invites.MapDelete("/{id}", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Decline(Who(p), id, ct); return Results.NoContent(); });
 
         var account = root.MapGroup("/account").RequireAuthorization();
-        account.MapGet("/export", (ClaimsPrincipal p) => Results.Ok(store.ExportAccount(Who(p))));
-        account.MapDelete("/", (ClaimsPrincipal p) => { store.DeleteAccount(Who(p)); return Results.NoContent(); });
+        account.MapGet("/export", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ExportAccount(Who(p), ct)));
+        account.MapDelete("/", async (ClaimsPrincipal p, CancellationToken ct) => { await store.DeleteAccount(Who(p), ct); return Results.NoContent(); });
         }
     }
 

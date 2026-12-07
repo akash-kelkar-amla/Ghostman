@@ -5,23 +5,25 @@ using Ghostman.Server;
 namespace Ghostman.Tests;
 
 /// <summary>The "changed by a teammate" marker (#65): set by a pull, local only, never pushed or hashed.</summary>
-public class ChangedByTests
+public class ChangedByTests : IAsyncLifetime
 {
     static readonly User Alice = new(TestAuth.Issuer, "oid-alice", "alice@x.com");
     static readonly User Bob = new(TestAuth.Issuer, "oid-bob", "bob@x.com");
 
     readonly ISharedStore store = new SharedStore();
-    readonly string id;
-    readonly Collection alices, bobs;
+    string id = "";
+    Collection alices = null!, bobs = null!;
 
-    public ChangedByTests()
+    public async Task InitializeAsync()
     {
-        id = store.Create(Alice, "API");
-        store.Invite(Alice, id, Bob.Email);
-        store.Accept(Bob, id);
+        id = await store.Create(Alice, "API");
+        await store.Invite(Alice, id, Bob.Email);
+        await store.Accept(Bob, id);
         alices = new() { SharedId = id };
         bobs = new() { SharedId = id };
     }
+
+    public Task DisposeAsync() => Task.CompletedTask;
 
     Task Sync(Collection c, User as_) => CollectionSync.SyncAsync(c, new StoreClient(() => store, as_));
 
@@ -65,14 +67,14 @@ public class ChangedByTests
     {
         alices.Requests.Add(new RequestDef { Name = "login", Url = "http://x/1" });
         await Sync(alices, Alice);
-        var revision = store.Pull(Alice, id, 0).Revision;
+        var revision = (await store.Pull(Alice, id, 0)).Revision;
         var request = alices.Requests[0];
 
         request.ChangedBy = "bob@x.com";
         await Sync(alices, Alice);
 
         Assert.Equal(request.SyncedHash, request.ContentHash());
-        Assert.Equal(revision, store.Pull(Alice, id, 0).Revision); // nothing was pushed
+        Assert.Equal(revision, (await store.Pull(Alice, id, 0)).Revision); // nothing was pushed
         Assert.Null(request.Clone().ChangedBy);                     // nor copied into tabs or duplicates
     }
 }
