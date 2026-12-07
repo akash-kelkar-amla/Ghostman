@@ -7,6 +7,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -403,7 +404,7 @@ public class VariableTextBox : TextBox
             {
                 try
                 {
-                    var text = await top.Clipboard.GetTextAsync();
+                    var text = await top.Clipboard.TryGetTextAsync();
                     if (!string.IsNullOrWhiteSpace(text) && ImportCurl(text))
                     {
                         e.Handled = true;
