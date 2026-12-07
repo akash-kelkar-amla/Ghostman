@@ -1,8 +1,11 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Jint;
+using Jint.Native;
 using Jint.Runtime;
+using Jint.Runtime.Modules;
 
 namespace Ghostman.Core.Scripting;
 
@@ -73,6 +76,28 @@ public static class ScriptRunner
     private static readonly Regex Position = new(@"\s*\(\w+:\d+:\d+\)$");
     private static readonly Regex ScriptFrame = new($@"\b{Source}:(\d+):\d+");
 
+    /// <summary>Chai 5.3.3 module AST prepared once per process (ADR 0047).</summary>
+    private static readonly Lazy<Prepared<Acornima.Ast.Module>> PreparedChai = new(() =>
+    {
+        using var stream = typeof(ScriptRunner).Assembly.GetManifestResourceStream("Ghostman.Core.Scripting.Vendor.chai.js")
+            ?? throw new InvalidOperationException("Embedded resource 'Ghostman.Core.Scripting.Vendor.chai.js' not found.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return Engine.PrepareModule(reader.ReadToEnd(), "chai.js");
+    });
+
+    private static (Engine Engine, JsValue ChaiExpect, JsValue ChaiUse) CreateEngine(CancellationToken ct)
+    {
+        var engine = new Engine(o => o
+            .TimeoutInterval(TimeLimit)
+            .LimitMemory(MemoryLimitBytes)
+            .LimitRecursion(DepthLimit)
+            .CancellationToken(ct));   // AllowClr is never called: scripts cannot reach .NET types (ADR 0035, point 2)
+
+        engine.Modules.Add("chai", builder => builder.AddModule(PreparedChai.Value));
+        var chai = engine.Modules.Import("chai");
+        return (engine, chai.Get("expect"), chai.Get("use"));
+    }
+
     /// <summary>
     /// Synchronous convenience wrapper for synchronous tests (no <c>sendRequest</c> handler).
     /// Runs off the caller's <see cref="SynchronizationContext"/> so it cannot deadlock UI/dispatcher threads.
@@ -91,12 +116,12 @@ public static class ScriptRunner
 
         try
         {
-            var created = ScriptEngineFactory.Create(TimeLimit, MemoryLimitBytes, DepthLimit, ct);
-            bridge.Bind(created.Engine, created.ChaiExpect, created.ChaiUse);
-            created.Engine.Execute(script, Source);
+            var (engine, chaiExpect, chaiUse) = CreateEngine(ct);
+            bridge.Bind(engine, chaiExpect, chaiUse);
+            engine.Execute(script, Source);
 
             while (bridge.HasPendingRequests)
-                await bridge.DeliverNextResponseAsync(created.Engine);
+                await bridge.DeliverNextResponseAsync(engine);
         }
         catch (JavaScriptException j)
         {
