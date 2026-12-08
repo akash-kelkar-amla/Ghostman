@@ -563,4 +563,40 @@ public class ResponseViewerTests
         Assert.Equal(Json, vm.Last!.Body);
         Assert.Contains("\n  ", vm.Body);
     }
+
+    // ---- Tree lines for the virtualized list (#214) ----
+
+    [Fact]
+    public void Tree_rows_are_the_visible_lines_and_follow_expand_and_collapse()
+    {
+        var vm = Shown(Json);
+        vm.ViewMode = ResponseView.Tree;
+        Assert.Equal(["root", "users", "[0]", "[1]", "ok", "none"], vm.TreeRows.Select(n => n.Label));
+
+        var users = vm.JsonTree[0].Children[0];
+        users.Children[1].IsExpanded = true;
+        Assert.Equal(["root", "users", "[0]", "[1]", "id", "name", "ok", "none"], vm.TreeRows.Select(n => n.Label));
+        Assert.Equal(3, vm.TreeRows[4].Depth);
+
+        users.IsExpanded = false;
+        Assert.Equal(["root", "users", "ok", "none"], vm.TreeRows.Select(n => n.Label));
+
+        users.IsExpanded = true;   // [1] kept its own expanded state
+        Assert.Equal(["root", "users", "[0]", "[1]", "id", "name", "ok", "none"], vm.TreeRows.Select(n => n.Label));
+    }
+
+    [Fact]
+    public void Tree_rows_follow_expand_all_collapse_all_and_leave_the_tree_view()
+    {
+        var vm = Shown(Json);
+        vm.ViewMode = ResponseView.Tree;
+
+        vm.ExpandAllCommand.Execute(null);
+        Assert.Equal(10, vm.TreeRows.Count);   // every node
+        vm.CollapseAllCommand.Execute(null);
+        Assert.Equal(["root", "users", "ok", "none"], vm.TreeRows.Select(n => n.Label));   // the root stays open
+
+        vm.ViewMode = ResponseView.Raw;
+        Assert.Empty(vm.TreeRows);
+    }
 }

@@ -112,4 +112,35 @@ public class AccessibilityTests
         Assert.Equal("typed-by-a-tool", vm.Editor.Auth.Pass);
         window.Close();
     }
+
+    // #214: the JSON tree is a virtualized list, but a screen reader and the keyboard still get a tree.
+    [AvaloniaFact]
+    public void Json_tree_lines_are_tree_items_that_expand_by_peer_and_keyboard()
+    {
+        var (window, vm) = Shown();
+        var json = "{\"user\":{\"id\":1,\"tags\":[\"a\"]}}";
+        vm.Response.Show(new ResponseResult(200, "OK", 5, json.Length, "Content-Type: application/json", json, null));
+        vm.Response.ViewMode = ResponseView.Tree;
+        Dispatcher.UIThread.RunJobs();
+        var list = window.FindControl<JsonTreeList>("ResponseTree")!;
+        list.UpdateLayout();
+        Assert.Equal(AutomationControlType.Tree, Peer(list).GetAutomationControlType());
+
+        var tags = vm.Response.JsonTree[0].Children[0].Children[1];
+        var row = (JsonTreeRow)list.ContainerFromItem(tags)!;
+        var peer = Peer(row);
+        Assert.Equal("tags [1]", peer.GetName());
+        Assert.Equal(AutomationControlType.TreeItem, peer.GetAutomationControlType());
+        Assert.Equal(ExpandCollapseState.Collapsed, ((IExpandCollapseProvider)peer).ExpandCollapseState);
+        ((IExpandCollapseProvider)peer).Expand();
+        Assert.True(tags.IsExpanded);
+        Assert.Contains(tags.Children[0], vm.Response.TreeRows);
+
+        list.SelectedItem = tags;
+        list.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Left });
+        Assert.False(tags.IsExpanded);
+        list.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Left });
+        Assert.Same(tags.Parent, list.SelectedItem);   // Left on a collapsed line goes to its parent
+        window.Close();
+    }
 }

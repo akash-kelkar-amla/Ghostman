@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -123,6 +124,13 @@ public partial class ResponseViewModel : ObservableObject
 
     /// <summary>Root of the JSON tree (zero or one node); empty when the body is not JSON.</summary>
     public ObservableCollection<JsonTreeNode> JsonTree { get; } = new();
+
+    /// <summary>
+    /// The tree's visible lines in order: a node, then its children while it is expanded. The view shows them in a
+    /// virtualized list, since a tree control makes a container for every visible node (5,000 took seconds, #214).
+    /// </summary>
+    public ObservableCollection<JsonTreeNode> TreeRows { get; } = new();
+    bool settingExpanded;
 
     public RelayCommand ExpandAllCommand { get; }
     public RelayCommand CollapseAllCommand { get; }
@@ -373,15 +381,52 @@ public partial class ResponseViewModel : ObservableObject
     {
         JsonTree.Clear();
         TreeMessage = "";
-        if (viewMode != ResponseView.Tree || last == null) return;     // built only when the tree is on screen
-        var root = JsonTreeBuilder.Build(last.Body);
-        if (root == null) TreeMessage = last.IsHttpResponse ? "Response is not JSON." : "";
-        else JsonTree.Add(root);
+        if (viewMode == ResponseView.Tree && last != null)     // built only when the tree is on screen
+        {
+            var root = JsonTreeBuilder.Build(last.Body);
+            if (root == null) TreeMessage = last.IsHttpResponse ? "Response is not JSON." : "";
+            else { Watch(root); JsonTree.Add(root); }
+        }
+        RefreshRows();
+
+        void Watch(JsonTreeNode node)
+        {
+            node.PropertyChanged += OnNodeChanged;
+            foreach (var child in node.Children) Watch(child);
+        }
+    }
+
+    void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(JsonTreeNode.IsExpanded) && !settingExpanded) RefreshRows();
+    }
+
+    // Brings TreeRows in line with the expanded nodes. An expand or collapse changes one run of lines, so only that run
+    // is removed and inserted: the list keeps its scroll position and selection.
+    void RefreshRows()
+    {
+        var rows = new List<JsonTreeNode>();
+        foreach (var root in JsonTree) Add(root);
+        var same = 0;
+        while (same < rows.Count && same < TreeRows.Count && rows[same] == TreeRows[same]) same++;
+        var tail = 0;
+        while (tail < rows.Count - same && tail < TreeRows.Count - same && rows[^(tail + 1)] == TreeRows[^(tail + 1)]) tail++;
+        for (var i = TreeRows.Count - tail - 1; i >= same; i--) TreeRows.RemoveAt(i);
+        for (var i = same; i < rows.Count - tail; i++) TreeRows.Insert(i, rows[i]);
+
+        void Add(JsonTreeNode node)
+        {
+            rows.Add(node);
+            if (node.IsExpanded) foreach (var child in node.Children) Add(child);
+        }
     }
 
     void SetExpanded(bool expanded)
     {
-        foreach (var root in JsonTree) Visit(root, root, expanded);
+        settingExpanded = true;
+        try { foreach (var root in JsonTree) Visit(root, root, expanded); }
+        finally { settingExpanded = false; }
+        RefreshRows();
 
         static void Visit(JsonTreeNode node, JsonTreeNode root, bool expanded)
         {

@@ -72,6 +72,8 @@ public partial class RequestWorkspaceView : UserControl
     {
         if (vm == null) return;
         if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
+        if (e.PropertyName == nameof(ResponseViewModel.CurrentTreeMatch) && vm.Response.CurrentTreeMatch is { } match)
+            Dispatcher.UIThread.Post(() => ResponseTree.ScrollIntoView(match));   // after the list has the expanded lines
         if (e.PropertyName is nameof(ResponseViewModel.Status) or null or "")
         {
             Dispatcher.UIThread.Post(() => AutomationProperties.SetName(StatusText, vm.Response.Status));

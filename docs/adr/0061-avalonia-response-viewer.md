@@ -44,3 +44,21 @@ Step 5.3 of the Avalonia port requires feature parity for the Response viewer (c
 - Zero new NuGet packages added (`PackageIsolationTests` remain green).
 - Full feature parity with the WPF Response viewer across all charter areas (5, 14, 15).
 - Fast and responsive rendering across all 7 themes.
+
+## Amendment 1 (2026-12-08): large responses, #213 and #214
+
+QA on `04d1742` found two freezes with a 5 MB minified JSON response. AvaloniaEdit lays out a whole line at once, so
+the one-line body in Raw view blocked for 6–10 s. Avalonia's `TreeView` makes a container for every visible node and
+does not virtualize nested items, so Tree view blocked for 3–6 s on the 5,000-node tree.
+
+- **Raw (#213):** a read-only `CodeEditor` shows lines longer than 10,000 characters as display-only rows. The
+  bound text, Copy, Export and the screen-reader value stay exact. Find highlights are mapped onto the rows, and a
+  body with such rows is not coloured.
+- **Tree (#214):** section 3 is replaced. `ResponseViewModel.TreeRows` holds the visible lines in order (a node, then
+  its children while expanded), kept in step with `JsonTreeNode.IsExpanded` by removing and inserting only the changed
+  run of lines. `JsonTreeList` (a `ListBox`, so virtualized) shows them, indented by `JsonTreeNode.Depth`, with an
+  expand toggle per line. It keeps the tree semantics: the list is a Tree and each line a TreeItem with
+  ExpandCollapse for screen readers, Left/Right collapse, expand or move to the parent or first child, and Enter/Space
+  toggles. Find scrolls the current match into view. Building the nodes and the 5,000-node cap are unchanged.
+- Rejected: expanding fewer levels (still 2.7 s for the ~1,250 top-level lines) and `Avalonia.Controls.TreeDataGrid`
+  (a new package, and its automation support is thinner than ours).

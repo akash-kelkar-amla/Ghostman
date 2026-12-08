@@ -24,7 +24,7 @@ public static class JsonTreeBuilder
             var root = Convert("root", doc.RootElement, 0, ref budget);
             if (budget < 0)
             {
-                var trunc = new JsonTreeNode("…", JsonValueKind.String, $"truncated after {maxNodes} nodes") { Parent = root };
+                var trunc = new JsonTreeNode("…", JsonValueKind.String, $"truncated after {maxNodes} nodes") { Parent = root, Depth = 1 };
                 root.Children.Add(trunc);
             }
             return root;
@@ -38,7 +38,7 @@ public static class JsonTreeBuilder
         switch (e.ValueKind)
         {
             case JsonValueKind.Object:
-                var obj = new JsonTreeNode(label, e.ValueKind) { IsExpanded = depth < ExpandedDepth };
+                var obj = new JsonTreeNode(label, e.ValueKind) { IsExpanded = depth < ExpandedDepth, Depth = depth };
                 foreach (var p in e.EnumerateObject())
                 {
                     if (budget <= 0) { budget = -1; break; }
@@ -48,7 +48,7 @@ public static class JsonTreeBuilder
                 }
                 return obj;
             case JsonValueKind.Array:
-                var arr = new JsonTreeNode(label, e.ValueKind) { IsExpanded = depth < ExpandedDepth };
+                var arr = new JsonTreeNode(label, e.ValueKind) { IsExpanded = depth < ExpandedDepth, Depth = depth };
                 var i = 0;
                 foreach (var item in e.EnumerateArray())
                 {
@@ -59,9 +59,9 @@ public static class JsonTreeBuilder
                 }
                 return arr;
             case JsonValueKind.String:
-                return new JsonTreeNode(label, e.ValueKind, ReadableJson.Serialize(e.GetString()));
+                return new JsonTreeNode(label, e.ValueKind, ReadableJson.Serialize(e.GetString())) { Depth = depth };
             default:   // number, true, false, null
-                return new JsonTreeNode(label, e.ValueKind, e.GetRawText());
+                return new JsonTreeNode(label, e.ValueKind, e.GetRawText()) { Depth = depth };
         }
     }
 }
