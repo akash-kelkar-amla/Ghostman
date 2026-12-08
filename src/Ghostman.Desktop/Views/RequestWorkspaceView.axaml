@@ -12,6 +12,7 @@
         <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
         <views:PassFailBrushConverter x:Key="PassFailBrush"/>
         <views:PassFailTextConverter x:Key="PassFailText"/>
+        <views:TreeIndentConverter x:Key="TreeIndent"/>
     </UserControl.Resources>
 
     <UserControl.Styles>
@@ -420,25 +421,52 @@
 
                                 <!-- Tree View (JSON Tree) -->
                                 <Grid IsVisible="{Binding Response.IsTreeView}">
-                                    <views:AccessibleTreeView Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}"
+                                    <!-- A virtualized list of the visible lines, not a TreeView: see JsonTreeList (#214). -->
+                                    <views:JsonTreeList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
                                               IsVisible="{Binding Response.IsTreeView}"
+                                              Background="Transparent"
                                               FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                               AutomationProperties.Name="JSON tree">
-                                        <views:AccessibleTreeView.Styles>
-                                            <Style Selector="TreeViewItem" x:DataType="http:JsonTreeNode">
-                                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <views:JsonTreeList.Styles>
+                                            <Style Selector="ListBoxItem">
+                                                <Setter Property="Padding" Value="4,0"/>
+                                                <Setter Property="MinHeight" Value="0"/>
                                             </Style>
-                                        </views:AccessibleTreeView.Styles>
-                                        <views:AccessibleTreeView.ItemTemplate>
-                                            <TreeDataTemplate x:DataType="http:JsonTreeNode" ItemsSource="{Binding Children}">
-                                                <Border Name="NodeHighlight" CornerRadius="3" Padding="4,1"
-                                                        Classes.treeMatch="{Binding IsMatch}"
-                                                        Classes.treeCurrentMatch="{Binding IsCurrentMatch}">
-                                                    <TextBlock Text="{Binding Display}"/>
-                                                </Border>
-                                            </TreeDataTemplate>
-                                        </views:AccessibleTreeView.ItemTemplate>
-                                    </views:AccessibleTreeView>
+                                            <Style Selector="ToggleButton.treeToggle">
+                                                <Setter Property="Content" Value="▸"/>
+                                                <Setter Property="Width" Value="16"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="MinHeight" Value="0"/>
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="BorderThickness" Value="0"/>
+                                                <Setter Property="Focusable" Value="False"/>
+                                            </Style>
+                                            <Style Selector="ToggleButton.treeToggle:checked">
+                                                <Setter Property="Content" Value="▾"/>
+                                            </Style>
+                                            <!-- a plain chevron in every state, not the theme's filled checked button -->
+                                            <Style Selector="ToggleButton.treeToggle /template/ ContentPresenter#PART_ContentPresenter">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                                            </Style>
+                                        </views:JsonTreeList.Styles>
+                                        <views:JsonTreeList.ItemTemplate>
+                                            <DataTemplate x:DataType="http:JsonTreeNode">
+                                                <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
+                                                    <Panel Width="16">
+                                                        <ToggleButton Classes="treeToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                                      IsVisible="{Binding HasChildren}"
+                                                                      AutomationProperties.Name="Expand or collapse"/>
+                                                    </Panel>
+                                                    <Border Name="NodeHighlight" CornerRadius="3" Padding="4,1"
+                                                            Classes.treeMatch="{Binding IsMatch}"
+                                                            Classes.treeCurrentMatch="{Binding IsCurrentMatch}">
+                                                        <TextBlock Text="{Binding Display}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </views:JsonTreeList.ItemTemplate>
+                                    </views:JsonTreeList>
                                     <TextBlock Name="TreeMessageText" Text="{Binding Response.TreeMessage}"
                                                Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"
                                                IsVisible="{Binding Response.TreeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

@@ -51,6 +51,11 @@ public class JsonTreeNode(string label, JsonValueKind kind, string? value = null
 
     public List<JsonTreeNode> Children { get; } = new();
 
+    /// <summary>How deep the node sits: 0 for the root. A flat list indents its line by this (#214).</summary>
+    public int Depth { get; internal set; }
+
+    public bool HasChildren => Children.Count > 0;
+
     /// <summary>Notifies so expand/collapse-all from code shows in the tree.</summary>
     public bool IsExpanded
     {

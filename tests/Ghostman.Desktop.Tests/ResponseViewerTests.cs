@@ -103,7 +103,7 @@ public class ResponseViewerTests
 
         var viewModePicker = window.FindControl<ComboBox>("ViewModePicker")!;
         var richEditor = window.FindControl<CodeEditor>("ResponseBody")!;
-        var tree = window.FindControl<TreeView>("ResponseTree")!;
+        var tree = window.FindControl<JsonTreeList>("ResponseTree")!;
         var copyBtn = window.FindControl<Button>("CopyResponseButton")!;
 
         // Default is Pretty view: text is formatted with indentation and coloured tokens exist
@@ -393,6 +393,35 @@ public class ResponseViewerTests
         Dispatcher.UIThread.RunJobs();
         var h = editor.Colorizer.HighlightSpan!.Value;
         Assert.Equal("MARK-ACROSS", editor.Document.GetText(h.Start, h.Length).Replace("\n", ""));
+    }
+
+    // #214: switching a 5 MB JSON response to Tree blocked the window for 3-6 s.
+    [AvaloniaFact]
+    public void Switching_a_5mb_response_to_tree_stays_fast()
+    {
+        var (window, vm) = Shown();
+        var row = "{\"id\":0,\"name\":\"item\",\"payload\":\"" + new string('x', 90) + "\"}";
+        var body = "[" + string.Join(",", Enumerable.Repeat(row, 5_000_000 / row.Length)) + "]";
+        vm.Response.Show(new ResponseResult(200, "OK", 100, body.Length, "Content-Type: application/json", body, null));
+        Dispatcher.UIThread.RunJobs();
+
+        var sw = Stopwatch.StartNew();
+        vm.Response.ViewMode = ResponseView.Tree;
+        var tVm = sw.ElapsedMilliseconds;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Switching to Tree took {sw.ElapsedMilliseconds} ms (view model {tVm} ms)");
+        Assert.NotEmpty(vm.Response.JsonTree);
+
+        sw.Restart();
+        vm.Response.CollapseAllCommand.Execute(null);
+        vm.Response.ExpandAllCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Collapse all then expand all took {sw.ElapsedMilliseconds} ms");
+        Assert.Equal(JsonTreeBuilder.DefaultMaxNodes + 1, vm.Response.TreeRows.Count);   // every node, plus the "truncated" line
     }
 
     [AvaloniaFact]
