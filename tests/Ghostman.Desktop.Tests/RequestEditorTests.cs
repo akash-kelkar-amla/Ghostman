@@ -540,3 +540,71 @@ public class RequestEditorTests
         window.Close();
     }
 }
+
+// #212: Enter in the URL box sends, as in Postman; Enter that picks a {{variable}} suggestion does not.
+public class UrlBoxEnterTests
+{
+    static async Task<bool> SentWithin(MainViewModel vm, int ms = 5000)
+    {
+        for (var waited = 0; waited < ms && vm.History.Items.Count == 0; waited += 20)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(20);
+        }
+        return vm.History.Items.Count > 0;
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_in_the_url_box_sends_the_request()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        url.Text = "http://127.0.0.1:1/enter";   // refused at once: the send ends quickly and lands in History
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+        Assert.True(await SentWithin(vm));
+        Assert.Equal("http://127.0.0.1:1/enter", vm.History.Items[0].Url);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Ctrl_enter_in_the_url_box_still_sends()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        url.Text = "http://127.0.0.1:1/ctrl-enter";
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.Control);
+
+        Assert.True(await SentWithin(vm));
+        Assert.Single(vm.History.Items);   // once, not by both the box and the window's Ctrl+Enter
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_that_picks_a_variable_suggestion_does_not_send()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        vm.Variables.Globals.Add(new Variable { Key = "userId", Value = "7" });
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        url.Text = "http://127.0.0.1:1/?q={{us";
+        url.CaretIndex = url.Text.Length;
+        url.Suggest();
+        Assert.True(url.SuggestionsOpen);
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+        Assert.Equal("http://127.0.0.1:1/?q={{userId}}", url.Text);
+        Assert.False(await SentWithin(vm, 500));
+        window.Close();
+    }
+}

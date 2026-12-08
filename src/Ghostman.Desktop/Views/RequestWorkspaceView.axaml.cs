@@ -24,6 +24,15 @@ public partial class RequestWorkspaceView : UserControl
     {
         vm = viewModel;
         UrlBox.ImportCurl = text => viewModel.Editor.ImportCurl(text);
+        // Enter sends, as in Postman (#212). Enter that picks a {{variable}} suggestion is handled by the box first.
+        UrlBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && viewModel.Tabs.Selected?.SendCommand is { } send && send.CanExecute(null))
+            {
+                send.Execute(null);
+                e.Handled = true;
+            }
+        };
         RequestNameBox.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
