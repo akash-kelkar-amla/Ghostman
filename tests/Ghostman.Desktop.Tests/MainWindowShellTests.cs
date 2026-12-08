@@ -236,6 +236,27 @@ public class ShellCompositionTests
         foreach (var client in clients)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => client.GetAsync("http://localhost/"));
     }
+
+    [Fact]
+    public async Task Restarting_shell_waits_for_predecessor_lock_release_and_clears_restart_flag()
+    {
+        var path = TestShell.ScratchDataPath();
+        var first = Shell.Open(path, out _);
+        Assert.NotNull(first);
+        var releaser = Task.Run(() => { Thread.Sleep(250); first.Dispose(); });
+        Environment.SetEnvironmentVariable("GHOSTMAN_RESTART", "1");
+        try
+        {
+            using var restarted = Shell.Open(path, out _);
+            Assert.NotNull(restarted);
+            Assert.Null(Environment.GetEnvironmentVariable("GHOSTMAN_RESTART"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GHOSTMAN_RESTART", null);
+            await releaser;
+        }
+    }
 }
 
 public class PaletteParityTests

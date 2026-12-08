@@ -41,7 +41,12 @@ public partial class App : Application
                 desktop.Exit += (_, _) =>
                 {
                     shell.Dispose(); // the lock goes before the new process starts, so it never meets its predecessor's
-                    if (restarting) Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false });
+                    if (restarting)
+                    {
+                        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+                        start.Environment["GHOSTMAN_RESTART"] = "1";
+                        Process.Start(start);
+                    }
                 };
             }
             else

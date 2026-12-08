@@ -46,7 +46,9 @@ public sealed class Shell : IDisposable
         }
         lockedPath = dataPath;
 
-        if (DataLock.TryAcquire(dataPath) is not { } held) return null;
+        var restart = Environment.GetEnvironmentVariable("GHOSTMAN_RESTART") == "1";
+        if (restart) Environment.SetEnvironmentVariable("GHOSTMAN_RESTART", null);
+        if (AcquireLock(dataPath, restart) is not { } held) return null;
 
         // The device key from the system's secret store (ADR 0031, 0063): DPAPI, the Keychain, or the Secret Service.
         // Without one, secrets live for the session only and the store says so at start-up.
@@ -101,13 +103,29 @@ public sealed class Shell : IDisposable
         : OperatingSystem.IsLinux() ? new SecretToolKeyStore(keyPath)
         : DeviceKeys.None;
 
+    static DataLock? AcquireLock(string dataPath, bool retry)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            if (DataLock.TryAcquire(dataPath) is { } held) return held;
+            if (!retry || attempt >= 20) return null;
+            Thread.Sleep(100);
+        }
+    }
+
     public void Dispose()
     {
-        (executor.Browser as IDisposable)?.Dispose();
-        executor.Dispose();
-        geminiHttp.Dispose();
-        http.Dispose();
-        issuerHttp.Dispose();
-        dataLock.Dispose();
+        try
+        {
+            (executor.Browser as IDisposable)?.Dispose();
+            executor.Dispose();
+            geminiHttp.Dispose();
+            http.Dispose();
+            issuerHttp.Dispose();
+        }
+        finally
+        {
+            dataLock.Dispose();
+        }
     }
 }

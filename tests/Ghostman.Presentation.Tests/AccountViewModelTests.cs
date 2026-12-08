@@ -497,6 +497,23 @@ public class AccountViewModelTests : IDisposable
         Assert.Equal(1, restarts);
     }
 
+    [Fact]
+    public async Task AddAccount_SameAccount_DoesNotRestart()
+    {
+        var key = Profiles.Key(signIn.Issuer, "auth0|ann");
+        profiles.Enter(new(key, signIn.Issuer, "ann@example.com"), false);
+        var account = new AccountViewModel(profiles, key, signIn, () => fresh, _ => TestKeys.Fixed)
+        {
+            Restart = () => restarts++,
+        };
+        fresh.SubjectOnSignIn = "auth0|ann";
+
+        await account.AddAccountCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, restarts);
+        Assert.Null(fresh.Account);
+    }
+
     sealed class CountingClient : ISharingClient
     {
         public int Calls;

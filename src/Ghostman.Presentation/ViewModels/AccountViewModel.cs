@@ -124,7 +124,11 @@ public class AccountViewModel
             throw new SignInFailedException("The sign-in service did not say which account this is.");
         }
         var key = Profiles.Key(who.Issuer, subject);
-        if (key == current && who == signIn) return false;
+        if (key == current)
+        {
+            if (who != signIn) who.SignOut();
+            return false;
+        }
 
         var copy = false;
         if (!profiles.Exists(key))
