@@ -40,6 +40,15 @@ public static class QueryParams
             .Where(p => p.Enabled && p.Key.Length > 0)
             .Select(p => $"{p.Key}={p.Value}"));
 
+    /// <summary>
+    /// True when <paramref name="query"/> holds the same enabled params as <paramref name="rows"/>, in order, even when it is
+    /// written differently (<c>?flag</c> for <c>flag=</c>, a stray <c>&amp;</c>). Then the rows alone are the query (#210).
+    /// </summary>
+    public static bool Mirrors(string? query, IEnumerable<KeyValue> rows) =>
+        query != null && (query == Format(rows) ||
+            Parse(query).Where(p => p.Key.Length > 0)
+                .SequenceEqual(rows.Where(r => r.Enabled && r.Key.Length > 0).Select(r => (r.Key, r.Value))));
+
     /// <summary>Replaces the query string of <paramref name="url"/> with the enabled <paramref name="rows"/>, preserving any #fragment.</summary>
     public static string ApplyToUrl(string url, IEnumerable<KeyValue> rows)
     {
@@ -129,7 +138,7 @@ public static class QueryParams
             return ApplyToUrl(url, rows);
         }
 
-        if (urlPairs.Count > 0 && query != Format(rows))
+        if (urlPairs.Count > 0 && !Mirrors(query, rows))
         {
             if (!hasEnabledRows)
             {
