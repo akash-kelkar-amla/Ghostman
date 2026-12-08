@@ -159,4 +159,41 @@ public class GeminiClientTests
         Secrets.Transform(root, v => cipher.Unprotect(v) ?? "");
         Assert.Equal("AIza-test-secret", root["Settings"]!["GeminiApiKey"]!.GetValue<string>());
     }
+
+    sealed class TrackingHandler : HttpMessageHandler
+    {
+        public bool Disposed { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    [Fact]
+    public void Dispose_does_not_dispose_injected_httpClient()
+    {
+        using var handler = new TrackingHandler();
+        using var sharedHttp = new HttpClient(handler);
+        var client = new GeminiClient(sharedHttp);
+
+        client.Dispose();
+
+        Assert.False(handler.Disposed);
+    }
+
+    [Fact]
+    public async Task Dispose_disposes_owned_httpClient_when_none_injected()
+    {
+        var client = new GeminiClient();
+        client.Dispose();
+
+        var req = new RequestDef { Method = "GET", Url = "https://api.example.com" };
+        var res = new ResponseResult(200, "OK", 10, 2, "", "{}", null);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.ExplainResponseAsync(req, res, null, "test-key"));
+    }
 }

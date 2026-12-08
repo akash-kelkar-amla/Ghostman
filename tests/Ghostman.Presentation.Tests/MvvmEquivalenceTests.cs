@@ -265,7 +265,7 @@ public class MvvmEquivalenceTests
         {
             sendStarted.TrySetResult(true);
             await tcs.Task;
-        }, _ => { });
+        }, _ => Task.CompletedTask);
 
         var canExecuteFired = 0;
         tab.SendCommand.CanExecuteChanged += (_, _) =>
@@ -375,7 +375,7 @@ public class MvvmEquivalenceTests
         {
             await Task.Yield();
             throw new HttpRequestException("Network failure during send");
-        }, _ => { });
+        }, _ => Task.CompletedTask);
 
         tab.SendCommand.Execute(null);
 
@@ -422,7 +422,7 @@ public class MvvmEquivalenceTests
             {
                 sendFinished.TrySetResult(true);
             }
-        }, _ => { });
+        }, _ => Task.CompletedTask);
 
         Assert.False(tab.IsSending);
         Assert.True(tab.SendCommand.CanExecute(null));
@@ -457,7 +457,7 @@ public class MvvmEquivalenceTests
     [Fact]
     public void Behavior4_CancelCommand_when_not_sending_does_nothing_and_does_not_throw()
     {
-        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => { });
+        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => Task.CompletedTask);
 
         Assert.False(tab.IsSending);
 
@@ -486,7 +486,7 @@ public class MvvmEquivalenceTests
             {
                 secondFinished.TrySetResult(true);
             }
-        }, _ => { });
+        }, _ => Task.CompletedTask);
 
         // First send -> cancel
         tab.SendCommand.Execute(null);
@@ -657,7 +657,7 @@ public class MvvmEquivalenceTests
     [Fact]
     public void Behavior5_RequestTabViewModel_dirty_tracking_tab_dots_depend_on_change_equality()
     {
-        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => { });
+        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => Task.CompletedTask);
 
         Assert.False(tab.IsDirty);
 

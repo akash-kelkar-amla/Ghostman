@@ -8,18 +8,20 @@ namespace Ghostman.ViewModels;
 public partial class TabsViewModel : ObservableObject
 {
     readonly Func<RequestTabViewModel, CancellationToken, Task> send;
+    readonly TabHost? host;
     RequestTabViewModel selected;
 
-    public TabsViewModel(Func<RequestTabViewModel, CancellationToken, Task> send)
+    public TabsViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, TabHost? host = null)
     {
         this.send = send;
+        this.host = host;
         NewCommand = new(() => Open());
         SelectCommand = new(o => { if (o is RequestTabViewModel tab) Selected = tab; }, o => o is RequestTabViewModel);
         DuplicateCommand = new(o => { if (o is RequestTabViewModel tab) Selected = Add(tab.Editor.Request, null); }, o => o is RequestTabViewModel);
-        ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) Close(tab, force: true); }, o => o is RequestTabViewModel);
-        CloseOthersCommand = new(o => { if (o is RequestTabViewModel tab) foreach (var t in Items.Where(t => t != tab).ToList()) Close(t); }, o => o is RequestTabViewModel);
-        CloseAllCommand = new(() => { foreach (var t in Items.ToList()) Close(t); });
-        ForceCloseAllCommand = new(() => { foreach (var t in Items.ToList()) Close(t, force: true); });
+        ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) CloseImmediate(tab); }, o => o is RequestTabViewModel);
+        CloseOthersCommand = new(async o => { if (o is RequestTabViewModel tab) await CloseManyAsync(Items.Where(t => t != tab)); }, o => o is RequestTabViewModel);
+        CloseAllCommand = new(() => CloseManyAsync(Items));
+        ForceCloseAllCommand = new(() => { foreach (var t in Items.ToList()) CloseImmediate(t); });
         selected = Add(null, null);
     }
 
@@ -32,12 +34,12 @@ public partial class TabsViewModel : ObservableObject
     /// <summary>Opens an unsaved copy of the tab's current request in a new tab.</summary>
     public RelayCommand<object?> DuplicateCommand { get; }
     public RelayCommand<object?> ForceCloseCommand { get; }
-    public RelayCommand<object?> CloseOthersCommand { get; }
-    public RelayCommand CloseAllCommand { get; }
+    public AsyncRelayCommand<object?> CloseOthersCommand { get; }
+    public AsyncRelayCommand CloseAllCommand { get; }
     public RelayCommand ForceCloseAllCommand { get; }
 
     /// <summary>Set by the view: asked before closing a tab with unsaved edits; false keeps the tab open.</summary>
-    public Func<RequestTabViewModel, bool>? ConfirmClose { get; set; }
+    public Func<RequestTabViewModel, Task<bool>>? ConfirmClose { get; set; }
 
     /// <summary>Never null: the TabControl clears its selection while a tab is being removed, which is ignored.</summary>
     public RequestTabViewModel Selected
@@ -81,7 +83,7 @@ public partial class TabsViewModel : ObservableObject
     {
         var existing = Items.FirstOrDefault(t => t.Kind == TabKind.ParentSettings && t.ParentSettings?.Target == target);
         if (existing != null) return Selected = existing;
-        var tab = new RequestTabViewModel(send, Close, kind: TabKind.ParentSettings, parentSettings: create());
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.ParentSettings, parentSettings: create());
         Items.Add(tab);
         return Selected = tab;
     }
@@ -90,12 +92,26 @@ public partial class TabsViewModel : ObservableObject
     public void CloseParentSettings(IRequestParent target)
     {
         foreach (var tab in Items.Where(t => t.Kind == TabKind.ParentSettings && t.ParentSettings?.Target == target).ToList())
-            Close(tab, force: true);
+            CloseImmediate(tab);
+    }
+
+    /// <summary>Opens a Collection Runner tab for <paramref name="target"/>, or selects it if already open.</summary>
+    public RequestTabViewModel OpenRunner(IRequestParent target, Func<CollectionRunnerViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Runner && t.Runner?.Target == target);
+        if (existing != null)
+        {
+            existing.Runner?.RefreshRequests();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.Runner, runner: create());
+        Items.Add(tab);
+        return Selected = tab;
     }
 
     RequestTabViewModel AddSpecial(TabKind kind)
     {
-        var tab = new RequestTabViewModel(send, Close, kind: kind);
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: kind);
         Items.Add(tab);
         return tab;
     }
@@ -109,23 +125,32 @@ public partial class TabsViewModel : ObservableObject
         {
             var tab = Add(origin, origin);
             tab.Editor.Load(working);
-            if (origin != null) tab.Editor.Request.FolderId = origin.FolderId;
         }
         Selected = Items[Math.Clamp(selected, 0, Items.Count - 1)];
     }
 
     RequestTabViewModel Add(RequestDef? request, RequestDef? origin)
     {
-        var tab = new RequestTabViewModel(send, Close, request, origin);
+        var tab = new RequestTabViewModel(send, CloseAsync, request, origin, host: host);
         Items.Add(tab);
         return tab;
     }
 
-    void Close(RequestTabViewModel tab) => Close(tab, force: false);
-
-    void Close(RequestTabViewModel tab, bool force)
+    async Task CloseManyAsync(IEnumerable<RequestTabViewModel> targets)
     {
-        if (!force && tab.IsDirty && ConfirmClose?.Invoke(tab) == false) return;
+        var list = targets.ToList();
+        foreach (var t in list.Where(t => !t.IsDirty)) CloseImmediate(t);
+        foreach (var t in list.Where(t => t.IsDirty)) await CloseAsync(t);
+    }
+
+    async Task CloseAsync(RequestTabViewModel tab)
+    {
+        if (tab.IsDirty && ConfirmClose != null && !await ConfirmClose(tab)) return;
+        CloseImmediate(tab);
+    }
+
+    void CloseImmediate(RequestTabViewModel tab)
+    {
         tab.Unhook();
         var index = Items.IndexOf(tab);
         if (Items.Count == 1) Open(); // always keep one tab

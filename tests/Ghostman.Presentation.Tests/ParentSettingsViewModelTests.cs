@@ -288,7 +288,7 @@ public class ParentSettingsViewModelTests
             d.Name = "saveas";
             d.SelectedCollection = collection;
             d.SelectedFolder = d.FolderChoices.FirstOrDefault(fc => fc.Folder == folder);
-            return true;
+            return Task.FromResult(true);
         };
         vm.SaveAsCommand.Execute(null);
 

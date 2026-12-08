@@ -4,6 +4,7 @@ using Ghostman.Core.Sharing;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.JsonWebTokens;
 
@@ -45,6 +46,7 @@ public class SyncState
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
 public static class ServerApp
 {
+    static readonly JsonWebTokenHandler TokenReader = new();
     /// <summary>
     /// Builds the app. <paramref name="auth"/> registers the "Bearer" scheme (<see cref="AddIssuers"/> in production, a stub
     /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,
@@ -70,6 +72,12 @@ public static class ServerApp
         builder.Logging.AddFilter("Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware", LogLevel.Warning);
 
         configureLogging?.Invoke(builder.Logging);
+        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        });
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
 
@@ -151,9 +159,7 @@ public static class ServerApp
                 var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
                 options.AddPolicy("v1", httpContext =>
                 {
-                    var partitionKey = httpContext.User.FindFirstValue("sub")
-                        ?? httpContext.Connection.RemoteIpAddress?.ToString()
-                        ?? "anonymous";
+                    var partitionKey = ResolveRateLimitPartitionKey(httpContext, issuers);
                     return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = limit,
@@ -165,6 +171,7 @@ public static class ServerApp
         });
 
         var app = builder.Build();
+        app.UseForwardedHeaders();
         app.UseHttpLogging();
 
         // Kill switch and client version enforcement on sync routes
@@ -218,10 +225,22 @@ public static class ServerApp
             catch (AccessDeniedException e) { await Fail(ctx, e.Message.StartsWith("No such") ? 404 : 403, e.Message); }
             catch (InvalidInputException e) { await Fail(ctx, 400, e.Message); }
             catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
+            catch (Exception ex)
+            {
+                app.Logger.LogError(ex, "Unhandled exception processing {Method} {Path}", ctx.Request.Method, ctx.Request.Path.Value);
+                if (!ctx.Response.HasStarted)
+                {
+                    ctx.Response.Clear();
+                    await Results.Problem(
+                        title: "An unexpected error occurred.",
+                        statusCode: StatusCodes.Status500InternalServerError
+                    ).ExecuteAsync(ctx);
+                }
+            }
         });
 
         // Health check endpoint (ADR 0050): unauthenticated, checks store/database health.
-        app.MapGet("/health", () => store.CheckHealth()
+        app.MapGet("/health", async (CancellationToken ct) => await store.CheckHealth(ct)
             ? Results.Ok(new { status = "healthy" })
             : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 
@@ -237,6 +256,10 @@ public static class ServerApp
             }));
         }
 
+        // Legal documents (ADR 0052, RQ-L5): unauthenticated, available even during maintenance.
+        app.MapGet("/legal/terms", () => Results.Content(LegalPages.TermsHtml, "text/html; charset=utf-8"));
+        app.MapGet("/legal/privacy", () => Results.Content(LegalPages.PrivacyHtml, "text/html; charset=utf-8"));
+
         // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
         foreach (var prefix in new[] { "/v1", "" })
             Map(app.MapGroup(prefix).RequireRateLimiting("v1"));
@@ -245,65 +268,61 @@ public static class ServerApp
         void Map(RouteGroupBuilder root)
         {
         var api = root.MapGroup("/collections").RequireAuthorization();
-        api.MapPost("/", (ClaimsPrincipal p, NameBody b) => Results.Ok(new { id = store.Create(Who(p), b.Name) }));
-        api.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.List(Who(p))));
-        api.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Delete(Who(p), id); return Results.NoContent(); });
-        api.MapGet("/{id}/members", (ClaimsPrincipal p, string id) => Results.Ok(store.Members(Who(p), id)));
-        api.MapPost("/{id}/members", (ClaimsPrincipal p, string id, EmailBody b) => { store.Invite(Who(p), id, b.Email); return Results.NoContent(); });
+        api.MapPost("/", async (ClaimsPrincipal p, NameBody b, CancellationToken ct) => Results.Ok(new { id = await store.Create(Who(p), b.Name, ct) }));
+        api.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.List(Who(p), ct)));
+        api.MapDelete("/{id}", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Delete(Who(p), id, ct); return Results.NoContent(); });
+        api.MapGet("/{id}/members", async (ClaimsPrincipal p, string id, CancellationToken ct) => Results.Ok(await store.Members(Who(p), id, ct)));
+        api.MapPost("/{id}/members", async (ClaimsPrincipal p, string id, EmailBody b, CancellationToken ct) => { await store.Invite(Who(p), id, b.Email, ct); return Results.NoContent(); });
         // "me" stands for the caller, so a member can leave without knowing which address the token carries.
-        api.MapDelete("/{id}/members/{email}", (ClaimsPrincipal p, string id, string email) =>
+        api.MapDelete("/{id}/members/{email}", async (ClaimsPrincipal p, string id, string email, CancellationToken ct) =>
         {
             var user = Who(p);
-            store.RemoveMember(user, id, email == "me" ? null : email);
+            await store.RemoveMember(user, id, email == "me" ? null : email, ct);
             return Results.NoContent();
         });
-        api.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since, HttpResponse res) =>
-        {
-            var changes = store.Pull(Who(p), id, since ?? 0);
-            if (changes.FullResyncRequired)
-                res.Headers["X-Ghostman-Full-Resync"] = "true";
-            return Results.Ok(changes);
-        });
-        api.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        api.MapPost("/{id}/push", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        api.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
-            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+        MapScopeSyncRoutes(api);
 
         var workspace = root.MapGroup("/workspace").RequireAuthorization();
-        workspace.MapGet("/personal", (ClaimsPrincipal p) =>
+        workspace.MapGet("/personal", async (ClaimsPrincipal p, CancellationToken ct) =>
         {
             var user = Who(p);
             if (!sync.IsPersonalSyncEnabledFor(user))
                 return Results.Ok(new { id = "", name = "Personal Workspace", revision = 0L, enabled = false });
-            var scope = store.EnsurePersonalScope(user);
+            var scope = await store.EnsurePersonalScope(user, ct);
             return Results.Ok(new { id = scope.Id, name = scope.Name, revision = scope.Revision, enabled = true });
         });
 
         var scopes = root.MapGroup("/scopes").RequireAuthorization();
-        scopes.MapGet("/{id}/changes", (ClaimsPrincipal p, string id, long? since, HttpResponse res) =>
-        {
-            var changes = store.Pull(Who(p), id, since ?? 0);
-            if (changes.FullResyncRequired)
-                res.Headers["X-Ghostman-Full-Resync"] = "true";
-            return Results.Ok(changes);
-        });
-        scopes.MapPost("/{id}/changes", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        scopes.MapPost("/{id}/push", (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req) =>
-            Results.Ok(store.Push(Who(p), id, changes, req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null)));
-        scopes.MapGet("/{id}/receipts/{key}", (ClaimsPrincipal p, string id, string key) =>
-            store.Receipt(Who(p), id, key) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+        MapScopeSyncRoutes(scopes);
 
         var invites = root.MapGroup("/invitations").RequireAuthorization();
-        invites.MapGet("/", (ClaimsPrincipal p) => Results.Ok(store.Invitations(Who(p))));
-        invites.MapPost("/{id}/accept", (ClaimsPrincipal p, string id) => { store.Accept(Who(p), id); return Results.NoContent(); });
-        invites.MapDelete("/{id}", (ClaimsPrincipal p, string id) => { store.Decline(Who(p), id); return Results.NoContent(); });
+        invites.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.Invitations(Who(p), ct)));
+        invites.MapPost("/{id}/accept", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Accept(Who(p), id, ct); return Results.NoContent(); });
+        invites.MapDelete("/{id}", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Decline(Who(p), id, ct); return Results.NoContent(); });
 
         var account = root.MapGroup("/account").RequireAuthorization();
-        account.MapGet("/export", (ClaimsPrincipal p) => Results.Ok(store.ExportAccount(Who(p))));
-        account.MapDelete("/", (ClaimsPrincipal p) => { store.DeleteAccount(Who(p)); return Results.NoContent(); });
+        account.MapGet("/export", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ExportAccount(Who(p), ct)));
+        account.MapDelete("/", async (ClaimsPrincipal p, CancellationToken ct) => { await store.DeleteAccount(Who(p), ct); return Results.NoContent(); });
+        }
+
+        void MapScopeSyncRoutes(RouteGroupBuilder group)
+        {
+            static string? IdempotencyKey(HttpRequest req) =>
+                req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null;
+
+            group.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
+            {
+                var changes = await store.Pull(Who(p), id, since ?? 0, ct);
+                if (changes.FullResyncRequired)
+                    res.Headers["X-Ghostman-Full-Resync"] = "true";
+                return Results.Ok(changes);
+            });
+            group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct)));
+            group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
+                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct)));
+            group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
+                await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
         }
     }
 
@@ -334,8 +353,7 @@ public static class ServerApp
         auth.AddPolicyScheme("Bearer", "Bearer", o => o.ForwardDefaultSelector = ctx =>
         {
             var token = ctx.Request.Headers.Authorization.ToString() is var h && h.StartsWith("Bearer ") ? h["Bearer ".Length..] : "";
-            var reader = new JsonWebTokenHandler();
-            var i = reader.CanReadToken(token) ? keys.IndexOf(User.NormIssuer(reader.ReadJsonWebToken(token).Issuer)) : -1;
+            var i = TokenReader.CanReadToken(token) ? keys.IndexOf(User.NormIssuer(TokenReader.ReadJsonWebToken(token).Issuer)) : -1;
             return $"issuer{Math.Max(i, 0)}";
         });
     }
@@ -355,6 +373,30 @@ public static class ServerApp
             throw new AccessDeniedException($"Your token does not include the \"{requiredScope}\" scope.");
         var verified = string.IsNullOrEmpty(entry.EmailVerifiedClaim) || string.Equals(p.FindFirstValue(entry.EmailVerifiedClaim), "true", StringComparison.OrdinalIgnoreCase);
         return new(iss, subject, email, verified);
+    }
+
+    static string ResolveRateLimitPartitionKey(HttpContext httpContext, IReadOnlyList<IssuerSettings> issuers)
+    {
+        var p = httpContext.User;
+        if (p.Identity?.IsAuthenticated == true)
+        {
+            var rawIss = p.FindFirstValue("iss");
+            if (!string.IsNullOrEmpty(rawIss))
+            {
+                var iss = User.NormIssuer(rawIss);
+                var entry = issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == iss);
+                if (entry != null)
+                {
+                    var subject = p.FindFirstValue(entry.SubjectClaim);
+                    if (!string.IsNullOrEmpty(subject))
+                        return $"user:{iss}|{subject}";
+                }
+            }
+        }
+
+        return httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip
+            ? $"ip:{ip}"
+            : "anonymous";
     }
 
     static Task Fail(HttpContext ctx, int status, string message)

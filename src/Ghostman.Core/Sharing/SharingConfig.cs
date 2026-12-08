@@ -22,6 +22,10 @@ public record SharingConfig(string Server, string Issuer, string ClientId, strin
         Scope: "profile email",
         Audience: "https://api.ghostman.dev");
 
+    /// <summary>Public URLs for the server's Terms of Service and Privacy Policy (RQ-L5).</summary>
+    public string TermsUrl => Server.TrimEnd('/') + "/legal/terms";
+    public string PrivacyUrl => Server.TrimEnd('/') + "/legal/privacy";
+
     /// <summary>%APPDATA%\Ghostman\sharing.json, or the file named by GHOSTMAN_SHARING.</summary>
     public static string DefaultPath =>
         Environment.GetEnvironmentVariable("GHOSTMAN_SHARING") is { Length: > 0 } custom

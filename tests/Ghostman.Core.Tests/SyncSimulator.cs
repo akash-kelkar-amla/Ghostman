@@ -58,9 +58,9 @@ sealed class SyncSimulator : IDisposable
         this.knownGap = knownGap;
         file = onDisk ? Path.Combine(dir, "shared.json") : null;
         store = new SharedStore(file);
-        id = store.Create(Alice, "API");
-        store.Invite(Alice, id, Bob.Email);
-        store.Accept(Bob, id);
+        id = store.Create(Alice, "API").GetAwaiter().GetResult();
+        store.Invite(Alice, id, Bob.Email).GetAwaiter().GetResult();
+        store.Accept(Bob, id).GetAwaiter().GetResult();
         for (var i = 0; i < deviceCount; i++)
         {
             var d = new Device($"d{i}", new StoreClient(() => store, i == deviceCount - 1 ? Bob : Alice), id);
@@ -84,7 +84,7 @@ sealed class SyncSimulator : IDisposable
             for (var i = 0; i < steps; i++)
             {
                 await Step();
-                CheckRevisions();
+                await CheckRevisions();
             }
             await Heal();
         }
@@ -221,9 +221,9 @@ sealed class SyncSimulator : IDisposable
         return conflicts;
     }
 
-    void CheckRevisions()
+    async Task CheckRevisions()
     {
-        var all = store.Pull(Alice, id, 0);
+        var all = await store.Pull(Alice, id, 0);
         if (all.Revision < lastRevision) throw Fail($"server revision went back from {lastRevision} to {all.Revision}");
         foreach (var item in all.Items)
         {
@@ -242,16 +242,16 @@ sealed class SyncSimulator : IDisposable
         const int maxRounds = 20;
         for (var round = 1; ; round++)
         {
-            var before = store.Pull(Alice, id, 0).Revision;
+            var before = (await store.Pull(Alice, id, 0)).Revision;
             var conflicts = 0;
             syncFailed = false;
             foreach (var d in devices) conflicts += (await Sync(d, "", resolveAll: true)).Count;
-            CheckRevisions();
-            if (conflicts == 0 && !syncFailed && store.Pull(Alice, id, 0).Revision == before) break;
+            await CheckRevisions();
+            if (conflicts == 0 && !syncFailed && (await store.Pull(Alice, id, 0)).Revision == before) break;
             if (round == maxRounds) throw Fail($"still not quiet after {maxRounds} rounds of everyone syncing");
         }
 
-        var server = store.Pull(Alice, id, 0).Items.Where(i => i.Request != null || i.Folder != null)
+        var server = (await store.Pull(Alice, id, 0)).Items.Where(i => i.Request != null || i.Folder != null)
             .Select(i => $"{i.Id}={((ISyncItem?)i.Request ?? i.Folder!).ContentHash()}").Order(StringComparer.Ordinal).ToArray();
         foreach (var d in devices)
         {

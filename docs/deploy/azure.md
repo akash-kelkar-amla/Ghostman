@@ -99,7 +99,7 @@ Invoke-RestMethod "https://$app.azurewebsites.net/health"
 Invoke-RestMethod "https://$app.azurewebsites.net/v1/status"   # status "ok", maintenance false
 az webapp log tail --resource-group $rg --name $app            # start-up errors, if any
 ```
-Then point the app at it. Until plan step 2.4 builds these values in, `%APPDATA%\Ghostman\sharing.json`:
+Plan step 2.4 now builds these values into `SharingConfig.Hosted`, so no `sharing.json` is needed to use the hosted service. To override for another deployment, create `%APPDATA%\Ghostman\sharing.json`:
 ```json
 {
   "Server": "https://<app-name>.azurewebsites.net",

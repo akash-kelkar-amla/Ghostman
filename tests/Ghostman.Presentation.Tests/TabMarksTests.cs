@@ -7,7 +7,7 @@ namespace Ghostman.Tests;
 public class TabMarksTests
 {
     static RequestTabViewModel Tab(RequestDef? request = null) =>
-        new((_, _) => Task.CompletedTask, _ => { }, request, request);
+        new((_, _) => Task.CompletedTask, _ => Task.CompletedTask, request, request);
 
     static List<string?> Raised(System.ComponentModel.INotifyPropertyChanged source)
     {

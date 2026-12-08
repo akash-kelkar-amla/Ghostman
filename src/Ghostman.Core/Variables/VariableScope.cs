@@ -10,9 +10,10 @@ public static class VariableScope
     /// One set holding every list in precedence order, for <see cref="VariableResolver"/>, which takes the first enabled match.
     /// Null when there are no variables at all, so text is left as typed.
     /// </summary>
-    public static EnvironmentSet? Merge(EnvironmentSet? environment, IEnumerable<Variable>? collection, IEnumerable<Variable>? globals)
+    public static EnvironmentSet? Merge(EnvironmentSet? environment, IEnumerable<Variable>? collection, IEnumerable<Variable>? globals, IReadOnlyDictionary<string, string>? iterationData = null)
     {
-        var all = (environment?.Vars ?? []).Concat(collection ?? []).Concat(globals ?? []).ToList();
+        var dataVars = iterationData?.Select(kv => new Variable { Key = kv.Key, Value = kv.Value }) ?? [];
+        var all = dataVars.Concat(environment?.Vars ?? []).Concat(collection ?? []).Concat(globals ?? []).ToList();
         return all.Count == 0 && environment == null ? null : new EnvironmentSet { Name = environment?.Name ?? "", Vars = new ObservableCollection<Variable>(all) };
     }
 

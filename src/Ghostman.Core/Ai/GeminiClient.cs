@@ -20,7 +20,7 @@ public sealed record GeneratedRequest(
 /// Calls the Gemini Interactions API (v1) to explain HTTP responses, generate Ghostman post-response tests,
 /// and build structured HTTP requests from natural-language prompts.
 /// </summary>
-public sealed class GeminiClient
+public sealed class GeminiClient : IDisposable
 {
     public const string DefaultModel = "gemini-4-hydrogen";
     public const string DefaultEndpoint = "https://generativelanguage.googleapis.com/v1/interactions";
@@ -41,12 +41,22 @@ public sealed class GeminiClient
     };
 
     readonly HttpClient http;
+    readonly bool ownsHttp;
     readonly string endpoint;
 
     public GeminiClient(HttpClient? httpClient = null, string endpoint = DefaultEndpoint)
     {
-        http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        ownsHttp = httpClient == null;
+        http = httpClient ?? new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
+        {
+            Timeout = TimeSpan.FromSeconds(60),
+        };
         this.endpoint = endpoint;
+    }
+
+    public void Dispose()
+    {
+        if (ownsHttp) http.Dispose();
     }
 
     /// <summary>Returns the configured API key from settings, or falls back to the GEMINI_API_KEY environment variable.</summary>

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Avalonia;
@@ -55,19 +56,83 @@ public class MainWindowShellTests
     }
 
     [AvaloniaFact]
+    public void Sidebar_enforces_calculated_min_and_max_width_so_neither_pane_distorts()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        window.UpdateLayout();
+
+        var grid = window.FindControl<Grid>("ShellGrid")!;
+        var sidebarColumn = grid.ColumnDefinitions[0];
+        var rightColumn = grid.ColumnDefinitions[2];
+        Assert.True(sidebarColumn.MinWidth > 0, $"Expected calculated sidebar MinWidth > 0, got {sidebarColumn.MinWidth}");
+        Assert.True(sidebarColumn.MaxWidth > sidebarColumn.MinWidth,
+            $"Expected sidebar MaxWidth ({sidebarColumn.MaxWidth}) > MinWidth ({sidebarColumn.MinWidth})");
+        Assert.True(rightColumn.MinWidth > 0, $"Expected calculated right pane MinWidth > 0, got {rightColumn.MinWidth}");
+
+        // Attempt to shrink the sidebar column below its minimum width (simulating a GridSplitter drag).
+        sidebarColumn.Width = new GridLength(100);
+        window.UpdateLayout();
+
+        var sidebar = window.FindControl<Control>("Sidebar")!;
+        Assert.True(sidebar.Bounds.Width >= sidebarColumn.MinWidth,
+            $"Sidebar shrank to {sidebar.Bounds.Width} below MinWidth {sidebarColumn.MinWidth}");
+
+        // Verify the "New" button does not overlap the History tab header.
+        var historyTab = window.FindControl<TabItem>("HistoryTab")!;
+        var newButton = window.FindControl<Button>("SidebarNewButton")!;
+        var historyRight = historyTab.TranslatePoint(new Point(historyTab.Bounds.Width, 0), sidebar)!.Value.X;
+        var newButtonLeft = newButton.TranslatePoint(new Point(0, 0), sidebar)!.Value.X;
+        Assert.True(historyRight <= newButtonLeft,
+            $"HistoryTab right ({historyRight}) overlaps SidebarNewButton left ({newButtonLeft})");
+
+        // Verify the empty-state action buttons fit within the sidebar without clipping.
+        var importBtn = window.FindControl<Button>("EmptyImportCollectionButton")!;
+        var importRight = importBtn.TranslatePoint(new Point(importBtn.Bounds.Width, 0), sidebar)!.Value.X;
+        Assert.True(importRight <= sidebar.Bounds.Width,
+            $"EmptyImportCollectionButton right ({importRight}) exceeds sidebar width ({sidebar.Bounds.Width})");
+
+        // Verify the environment picker still has room when the clear button is visible.
+        vm.Environments.Selected = vm.Environments.Items.First();
+        window.UpdateLayout();
+        var envPicker = window.FindControl<ComboBox>("EnvironmentPicker")!;
+        Assert.True(envPicker.Bounds.Width >= 100,
+            $"EnvironmentPicker width ({envPicker.Bounds.Width}) is too narrow");
+
+        // Verify MaxWidth clamps sidebar growth and protects the right pane.
+        sidebarColumn.Width = new GridLength(800);
+        window.UpdateLayout();
+        Assert.True(sidebar.Bounds.Width <= sidebarColumn.MaxWidth,
+            $"Sidebar grew to {sidebar.Bounds.Width} above MaxWidth {sidebarColumn.MaxWidth}");
+        var requestPane = window.FindControl<Control>("RequestPane")!;
+        Assert.True(requestPane.Bounds.Width >= rightColumn.MinWidth - 24 - 1,
+            $"RequestPane shrank to {requestPane.Bounds.Width}, affecting right-pane controls");
+
+        // Resizing the window down recalculates MaxWidth so the right pane stays protected.
+        var maxAt1200 = sidebarColumn.MaxWidth;
+        window.Width = window.MinWidth;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.True(sidebarColumn.MaxWidth < maxAt1200,
+            $"Expected MaxWidth at {window.MinWidth} ({sidebarColumn.MaxWidth}) < MaxWidth at 1200 ({maxAt1200})");
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Split_ratio_is_recorded_and_restored()
     {
         var window = TestShell.NewWindow(out var vm);
         window.Show();
         window.UpdateLayout();
 
-        window.RecordSplitRatio(); // no response yet: the request has two thirds
+        window.RequestWorkspace.RecordSplitRatio(); // no response yet: the request has two thirds
         Assert.InRange(vm.StackedSplitRatio!.Value, 0.6, 0.72);
 
         vm.StackedSplitRatio = 0.3;
-        window.ApplyPaneLayout();
+        window.RequestWorkspace.ApplyPaneLayout();
         window.UpdateLayout();
-        window.RecordSplitRatio();
+        window.RequestWorkspace.RecordSplitRatio();
         Assert.InRange(vm.StackedSplitRatio!.Value, 0.25, 0.35);
         window.Close();
     }
@@ -151,6 +216,26 @@ public class ShellCompositionTests
         using var again = Shell.Open(path, out _);
         Assert.NotNull(again);
     }
+
+    [Fact]
+    public async Task Disposing_shell_disposes_its_http_clients()
+    {
+        var path = TestShell.ScratchDataPath();
+        var shell = Shell.Open(path, out _);
+        Assert.NotNull(shell);
+
+        var clients = typeof(Shell)
+            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Where(f => f.FieldType == typeof(HttpClient))
+            .Select(f => (HttpClient)f.GetValue(shell)!)
+            .ToArray();
+        Assert.Equal(3, clients.Length);
+
+        shell.Dispose();
+
+        foreach (var client in clients)
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => client.GetAsync("http://localhost/"));
+    }
 }
 
 public class PaletteParityTests
@@ -159,40 +244,27 @@ public class PaletteParityTests
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 
     public static string DesktopPalette(ThemeChoice choice) => Path.Combine(Repo(), "src", "Ghostman.Desktop", "Themes", $"{choice}.axaml");
-    static string WpfPalette(ThemeChoice choice) => Path.Combine(Repo(), "src", "Ghostman.App", "Themes", $"{choice}.xaml");
 
-    /// <summary>The plain-named brushes of a palette file (WPF's SystemColors entries are left out).</summary>
+    /// <summary>The plain-named brushes of a palette file.</summary>
     public static Dictionary<string, Color> Read(string path) =>
         Regex.Matches(File.ReadAllText(path), "<SolidColorBrush x:Key=\"(\\w+)\" Color=\"(#[0-9A-Fa-f]+)\"")
             .ToDictionary(m => m.Groups[1].Value, m => Color.Parse(m.Groups[2].Value));
 
     [Fact]
-    public void Desktop_palettes_have_the_wpf_keys_and_colours()
+    public void Desktop_palettes_have_all_required_keys()
     {
+        var expectedKeys = Read(DesktopPalette(ThemeChoice.Light)).Keys.OrderBy(k => k).ToArray();
+        Assert.Equal(24, expectedKeys.Length);
         foreach (var choice in ThemeVariants.Palettes.Keys)
         {
             var desktop = Read(DesktopPalette(choice));
-            Assert.Equal(24, desktop.Count);
-            Assert.Equal(Read(WpfPalette(choice)), desktop);
+            Assert.Equal(expectedKeys, desktop.Keys.OrderBy(k => k).ToArray());
         }
     }
 }
 
 public class DeviceKeyCompatibilityTests
 {
-    [Fact]
-    public void Desktop_key_store_is_the_same_code_as_the_wpf_one()
-    {
-        static string Body(string file)
-        {
-            var text = File.ReadAllText(file);
-            return Regex.Replace(text[text.IndexOf("public byte[]? Key()", StringComparison.Ordinal)..], "\\s+", " ");
-        }
-        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        Assert.Equal(Body(Path.Combine(repo, "src", "Ghostman.App", "Storage", "DpapiKeyStore.cs")),
-                     Body(Path.Combine(repo, "src", "Ghostman.Desktop", "Storage", "DpapiKeyStore.cs")));
-    }
-
     [Fact]
     public void A_key_file_written_with_plain_dpapi_is_read_back_and_never_replaced()
     {

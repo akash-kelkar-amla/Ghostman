@@ -307,6 +307,22 @@ public class RequestEditorTests
         vm.Editor.FormDataFields.Add(new FormField { Key = "upload", Value = "photo.png", IsFile = true, Enabled = true });
         Dispatcher.UIThread.RunJobs();
 
+        // Switch to Binary
+        var binaryPanel = window.FindControl<StackPanel>("BinaryPanel")!;
+        var binaryBox = window.FindControl<TextBox>("BinaryFilePathBox")!;
+        var binaryBrowse = window.FindControl<Button>("BrowseBinaryFileButton")!;
+        var binaryMime = window.FindControl<TextBlock>("BinaryMimeTypeText")!;
+        typePicker.SelectedItem = BodyType.Binary;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(binaryPanel.IsVisible);
+        Assert.False(formDataGrid.IsVisible);
+        vm.AskBinaryFilePathAsync = () => Task.FromResult<string?>("/tmp/image.png");
+        Click(binaryBrowse);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("/tmp/image.png", binaryBox.Text);
+        Assert.Equal("/tmp/image.png", vm.Editor.BinaryFilePath);
+        Assert.Equal("image/png", binaryMime.Text);
+
         // Switch back to Raw: body string was preserved!
         typePicker.SelectedItem = BodyType.Raw;
         Dispatcher.UIThread.RunJobs();
@@ -384,7 +400,7 @@ public class RequestEditorTests
         tab.Editor.Url = "https://example.com/updated";
         var saveBtn = window.FindControl<Button>("SaveButton")!;
         Click(saveBtn);
-        await window.SaveQuestions;
+        Dispatcher.UIThread.RunJobs();
 
         // Origin was overwritten silently
         Assert.Equal("https://example.com/updated", stored.Url);
@@ -442,7 +458,7 @@ public class RequestEditorTests
             Click(saveInDlg);
         }
 
-        await window.SaveQuestions;
+        Dispatcher.UIThread.RunJobs();
 
         Assert.NotNull(tab.Origin);
         Assert.Contains(col.Requests, r => r.Name == "New Request");
@@ -479,6 +495,47 @@ public class RequestEditorTests
             var sec = authEditor.GetVisualDescendants().OfType<StackPanel>().First(p => p.Name == name);
             Assert.Equal(name == expectedSection, sec.IsVisible);
         }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Url_and_params_grid_stay_in_two_way_sync()
+    {
+        var (window, vm) = Shown();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+
+        var urlBox = window.FindControl<VariableTextBox>("UrlBox")!;
+        var paramsGrid = window.FindControl<KeyValueGrid>("ParamsGrid")!;
+        var paramsDot = window.FindControl<Ellipse>("ParamsDot")!;
+
+        // Editing URL updates ParamsGrid and ParamsDot
+        urlBox.Text = "https://api.example.com/items?a=1&b=2";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(paramsDot.IsVisible);
+        Assert.Equal(2, vm.Editor.Params.Count);
+        var valueBoxes = paramsGrid.GetVisualDescendants().OfType<VariableTextBox>()
+            .Where(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Value").ToArray();
+        Assert.Equal(2, valueBoxes.Length);
+        Assert.Equal("1", valueBoxes[0].Text);
+        Assert.Equal("2", valueBoxes[1].Text);
+
+        // Editing a cell in ParamsGrid updates UrlBox
+        valueBoxes[0].Text = "99";
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("https://api.example.com/items?a=99&b=2", urlBox.Text);
+
+        // Unchecking a row removes it from UrlBox while keeping the row in ParamsGrid
+        var checks = paramsGrid.GetVisualDescendants().OfType<CheckBox>()
+            .Where(c => Avalonia.Automation.AutomationProperties.GetName(c) == "Enable row").ToArray();
+        checks[1].IsChecked = false;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("https://api.example.com/items?a=99", urlBox.Text);
+        Assert.Equal(2, vm.Editor.Params.Count);
 
         window.Close();
     }

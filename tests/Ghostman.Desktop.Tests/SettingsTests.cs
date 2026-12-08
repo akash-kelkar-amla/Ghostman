@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -116,5 +117,36 @@ public class SettingsTests
         picker.SelectedItem = "Side-by-side";
         Assert.True(vm.IsSideBySide);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Settings_controls_fit_at_minimum_window_size_in_side_by_side_layout()
+    {
+        var (window, vm, view) = Opened();
+        try
+        {
+            Named<TabControl>(view, "Categories").SelectedItem = Named<TabItem>(view, "AppearanceCategory");
+            Dispatcher.UIThread.RunJobs();
+            Named<ComboBox>(view, "PaneLayoutPicker").SelectedItem = "Side-by-side";
+            window.Width = 820;
+            window.Height = 520;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var fontPicker = Named<AutoCompleteBox>(view, "EditorFontPicker");
+            var themePicker = Named<ComboBox>(view, "SettingsThemePicker");
+            var fontRight = fontPicker.TranslatePoint(new Point(fontPicker.Bounds.Width, 0), window);
+            var themeRight = themePicker.TranslatePoint(new Point(themePicker.Bounds.Width, 0), window);
+
+            Assert.NotNull(fontRight);
+            Assert.NotNull(themeRight);
+            Assert.True(fontRight.Value.X <= window.ClientSize.Width, $"EditorFontPicker right edge {fontRight.Value.X} exceeds window width {window.ClientSize.Width}");
+            Assert.True(themeRight.Value.X <= window.ClientSize.Width, $"SettingsThemePicker right edge {themeRight.Value.X} exceeds window width {window.ClientSize.Width}");
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }

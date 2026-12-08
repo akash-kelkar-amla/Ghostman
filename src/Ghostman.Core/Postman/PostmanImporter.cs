@@ -184,7 +184,11 @@ public static class PostmanImporter
                 def.GraphQLQuery = Str(gql, "query");
                 def.GraphQLVariables = Str(gql, "variables");
                 break;
-            default:   // binary file
+            case "file":
+                def.BodyType = BodyType.Binary;
+                def.BinaryFilePath = Str(Prop(b, "file"), "src");
+                break;
+            default:
                 skipped.Bodies++;
                 break;
         }

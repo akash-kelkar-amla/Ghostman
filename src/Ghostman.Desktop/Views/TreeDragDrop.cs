@@ -16,6 +16,12 @@ public static class TreeDragDrop
 {
     public const string DataFormat = "GhostmanItem";
 
+    static readonly DataFormat<string> ItemFormat =
+        Avalonia.Input.DataFormat.CreateStringApplicationFormat(DataFormat);
+
+    // Drag-and-drop payload is an in-process ViewModel object; pass an opaque token through OS DataTransfer.
+    static readonly Dictionary<string, object> ActiveDrags = new();
+
     public static readonly AttachedProperty<bool> IsEnabledProperty =
         AvaloniaProperty.RegisterAttached<TreeView, bool>("IsEnabled", typeof(TreeDragDrop), false);
 
@@ -61,22 +67,22 @@ public static class TreeDragDrop
             {
                 var current = e.GetPosition(tree);
                 var diff = startPoint - current;
-                if (Math.Abs(diff.X) > 4 || Math.Abs(diff.Y) > 4)
+                if ((Math.Abs(diff.X) > 4 || Math.Abs(diff.Y) > 4) && dragItem.DataContext is { } payload)
                 {
                     isDragging = true;
-                    var data = new DataObject();
-                    if (dragItem.DataContext != null)
+                    var token = Guid.NewGuid().ToString("N");
+                    ActiveDrags[token] = payload;
+                    using var data = new DataTransfer();
+                    data.Add(DataTransferItem.Create(ItemFormat, token));
+                    try
                     {
-                        data.Set(DataFormat, dragItem.DataContext);
-                        try
-                        {
-                            await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
-                        }
-                        finally
-                        {
-                            isDragging = false;
-                            dragItem = null;
-                        }
+                        await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move);
+                    }
+                    finally
+                    {
+                        ActiveDrags.Remove(token);
+                        isDragging = false;
+                        dragItem = null;
                     }
                 }
             }
@@ -84,7 +90,7 @@ public static class TreeDragDrop
 
         tree.AddHandler(DragDrop.DragOverEvent, (s, e) =>
         {
-            var source = e.Data.Get(DataFormat);
+            var source = GetDragSource(e);
             var targetItem = FindItem(e.Source as Visual);
             var target = targetItem?.DataContext;
             var vm = GetCollectionsViewModel(tree);
@@ -102,7 +108,7 @@ public static class TreeDragDrop
 
         tree.AddHandler(DragDrop.DropEvent, (s, e) =>
         {
-            var source = e.Data.Get(DataFormat);
+            var source = GetDragSource(e);
             var targetItem = FindItem(e.Source as Visual);
             var target = targetItem?.DataContext;
             var vm = GetCollectionsViewModel(tree);
@@ -113,6 +119,12 @@ public static class TreeDragDrop
                 e.Handled = true;
             }
         });
+    }
+
+    static object? GetDragSource(DragEventArgs e)
+    {
+        var token = e.DataTransfer.TryGetValue(ItemFormat);
+        return token != null && ActiveDrags.TryGetValue(token, out var source) ? source : null;
     }
 
     public static CollectionsViewModel? GetCollectionsViewModel(TreeView tree) =>

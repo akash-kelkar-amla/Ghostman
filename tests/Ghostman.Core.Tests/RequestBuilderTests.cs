@@ -130,7 +130,7 @@ public class RequestBuilderTests
     }
 
     [Fact]   // #117 case A
-    public void Typed_content_type_is_sent_with_an_empty_body()
+    public async Task Typed_content_type_is_sent_with_an_empty_body()
     {
         var r = Req(method: "POST");
         r.Headers.Add(new() { Key = "Content-Type", Value = "application/json" });
@@ -138,11 +138,11 @@ public class RequestBuilderTests
         var content = RequestBuilder.Build(r, null).Content!;
 
         Assert.Equal("application/json", content.Headers.ContentType!.MediaType);
-        Assert.Empty(content.ReadAsByteArrayAsync().Result);
+        Assert.Empty(await content.ReadAsByteArrayAsync());
     }
 
     [Fact]   // #117 case B
-    public void Typed_content_type_wins_for_a_url_encoded_body()
+    public async Task Typed_content_type_wins_for_a_url_encoded_body()
     {
         var r = Req(method: "POST"); r.BodyType = BodyType.UrlEncoded;
         r.UrlEncodedFields.Add(new() { Key = "a", Value = "é" });
@@ -151,11 +151,11 @@ public class RequestBuilderTests
         var content = RequestBuilder.Build(r, null).Content!;
 
         Assert.Equal("application/x-www-form-urlencoded; charset=utf-8", Assert.Single(content.Headers.NonValidated["Content-Type"]));
-        Assert.Equal("a=%C3%A9", content.ReadAsStringAsync().Result);
+        Assert.Equal("a=%C3%A9", await content.ReadAsStringAsync());
     }
 
     [Fact]   // #117: a typed multipart type keeps the boundary the body is written with
-    public void Typed_content_type_for_form_data_keeps_the_boundary()
+    public async Task Typed_content_type_for_form_data_keeps_the_boundary()
     {
         var r = Req(method: "POST"); r.BodyType = BodyType.FormData;
         r.FormDataFields.Add(new() { Key = "a", Value = "1" });
@@ -163,7 +163,7 @@ public class RequestBuilderTests
 
         var content = RequestBuilder.Build(r, null).Content!;
         var sent = content.Headers.ContentType!;
-        var body = content.ReadAsStringAsync().Result;
+        var body = await content.ReadAsStringAsync();
 
         Assert.Equal("multipart/form-data", sent.MediaType);
         Assert.StartsWith("--" + sent.Parameters.Single(p => p.Name == "boundary").Value!.Trim('"'), body);
@@ -180,11 +180,11 @@ public class RequestBuilderTests
     }
 
     [Fact]
-    public void Get_sends_its_body()   // #48, like Postman
+    public async Task Get_sends_its_body()   // #48, like Postman
     {
         var r = Req(); r.Body = "sent";
 
-        Assert.Equal("sent", RequestBuilder.Build(r, null).Content!.ReadAsStringAsync().Result);
+        Assert.Equal("sent", await RequestBuilder.Build(r, null).Content!.ReadAsStringAsync());
     }
 
     [Theory]   // #113

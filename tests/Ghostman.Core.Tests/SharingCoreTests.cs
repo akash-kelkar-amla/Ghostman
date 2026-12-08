@@ -134,22 +134,22 @@ public class SharingCoreTests : IDisposable
     }
 
     [Fact]
-    public void A_member_can_remove_themselves_but_not_someone_else()
+    public async Task A_member_can_remove_themselves_but_not_someone_else()
     {
         var alice = new User(TestAuth.Issuer, "oa", "alice@x.com");
         var bob = new User(TestAuth.Issuer, "ob", "bob@x.com");
         var eve = new User(TestAuth.Issuer, "oe", "eve@x.com");
         var s = new SharedStore();
-        var id = s.Create(alice, "API");
-        s.Invite(alice, id, bob.Email);
-        s.Invite(alice, id, eve.Email);
-        s.Accept(bob, id);
-        s.Accept(eve, id);
+        var id = await s.Create(alice, "API");
+        await s.Invite(alice, id, bob.Email);
+        await s.Invite(alice, id, eve.Email);
+        await s.Accept(bob, id);
+        await s.Accept(eve, id);
 
-        Assert.Throws<AccessDeniedException>(() => s.RemoveMember(bob, id, eve.Email));
-        s.RemoveMember(bob, id, bob.Email);
+        await Assert.ThrowsAsync<AccessDeniedException>(() => s.RemoveMember(bob, id, eve.Email));
+        await s.RemoveMember(bob, id, bob.Email);
 
-        Assert.Empty(s.List(bob));
-        Assert.Single(s.List(eve));
+        Assert.Empty(await s.List(bob));
+        Assert.Single(await s.List(eve));
     }
 }

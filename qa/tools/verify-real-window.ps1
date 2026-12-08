@@ -25,16 +25,17 @@ if (Test-Path $seedScript) {
             @{
                 Id = "col-shop"
                 Name = "Shop"
+                IsExpanded = $true
                 Requests = @(
                     @{ Id = "req-1"; Name = "Root inherit"; Method = "GET"; Url = "http://127.0.0.1:8765/echo" }
                 )
             }
         )
-        Environments = @(
-            @{ Id = "env-empty"; Name = "Empty"; Variables = @() },
-            @{ Id = "env-dev"; Name = "Dev"; Variables = @(@{ Key = "host"; Value = "127.0.0.1:8765"; Enabled = $true }) }
+        Envs = @(
+            @{ Id = "env-empty"; Name = "Empty"; Vars = @() },
+            @{ Id = "env-dev"; Name = "Dev"; Vars = @(@{ Key = "host"; Value = "127.0.0.1:8765"; Enabled = $true; Secret = $false }) }
         )
-        ActiveEnvironmentId = "env-dev"
+        ActiveEnvId = "env-dev"
     } | ConvertTo-Json -Depth 10 | Set-Content $dataFile
 }
 if (-not (Test-Path $dataFile)) { throw "Failed to seed data file" }

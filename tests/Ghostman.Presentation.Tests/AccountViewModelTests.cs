@@ -271,13 +271,13 @@ public class AccountViewModelTests : IDisposable
         await bob.Account.SwitchCommand.ExecuteAsync(bob.Account.Choices.Single(c => c.Key == Profiles.Key(signIn.Issuer, "auth0|ann")));
         var annAgain = Start();
         Assert.Equal(["ann"], Names(annAgain.Vm));
-        Assert.True(annAgain.Vm.Sharing.IsSignedIn);
+        Assert.True(annAgain.Vm.Sharing.Membership.IsSignedIn);
 
         // Back to Bob: still signed in, his data only.
         await annAgain.Account.SwitchCommand.ExecuteAsync(annAgain.Account.Choices.Single(c => c.Key == Profiles.Key(signIn.Issuer, "auth0|bob")));
         var bobAgain = Start();
         Assert.Equal(["bob"], Names(bobAgain.Vm));
-        Assert.True(bobAgain.Vm.Sharing.IsSignedIn);
+        Assert.True(bobAgain.Vm.Sharing.Membership.IsSignedIn);
         Assert.Equal(["local"], LocalNames());
     }
 
@@ -396,7 +396,7 @@ public class AccountViewModelTests : IDisposable
         var client = new CountingClient();
         var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, Account());
 
-        await vm.Sharing.SignInCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.SignInCommand.ExecuteAsync(null);
 
         Assert.Equal(1, restarts);
         Assert.Equal(0, client.Calls);
@@ -407,11 +407,11 @@ public class AccountViewModelTests : IDisposable
     public async Task SignInCommand_SyncTicksWhileAskingCopy_DoesNotSyncHere()
     {
         var client = new CountingClient();
-        MainViewModel vm = null!;
-        var account = Account(ask: () => { vm.Sharing.SyncAsync().GetAwaiter().GetResult(); return true; });
-        vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+        var account = Account();
+        var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+        account.AskCopyLocal = async () => { await vm.Sharing.SyncAsync(); return true; };
 
-        await vm.Sharing.SignInCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.SignInCommand.ExecuteAsync(null);
 
         Assert.Equal(0, client.Calls);
         Assert.Equal(1, restarts);

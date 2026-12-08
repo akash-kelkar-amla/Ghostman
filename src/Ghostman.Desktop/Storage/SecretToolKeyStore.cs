@@ -38,15 +38,29 @@ public sealed class SecretToolKeyStore(string keyPath, SecretToolKeyStore.Run? r
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
         };
         foreach (var a in args) start.ArgumentList.Add(a);
+        return RunProcess(start, stdin);
+    }
+
+    internal static (int Exit, string Out, string Error) RunProcess(ProcessStartInfo start, string? stdin, int timeoutMs = 30_000, int streamDrainMs = 2_000)
+    {
         try
         {
-            using var process = Process.Start(start)!;
+            using var process = Process.Start(start);
+            if (process is null) return (-1, "", "process failed to start");
             if (stdin != null) process.StandardInput.Write(stdin);
             process.StandardInput.Close();
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
             // A locked keyring may prompt the user; past 30 s it counts as no key (ADR 0063).
-            if (!process.WaitForExit(30_000)) { process.Kill(); return (-1, "", "timed out"); }
+            if (!process.WaitForExit(timeoutMs))
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }
+                Task.WhenAll(output, error).Wait(streamDrainMs);
+                return (-1, "", "timed out");
+            }
+            if (!Task.WhenAll(output, error).Wait(streamDrainMs))
+                return (-1, "", "timed out reading output");
             return (process.ExitCode, output.Result, error.Result);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { return (-1, "", e.Message); }

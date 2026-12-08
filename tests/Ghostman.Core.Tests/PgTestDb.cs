@@ -2,6 +2,9 @@ using Npgsql;
 
 namespace Ghostman.Tests;
 
+[CollectionDefinition("PostgreSQL", DisableParallelization = true)]
+public class PostgreSqlCollection;
+
 /// <summary>
 /// The PostgreSQL test database (ADR 0046, point 10): the GHOSTMAN_TEST_PG connection string, or the one in
 /// %LOCALAPPDATA%\Ghostman\test-pg.txt where environment variables cannot be set. Each test class gets a schema of its

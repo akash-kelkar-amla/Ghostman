@@ -94,15 +94,15 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var alice = Someone("alice", Local("API", "http://x/1"));
         alice.Vm.Open(alice.Items[0]);
-        alice.Vm.ShareCommand.Execute(null);
+        alice.Vm.Membership.ShareCommand.Execute(null);
         await Eventually(() => alice.Items[0].IsShared && alice.Items[0].Requests[0].Revision > 0);
-        alice.Vm.NewInvite = "bob@x.com";
-        alice.Vm.InviteCommand.Execute(null);
-        await Eventually(() => alice.Vm.Members.Count == 2);
+        alice.Vm.Membership.NewInvite = "bob@x.com";
+        alice.Vm.Membership.InviteCommand.Execute(null);
+        await Eventually(() => alice.Vm.Membership.Members.Count == 2);
 
         var bob = Someone("bob");
         await bob.Vm.SyncAsync();
-        await bob.Vm.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Invitations)); // accepting syncs
+        await bob.Vm.Membership.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Membership.Invitations)); // accepting syncs
         return (alice, bob);
     }
 
@@ -111,24 +111,24 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var alice = Someone("alice", Local("API", "http://x/1"));
         alice.Vm.Open(alice.Items[0]);
-        alice.Vm.ShareCommand.Execute(null);
+        alice.Vm.Membership.ShareCommand.Execute(null);
         await Eventually(() => alice.Items[0].IsShared && alice.Items[0].Requests[0].Revision > 0);
-        alice.Vm.NewInvite = "bob@x.com";
-        alice.Vm.InviteCommand.Execute(null);
-        await Eventually(() => alice.Vm.Members.Count == 2);
+        alice.Vm.Membership.NewInvite = "bob@x.com";
+        alice.Vm.Membership.InviteCommand.Execute(null);
+        await Eventually(() => alice.Vm.Membership.Members.Count == 2);
         var bob = Someone("bob");
 
         await bob.Vm.SyncAsync();
 
         Assert.Empty(bob.Items);
-        var invite = Assert.Single(bob.Vm.Invitations);
+        var invite = Assert.Single(bob.Vm.Membership.Invitations);
         Assert.Equal(("API", "alice@x.com"), (invite.Name, invite.InvitedBy));
-        Assert.Equal("invited", alice.Vm.Members.Single(m => m.Email == "bob@x.com").Role);
+        Assert.Equal("invited", alice.Vm.Membership.Members.Single(m => m.Email == "bob@x.com").Role);
 
-        await bob.Vm.DeclineCommand.ExecuteAsync(invite);
+        await bob.Vm.Membership.DeclineCommand.ExecuteAsync(invite);
         await bob.Vm.SyncAsync();
 
-        Assert.Empty(bob.Vm.Invitations);
+        Assert.Empty(bob.Vm.Membership.Invitations);
         Assert.Empty(bob.Items);
     }
 
@@ -136,7 +136,7 @@ public class SharingViewModelTests : IAsyncLifetime
     public async Task A_teammates_change_marks_the_open_tab_until_dismissed()
     {
         var (alice, bob) = await Collaborating();
-        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => { }, alice.Shared.Requests[0], alice.Shared.Requests[0]);
+        var tab = new RequestTabViewModel((_, _) => Task.CompletedTask, _ => Task.CompletedTask, alice.Shared.Requests[0], alice.Shared.Requests[0]);
 
         bob.Shared.Requests[0].Url = "http://x/evil";
         await bob.Vm.SyncAsync();
@@ -155,10 +155,10 @@ public class SharingViewModelTests : IAsyncLifetime
         foreach (var c in alice.Items.ToList())
         {
             alice.Vm.Open(c);
-            alice.Vm.ShareCommand.Execute(null);
+            alice.Vm.Membership.ShareCommand.Execute(null);
             // Sharing ends with its own sync and then lists the members. Waiting for the members means that sync is over;
             // a sync still running would make the one below return at once and push nothing.
-            await Eventually(() => c.IsShared && alice.Vm.Members.Count == 1);
+            await Eventually(() => c.IsShared && alice.Vm.Membership.Members.Count == 1);
         }
         alice.Items[0].Requests.Add(new RequestDef { Name = "Upload", Body = new string('a', 200_000) });
         var small = new RequestDef { Name = "Ping", Url = "http://x/ping" };
@@ -178,8 +178,8 @@ public class SharingViewModelTests : IAsyncLifetime
 
         Assert.Equal("API", bob.Shared.Name);
         Assert.Equal("http://x/1", Assert.Single(bob.Shared.Requests).Url);
-        Assert.True(alice.Vm.IsOwner);
-        Assert.False(bob.Vm.IsOwner);
+        Assert.True(alice.Vm.Membership.IsOwner);
+        Assert.False(bob.Vm.Membership.IsOwner);
     }
 
     [Fact]
@@ -209,11 +209,11 @@ public class SharingViewModelTests : IAsyncLifetime
 
         await alice.Vm.SyncAsync();
 
-        var conflict = Assert.Single(alice.Vm.Conflicts);
+        var conflict = Assert.Single(alice.Vm.ConflictResolution.Conflicts);
         Assert.Contains("conflict", alice.Vm.Status);
-        alice.Vm.TakeTheirsCommand.Execute(conflict);
+        alice.Vm.ConflictResolution.TakeTheirsCommand.Execute(conflict);
 
-        Assert.Empty(alice.Vm.Conflicts);
+        Assert.Empty(alice.Vm.ConflictResolution.Conflicts);
         Assert.Same(mine, Assert.Single(alice.Shared.Requests));
         Assert.Equal("http://x/bob", mine.Url);
     }
@@ -227,8 +227,8 @@ public class SharingViewModelTests : IAsyncLifetime
         alice.Shared.Requests[0].Url = "http://x/alice";
         await alice.Vm.SyncAsync();
 
-        alice.Vm.KeepMineCommand.Execute(Assert.Single(alice.Vm.Conflicts));
-        await Eventually(() => alice.Shared.Requests[0].SyncedHash == alice.Shared.Requests[0].ContentHash() && alice.Vm.Conflicts.Count == 0);
+        alice.Vm.ConflictResolution.KeepMineCommand.Execute(Assert.Single(alice.Vm.ConflictResolution.Conflicts));
+        await Eventually(() => alice.Shared.Requests[0].SyncedHash == alice.Shared.Requests[0].ContentHash() && alice.Vm.ConflictResolution.Conflicts.Count == 0);
         await bob.Vm.SyncAsync();
 
         Assert.Equal("http://x/alice", bob.Shared.Requests[0].Url);
@@ -253,7 +253,7 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var (alice, bob) = await Collaborating();
 
-        alice.Vm.StopSharingCommand.Execute(null);
+        alice.Vm.Membership.StopSharingCommand.Execute(null);
         await Eventually(() => !alice.Items[0].IsShared);
         await bob.Vm.SyncAsync();
 
@@ -262,8 +262,8 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.True(bob.Items[0].IsShared); // not unlinked behind the user's back
         Assert.Contains("No access", bob.Vm.Status);
         bob.Vm.Open(bob.Items[0]);
-        Assert.True(bob.Vm.HasLostAccess);
-        bob.Vm.DisconnectCommand.Execute(null);
+        Assert.True(bob.Vm.Membership.HasLostAccess);
+        bob.Vm.Membership.DisconnectCommand.Execute(null);
         Assert.False(bob.Items[0].IsShared);
         Assert.Single(bob.Items[0].Requests);
     }
@@ -273,9 +273,9 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var (alice, bob) = await Collaborating();
         bob.Vm.Open(bob.Shared);
-        await Eventually(() => bob.Vm.Members.Count == 2);
+        await Eventually(() => bob.Vm.Membership.Members.Count == 2);
 
-        bob.Vm.LeaveCommand.Execute(null);
+        bob.Vm.Membership.LeaveCommand.Execute(null);
         await Eventually(() => !bob.Items[0].IsShared);
         await bob.Vm.SyncAsync();
 
@@ -289,30 +289,30 @@ public class SharingViewModelTests : IAsyncLifetime
         var (alice, bob) = await Collaborating();
         bob.Vm.Open(bob.Shared);
 
-        Assert.False(bob.Vm.InviteCommand.CanExecute(null));
-        Assert.False(bob.Vm.StopSharingCommand.CanExecute(null));
-        Assert.True(bob.Vm.LeaveCommand.CanExecute(null));
-        Assert.True(alice.Vm.StopSharingCommand.CanExecute(null));
+        Assert.False(bob.Vm.Membership.InviteCommand.CanExecute(null));
+        Assert.False(bob.Vm.Membership.StopSharingCommand.CanExecute(null));
+        Assert.True(bob.Vm.Membership.LeaveCommand.CanExecute(null));
+        Assert.True(alice.Vm.Membership.StopSharingCommand.CanExecute(null));
     }
 
     [Fact]
     public async Task A_refused_invite_shows_the_servers_reason()
     {
         var (alice, _) = await Collaborating();
-        alice.Vm.NewInvite = "nobody";
+        alice.Vm.Membership.NewInvite = "nobody";
 
-        alice.Vm.InviteCommand.Execute(null);
-        await Eventually(() => alice.Vm.DialogMessage != "");
+        alice.Vm.Membership.InviteCommand.Execute(null);
+        await Eventually(() => alice.Vm.Membership.DialogMessage != "");
 
-        Assert.Contains("valid email", alice.Vm.DialogMessage);
+        Assert.Contains("valid email", alice.Vm.Membership.DialogMessage);
     }
 
     [Fact]
     public async Task Losing_access_keeps_the_link_and_the_data_and_syncing_resumes_when_access_returns()
     {
         var (alice, bob) = await Collaborating();
-        alice.Vm.RemoveMemberCommand.Execute(new Member("bob@x.com", "editor"));
-        await Eventually(() => alice.Vm.Members.Count == 1);
+        alice.Vm.Membership.RemoveMemberCommand.Execute(new Member("bob@x.com", "editor"));
+        await Eventually(() => alice.Vm.Membership.Members.Count == 1);
         bob.Shared.Requests[0].Url = "http://x/bob-offline";
 
         await bob.Vm.SyncAsync();
@@ -321,11 +321,11 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.Contains("No access", bob.Vm.Status);
         Assert.Equal("http://x/bob-offline", bob.Shared.Requests[0].Url);   // untouched, not synced
 
-        alice.Vm.NewInvite = "bob@x.com";
-        alice.Vm.InviteCommand.Execute(null);
-        await Eventually(() => alice.Vm.Members.Count == 2);
+        alice.Vm.Membership.NewInvite = "bob@x.com";
+        alice.Vm.Membership.InviteCommand.Execute(null);
+        await Eventually(() => alice.Vm.Membership.Members.Count == 2);
         await bob.Vm.SyncAsync();
-        await bob.Vm.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Invitations));
+        await bob.Vm.Membership.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Membership.Invitations));
         await bob.Vm.SyncAsync();
         await alice.Vm.SyncAsync();
 
@@ -425,8 +425,8 @@ public class SharingViewModelTests : IAsyncLifetime
 
         Assert.False(vm.IsConfigured);
         Assert.Equal(1, opened);
-        Assert.Contains("not set up", vm.DialogMessage);
-        Assert.False(vm.ShareCommand.CanExecute(null));
+        Assert.Contains("not set up", vm.Membership.DialogMessage);
+        Assert.False(vm.Membership.ShareCommand.CanExecute(null));
     }
 
     [Fact]
@@ -508,7 +508,7 @@ public class SharingViewModelTests : IAsyncLifetime
         c.SharedId = "s1";
         var vm = new SharingViewModel(new() { c }, new HttpSharingClient(new HttpClient { BaseAddress = new Uri("https://s.example/") }, () => throw new NotSignedInException()), new FakeSignIn());
         string? atOpen = null;
-        vm.DialogRequested += () => atOpen = vm.DialogMessage; // a real ShowDialog would block here
+        vm.DialogRequested += () => atOpen = vm.Membership.DialogMessage; // a real ShowDialog would block here
 
         vm.Open(c);
 
@@ -524,9 +524,9 @@ public class SharingViewModelTests : IAsyncLifetime
 
         vm.Open(c);
 
-        Assert.False(vm.IsOwner);
-        Assert.False(vm.CanLeave);
-        Assert.False(vm.LeaveCommand.CanExecute(null));
+        Assert.False(vm.Membership.IsOwner);
+        Assert.False(vm.Membership.CanLeave);
+        Assert.False(vm.Membership.LeaveCommand.CanExecute(null));
     }
 
     // ---- tabs ----
@@ -581,7 +581,7 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var (vm, tab, stored, bob) = await StaleTab();
         var asked = 0;
-        vm.ConfirmOverwriteNewer = _ => { asked++; return false; };
+        vm.ConfirmOverwriteNewer = _ => { asked++; return Task.FromResult(false); };
         Assert.True(tab.IsStale);
 
         vm.SaveCommand.Execute(null);
@@ -607,7 +607,7 @@ public class SharingViewModelTests : IAsyncLifetime
     public async Task Confirming_replaces_the_teammates_version_and_the_tab_is_no_longer_stale()
     {
         var (vm, tab, stored, bob) = await StaleTab();
-        vm.ConfirmOverwriteNewer = _ => true;
+        vm.ConfirmOverwriteNewer = _ => Task.FromResult(true);
 
         vm.SaveCommand.Execute(null);
         await Eventually(() => stored.SyncedHash == stored.ContentHash());
@@ -637,7 +637,7 @@ public class SharingViewModelTests : IAsyncLifetime
         {
             var twice = Restart(Restart(vm, path, data), path);
             var asked = 0;
-            twice.ConfirmOverwriteNewer = _ => { asked++; return false; };
+            twice.ConfirmOverwriteNewer = _ => { asked++; return Task.FromResult(false); };
 
             twice.SaveCommand.Execute(null);
 
@@ -657,7 +657,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var stored = data.Collections[0].Requests[0];
         vm.Collections.OnSelectionChanged(stored);
         var asked = 0;
-        vm.ConfirmOverwriteNewer = _ => { asked++; return true; };
+        vm.ConfirmOverwriteNewer = _ => { asked++; return Task.FromResult(true); };
 
         foreach (var url in new[] { "http://x/1", "http://x/2", "http://x/3" })
         {
@@ -927,13 +927,13 @@ public class SharingViewModelTests : IAsyncLifetime
         var remoteEnvItem = new RemoteItem(localEnv.Id, 2, null, Environment: remoteEnvDef, UpdatedBy: "bob@x.com");
         var envConflict = new ConflictItem(null, new SyncConflict(localEnv, remoteEnvItem));
 
-        vm.Conflicts.Add(envConflict);
-        vm.KeepMineCommand.Execute(envConflict);
+        vm.ConflictResolution.Conflicts.Add(envConflict);
+        vm.ConflictResolution.KeepMineCommand.Execute(envConflict);
 
-        Assert.Empty(vm.Conflicts);
+        Assert.Empty(vm.ConflictResolution.Conflicts);
         Assert.Equal(2, localEnv.Revision); // Rebased onto remote revision
-        Assert.Single(vm.RecoverableVersions);
-        var rec1 = vm.RecoverableVersions[0];
+        Assert.Single(vm.ConflictResolution.RecoverableVersions);
+        var rec1 = vm.ConflictResolution.RecoverableVersions[0];
         Assert.Equal("Their Environment", rec1.Title);
         Assert.NotNull(rec1.Remote?.Environment);
         Assert.Single(store.Backups);
@@ -945,20 +945,20 @@ public class SharingViewModelTests : IAsyncLifetime
         var remoteColItem = new RemoteItem(localCol.Id, 3, null, Collection: remoteColDef, UpdatedBy: "alice@x.com");
         var colConflict = new ConflictItem(localCol, new SyncConflict(localCol, remoteColItem));
 
-        vm.Conflicts.Add(colConflict);
-        vm.TakeTheirsCommand.Execute(colConflict);
+        vm.ConflictResolution.Conflicts.Add(colConflict);
+        vm.ConflictResolution.TakeTheirsCommand.Execute(colConflict);
 
-        Assert.Empty(vm.Conflicts);
+        Assert.Empty(vm.ConflictResolution.Conflicts);
         Assert.Equal("Their Col", localCol.Name);
         Assert.Equal(3, localCol.Revision);
-        Assert.Equal(2, vm.RecoverableVersions.Count);
-        var rec2 = vm.RecoverableVersions[1];
+        Assert.Equal(2, vm.ConflictResolution.RecoverableVersions.Count);
+        var rec2 = vm.ConflictResolution.RecoverableVersions[1];
         Assert.Equal("Their Col", rec2.Title);
         Assert.NotNull(rec2.Local);
         Assert.Equal(2, store.Backups.Count);
 
         // Restore version
-        vm.RestoreVersion(rec1);
+        vm.ConflictResolution.RestoreVersion(rec1);
         Assert.Equal(2, data.Envs.Count);
         Assert.Contains(data.Envs, e => e.Name == "Their Environment (Restored)");
     }
@@ -1125,11 +1125,11 @@ public class SharingViewModelTests : IAsyncLifetime
         data.Envs.Add(env);
         var vm = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), new MemStore(data));
         var version = new RecoverableVersion("Mine", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null, LocalWon: false);
-        vm.RecoverableVersions.Add(version);
+        vm.ConflictResolution.RecoverableVersions.Add(version);
 
-        vm.RestoreVersion(version);
+        vm.ConflictResolution.RestoreVersion(version);
 
-        Assert.Empty(vm.RecoverableVersions);
+        Assert.Empty(vm.ConflictResolution.RecoverableVersions);
         Assert.Contains(data.Envs, e => e.Name == "Mine (Restored)");
     }
 
@@ -1170,5 +1170,26 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.False(askedLeak);
         Assert.True(sharedCol.Requests[0].Revision > 0);
         Assert.Equal(0, localCol.Revision);
+    }
+
+    [Fact]
+    public void Legal_commands_open_terms_and_privacy_urls_when_configured()
+    {
+        var unconfigured = new SharingViewModel(new ObservableCollection<Collection>(), null, null);
+        Assert.False(unconfigured.Membership.OpenTermsCommand.CanExecute(null));
+        Assert.False(unconfigured.Membership.OpenPrivacyCommand.CanExecute(null));
+
+        var opened = new List<string>();
+        var client = new HttpSharingClient(new HttpClient { BaseAddress = new Uri("https://s.example/") }, () => Task.FromResult("t"));
+        var vm = new SharingViewModel(new ObservableCollection<Collection>(), client, new FakeSignIn());
+        vm.Membership.TermsUrl = "https://s.example/legal/terms";
+        vm.Membership.PrivacyUrl = "https://s.example/legal/privacy";
+        vm.Membership.OpenUrl = url => opened.Add(url);
+
+        Assert.True(vm.Membership.OpenTermsCommand.CanExecute(null));
+        Assert.True(vm.Membership.OpenPrivacyCommand.CanExecute(null));
+        vm.Membership.OpenTermsCommand.Execute(null);
+        vm.Membership.OpenPrivacyCommand.Execute(null);
+        Assert.Equal(["https://s.example/legal/terms", "https://s.example/legal/privacy"], opened);
     }
 }

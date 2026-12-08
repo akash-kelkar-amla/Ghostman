@@ -19,6 +19,8 @@ public partial class RequestEditorViewModel : ObservableObject
     public RequestEditorViewModel()
     {
         BrowseFileCommand = new(o => { if (o is FormField field) BrowseFile(field); }, o => o is FormField);
+        BrowseBinaryFileCommand = new(BrowseBinaryFileAsync);
+        ClearBinaryFileCommand = new(() => BinaryFilePath = "");
         BeautifyCommand = new(Beautify);
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
         ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
@@ -28,9 +30,21 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public RequestDef Request { get; private set; } = new();
 
+    bool syncingQueryParams;
+
     public string Name { get => Request.Name; set { Request.Name = value; OnPropertyChanged(); } }
     public string Method { get => Request.Method; set { Request.Method = value; OnPropertyChanged(); } }
-    public string Url { get => Request.Url; set { Request.Url = value; OnPropertyChanged(); SyncPathVariables(); } }
+    public string Url
+    {
+        get => Request.Url;
+        set
+        {
+            Request.Url = value;
+            OnPropertyChanged();
+            SyncPathVariables();
+            SyncParamsFromUrl();
+        }
+    }
     public string Body { get => Request.Body; set { Request.Body = value; BeautifyMessage = ""; OnPropertyChanged(); OnPropertyChanged(nameof(HasBody)); RaiseBodyColoured(); } }
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; OnPropertyChanged(); RaiseBodyColoured(); } }
 
@@ -52,6 +66,7 @@ public partial class RequestEditorViewModel : ObservableObject
         BodyType.UrlEncoded => UrlEncodedFields.Any(HasKey),
         BodyType.FormData => FormDataFields.Any(HasKey),
         BodyType.GraphQL => !string.IsNullOrWhiteSpace(GraphQLQuery) || !string.IsNullOrWhiteSpace(GraphQLVariables),
+        BodyType.Binary => !string.IsNullOrWhiteSpace(BinaryFilePath),
         _ => !string.IsNullOrWhiteSpace(Body),
     };
     static bool HasKey(KeyValue row) => row.Key != "";
@@ -62,19 +77,62 @@ public partial class RequestEditorViewModel : ObservableObject
     /// </summary>
     void Watch()
     {
-        Watch(Params); Watch(PathVariables); Watch(Headers); Watch(UrlEncodedFields); Watch(FormDataFields);
+        Watch(Params, syncUrl: true); Watch(PathVariables); Watch(Headers); Watch(UrlEncodedFields); Watch(FormDataFields);
         Auth.PropertyChanged += (_, _) => { RaiseContent(); RefreshParentAuthSummary(); };
         Request.PropertyChanged += (_, e) => { if (e?.PropertyName is nameof(RequestDef.FolderId) or "" or null) RefreshParentAuthSummary(); };
     }
 
-    void Watch<T>(ObservableCollection<T> rows) where T : KeyValue
+    void Watch<T>(ObservableCollection<T> rows, bool syncUrl = false) where T : KeyValue
     {
-        foreach (var row in rows) row.PropertyChanged += (_, _) => RaiseContent();
+        void OnRowChanged(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            RaiseContent();
+            if (syncUrl && e.PropertyName is nameof(KeyValue.Key) or nameof(KeyValue.Value) or nameof(KeyValue.Enabled) or "" or null)
+                SyncUrlFromParams();
+        }
+
+        foreach (var row in rows) row.PropertyChanged += OnRowChanged;
         rows.CollectionChanged += (_, e) =>
         {
-            foreach (T row in e.NewItems ?? Array.Empty<T>()) row.PropertyChanged += (_, _) => RaiseContent();
+            foreach (T row in e.NewItems ?? Array.Empty<T>()) row.PropertyChanged += OnRowChanged;
             RaiseContent();
+            if (syncUrl && !(e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add &&
+                             e.NewItems != null &&
+                             e.NewItems.Cast<KeyValue>().All(r => r.Key.Length == 0)))
+            {
+                SyncUrlFromParams();
+            }
         };
+    }
+
+    void SyncParamsFromUrl()
+    {
+        if (syncingQueryParams) return;
+        syncingQueryParams = true;
+        try
+        {
+            QueryParams.SyncFromUrl(Request.Url, Params);
+            if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
+            RaiseContent();
+        }
+        finally { syncingQueryParams = false; }
+    }
+
+    void SyncUrlFromParams()
+    {
+        if (syncingQueryParams) return;
+        syncingQueryParams = true;
+        try
+        {
+            var next = QueryParams.ApplyToUrl(Request.Url, Params);
+            if (next != Request.Url)
+            {
+                Request.Url = next;
+                OnPropertyChanged(nameof(Url));
+                SyncPathVariables();
+            }
+        }
+        finally { syncingQueryParams = false; }
     }
 
     void RaiseContent()
@@ -317,6 +375,7 @@ public partial class RequestEditorViewModel : ObservableObject
             OnPropertyChanged(nameof(IsUrlEncodedBody));
             OnPropertyChanged(nameof(IsFormDataBody));
             OnPropertyChanged(nameof(IsGraphQLBody));
+            OnPropertyChanged(nameof(IsBinaryBody));
             OnPropertyChanged(nameof(ShowBeautify));
             OnPropertyChanged(nameof(HasBody));
         }
@@ -327,7 +386,26 @@ public partial class RequestEditorViewModel : ObservableObject
     public bool IsUrlEncodedBody => BodyType == BodyType.UrlEncoded;
     public bool IsFormDataBody => BodyType == BodyType.FormData;
     public bool IsGraphQLBody => BodyType == BodyType.GraphQL;
+    public bool IsBinaryBody => BodyType == BodyType.Binary;
     public bool ShowBeautify => IsRawBody || IsGraphQLBody;
+
+    public string BinaryFilePath
+    {
+        get => Request.BinaryFilePath ?? "";
+        set
+        {
+            if (BinaryFilePath == value) return;
+            Request.BinaryFilePath = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasBody));
+            OnPropertyChanged(nameof(BinaryFileMimeType));
+        }
+    }
+
+    public string BinaryFileMimeType =>
+        string.IsNullOrWhiteSpace(BinaryFilePath)
+            ? "application/octet-stream"
+            : MimeTypes.For(Path.GetExtension(BinaryFilePath));
 
     public string GraphQLQuery
     {
@@ -356,7 +434,20 @@ public partial class RequestEditorViewModel : ObservableObject
     /// Picks files for a form-data row and marks it as a file field. The first file goes in the row; each further
     /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
     /// </summary>
+    /// <summary>Set by the view: lets the user pick a single binary file asynchronously; null when cancelled.</summary>
+    public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
+
     public RelayCommand<object?> BrowseFileCommand { get; }
+    public AsyncRelayCommand BrowseBinaryFileCommand { get; }
+    public RelayCommand ClearBinaryFileCommand { get; }
+
+    async Task BrowseBinaryFileAsync()
+    {
+        var path = AskBinaryFilePathAsync != null ? await AskBinaryFilePathAsync() : null;
+        if (string.IsNullOrEmpty(path) && AskFilePaths?.Invoke() is { Count: > 0 } paths)
+            path = paths[0];
+        if (!string.IsNullOrEmpty(path)) BinaryFilePath = path;
+    }
 
     void BrowseFile(FormField field)
     {
@@ -402,6 +493,7 @@ public partial class RequestEditorViewModel : ObservableObject
         Request.CopyFrom(parsed);
         (Request.Name, Request.FolderId) = (name, folder);
         Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);
+        Request.Url = QueryParams.ReconcileOnLoad(Request.Url, Request.Params);
         Watch();
         if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
         if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);
@@ -415,6 +507,7 @@ public partial class RequestEditorViewModel : ObservableObject
         BeautifyMessage = "";
         Request = request.Clone();
         Core.Http.PathVariables.Sync(Request.Url, Request.PathVariables);   // requests saved before path params existed
+        Request.Url = QueryParams.ReconcileOnLoad(Request.Url, Request.Params);
         Watch();
         if (IsParamsBulkEdit) ParamsBulkText = BulkEdit.ToText(Params);
         if (IsHeadersBulkEdit) HeadersBulkText = BulkEdit.ToText(Headers);

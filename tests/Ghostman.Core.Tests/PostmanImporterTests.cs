@@ -165,8 +165,8 @@ public class PostmanImporterTests
         var json = """
         { "info": { "name": "x" }, "item": [
           { "name": "form", "event": [ { "listen": "test", "disabled": true, "script": { "exec": [ "x" ] } } ],
-            "request": { "method": "POST", "url": "http://a", "body": { "mode": "file", "file": {} }, "auth": { "type": "edgegrid" } } },
-          { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "file", "file": {} } } }
+            "request": { "method": "POST", "url": "http://a", "body": { "mode": "unknown" }, "auth": { "type": "edgegrid" } } },
+          { "name": "form2", "request": { "method": "POST", "url": "http://b", "body": { "mode": "unknown" } } }
         ] }
         """;
 

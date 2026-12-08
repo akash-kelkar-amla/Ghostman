@@ -82,7 +82,7 @@ public class PostmanEnvironmentTests : IDisposable
     public void View_model_import_never_merges_with_an_existing_name_and_opens_it()
     {
         var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { new() { Name = "Staging" } }, "");
-        vm.AskImportPath = () => Write("e.json", Sample);
+        vm.AskImportPath = () => Task.FromResult<string?>(Write("e.json", Sample));
 
         vm.ImportCommand.Execute(null);
 
@@ -95,11 +95,11 @@ public class PostmanEnvironmentTests : IDisposable
     public void View_model_import_reports_a_bad_file_and_cancel_changes_nothing()
     {
         var vm = new EnvironmentsViewModel(new(), "");
-        vm.AskImportPath = () => Write("bad.json", "{}");
+        vm.AskImportPath = () => Task.FromResult<string?>(Write("bad.json", "{}"));
         vm.ImportCommand.Execute(null);
         Assert.StartsWith("Import failed", vm.Notice);
 
-        vm.AskImportPath = () => null;
+        vm.AskImportPath = () => Task.FromResult<string?>(null);
         vm.ImportCommand.Execute(null);
         Assert.Empty(vm.Items);
     }
@@ -111,7 +111,7 @@ public class PostmanEnvironmentTests : IDisposable
         var vm = new EnvironmentsViewModel(new() { env }, "") { Editing = env };
         string? suggested = null;
         var path = Path.Combine(dir, "out.json");
-        vm.AskExportPath = s => { suggested = s; return path; };
+        vm.AskExportPath = s => { suggested = s; return Task.FromResult<string?>(path); };
 
         vm.ExportCommand.Execute(null);
 
@@ -124,9 +124,9 @@ public class PostmanEnvironmentTests : IDisposable
     {
         var data = new AppData();
         var vm = new MainViewModel(new MemStore(data), new Ghostman.Core.Http.RequestExecutor(new HttpClient()));
-        vm.Collections.AskImportPath = () => Write("c.json", """
+        vm.Collections.AskImportPath = () => Task.FromResult<string?>(Write("c.json", """
             { "info": { "name": "Shop" }, "variable": [ { "key": "u", "value": "x" } ], "item": [] }
-            """);
+            """));
 
         vm.Collections.ImportCommand.Execute(null);
 

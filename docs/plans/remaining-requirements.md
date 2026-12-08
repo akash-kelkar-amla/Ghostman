@@ -1,6 +1,6 @@
 # Requirements: remaining work
 
-Status: updated 2026-12-01, against `dev` at `3cf6f7d` plus the `import` command (RQ-3.1). Covers every item still open in
+Status: updated 2026-12-06, against `dev` at `179c91e`. Covers every item still open in
 [`cloud-sync-accounts.md`](cloud-sync-accounts.md), [`handover.md`](../../handover.md) section 9, the QA charter's
 known gaps and the open GitHub issues. The plan stays the roadmap and the ADRs stay the law; this file says *what*
 each remaining item must do and *how we know it is done*.
@@ -18,9 +18,9 @@ each remaining item must do and *how we know it is done*.
 |---|---|---|---|
 | M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* | **Done** |
 | M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Code complete** (RQ-4.5, RQ-4.6 open) |
-| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Open (hosted service live at `https://ghostman-api.azurewebsites.net`; RQ-2.3 & launch gates open) |
-| M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | In progress (RQ-5.7, RQ-5.8 open) |
-| M5 WPF retired | One UI codebase | M1, M4, 5.6 | Open |
+| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done (redeploy server for `/legal/*`; RQ-4.5 dogfood open) |
+| M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | **Done** (`RQ-5.7` automated cross-platform QA & packaging passed on Windows, macOS, and Ubuntu in run `47630025063`; `RQ-5.8` done) |
+| M5 WPF retired | One UI codebase | M1, M4, 5.6 | **Done** (`Ghostman.App` & `Ghostman.Tests` removed, PR #206) |
 
 ## 2. Requirements for every item (RQ-G)
 
@@ -149,7 +149,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
 | RQ-2.1 (DONE) | The loopback ports (`OidcSignIn.DefaultPorts`) are checked against the real Auth0 tenant; the result is recorded in ADR 0033. | 2.1, ADR 0033 point 4 (done 2026-11-26, `dd0950d`) | Must |
-| RQ-2.2 | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 | Should |
+| RQ-2.2 (Deferred) | "Sign out everywhere": revokes every refresh token of the account through the broker's management API; other devices are signed out at their next refresh and keep their local data. | 2.3 (c), ADR 0034 (deferred post-launch 2026-12-05) | Should |
 | RQ-2.3 (DONE) | Built-in service address and client id: the app reaches the hosted service with no `sharing.json`; the file stays as an override (self-hosting, Q2). | 2.4, ADR 0033, ADR 0070 | Must |
 | RQ-3.1 (DONE) | Server CLI `import <json-store>` copies a JSON-file store into PostgreSQL: idempotent, refuses a non-empty target unless told, reports counts, keeps revisions and tombstones. Built as `Ghostman.Server import <store.json>`: it always refuses a non-empty database; to overwrite one, run `backup` on the JSON store and `restore` into PostgreSQL. | 3.1 step 3, ADR 0046 (amendment 2026-11-30) | Should |
 
@@ -159,9 +159,9 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 |---|---|---|
 | RQ-L1 (DONE) | Security review of server, sign-in and sync (reviewed 2026-12-04: `ServerApp.cs` routes require auth + `Who(p)` + `SharedStore`/`PgSharedStore` membership/owner checks, zero-body logging, rate limiting; `OidcSignIn.cs` uses S256 PKCE, `state`, loopback listener, encrypted `session.json`; `CanarySecretTests` + QA verify secrets never cross the wire). | Must |
 | RQ-L2 (DONE) | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md` §4 & §6). | Must |
-| RQ-L3 | Issuer host name confirmed or moved to an own domain while the user count is small (Q8). | Must |
+| RQ-L3 (DONE) | Issuer host name confirmed or moved to an own domain while the user count is small (Q8; confirmed keeping `dev-odfsvxv3n6n4zi14.us.auth0.com` on 2026-12-05). | Must |
 | RQ-L4 (DONE) | Restore drill run on the hosted database and recorded (2026-12-01T14:14:33Z in `docs/deploy/azure.md`); kill switch and HTTP->HTTPS redirect tested against `https://ghostman-api.azurewebsites.net`. | Must |
-| RQ-L5 | Terms and privacy policy published at a public URL linked from the sign-in flow. | Must |
+| RQ-L5 (DONE) | Terms and privacy policy published at a public URL linked from the sign-in flow (`Ghostman.Server` serves `/legal/terms` and `/legal/privacy` from `docs/legal/`; linked from Account menu and Sign-in tooltip in Desktop and WPF). | Must |
 
 ## 7. Phase 5 after the ports (milestones M4, M5)
 
@@ -169,9 +169,9 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 |---|---|---|---|
 | RQ-5.4 (DONE) | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, PR #198, ADR 0065) | Must |
 | RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066) | Must |
-| RQ-5.6 | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
-| RQ-5.7 | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202) | Must |
-| RQ-5.8 | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note | Must |
+| RQ-5.6 (DONE) | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
+| RQ-5.7 (DONE) | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202; Windows pass 2026-12-06 + macOS/Linux/Windows CI run `47630025063` on `552e9f6`) | Must |
+| RQ-5.8 (DONE) | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note (`.github/workflows/ci.yml`, `cde3c40`, `1f9734b`, `45fbc90`) | Must |
 
 ## 8. Open defects and deviations (GitHub issues)
 
@@ -191,7 +191,8 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 | #52, #57, #122 | Beautify undo & literal numbers; long single-line bodies | S4 | **Fixed** in `ddd2ce9` |
 | #59 | Cryptic send and import errors | S4 | **Fixed** in `92f3bdd` |
 | #55 | Esc on Environments dialog; no "No environment" | S4 | **Fixed** in `df2c2d8` (WPF) and earlier in Desktop |
-| #60 | Known gaps vs Postman | S4 | Tracking only, see §9 |
+| #204 | `QA-056`: SettingsTabView clips right-hand controls at 820x520 | S3 | **Fixed** in `91e50d7` (PR `#205`); close on GitHub |
+| #60 | Known gaps vs Postman | S4 | Tracking only, see §9 and groomed backlog in §12 |
 
 ## 9. Not required (deferred or out of scope)
 
@@ -209,7 +210,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 1. ~~Finish `RQ-3.1`~~ (**Done:** `import` command) and verify CI (`RQ-5.8`).
 2. ~~Deploy the hosted service per ADR 0070 ([`docs/deploy/azure.md`](../deploy/azure.md))~~ (**Done 2026-12-01:** `https://ghostman-api.azurewebsites.net`, `indiasouthcentral`) → unblocks `RQ-2.3` and launch gates `RQ-L2`–`RQ-L5`.
 3. Run `RQ-4.6` (QA pass over areas 13 and 17) and `RQ-4.5` (two weeks of dogfood with the personal sync flag on, then opt-in beta).
-4. Complete launch gates (`RQ-L1`–`RQ-L5`) and decide `RQ-2.2` ("Sign out everywhere").
+4. ~~Complete launch gates (`RQ-L1`–`RQ-L5`) and decide `RQ-2.2` ("Sign out everywhere")~~ (**Done 2026-12-05:** `RQ-L1`–`RQ-L5` done; `RQ-2.2` deferred post-launch; redeploy `Ghostman.Server` to publish `/legal/*`).
 5. Run per-OS charter and accessibility passes (`RQ-5.7`), then retire WPF (`RQ-5.6`).
 
 ## 11. Open questions for the owner
@@ -218,7 +219,49 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 |---|---|---|
 | OQ1 | Does the Auth0 tenant exist yet, and what is the hosted service's address? (**Answered:** Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com` created 2026-11-26; hosted service live at `https://ghostman-api.azurewebsites.net` in `indiasouthcentral` as of 2026-12-01; unblocks RQ-2.3.) | M3 |
 | OQ2 | Who flips the personal-sync flag during dogfood: a local setting, a `sharing.json` field, or the server per account? | **Answered 2026-11-27 (ADR 0068):** Server-side per account (`Sync:PersonalSyncUsers` / `Sync:PersonalSyncEnabled`), off by default, reported by `GET /v1/workspace/personal`. |
-| OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? | RQ-2.2 |
+| OQ3 | Is "Sign out everywhere" still wanted for launch, given it needs management credentials on the server? (**Answered 2026-12-05:** Deferred to post-launch.) | RQ-2.2 |
 | OQ4 | Is a JSON → PostgreSQL import needed at all, i.e. is any JSON-store deployment in use that must move? | **Answered:** built anyway as a one-off move, `Ghostman.Server import <store.json>` (ADR 0046, RQ-3.1). |
 | OQ5 | Linux package format (AppImage, Flatpak, .deb) and update channel. | **Answered 2026-11-25 (ADR 0066):** `.deb` + `AppImage` on Linux; GitHub Releases for the update channel. |
 | OQ6 | Body on GET / HEAD (#48): send it like Postman, or keep dropping it with a visible note? | **Answered (`9a832ac`):** Send GET/HEAD bodies and their `Content-Type` like Postman. |
+
+## 12. Groomed post-M5 backlog (Postman parity & polish)
+
+Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md`, `handover.md`). Each item in P1–P3 requires an ADR where it introduces a new layer, package, or storage format (`RQ-G2`).
+
+### P0 — Release & Platform Readiness
+| Id | Item | Source | Effort | Notes |
+|---|---|---|---|---|
+| `BL-01` | macOS 13+ & Ubuntu LTS QA and accessibility passes (`RQ-5.7`) | §7, ADR 0063 | M | Verifies Keychain / `secret-tool` key stores and packaging on real OSes. |
+| `BL-02` | Personal sync dogfood & opt-in beta (`RQ-4.5`) | §4, ADR 0068 | S | 2 weeks team dogfood behind `Sync:PersonalSyncEnabled`. |
+| `BL-03` | GitHub issue housekeeping (`#204`, `#60`) | §8 | XS | Close `#204` (fixed in PR `#205`); split `#60` into tracked backlog issues. |
+
+### P1 — High-Value Postman Core Parity
+| Id | Item | Postman Baseline / Gap | Effort | Notes |
+|---|---|---|---|---|
+| `BL-04` | `gm.sendRequest` (async HTTP in scripts) | `pm.sendRequest(req, cb)` for token fetching/seeding | M | Currently fails with `"not supported by Ghostman yet"` (`qa/CHARTER.md`). |
+| `BL-05` | Proxy settings (global & per-app) | HTTP/HTTPS/SOCKS proxy, auth, and bypass list | M | Essential for corporate networks and local interceptors (Charles/Fiddler/mitmproxy). |
+| `BL-06` | Collection Runner + `setNextRequest` | Sequential/data-driven (CSV/JSON) runs with iterations, delay, and chaining | L | Core Postman feature for regression/smoke suites and multi-step flows. |
+| `BL-07` | Binary file body (`BodyType.Binary`) | Raw binary file upload without multipart wrapping | S | Common for presigned `PUT`s and media endpoints; skipped on Postman import today. |
+| `BL-08` | URL ↔ Query Params two-way sync | Editing `?a=1` in URL updates Params grid and vice versa | S | Currently kept separate and both sent (`qa/CHARTER.md` §1 deviation). |
+| `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | `VariableResolver` currently resolves static scope keys only. |
+
+### P2 — Medium-Value Postman Parity (Power-User & Team Ergonomics)
+| Id | Item | Postman Baseline / Gap | Effort | Notes |
+|---|---|---|---|---|
+| `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
+| `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | Currently session-only and read/delete-only. |
+| `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | Visual rendering for HTML errors, images, and custom response views. |
+| `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | Currently global only in Settings > General. |
+| `BL-14` | Common script modules (`require`) | Built-in `uuid`, `lodash`, `moment`, `cheerio`, etc. | M | Currently `require` throws `"not supported by Ghostman yet"`. |
+| `BL-15` | WebSocket / SSE client | Real-time WS and Server-Sent Events request tabs | L | Split from gRPC to keep scope manageable. |
+| `BL-16` | Collection-level auth & scripts sync | Share collection auth/scripts with teammates (like folders) | M | Currently folder auth/scripts sync while collection-level ones stay local. |
+
+### P3 — Nice-to-Have / Strategic / Post-Launch
+| Id | Item | Source / Baseline | Effort | Notes |
+|---|---|---|---|---|
+| `BL-17` | Local mock server | Serve Saved Responses (Examples) on a local HTTP port | L | Builds on existing Saved Responses data model. |
+| `BL-18` | gRPC client | Protobuf reflection / `.proto` import and unary/streaming calls | L | Separate protocol engine from HTTP/WS. |
+| `BL-19` | API docs / Markdown viewer | Render collection, folder, and request Markdown descriptions | S–M | Improves team onboarding on shared collections. |
+| `BL-20` | "Sign out everywhere" (`RQ-2.2`) | Revoke all refresh tokens via Auth0 management API | M | Deferred post-launch (§5). |
+| `BL-21` | Desktop cosmetic polish | Title-bar icon, Settings Close button, "No response yet" placeholder, dark fold markers, collapsible sidebar | S | Recorded in `handover.md` §9. |
+| `BL-22` | Deferred sync enhancements (`R1`–`R6`) | E2EE secret sync, push notifications, field-level merge, viewer role / version history, SQLite store, per-device sign-out | L | Revisit after personal sync dogfood (`RQ-4.5`). |

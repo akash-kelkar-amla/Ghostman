@@ -24,14 +24,14 @@ public class CollectionsPostmanTests : IDisposable
     const string TwoRequests = """
     { "info": { "name": "Shop" }, "item": [
       { "name": "a", "request": { "method": "GET", "url": "http://x/a" } },
-      { "name": "b", "request": { "method": "POST", "url": "http://x/b", "body": { "mode": "file" } } } ] }
+      { "name": "b", "request": { "method": "POST", "url": "http://x/b", "body": { "mode": "unknown" } } } ] }
     """;
 
     [Fact]
     public void Import_adds_the_collection_selects_it_and_reports_counts_and_warnings()
     {
         var vm = Vm();
-        vm.AskImportPath = () => Write("shop.json", TwoRequests);
+        vm.AskImportPath = () => Task.FromResult<string?>(Write("shop.json", TwoRequests));
 
         vm.ImportCommand.Execute(null);
 
@@ -47,7 +47,7 @@ public class CollectionsPostmanTests : IDisposable
     public void Import_never_merges_into_or_hides_a_collection_with_the_same_name()
     {
         var vm = Vm("Shop", "Shop (2)");
-        vm.AskImportPath = () => Write("shop.json", TwoRequests);
+        vm.AskImportPath = () => Task.FromResult<string?>(Write("shop.json", TwoRequests));
 
         vm.ImportCommand.Execute(null);
 
@@ -59,7 +59,7 @@ public class CollectionsPostmanTests : IDisposable
     public void Import_cancel_changes_nothing()
     {
         var vm = Vm();
-        vm.AskImportPath = () => null;
+        vm.AskImportPath = () => Task.FromResult<string?>(null);
 
         vm.ImportCommand.Execute(null);
 
@@ -72,11 +72,11 @@ public class CollectionsPostmanTests : IDisposable
     {
         var vm = Vm();
 
-        vm.AskImportPath = () => Write("bad.json", "not json");
+        vm.AskImportPath = () => Task.FromResult<string?>(Write("bad.json", "not json"));
         vm.ImportCommand.Execute(null);
         Assert.StartsWith("Import failed:", vm.Notice);
 
-        vm.AskImportPath = () => Path.Combine(dir, "missing.json");
+        vm.AskImportPath = () => Task.FromResult<string?>(Path.Combine(dir, "missing.json"));
         vm.ImportCommand.Execute(null);
         Assert.StartsWith("Import failed:", vm.Notice);
 
@@ -92,7 +92,7 @@ public class CollectionsPostmanTests : IDisposable
         vm.OnSelectionChanged(col);
         var path = Path.Combine(dir, "out.json");
         string? suggested = null;
-        vm.AskExportPath = s => { suggested = s; return path; };
+        vm.AskExportPath = s => { suggested = s; return Task.FromResult<string?>(path); };
 
         vm.ExportCommand.Execute(null);
 
@@ -109,7 +109,7 @@ public class CollectionsPostmanTests : IDisposable
         vm.Items[1].Requests.Add(request);
         vm.OnSelectionChanged(request);
         var path = Path.Combine(dir, "out.json");
-        vm.AskExportPath = _ => path;
+        vm.AskExportPath = _ => Task.FromResult<string?>(path);
 
         vm.ExportCommand.Execute(null);
 
@@ -121,7 +121,7 @@ public class CollectionsPostmanTests : IDisposable
     {
         var vm = Vm("a");
         var asked = false;
-        vm.AskExportPath = _ => { asked = true; return null; };
+        vm.AskExportPath = _ => { asked = true; return Task.FromResult<string?>(null); };
 
         vm.ExportCommand.Execute(null);
 
@@ -135,11 +135,11 @@ public class CollectionsPostmanTests : IDisposable
         var vm = Vm("a");
         vm.OnSelectionChanged(vm.Items[0]);
 
-        vm.AskExportPath = _ => null;
+        vm.AskExportPath = _ => Task.FromResult<string?>(null);
         vm.ExportCommand.Execute(null);
         Assert.Equal("", vm.Notice);
 
-        vm.AskExportPath = _ => Path.Combine(dir, "no-such-dir", "f.json");
+        vm.AskExportPath = _ => Task.FromResult<string?>(Path.Combine(dir, "no-such-dir", "f.json"));
         vm.ExportCommand.Execute(null);
         Assert.StartsWith("Export failed:", vm.Notice);
     }
@@ -151,8 +151,8 @@ public class CollectionsPostmanTests : IDisposable
         vm.Items[0].Requests.Add(new RequestDef { Name = "r", Method = "PUT", Url = "http://x/{{id}}", Body = "{}" });
         vm.OnSelectionChanged(vm.Items[0]);
         var path = Path.Combine(dir, "rt.json");
-        vm.AskExportPath = _ => path;
-        vm.AskImportPath = () => path;
+        vm.AskExportPath = _ => Task.FromResult<string?>(path);
+        vm.AskImportPath = () => Task.FromResult<string?>(path);
 
         vm.ExportCommand.Execute(null);
         vm.ImportCommand.Execute(null);
@@ -173,7 +173,7 @@ public class CollectionsPostmanTests : IDisposable
         vm.AskExportPath = s =>
         {
             suggested = s;
-            return null;
+            return Task.FromResult<string?>(null);
         };
 
         vm.ExportCommand.Execute(colB);

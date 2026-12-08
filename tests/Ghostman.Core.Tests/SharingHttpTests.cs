@@ -303,6 +303,60 @@ public class SharingHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Server_rate_limiting_partitions_by_oid_user_not_shared_ip()
+    {
+        await using var limited = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await limited.StartAsync();
+
+        var httpA = new HttpClient { BaseAddress = new Uri(limited.Urls.First()) };
+        httpA.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var httpB = new HttpClient { BaseAddress = new Uri(limited.Urls.First()) };
+        httpB.DefaultRequestHeaders.Authorization = new("Bearer", "b|bob@x.com");
+
+        Assert.Equal(HttpStatusCode.OK, (await httpA.GetAsync("v1/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await httpA.GetAsync("v1/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await httpA.GetAsync("v1/collections")).StatusCode);
+
+        // A different user with SubjectClaim="oid" from the same IP has an independent bucket.
+        Assert.Equal(HttpStatusCode.OK, (await httpB.GetAsync("v1/collections")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Server_uses_forwarded_headers_for_rate_limit_fallback_ip()
+    {
+        await using var limited = ServerApp.Build(
+            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
+            new SharedStore(),
+            TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
+        await limited.StartAsync();
+
+        var baseUrl = new Uri(limited.Urls.First());
+        HttpRequestMessage MakeRequest(string forwardedFor)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, "v1/collections");
+            // Empty oid in TestAuth falls back to RemoteIpAddress in rate limiter, then 403 in Caller.
+            req.Headers.Authorization = new("Bearer", "|alice@x.com");
+            req.Headers.Add("X-Forwarded-For", forwardedFor);
+            req.Headers.Add("X-Forwarded-Proto", "https");
+            return req;
+        }
+
+        using var http = new HttpClient { BaseAddress = baseUrl };
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(MakeRequest("203.0.113.10"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(MakeRequest("203.0.113.10"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await http.SendAsync(MakeRequest("203.0.113.10"))).StatusCode);
+
+        // Different X-Forwarded-For IP gets its own bucket instead of sharing the proxy IP.
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(MakeRequest("203.0.113.11"))).StatusCode);
+    }
+
+    [Fact]
     public async Task Kill_switch_active_returns_503_on_sync_routes_with_headers_and_message()
     {
         var sync = new SyncState { KillSwitch = true };
@@ -464,11 +518,11 @@ public class SharingHttpTests : IAsyncLifetime
         await server.StartAsync();
 
         var aliceUser = new User(TestAuth.Issuer, "a", "alice@x.com");
-        var id = store.Create(aliceUser, "ResyncTest");
-        store.Push(aliceUser, id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "R1" })]);
-        store.Push(aliceUser, id, [new ItemChange("r-1", 1, null)]); // delete -> tombstone at rev 2
+        var id = await store.Create(aliceUser, "ResyncTest");
+        await store.Push(aliceUser, id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "R1" })]);
+        await store.Push(aliceUser, id, [new ItemChange("r-1", 1, null)]); // delete -> tombstone at rev 2
 
-        store.CompactTombstones(TimeSpan.Zero);
+        await store.CompactTombstones(TimeSpan.Zero);
 
         var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
         http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");

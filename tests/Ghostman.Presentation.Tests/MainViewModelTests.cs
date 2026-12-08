@@ -10,8 +10,9 @@ public class MainViewModelTests
 {
     class MemoryStore(AppData data) : IAppDataStore
     {
+        public int SaveCount { get; private set; }
         public AppData Load() => data;
-        public void Save(AppData d) { }
+        public void Save(AppData d) => SaveCount++;
     }
 
     class GatedHandler(Task gate) : HttpMessageHandler
@@ -95,7 +96,7 @@ public class MainViewModelTests
     static Func<int> Confirm(MainViewModel vm, Action<SaveRequestViewModel>? choose = null)
     {
         var shown = 0;
-        vm.AskSaveTarget = d => { shown++; choose?.Invoke(d); return true; };
+        vm.AskSaveTarget = d => { shown++; choose?.Invoke(d); return Task.FromResult(true); };
         return () => shown;
     }
 
@@ -161,7 +162,7 @@ public class MainViewModelTests
     {
         var data = WithCollections("one");
         var vm = Vm(data);
-        vm.AskSaveTarget = _ => false;
+        vm.AskSaveTarget = _ => Task.FromResult(false);
 
         vm.SaveCommand.Execute(null);
 
@@ -201,7 +202,7 @@ public class MainViewModelTests
         vm.Collections.OnSelectionChanged(data.Collections[1]);
         vm.Editor.Url = "http://x/1";
         SaveRequestViewModel? seen = null;
-        vm.AskSaveTarget = d => { seen = d; return false; };
+        vm.AskSaveTarget = d => { seen = d; return Task.FromResult(false); };
 
         vm.SaveCommand.Execute(null);
 
@@ -333,7 +334,7 @@ public class MainViewModelTests
     {
         var data = WithCollections("one");
         var vm = Vm(data);
-        vm.AskSaveTarget = _ => false;
+        vm.AskSaveTarget = _ => Task.FromResult(false);
         SendOne(vm);
 
         vm.SaveResponseCommand.Execute(null);
@@ -408,7 +409,7 @@ public class MainViewModelTests
         var (vm, data) = Stored(out _);
         SendOne(vm);
         vm.SaveResponseCommand.Execute(null);
-        vm.AskRename = current => "  happy path ";
+        vm.AskRename = current => Task.FromResult<string?>("  happy path ");
 
         vm.RenameResponseCommand.Execute(null);
 
@@ -426,7 +427,7 @@ public class MainViewModelTests
 
         foreach (var answer in new string?[] { null, "   ", original })
         {
-            vm.AskRename = _ => answer;
+            vm.AskRename = _ => Task.FromResult(answer);
             vm.RenameResponseCommand.Execute(null);
             Assert.Equal(original, data.Collections[0].Requests[0].SavedResponses.Single().Name);
         }
@@ -437,7 +438,7 @@ public class MainViewModelTests
     {
         var vm = Vm();
         var asked = false;
-        vm.AskRename = _ => { asked = true; return "x"; };
+        vm.AskRename = _ => { asked = true; return Task.FromResult<string?>("x"); };
 
         vm.RenameResponseCommand.Execute(null);
         vm.DeleteResponseCommand.Execute(null);
@@ -473,7 +474,7 @@ public class MainViewModelTests
         SendOne(vm);
         var path = Path.Combine(Path.GetTempPath(), $"gm-export-{Guid.NewGuid()}.txt");
         string? suggested = null;
-        vm.AskExportPath = s => { suggested = s; return path; };
+        vm.AskExportPath = s => { suggested = s; return Task.FromResult<string?>(path); };
 
         vm.ExportResponseCommand.Execute(null);
 
@@ -492,11 +493,11 @@ public class MainViewModelTests
         var vm = Vm();
         SendOne(vm);
 
-        vm.AskExportPath = _ => null;
+        vm.AskExportPath = _ => Task.FromResult<string?>(null);
         vm.ExportResponseCommand.Execute(null);
         Assert.Equal("", vm.Response.Notice);
 
-        vm.AskExportPath = _ => Path.Combine(Path.GetTempPath(), "no-such-dir-" + Guid.NewGuid(), "f.txt");
+        vm.AskExportPath = _ => Task.FromResult<string?>(Path.Combine(Path.GetTempPath(), "no-such-dir-" + Guid.NewGuid(), "f.txt"));
         vm.ExportResponseCommand.Execute(null);
         Assert.StartsWith("Export failed", vm.Response.Notice);
     }
@@ -506,7 +507,7 @@ public class MainViewModelTests
     {
         var vm = Vm();
         var asked = false;
-        vm.AskExportPath = _ => { asked = true; return null; };
+        vm.AskExportPath = _ => { asked = true; return Task.FromResult<string?>(null); };
 
         vm.ExportResponseCommand.Execute(null);
 
@@ -522,7 +523,7 @@ public class MainViewModelTests
         var data = new AppData { Collections = { new Collection { Name = "c", Requests = { saved } } } };
         var vm = Vm(data);
         vm.Collections.OnSelectionChanged(saved);
-        vm.Collections.AskRename = _ => "new";
+        vm.Collections.AskRename = _ => Task.FromResult<string?>("new");
 
         vm.Collections.RenameCommand.Execute(null);
         vm.SaveCommand.Execute(null);
@@ -539,7 +540,7 @@ public class MainViewModelTests
         var vm = Vm(data);
         vm.Collections.OnSelectionChanged(saved);
         vm.Editor.Name = "my edit";
-        vm.Collections.AskRename = _ => "new";
+        vm.Collections.AskRename = _ => Task.FromResult<string?>("new");
 
         vm.Collections.RenameCommand.Execute(null);
 
@@ -580,7 +581,7 @@ public class MainViewModelTests
         var vm = Vm();
         ShowJson(vm);
         var path = Path.Combine(Path.GetTempPath(), $"gm-view-{Guid.NewGuid()}.json");
-        vm.AskExportPath = _ => path;
+        vm.AskExportPath = _ => Task.FromResult<string?>(path);
         try
         {
             vm.ExportResponseCommand.Execute(null);
@@ -764,5 +765,95 @@ public class MainViewModelTests
         Assert.True(promptedSize >= 2.0);
         Assert.Single(data.Collections[0].Requests.Single().SavedResponses);
         Assert.StartsWith("Saved as", vm.Response.Notice);
+    }
+
+    [Fact]
+    public void Save_OnEnvironmentsTab_PersistsWithoutSaveRequestPopup()
+    {
+        var data = new AppData();
+        var store = new MemoryStore(data);
+        var vm = new MainViewModel(store, new RequestExecutor(new HttpClient(new GatedHandler(Task.CompletedTask))));
+        var prompted = false;
+        vm.AskSaveTarget = _ => { prompted = true; return Task.FromResult(true); };
+
+        vm.Tabs.OpenEnvironments();
+        var env = new EnvironmentSet { Name = "Prod" };
+        env.Vars.Add(new Variable { Key = "BASE_URL", Value = "https://api.example.com" });
+        vm.Environments.Items.Add(env);
+        vm.Environments.Selected = env;
+        var savesBefore = store.SaveCount;
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.False(prompted);
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(env.Id, data.ActiveEnvId);
+    }
+
+    [Fact]
+    public void Save_OnSettingsTab_PersistsWithoutSaveRequestPopup()
+    {
+        var data = new AppData();
+        var store = new MemoryStore(data);
+        var vm = new MainViewModel(store, new RequestExecutor(new HttpClient(new GatedHandler(Task.CompletedTask))));
+        var prompted = false;
+        vm.AskSaveTarget = _ => { prompted = true; return Task.FromResult(true); };
+
+        vm.Tabs.OpenSettings();
+        vm.Settings.TimeoutSeconds = 45;
+        var savesBefore = store.SaveCount;
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.False(prompted);
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(45, data.Settings.TimeoutSeconds);
+    }
+
+    [Fact]
+    public void SaveAs_OnNonRequestTabs_DoesNotOpenSaveRequestPopup()
+    {
+        var vm = Vm();
+        var prompted = false;
+        vm.AskSaveTarget = _ => { prompted = true; return Task.FromResult(true); };
+
+        vm.Tabs.OpenEnvironments();
+        vm.SaveAsCommand.Execute(null);
+        Assert.False(prompted);
+
+        vm.Tabs.OpenSettings();
+        vm.SaveAsCommand.Execute(null);
+        Assert.False(prompted);
+    }
+
+    [Fact]
+    public void Closing_a_tab_unsubscribes_MainViewModel_from_its_PropertyChanged()
+    {
+        var data = WithCollections("api", "other-col");
+        var stored = new RequestDef { Name = "users", Url = "https://example.test/users" };
+        var other = new RequestDef { Name = "other", Url = "https://example.test/other" };
+        data.Collections[0].Requests.Add(stored);
+        data.Collections[1].Requests.Add(other);
+        var vm = Vm(data);
+
+        var tab = vm.Tabs.Open(stored, stored);
+        var authSummaryNotifications = 0;
+        tab.Editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RequestEditorViewModel.ParentAuthSummary))
+                authSummaryNotifications++;
+        };
+
+        // While wired and selected, changing Origin triggers Editor.Origin (1) + FollowSelectedTab (1) = 2.
+        tab.Origin = other;
+        Assert.Equal(2, authSummaryNotifications);
+
+        tab.CloseCommand.Execute(null);
+        Assert.DoesNotContain(tab, vm.Tabs.Items);
+
+        // After closing, MainViewModel's PropertyChanged handler is detached, so only Editor.Origin (1) fires.
+        authSummaryNotifications = 0;
+        tab.Origin = stored;
+        Assert.Equal(1, authSummaryNotifications);
     }
 }

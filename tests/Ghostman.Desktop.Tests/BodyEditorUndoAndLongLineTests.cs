@@ -12,7 +12,7 @@ public class BodyEditorUndoAndLongLineTests
 {
     const string Minified = "{\"name\":\"x\",\"n\":1.50,\"id\":{{id}},\"t\":[1,2]}";
 
-    static CodeEditor ShownBodyBox(out Window window, out Ghostman.ViewModels.MainViewModel vm)
+    static CodeEditor ShownBodyBox(out MainWindow window, out Ghostman.ViewModels.MainViewModel vm)
     {
         window = TestShell.NewWindow(out vm);
         window.Show();

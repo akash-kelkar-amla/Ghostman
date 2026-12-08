@@ -11,7 +11,7 @@ public partial class ShareDialog : Window
 {
     public ShareDialog() : this(null!) { } // for the XAML loader and previewer
 
-    public ShareDialog(SharingViewModel vm)
+    public ShareDialog(SharingMembershipViewModel vm)
     {
         DataContext = vm;
         InitializeComponent();

@@ -38,7 +38,7 @@ if (args.Length >= 1 && string.Equals(args[0], "backup", StringComparison.Ordina
     }
     var file = args[1];
     Console.WriteLine($"Backing up store to {file}...");
-    store.Backup(file);
+    await store.Backup(file);
     Console.WriteLine("Backup completed successfully.");
     return 0;
 }
@@ -52,7 +52,7 @@ if (args.Length >= 1 && string.Equals(args[0], "restore", StringComparison.Ordin
     }
     var file = args[1];
     Console.WriteLine($"Restoring store from {file}...");
-    store.Restore(file);
+    await store.Restore(file);
     Console.WriteLine("Restore completed successfully.");
     return 0;
 }
@@ -73,7 +73,7 @@ if (args.Length >= 1 && string.Equals(args[0], "import", StringComparison.Ordina
     try
     {
         var data = new SharedStore(args[1], caps, legacyIssuer: legacyIssuer).Snapshot();
-        pgStore.Import(data);
+        await pgStore.Import(data);
         Console.WriteLine($"Imported {data.Users.Count} users, {data.Scopes.Count} collections and " +
                           $"{data.Scopes.Sum(s => s.Items.Count)} items from {args[1]}.");
         return 0;
@@ -102,7 +102,7 @@ if (args.Length >= 1 && string.Equals(args[0], "compact-tombstones", StringCompa
     }
 
     Console.WriteLine($"Compacting tombstones older than {days} days...");
-    var pruned = store.CompactTombstones(TimeSpan.FromDays(days));
+    var pruned = await store.CompactTombstones(TimeSpan.FromDays(days));
     Console.WriteLine($"Compacted {pruned} tombstones successfully.");
     return 0;
 }

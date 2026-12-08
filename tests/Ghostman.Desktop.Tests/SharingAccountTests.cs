@@ -96,7 +96,7 @@ public class SharingAccountTests
         Assert.True(signIn.IsVisible);
         Assert.Equal("Sign in to sync shared collections.", vm.Sharing.Status);
 
-        await vm.Sharing.SignInCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.SignInCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
 
         Assert.False(signIn.IsVisible);
@@ -127,14 +127,14 @@ public class SharingAccountTests
         Assert.Equal("Shop", dialog.FindControl<TextBlock>("ShareTitle")!.Text);
         Assert.True(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
 
-        await vm.Sharing.ShareCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.ShareCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(["Shop"], server.Created);
         Assert.True(dialog.FindControl<StackPanel>("SharedPanel")!.IsVisible);
         Assert.False(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
 
         dialog.FindControl<TextBox>("InviteBox")!.Text = "bob@x.com";
-        await vm.Sharing.InviteCommand.ExecuteAsync(null);
+        await vm.Sharing.Membership.InviteCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(["me@x.com", "bob@x.com"], dialog.FindControl<ListBox>("MemberList")!.Items.Cast<Member>().Select(m => m.Email));
 
@@ -180,7 +180,7 @@ public class SharingAccountTests
         Assert.Equal("me@x.com", header.Children.OfType<TextBlock>().First(t => t.Name == "AccountName").Text);
         Assert.Equal(vm.Sharing.Status, header.Children.OfType<TextBlock>().First(t => t.Name == "SharingStatus").Text);
         var items = menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).ToArray();
-        Assert.Equal(["Switch to", "Add account...", "Sign out..."], items.Select(i => (string)i.Header!));
+        Assert.Equal(["Switch to", "Add account...", "Sign out...", "Terms of Service", "Privacy Policy"], items.Select(i => (string)i.Header!));
         Assert.Equal(["Local only"], items[0].Items.OfType<MenuItem>().Select(i => (string)i.Header!));
 
         var signingOut = account.SignOutCommand.ExecuteAsync(null);
@@ -241,14 +241,14 @@ public class SharingAccountTests
         var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));
         var env = new EnvironmentSet { Name = "Staging" };
         vm.Environments.Items.Add(env);
-        vm.Sharing.RecoverableVersions.Add(new RecoverableVersion("Staging", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null));
+        vm.Sharing.ConflictResolution.RecoverableVersions.Add(new RecoverableVersion("Staging", "Accepted remote; local version preserved as backup", DateTime.UtcNow, env, null));
         Dispatcher.UIThread.RunJobs();
 
         var row = window.FindControl<ItemsControl>("RecoverableList")!.ContainerFromIndex(0)!;
         Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Accepted remote; local version preserved as backup");
         Click(Named<Button>(row, "RestoreVersionButton"));
 
-        Assert.Empty(vm.Sharing.RecoverableVersions);
+        Assert.Empty(vm.Sharing.ConflictResolution.RecoverableVersions);
         Assert.Contains(vm.Environments.Items, e => e.Name == "Staging (Restored)");
         window.Close();
     }

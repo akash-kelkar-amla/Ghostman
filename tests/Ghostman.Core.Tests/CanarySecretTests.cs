@@ -164,7 +164,7 @@ public class CanarySecretTests : IDisposable
         {
             var store = new PgSharedStore(connection);
             var alice = new User(TestAuth.Issuer, "oid-alice-canary", "alice@pg-canary.test");
-            var scope = store.EnsurePersonalScope(alice);
+            var scope = await store.EnsurePersonalScope(alice);
 
             // 1. Create and snapshot collection
             var col = new Collection
@@ -198,7 +198,7 @@ public class CanarySecretTests : IDisposable
             }).ToList());
 
             // Push to personal workspace scope
-            var pushRes = store.Push(alice, scope.Id, [
+            var pushRes = await store.Push(alice, scope.Id, [
                 new ItemChange(col.Id, 0, null, null, colSnap),
                 new ItemChange(env.Id, 0, null, null, null, envSnap),
                 new ItemChange("globals", 0, null, null, null, null, globSnap)
@@ -256,7 +256,7 @@ public class CanarySecretTests : IDisposable
             }
 
             // Check account export from PgSharedStore
-            var exportJson = System.Text.Json.JsonSerializer.Serialize(store.ExportAccount(alice));
+            var exportJson = System.Text.Json.JsonSerializer.Serialize(await store.ExportAccount(alice));
             foreach (var canary in AllCanaries)
             {
                 Assert.DoesNotContain(canary, exportJson);

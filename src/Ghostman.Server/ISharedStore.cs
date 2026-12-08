@@ -17,37 +17,37 @@ namespace Ghostman.Server;
 public interface ISharedStore
 {
     /// <summary>Creates a collection owned by the caller and returns its id.</summary>
-    string Create(User user, string name);
+    Task<string> Create(User user, string name, CancellationToken ct = default);
 
     /// <summary>The collections the caller is a member of, with their role in each.</summary>
-    IReadOnlyList<SharedCollectionInfo> List(User user);
+    Task<IReadOnlyList<SharedCollectionInfo>> List(User user, CancellationToken ct = default);
 
     /// <summary>Owner only: opens a seat for <paramref name="email"/>; inviting a present address again does nothing.</summary>
-    void Invite(User user, string id, string email);
+    Task Invite(User user, string id, string email, CancellationToken ct = default);
 
     /// <summary>Everyone with a seat; an invite not accepted yet has role "invited".</summary>
-    IReadOnlyList<Member> Members(User user, string id);
+    Task<IReadOnlyList<Member>> Members(User user, string id, CancellationToken ct = default);
 
     /// <summary>Open invites to the caller's address, if it is verified, in collections the caller is not a member of yet.</summary>
-    IReadOnlyList<Invitation> Invitations(User user);
+    Task<IReadOnlyList<Invitation>> Invitations(User user, CancellationToken ct = default);
 
     /// <summary>Binds the open invite to the caller; "No such invite." (404) when there is none for their verified address. Accepting as a member does nothing.</summary>
-    void Accept(User user, string id);
+    Task Accept(User user, string id, CancellationToken ct = default);
 
     /// <summary>Removes the open invite to the caller's verified address; "No such invite." (404) when there is none.</summary>
-    void Decline(User user, string id);
+    Task Decline(User user, string id, CancellationToken ct = default);
 
     /// <summary>
     /// Owner only: removes the seat invited as <paramref name="email"/>. Null removes the caller's own seat (leave), whatever
     /// address it was invited as. The owner's seat cannot be removed.
     /// </summary>
-    void RemoveMember(User user, string id, string? email);
+    Task RemoveMember(User user, string id, string? email, CancellationToken ct = default);
 
     /// <summary>Owner only: deletes the collection for everyone.</summary>
-    void Delete(User user, string id);
+    Task Delete(User user, string id, CancellationToken ct = default);
 
     /// <summary>The collection's revision and every item (tombstones included) changed after <paramref name="since"/>.</summary>
-    ChangeSet Pull(User user, string id, long since);
+    Task<ChangeSet> Pull(User user, string id, long since, CancellationToken ct = default);
 
     /// <summary>
     /// Applies each change whose base revision is still the server's for that item, each with the next revision and the
@@ -60,31 +60,31 @@ public interface ISharedStore
     /// With a <paramref name="key"/> (ADR 0049) the answer is kept as a receipt: the same key again changes nothing and returns that
     /// answer. Only a push that changed something leaves a receipt; one that did not can simply be evaluated again.
     /// </remarks>
-    PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null);
+    Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default);
 
     /// <summary>The answer to the caller's collection's push with this key; null when there is none (never applied, or long forgotten).</summary>
-    PushResult? Receipt(User user, string id, string key);
+    Task<PushResult?> Receipt(User user, string id, string key, CancellationToken ct = default);
 
     /// <summary>Checks whether the store is healthy (e.g. database connection alive).</summary>
-    bool CheckHealth() => true;
+    Task<bool> CheckHealth(CancellationToken ct = default) => Task.FromResult(true);
 
     /// <summary>Backs up the store to a JSON file.</summary>
-    void Backup(string filePath);
+    Task Backup(string filePath, CancellationToken ct = default);
 
     /// <summary>Restores the store from a JSON file.</summary>
-    void Restore(string filePath);
+    Task Restore(string filePath, CancellationToken ct = default);
 
     /// <summary>Exports all collections owned by the caller, including folders and requests.</summary>
-    AccountExport ExportAccount(User user);
+    Task<AccountExport> ExportAccount(User user, CancellationToken ct = default);
 
     /// <summary>Hard deletes the caller's account, transferring owned collections or deleting them if orphaned.</summary>
-    void DeleteAccount(User user);
+    Task DeleteAccount(User user, CancellationToken ct = default);
 
     /// <summary>Deletes tombstones older than <paramref name="retention"/> and advances the compacted revision watermark.</summary>
-    int CompactTombstones(TimeSpan retention);
+    Task<int> CompactTombstones(TimeSpan retention, CancellationToken ct = default);
 
     /// <summary>Retrieves the user's personal scope (kind = 'personal'), or creates it on first sign-in with user as owner (ADR 0054).</summary>
-    ScopeInfo EnsurePersonalScope(User user);
+    Task<ScopeInfo> EnsurePersonalScope(User user, CancellationToken ct = default);
 }
 
 /// <summary>

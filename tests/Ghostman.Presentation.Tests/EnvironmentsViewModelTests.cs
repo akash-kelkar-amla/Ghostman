@@ -42,7 +42,7 @@ public class EnvironmentsViewModelTests
         var vm = Vm();
         var editRequested = false;
         vm.EditRequested += () => editRequested = true;
-        vm.AskEnvironmentName = () => " staging ";
+        vm.AskEnvironmentName = () => Task.FromResult<string?>(" staging ");
 
         vm.NewEnvironmentCommand.Execute(null);
 
@@ -56,7 +56,7 @@ public class EnvironmentsViewModelTests
     public void New_environment_deduplicates_name_if_already_taken()
     {
         var vm = Vm();
-        vm.AskEnvironmentName = () => "local";
+        vm.AskEnvironmentName = () => Task.FromResult<string?>("local");
 
         vm.NewEnvironmentCommand.Execute(null);
 
@@ -69,7 +69,7 @@ public class EnvironmentsViewModelTests
         var vm = Vm();
         var editRequested = false;
         vm.EditRequested += () => editRequested = true;
-        vm.AskEnvironmentName = () => "   ";
+        vm.AskEnvironmentName = () => Task.FromResult<string?>("   ");
 
         vm.NewEnvironmentCommand.Execute(null);
 
@@ -85,7 +85,7 @@ public class EnvironmentsViewModelTests
         vm.Items.Add(env2);
         vm.Editing = env2;
 
-        vm.AskRename = current => "local";
+        vm.AskRename = current => Task.FromResult<string?>("local");
         vm.RenameCommand.Execute(null);
 
         Assert.Equal("local (2)", env2.Name);
@@ -98,7 +98,7 @@ public class EnvironmentsViewModelTests
         var target = vm.Items[0];
         vm.Editing = null;
 
-        vm.AskRename = current => "dev";
+        vm.AskRename = current => Task.FromResult<string?>("dev");
         vm.RenameCommand.Execute(target);
 
         Assert.Equal("dev", target.Name);
@@ -111,7 +111,7 @@ public class EnvironmentsViewModelTests
         var env = vm.Items[0];
         vm.Editing = env;
 
-        vm.AskRename = current => null;
+        vm.AskRename = current => Task.FromResult<string?>(null);
         vm.RenameCommand.Execute(null);
 
         Assert.Equal("local", env.Name);
@@ -142,7 +142,7 @@ public class EnvironmentsViewModelTests
         var env = vm.Items[0];
         vm.Editing = env;
         EnvironmentSet? prompted = null;
-        vm.ConfirmDelete = e => { prompted = e; return false; };
+        vm.ConfirmDelete = e => { prompted = e; return Task.FromResult(false); };
 
         vm.DeleteCommand.Execute(null);
 
@@ -157,7 +157,7 @@ public class EnvironmentsViewModelTests
         var vm = Vm();
         var env = vm.Items[0];
         vm.Editing = env;
-        vm.ConfirmDelete = _ => true;
+        vm.ConfirmDelete = _ => Task.FromResult(true);
 
         vm.DeleteCommand.Execute(null);
 
@@ -171,7 +171,7 @@ public class EnvironmentsViewModelTests
         var vm = Vm();
         var env2 = new EnvironmentSet { Name = "staging" };
         vm.Items.Add(env2);
-        vm.ConfirmDelete = _ => false;
+        vm.ConfirmDelete = _ => Task.FromResult(false);
 
         vm.DeleteCommand.Execute(env2);
 
@@ -185,7 +185,7 @@ public class EnvironmentsViewModelTests
         var vm = Vm();
         var env2 = new EnvironmentSet { Name = "staging" };
         vm.Items.Add(env2);
-        vm.ConfirmDelete = _ => true;
+        vm.ConfirmDelete = _ => Task.FromResult(true);
 
         vm.DeleteCommand.Execute(env2);
 
@@ -205,7 +205,7 @@ public class EnvironmentsViewModelTests
         vm.AskExportPath = suggested =>
         {
             exportedFile = suggested;
-            return null; // cancel write, but path was suggested for target
+            return Task.FromResult<string?>(null); // cancel write, but path was suggested for target
         };
 
         vm.ExportCommand.Execute(env2);
@@ -269,5 +269,24 @@ public class EnvironmentsViewModelTests
 
         Assert.Null(vm.Editing);
         Assert.True(editRequested);
+    }
+
+    [Fact]
+    public void Picker_tooltip_shows_selected_name_then_help_text_and_tracks_changes()
+    {
+        var vm = Vm();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Equal("local\nActive environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
+
+        vm.Selected!.Name = "production";
+        Assert.Equal("production\nActive environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
+        Assert.Contains(nameof(EnvironmentsViewModel.PickerToolTip), changed);
+
+        changed.Clear();
+        vm.Selected = null;
+        Assert.Equal("Active environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
+        Assert.Contains(nameof(EnvironmentsViewModel.PickerToolTip), changed);
     }
 }

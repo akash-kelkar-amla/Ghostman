@@ -108,4 +108,42 @@ public class OsKeyStoreTests
         else if (OperatingSystem.IsMacOS()) Assert.IsType<MacKeychainKeyStore>(keys);
         else if (OperatingSystem.IsLinux()) Assert.IsType<SecretToolKeyStore>(keys);
     }
+
+    [Fact]
+    public void RunProcess_drains_output_and_handles_timeouts_cleanly()
+    {
+        var okStart = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        okStart.ArgumentList.Add("--version");
+        var (okExit, okOut, _) = SecretToolKeyStore.RunProcess(okStart, null);
+        Assert.Equal(0, okExit);
+        Assert.False(string.IsNullOrWhiteSpace(okOut));
+
+        var slowStart = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd" : "sh")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        if (OperatingSystem.IsWindows())
+        {
+            slowStart.ArgumentList.Add("/c");
+            slowStart.ArgumentList.Add("ping -n 6 127.0.0.1 >nul");
+        }
+        else
+        {
+            slowStart.ArgumentList.Add("-c");
+            slowStart.ArgumentList.Add("sleep 5");
+        }
+
+        var (slowExit, _, slowErr) = SecretToolKeyStore.RunProcess(slowStart, null, timeoutMs: 100, streamDrainMs: 500);
+        Assert.Equal(-1, slowExit);
+        Assert.Equal("timed out", slowErr);
+    }
 }

@@ -73,8 +73,7 @@ public static class CurlImporter
                     break;
                 case "--json": data.Add(Next()); json = true; break;
                 case "--oauth2-bearer": r.Auth.Type = AuthType.Bearer; r.Auth.Token = Next(); break;
-                // ponytail: the file is not attached (no binary body type); the method and URL are right, the user picks the body.
-                case "-T" or "--upload-file": Next(); upload = true; break;
+                case "-T" or "--upload-file": r.BodyType = BodyType.Binary; r.BinaryFilePath = Next(); upload = true; break;
                 case "-I" or "--head": head = true; break;
                 case "-G" or "--get": get = true; break;
                 case "--url": url = Next(); break;

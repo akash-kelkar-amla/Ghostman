@@ -115,4 +115,100 @@ public class RequestExecutorTests
         Assert.DoesNotContain("User-Agent", curl);
         Assert.DoesNotContain("Accept", curl);
     }
+
+    sealed class TrackingHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        public bool Disposed { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            send(request, ct);
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    sealed class PooledTestExecutor(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? send = null) : RequestExecutor
+    {
+        public List<TrackingHandler> CreatedHandlers { get; } = [];
+
+        protected override HttpMessageHandler CreateHandler(RequestSettings s, ICredentials? credentials)
+        {
+            var handler = new TrackingHandler(send ?? ((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))));
+            CreatedHandlers.Add(handler);
+            return handler;
+        }
+    }
+
+    static RequestDef NtlmRequest(string user, string pass, string domain = "CORP") => new()
+    {
+        Url = "http://x.test",
+        Auth = new() { Type = AuthType.Ntlm, User = user, Pass = pass, NtlmDomain = domain },
+    };
+
+    [Fact]
+    public async Task Ntlm_handlers_are_pooled_by_settings_user_and_domain_and_disposed_on_rotation_eviction_and_dispose()
+    {
+        using var ex = new PooledTestExecutor();
+        var s1 = new RequestSettings { FollowRedirects = true, VerifyTls = true };
+        var s2 = new RequestSettings { FollowRedirects = false, VerifyTls = true };
+
+        await ex.ExecuteAsync(NtlmRequest("alice", "pw1"), null, s1);
+        await ex.ExecuteAsync(NtlmRequest("alice", "pw1"), null, s1);
+        Assert.Single(ex.CreatedHandlers);
+
+        await ex.ExecuteAsync(NtlmRequest("alice", "pw1"), null, s2);
+        await ex.ExecuteAsync(NtlmRequest("bob", "pw1"), null, s1);
+        await ex.ExecuteAsync(NtlmRequest("alice", "pw1", "OTHER"), null, s1);
+        Assert.Equal(4, ex.CreatedHandlers.Count);
+
+        // Password rotation retires and disposes the old handler.
+        await ex.ExecuteAsync(NtlmRequest("alice", "pw2"), null, s1);
+        Assert.Equal(5, ex.CreatedHandlers.Count);
+        Assert.True(ex.CreatedHandlers[0].Disposed);
+        Assert.False(ex.CreatedHandlers[4].Disposed);
+
+        // Exceeding MaxNtlmClients (32) evicts and disposes the least-recently-used handler.
+        for (var i = 0; i < 35; i++)
+            await ex.ExecuteAsync(NtlmRequest($"user-{i}", "pw"), null, s1);
+        Assert.True(ex.CreatedHandlers[1].Disposed);
+
+        ex.Dispose();
+        Assert.All(ex.CreatedHandlers, h => Assert.True(h.Disposed));
+    }
+
+    [Fact]
+    public async Task Retired_ntlm_handler_is_not_disposed_until_in_flight_request_completes()
+    {
+        var firstStarted = new TaskCompletionSource();
+        var releaseFirst = new TaskCompletionSource();
+        var call = 0;
+        using var ex = new PooledTestExecutor(async (_, ct) =>
+        {
+            if (Interlocked.Increment(ref call) == 1)
+            {
+                firstStarted.SetResult();
+                await releaseFirst.Task.WaitAsync(ct);
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var inFlight = ex.ExecuteAsync(NtlmRequest("alice", "pw1"), null);
+        await firstStarted.Task;
+
+        // Rotating the password while the first request is in flight must not dispose the first handler mid-flight.
+        var rotated = await ex.ExecuteAsync(NtlmRequest("alice", "pw2"), null);
+        Assert.Null(rotated.Error);
+        Assert.Equal(2, ex.CreatedHandlers.Count);
+        Assert.False(ex.CreatedHandlers[0].Disposed);
+
+        // Once the in-flight request finishes, its retired handler is disposed immediately.
+        releaseFirst.SetResult();
+        var firstResult = await inFlight;
+        Assert.Null(firstResult.Error);
+        Assert.True(ex.CreatedHandlers[0].Disposed);
+        Assert.False(ex.CreatedHandlers[1].Disposed);
+    }
 }

@@ -6,27 +6,55 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, ParentSettings }
+public enum TabKind { Request, Environments, Settings, ParentSettings, Runner }
+
+/// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
+public sealed record TabHost(
+    Func<IReadOnlyList<string>?> AskFilePaths,
+    Func<Task<string?>> AskBinaryFilePathAsync,
+    Func<RequestTabViewModel, string, bool> IsKnownVariable,
+    Func<int> BeautifyIndent,
+    Func<RequestTabViewModel, Collection?> GetCollection,
+    Action<string> CopyToClipboard,
+    Action<RequestTabViewModel>? OnOriginChanged = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
 {
     const int MaxTitleLength = 28;
 
+    readonly TabHost? host;
+    bool unhooked;
     RequestDef? origin;
     string baseline = "";
     int seenPulls; // origin.PullCount when this tab last took the stored request as its starting point
     bool staleBefore; // already stale in the last session (PullCount is not saved, so it cannot tell)
 
-    public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Action<RequestTabViewModel> close,
-        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null)
+    public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Func<RequestTabViewModel, Task> close,
+        RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
+        CollectionRunnerViewModel? runner = null, TabHost? host = null)
     {
+        this.host = host;
         Kind = kind;
         ParentSettings = parentSettings;
+        Runner = runner;
         if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
         Editor = new();
+        if (host != null)
+        {
+            Editor.AskFilePaths = host.AskFilePaths;
+            Editor.AskBinaryFilePathAsync = host.AskBinaryFilePathAsync;
+            Editor.IsKnownVariable = name => host.IsKnownVariable(this, name);
+            Editor.BeautifyIndent = host.BeautifyIndent;
+            Editor.GetCollection = () => host.GetCollection(this);
+        }
         if (request != null) Editor.Load(request);
         Response = new();
+        if (host != null)
+        {
+            Response.IndentSize = host.BeautifyIndent;
+            Response.CopyToClipboard = host.CopyToClipboard;
+        }
         SendCommand = new(async () =>
         {
             using var cts = new CancellationTokenSource();
@@ -39,6 +67,8 @@ public partial class RequestTabViewModel : ObservableObject
         CloseCommand = new(() => close(this));
         Editor.PropertyChanged += (_, e) =>
         {
+            if (this.origin != null && e.PropertyName is nameof(RequestEditorViewModel.Request) or "" or null)
+                Editor.Request.FolderId = this.origin.FolderId;
             RaiseTitle();
             OnPropertyChanged(nameof(IsDirty));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) OnPropertyChanged(nameof(Name));
@@ -49,14 +79,16 @@ public partial class RequestTabViewModel : ObservableObject
 
     public TabKind Kind { get; }
     public ParentSettingsViewModel? ParentSettings { get; }
+    public CollectionRunnerViewModel? Runner { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
     public bool IsParentSettings => Kind == TabKind.ParentSettings;
+    public bool IsRunner => Kind == TabKind.Runner;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
-    public RelayCommand CloseCommand { get; }
+    public AsyncRelayCommand CloseCommand { get; }
     /// <summary>Stops this tab's request in flight; other tabs keep sending.</summary>
     public RelayCommand CancelCommand { get; }
 
@@ -84,6 +116,8 @@ public partial class RequestTabViewModel : ObservableObject
             OnPropertyChanged(nameof(ChangedBy));
             OnPropertyChanged(nameof(SavedResponses));
             OnPropertyChanged(nameof(IsDirty));
+            Editor.RefreshVariables();
+            if (!unhooked) host?.OnOriginChanged?.Invoke(this);
         }
     }
 
@@ -105,6 +139,7 @@ public partial class RequestTabViewModel : ObservableObject
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
     public void Unhook()
     {
+        unhooked = true;
         if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
         if (example != null) example.PropertyChanged -= OnExampleRenamed;
         if (ParentSettings != null)
@@ -112,6 +147,7 @@ public partial class RequestTabViewModel : ObservableObject
             ParentSettings.PropertyChanged -= OnParentSettingsPropertyChanged;
             ParentSettings.Unhook();
         }
+        Runner?.Unhook();
     }
 
     /// <summary>
@@ -192,6 +228,7 @@ public partial class RequestTabViewModel : ObservableObject
         TabKind.Environments => "Environments",
         TabKind.Settings => "Settings",
         TabKind.ParentSettings => ParentSettings?.Name ?? "Folder",
+        TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 

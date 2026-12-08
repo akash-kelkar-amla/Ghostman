@@ -21,33 +21,40 @@ public partial class MainViewModel : ObservableObject
     readonly RequestExecutor executor;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null)
     {
         Account = account;
         this.store = store;
         this.executor = executor;
         data = store.Load();
 
-        Tabs = new(SendAsync);
         Collections = new(data.Collections);
         History = new(data.History);
         Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
+        Tabs = new(SendAsync, new TabHost(
+            () => AskFilePaths?.Invoke(),
+            () => AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null),
+            (tab, name) => VariableScope.IsKnown(ScopeOf(tab), name),
+            () => Settings.BeautifyIndent,
+            CollectionOf,
+            text => SetClipboardText?.Invoke(text),
+            tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); }));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
-            Sharing.SignedIn = account.SignedIn;
+            Sharing.Membership.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
         }
         Cookies = new(executor.Cookies);
         Updates = new(data.Settings, updateChecker);
         Gemini = new(data.Settings, () => Tabs.Selected, geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
         CodeCommand = new(() =>
         {
             var tab = Tabs.Selected;
-            if (tab.Origin != null) tab.Editor.Request.FolderId = tab.Origin.FolderId;
             CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab)));
         });
         RestoreUi();
@@ -57,28 +64,57 @@ public partial class MainViewModel : ObservableObject
         Collections.ExampleDeleted += OnExampleDeleted;
         History.RequestOpened += r => Tabs.Open(r);
         Collections.SettingsRequested += EditParent;
+        Collections.RunRequested += OpenRunner;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
-        // Every tab has its own editor and response view; each uses the one file picker and clipboard the view provides.
-        foreach (var tab in Tabs.Items) Wire(tab);
-        Tabs.Items.CollectionChanged += (_, e) =>
-        {
-            if (e.NewItems != null) foreach (RequestTabViewModel tab in e.NewItems) Wire(tab);
-        };
         Tabs.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(Editor)); OnPropertyChanged(nameof(Response)); FollowSelectedTab(); };
         FollowSelectedTab();
 
-        SaveCommand = new(Save);
-        SaveAsCommand = new(() => SaveAs());
-        SaveResponseCommand = new(SaveResponse);
-        RenameResponseCommand = new(RenameResponse);
+        SaveCommand = new(SaveAsync);
+        SaveAsCommand = new(() => SaveAsAsync());
+        SaveResponseCommand = new(SaveResponseAsync);
+        RenameResponseCommand = new(RenameResponseAsync);
         DeleteResponseCommand = new(DeleteResponse);
-        ExportResponseCommand = new(ExportResponse);
+        ExportResponseCommand = new(ExportResponseAsync);
+        if (prompts != null) AttachPrompts(prompts);
         if (store.ReadOnly) readOnlyStart = Fingerprint();
+    }
+
+    public IWorkspacePrompts Prompts { get; private set; } = NullWorkspacePrompts.Instance;
+
+    /// <summary>Wires all prompt, picker, and clipboard delegates across workspace ViewModels to <paramref name="prompts"/>.</summary>
+    public void AttachPrompts(IWorkspacePrompts prompts)
+    {
+        Prompts = prompts;
+        AskSaveTarget = prompts.AskSaveTargetAsync;
+        AskDataFilePathAsync = prompts.AskDataFilePathAsync;
+        AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
+        AskFilePaths = prompts.AskFormFilePaths;
+        SetClipboardText = prompts.SetClipboardText;
+        AskExportPath = prompts.AskExportResponsePathAsync;
+        ConfirmOverwriteNewer = prompts.ConfirmOverwriteNewerAsync;
+        AskRename = prompts.AskRenameResponseAsync;
+        AskSaveLargeResponse = prompts.AskSaveLargeResponse;
+        ShowSaveError = prompts.ShowSaveError;
+        Tabs.ConfirmClose = prompts.ConfirmCloseTabAsync;
+        Environments.AskEnvironmentName = prompts.AskEnvironmentNameAsync;
+        Environments.AskRename = prompts.AskRenameEnvironmentAsync;
+        Environments.ConfirmDelete = prompts.ConfirmDeleteEnvironmentAsync;
+        Environments.AskImportPath = prompts.AskImportEnvironmentPathAsync;
+        Environments.AskExportPath = prompts.AskExportEnvironmentPathAsync;
+        Sharing.AskFirstSyncAction = prompts.AskFirstSyncActionAsync;
+        Sharing.AskTokenLeakWarning = prompts.AskTokenLeakWarningAsync;
+        if (Account != null)
+        {
+            Account.AskCopyLocal = prompts.AskCopyLocalOnSignInAsync;
+            Account.AskKeep = () => prompts.AskKeepAccountDataOnSignOutAsync(Account.Current);
+            Account.ConfirmRemove = prompts.ConfirmRemoveUnsyncedAccountAsync;
+            Account.ShowMessage = prompts.ShowAccountMessage;
+        }
     }
 
     // A read-only store (a newer or unreadable file kept as it was, ADR 0028) saves nothing. What the session started
@@ -233,16 +269,20 @@ public partial class MainViewModel : ObservableObject
     public RelayCommand CodeCommand { get; }
     public event Action<CodeViewModel>? CodeRequested;
 
-    public RelayCommand SaveCommand { get; }
-    public RelayCommand SaveAsCommand { get; }
-    public RelayCommand SaveResponseCommand { get; }
-    public RelayCommand RenameResponseCommand { get; }
+    public AsyncRelayCommand SaveCommand { get; }
+    public AsyncRelayCommand SaveAsCommand { get; }
+    public AsyncRelayCommand SaveResponseCommand { get; }
+    public AsyncRelayCommand RenameResponseCommand { get; }
     public RelayCommand DeleteResponseCommand { get; }
-    public RelayCommand ExportResponseCommand { get; }
+    public AsyncRelayCommand ExportResponseCommand { get; }
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
-    public Func<SaveRequestViewModel, bool>? AskSaveTarget { get; set; }
+    public Func<SaveRequestViewModel, Task<bool>>? AskSaveTarget { get; set; }
 
+    /// <summary>Set by the view to pick a CSV/JSON data file for the Collection Runner.</summary>
+    public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
+    /// <summary>Set by the view to pick a single binary file asynchronously; null when cancelled.</summary>
+    public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
     /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
     public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
@@ -250,13 +290,13 @@ public partial class MainViewModel : ObservableObject
     public Action<string>? SetClipboardText { get; set; }
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
-    public Func<string, string?>? AskExportPath { get; set; }
+    public Func<string, Task<string?>>? AskExportPath { get; set; }
 
     /// <summary>Set by the view: asked when Save would replace a teammate's newer version of the stored request; true saves anyway. Unset counts as no.</summary>
-    public Func<RequestTabViewModel, bool>? ConfirmOverwriteNewer { get; set; }
+    public Func<RequestTabViewModel, Task<bool>>? ConfirmOverwriteNewer { get; set; }
 
     /// <summary>Set by the view to ask for a new name; takes the current name, returns the new one or null.</summary>
-    public Func<string, string?>? AskRename { get; set; }
+    public Func<string, Task<string?>>? AskRename { get; set; }
 
     public const int MaxSafeResponseBytes = 2 * 1024 * 1024; // 2 MB
 
@@ -275,51 +315,11 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Window position from the last session; the view applies it on start and updates it on close.</summary>
     public WindowPlacement? Window { get => data.Ui.Window; set => data.Ui.Window = value; }
 
-    public void RestoreUiState()
-    {
-        var ui = data.Ui;
-        PaneLayout = ui.PaneLayout;
-        Collections.Filter = ui.Filter;
-        var stored = data.Collections.SelectMany(c => c.Requests).ToList();
-        var tabs = ui.Tabs.Select(t => (t.Request, Origin: t.RequestId == null ? null : stored.FirstOrDefault(r => r.Id == t.RequestId))).ToList();
-        Tabs.Restore(tabs, ui.SelectedTab);
-        for (var i = 0; i < Tabs.Items.Count && i < ui.Tabs.Count; i++)
-        {
-            if (Enum.TryParse<ResponseView>(ui.Tabs[i].ViewMode, out var mode)) Tabs.Items[i].Response.ViewMode = mode;
-            if (ui.Tabs[i].Stale) Tabs.Items[i].MarkStale();
-            if (ui.Tabs[i].ExampleId is { } exampleId && Tabs.Items[i].Origin?.SavedResponses.FirstOrDefault(s => s.Id == exampleId) is { } example) Tabs.Items[i].ShowExample(example);
-        }
-    }
+    public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout);
 
     void RestoreUi() => RestoreUiState();
 
-    public void CaptureUiState()
-    {
-        var requestTabs = Tabs.Items.Where(t => t.IsRequest).ToList();
-        var selectedIndex = Tabs.Selected.IsRequest ? requestTabs.IndexOf(Tabs.Selected) : 0;
-        data.Ui = new()
-        {
-            PaneLayout = PaneLayout,
-            StackedSplitRatio = data.Ui.StackedSplitRatio,
-            SideBySideSplitRatio = data.Ui.SideBySideSplitRatio,
-            Filter = Collections.Filter,
-            SelectedTab = Math.Max(0, selectedIndex),
-            Window = data.Ui.Window,
-            Tabs = requestTabs.Select(t =>
-            {
-                var stored = t.Origin != null && data.Collections.Any(c => c.Requests.Contains(t.Origin)); // not a request that was deleted under the tab
-                if (stored) t.Editor.Request.FolderId = t.Origin!.FolderId;
-                return new TabState
-                {
-                    Request = t.Editor.Request,
-                    RequestId = stored ? t.Origin!.Id : null,
-                    ViewMode = t.Response.ViewMode.ToString(),
-                    Stale = t.IsStale,
-                    ExampleId = stored && t.Example is { } e && t.Origin!.SavedResponses.Contains(e) ? e.Id : null,
-                };
-            }).ToList(),
-        };
-    }
+    public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout);
 
     void CaptureUi() => CaptureUiState();
 
@@ -378,7 +378,6 @@ public partial class MainViewModel : ObservableObject
     async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
-        if (tab.Origin != null) request.FolderId = tab.Origin.FolderId;
         tab.Response.Status = "Sending...";
         var sent = request.Clone();   // taken now: the user may edit the tab while the request is in flight (#115)
         var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
@@ -389,11 +388,18 @@ public partial class MainViewModel : ObservableObject
     }
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
-    void Save()
+    // Environments and Settings tabs persist their values directly without opening Save request.
+    async Task SaveAsync()
     {
         var tab = Tabs.Selected;
+        if (tab.IsEnvironments || tab.IsSettings)
+        {
+            if (Persist() is { } error) ShowSaveError?.Invoke(error);
+            if (tab.IsEnvironments) Sharing.SyncSoon();
+            return;
+        }
         // A teammate saved this request after the tab took it: replacing it would erase their change without a word.
-        if (tab.IsStale && ConfirmOverwriteNewer?.Invoke(tab) != true)
+        if (tab.IsStale && (ConfirmOverwriteNewer == null || !await ConfirmOverwriteNewer(tab)))
         {
             tab.Response.Notice = "Not saved: a teammate changed this request. Use Save as to keep yours as a copy, or close the tab and reopen it to see theirs.";
             return;
@@ -402,40 +408,78 @@ public partial class MainViewModel : ObservableObject
         if (saved != null)
         {
             tab.Origin = saved;
-            tab.Editor.Request.FolderId = saved.FolderId;
+            Sharing.SyncSoon(); // a saved change reaches teammates right away
         }
-        else SaveAs();
-        Sharing.SyncSoon(); // a saved change reaches teammates right away
+        else
+        {
+            await SaveAsAsync();
+        }
     }
 
-    // A teammate's saved change shows in tabs that have no unsaved edits; a tab with edits keeps them (its Save then wins).
+    /// <returns>True when the request was stored; false when the user cancelled.</returns>
+    async Task<bool> SaveAsAsync()
+    {
+        var tab = Tabs.Selected;
+        if (tab.IsEnvironments || tab.IsSettings) return false;
+        var editor = tab.Editor;
+        var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
+        if (AskSaveTarget == null || !await AskSaveTarget(dialog)) return false;
+
+        var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection;
+        if (target == null) return false;
+        editor.Name = dialog.Name.Trim();
+        tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
+        Sharing.SyncSoon();
+        return true;
+    }
+
+    /// <summary>
+    /// Where the selected tab's request is stored: the collection, then its folders, outermost first. The view shows it
+    /// before the editable request name. Empty for an unsaved or history tab.
+    /// </summary>
+    public IReadOnlyList<string> Breadcrumb =>
+        Tabs.Selected.Origin is { } origin && CollectionOf(Tabs.Selected) is { } c
+            ? [c.Name, .. FolderTree.ChainOf(c, origin.FolderId).Select(f => f.Name), .. Tabs.Selected.Example != null ? [origin.Name] : Array.Empty<string>()]
+            : [];
+
+    Collection? CollectionOf(RequestTabViewModel? tab) =>
+        tab?.Origin is { } origin ? data.Collections.FirstOrDefault(c => c.Requests.Contains(origin)) : null;
+
+    EnvironmentSet? ScopeOf(RequestTabViewModel tab) => Variables.ScopeFor(CollectionOf(tab));
+
+    void FollowSelectedTab()
+    {
+        Variables.Collection = CollectionOf(Tabs.Selected);
+        Tabs.Selected?.Editor.RefreshParentAuthSummary();
+        OnPropertyChanged(nameof(Breadcrumb));
+    }
+
     void RefreshTabs(IReadOnlyList<RequestDef> updated)
     {
         foreach (var tab in Tabs.Items.Where(t => t.Origin != null && updated.Contains(t.Origin) && !t.IsDirty))
         {
             var origin = tab.Origin!;
             tab.Editor.Load(origin);
-            tab.Origin = origin; // takes the loaded request as the new "unchanged" baseline
+            tab.Origin = origin;
         }
     }
 
-    /// <returns>True when the request was stored; false when the user cancelled.</returns>
-    bool SaveAs()
+    void OnRequestRenamed(RequestDef request, string oldName)
     {
-        var tab = Tabs.Selected;
-        var editor = tab.Editor;
-        var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
-        if (AskSaveTarget?.Invoke(dialog) != true) return false;
-
-        var target = dialog.NewCollectionName.Trim() != "" ? Collections.Create(dialog.NewCollectionName) : dialog.SelectedCollection!;
-        editor.Name = dialog.Name.Trim();
-        tab.Origin = Collections.AddTo(target, editor.Request.Clone(), dialog.TargetFolder);
-        editor.Request.FolderId = tab.Origin.FolderId;
-        return true;
+        foreach (var tab in Tabs.Items.Where(t => t.Origin == request && t.Editor.Name == oldName))
+            tab.Editor.Name = request.Name;
     }
 
-    // Opens a normal tab for a collection or folder's auth, scripts and variables (ADR 0036).
-    // Changes apply live so any request send or code preview immediately uses them.
+    void OnExampleDeleted(RequestDef owner, SavedResponse example)
+    {
+        foreach (var tab in Tabs.Items.Where(t => t.Example == example).ToList()) tab.CloseCommand.Execute(null);
+        foreach (var tab in Tabs.Items.Where(t => t.Response.SelectedSaved == example))
+        {
+            if (owner.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
+            else tab.Response.Clear();
+        }
+    }
+
     void EditParent(Collection owner, IRequestParent parent)
     {
         Tabs.OpenParentSettings(parent, () =>
@@ -444,7 +488,7 @@ public partial class MainViewModel : ObservableObject
             void ApplyLive()
             {
                 settings.Apply();
-                Sharing.SyncSoon();   // a folder's auth and scripts reach teammates right away
+                Sharing.SyncSoon();
                 foreach (var tab in Tabs.Items) tab.Editor.RefreshParentAuthSummary();
             }
             settings.PropertyChanged += (_, e) =>
@@ -457,65 +501,23 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    /// <summary>The collection that stores the tab's request; null for an unsaved or history tab.</summary>
-    Collection? CollectionOf(RequestTabViewModel? tab) =>
-        tab?.Origin is { } origin ? data.Collections.FirstOrDefault(c => c.Requests.Contains(origin)) : null;
-
-    /// <summary>The variables a tab sends with: active environment, then its collection's, then globals.</summary>
-    EnvironmentSet? ScopeOf(RequestTabViewModel tab) => Variables.ScopeFor(CollectionOf(tab));
-
-    // Suggestions and colours in the shared editor panel, and the breadcrumb, follow the selected tab's collection.
-    void FollowSelectedTab()
+    void OpenRunner(Collection owner, IRequestParent parent)
     {
-        if (Tabs.Selected?.Origin is { } origin)
-            Tabs.Selected.Editor.Request.FolderId = origin.FolderId;
-        Variables.Collection = CollectionOf(Tabs.Selected);
-        Tabs.Selected?.Editor.RefreshParentAuthSummary();
-        OnPropertyChanged(nameof(Breadcrumb));
-    }
-
-    /// <summary>
-    /// Where the selected tab's request is stored: the collection, then its folders, outermost first. The view shows it
-    /// before the editable request name. Empty for an unsaved or history tab.
-    /// </summary>
-    public IReadOnlyList<string> Breadcrumb =>
-        Tabs.Selected.Origin is { } origin && CollectionOf(Tabs.Selected) is { } c
-            ? [c.Name, .. FolderTree.ChainOf(c, origin.FolderId).Select(f => f.Name), .. Tabs.Selected.Example != null ? [origin.Name] : Array.Empty<string>()]
-            : [];   // an example tab also names its request; the name box then holds the example's name
-
-    void Wire(RequestTabViewModel tab)
-    {
-        tab.Editor.AskFilePaths = () => AskFilePaths?.Invoke();
-        tab.Editor.IsKnownVariable = name => VariableScope.IsKnown(ScopeOf(tab), name);
-        tab.Editor.BeautifyIndent = () => Settings.BeautifyIndent;
-        tab.Editor.GetCollection = () => CollectionOf(tab);
-        tab.Editor.Origin = tab.Origin;
-        tab.Editor.RefreshParentAuthSummary();
-        // Save, Save as or a restore can put the tab's request in another collection: the scope follows.
-        tab.PropertyChanged += (_, e) =>
+        Tabs.OpenRunner(parent, () =>
         {
-            if (e.PropertyName == nameof(RequestTabViewModel.Origin))
+            var runner = new CollectionRunnerViewModel(owner, parent as Folder, async (col, reqs, opts, progress, ct) =>
             {
-                tab.Editor.Origin = tab.Origin;
-                if (tab == Tabs.Selected) FollowSelectedTab();
-                tab.Editor.RefreshVariables();
-                tab.Editor.RefreshParentAuthSummary();
-            }
-        };
-        tab.Response.IndentSize = () => Settings.BeautifyIndent;
-        tab.Response.CopyToClipboard =text => SetClipboardText?.Invoke(text);
+                var summary = await Core.Scripting.CollectionRunner.RunAsync(
+                    executor, col, reqs, Variables.ScriptScopesFor(col), opts, data.Settings, progress, ct);
+                Cookies.Refresh();
+                return summary;
+            });
+            runner.AskDataFilePathAsync = () => AskDataFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null);
+            return runner;
+        });
     }
 
-    // A tab editing the renamed request follows the new name; otherwise its next Save would put the old one back.
-    void OnRequestRenamed(RequestDef request, string oldName)
-    {
-        foreach (var tab in Tabs.Items.Where(t => t.Origin == request && t.Editor.Name == oldName))
-            tab.Editor.Name = request.Name;
-    }
-
-    // Adds the live response to the stored request's saved responses. A request that is not stored yet
-    // goes through the save dialog first; cancelling it saves nothing.
-    void SaveResponse()
+    async Task SaveResponseAsync()
     {
         var tab = Tabs.Selected;
         var response = tab.Response;
@@ -533,7 +535,7 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        if (!Collections.IsStored(tab.Origin) && !SaveAs())
+        if (!Collections.IsStored(tab.Origin) && !await SaveAsAsync())
         {
             response.Notice = "Response not saved.";
             return;
@@ -545,11 +547,11 @@ public partial class MainViewModel : ObservableObject
         Sharing.SyncSoon();
     }
 
-    void RenameResponse()
+    async Task RenameResponseAsync()
     {
         var response = Tabs.Selected.Response;
         if (response.SelectedSaved is not { } saved) return;
-        var name = AskRename?.Invoke(saved.Name)?.Trim();
+        var name = (AskRename != null ? await AskRename(saved.Name) : null)?.Trim();
         if (string.IsNullOrEmpty(name) || name == saved.Name) return;
         saved.Name = name;
         response.Notice = "Renamed.";
@@ -564,27 +566,15 @@ public partial class MainViewModel : ObservableObject
         tab.Response.Notice = "Saved response deleted.";
     }
 
-    // The deleted example's own tab closes (asking first if it has unsaved edits); any other tab showing it moves to the
-    // request's latest remaining example, or clears.
-    void OnExampleDeleted(RequestDef owner, SavedResponse example)
-    {
-        foreach (var tab in Tabs.Items.Where(t => t.Example == example).ToList()) tab.CloseCommand.Execute(null);
-        foreach (var tab in Tabs.Items.Where(t => t.Response.SelectedSaved == example))
-        {
-            if (owner.SavedResponses.LastOrDefault() is { } latest) tab.Response.ShowSaved(latest);
-            else tab.Response.Clear();
-        }
-    }
-
-    void ExportResponse()
+    async Task ExportResponseAsync()
     {
         var response = Tabs.Selected.Response;
         if (response.Last is not { IsHttpResponse: true } shown) return;
-        var path = AskExportPath?.Invoke(ResponseFile.SuggestedName(shown));
+        var path = AskExportPath != null ? await AskExportPath(ResponseFile.SuggestedName(shown)) : null;
         if (path == null) return;
         try
         {
-            ResponseFile.WriteText(path, response.DisplayText);   // what the viewer shows: indented or raw
+            ResponseFile.WriteText(path, response.DisplayText);
             response.Notice = $"Exported to {path}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

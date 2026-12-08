@@ -38,13 +38,13 @@ public class EnvironmentsTests
         return owner.OwnedWindows.OfType<T>().Single();
     }
 
-    static async Task Answer(MainWindow window, string text)
+    static Task Answer(MainWindow window, string text)
     {
         var prompt = Dialog<TextPromptDialog>(window);
         Named<TextBox>(prompt, "PromptInput").Text = text;
         Click(Named<Button>(prompt, "OkButton"));
-        await window.TreeQuestions;
         Dispatcher.UIThread.RunJobs();
+        return Task.CompletedTask;
     }
 
     [AvaloniaFact]
@@ -168,7 +168,7 @@ public class EnvironmentsTests
             var question = Dialog<MessageDialog>(window);
             Assert.Contains("Delete the environment \"Dev\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
             Click(Named<Button>(question, answer));
-            await window.TreeQuestions;
+            Dispatcher.UIThread.RunJobs();
             Assert.Equal(kept, vm.Environments.Items.Contains(dev));
         }
         Assert.Null(vm.Environments.Selected);
@@ -193,6 +193,24 @@ public class EnvironmentsTests
         globals.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(window.OwnedWindows);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Picker_tooltip_shows_selected_environment_name_and_help_text_on_next_line()
+    {
+        var (window, vm) = Shown();
+        var picker = window.FindControl<ComboBox>("EnvironmentPicker")!;
+        vm.Environments.Items.Add(new EnvironmentSet { Name = "Production" });
+
+        Assert.Equal("Development\nActive environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
+
+        picker.SelectedItem = vm.Environments.Items[1];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Production\nActive environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
+
+        Click(window.FindControl<Button>("NoEnvironmentButton")!);
+        Assert.Equal("Active environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
         window.Close();
     }
 }

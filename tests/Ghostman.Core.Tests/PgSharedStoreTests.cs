@@ -6,6 +6,7 @@ namespace Ghostman.Tests;
 
 #if PG_TESTS
 /// <summary>The PostgreSQL store runs the same contract as the JSON store, each test in a schema of its own (ADR 0046, point 10).</summary>
+[Collection("PostgreSQL")]
 public class PgSharedStoreTests : SharedStoreContract
 {
     readonly string schema;
@@ -29,10 +30,10 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     [Fact]
-    public void CheckHealth_returns_true_for_live_connection()
+    public async Task CheckHealth_returns_true_for_live_connection()
     {
         var store = (PgSharedStore)Open();
-        Assert.True(store.CheckHealth());
+        Assert.True(await store.CheckHealth());
     }
 
     List<string> AuditActions()
@@ -47,18 +48,18 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     [Fact]
-    public void Audit_trail_records_lifecycle_actions()
+    public async Task Audit_trail_records_lifecycle_actions()
     {
         var store = Open();
         var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
         var bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
 
-        var id = store.Create(alice, "AuditTest");
-        store.Invite(alice, id, bob.Email);
-        store.Accept(bob, id);
-        store.Push(alice, id, new[] { new ItemChange("req-1", 0, new Ghostman.Core.Models.RequestDef { Id = "req-1", Name = "req-1" }) }, "k-audit-push");
-        store.RemoveMember(alice, id, bob.Email);
-        store.Delete(alice, id);
+        var id = await store.Create(alice, "AuditTest");
+        await store.Invite(alice, id, bob.Email);
+        await store.Accept(bob, id);
+        await store.Push(alice, id, new[] { new ItemChange("req-1", 0, new Ghostman.Core.Models.RequestDef { Id = "req-1", Name = "req-1" }) }, "k-audit-push");
+        await store.RemoveMember(alice, id, bob.Email);
+        await store.Delete(alice, id);
 
         var actions = AuditActions();
         Assert.Contains("create", actions);
@@ -70,50 +71,50 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     [Fact]
-    public void Audit_trail_records_decline_action()
+    public async Task Audit_trail_records_decline_action()
     {
         var store = Open();
         var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
         var bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
 
-        var id = store.Create(alice, "DeclineTest");
-        store.Invite(alice, id, bob.Email);
-        store.Decline(bob, id);
+        var id = await store.Create(alice, "DeclineTest");
+        await store.Invite(alice, id, bob.Email);
+        await store.Decline(bob, id);
 
         var actions = AuditActions();
         Assert.Contains("decline", actions);
     }
 
     [Fact]
-    public void Audit_trail_records_account_delete_action()
+    public async Task Audit_trail_records_account_delete_action()
     {
         var store = Open();
         var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
-        var id = store.Create(alice, "AccountDeleteTest");
+        var id = await store.Create(alice, "AccountDeleteTest");
 
-        store.DeleteAccount(alice);
+        await store.DeleteAccount(alice);
 
         var actions = AuditActions();
         Assert.Contains("account_delete", actions);
     }
 
     [Fact]
-    public void Audit_trail_records_create_personal_scope_action()
+    public async Task Audit_trail_records_create_personal_scope_action()
     {
         var store = Open();
         var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
-        store.EnsurePersonalScope(alice);
+        await store.EnsurePersonalScope(alice);
 
         var actions = AuditActions();
         Assert.Contains("create_personal_scope", actions);
     }
 
     [Fact]
-    public void Invariant15_PgDatabase_SecretsAreNeverStoredInItemsTable()
+    public async Task Invariant15_PgDatabase_SecretsAreNeverStoredInItemsTable()
     {
         var store = Open();
         var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
-        var scope = store.EnsurePersonalScope(alice);
+        var scope = await store.EnsurePersonalScope(alice);
 
         var canarySecret = "LEAK_SECRET_CANARY_VALUE_999";
         var env = new Ghostman.Core.Models.EnvironmentSet { Name = "PgSecretEnv" };
@@ -121,7 +122,7 @@ public class PgSharedStoreTests : SharedStoreContract
         env.Vars.Add(new Ghostman.Core.Models.Variable { Key = "publicHost", Value = "pg.test.local", Secret = false });
 
         var snap = env.Snapshot();
-        store.Push(alice, scope.Id, [new ItemChange(env.Id, 0, null, null, null, snap)]);
+        await store.Push(alice, scope.Id, [new ItemChange(env.Id, 0, null, null, null, snap)]);
 
         using var c = new NpgsqlConnection(connection);
         c.Open();
@@ -136,14 +137,14 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     [Fact]
-    public void Audit_and_push_receipts_strictly_enforce_zero_body_during_sync_push()
+    public async Task Audit_and_push_receipts_strictly_enforce_zero_body_during_sync_push()
     {
         var store = Open();
         var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
-        var scope = store.EnsurePersonalScope(alice);
+        var scope = await store.EnsurePersonalScope(alice);
 
         var canarySecret = "PG_CANARY_SECRET_LEAK_TEST_99999";
-        store.Push(alice, scope.Id, [
+        await store.Push(alice, scope.Id, [
             new ItemChange("req-sec", 0, new Ghostman.Core.Models.RequestDef
             {
                 Id = "req-sec",
@@ -175,88 +176,89 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     // ADR 0046, point 9: the one-off move from the JSON store.
-    static SharedStore JsonStoreWithData(string file, out string id, out User alice, out User bob)
+    static async Task<(SharedStore Store, string Id, User Alice, User Bob)> JsonStoreWithData(string file)
     {
-        alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
-        bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
         var json = new SharedStore(file);
-        id = json.Create(alice, "Imported");
-        json.Invite(alice, id, bob.Email);
-        json.Accept(bob, id);
-        json.Invite(alice, id, "carol@x.com"); // stays an open invite
-        json.Push(alice, id, [new ItemChange("r1", 0, new Ghostman.Core.Models.RequestDef { Id = "r1", Name = "One" }),
+        var id = await json.Create(alice, "Imported");
+        await json.Invite(alice, id, bob.Email);
+        await json.Accept(bob, id);
+        await json.Invite(alice, id, "carol@x.com"); // stays an open invite
+        await json.Push(alice, id, [new ItemChange("r1", 0, new Ghostman.Core.Models.RequestDef { Id = "r1", Name = "One" }),
                               new ItemChange("r2", 0, new Ghostman.Core.Models.RequestDef { Id = "r2", Name = "Two" })]);
-        json.Push(bob, id, [new ItemChange("r2", 2, null)]); // tombstone
-        return json;
+        await json.Push(bob, id, [new ItemChange("r2", 2, null)]); // tombstone
+        return (json, id, alice, bob);
     }
 
     [Fact]
-    public void Import_JsonStore_KeepsIdsRevisionsMembersAndItems()
+    public async Task Import_JsonStore_KeepsIdsRevisionsMembersAndItems()
     {
         var file = Path.Combine(Path.GetTempPath(), $"ghostman-import-{Guid.NewGuid():N}.json");
         try
         {
-            var json = JsonStoreWithData(file, out var id, out var alice, out var bob);
+            var (json, id, alice, bob) = await JsonStoreWithData(file);
             var fileBefore = File.ReadAllBytes(file);
             var pg = (PgSharedStore)Open();
 
-            pg.Import(new SharedStore(file).Snapshot());
+            await pg.Import(new SharedStore(file).Snapshot());
 
             Assert.Equal(fileBefore, File.ReadAllBytes(file));
-            Assert.Equal(json.Members(alice, id), pg.Members(alice, id));
-            Assert.Equal(json.List(bob), pg.List(bob));
-            var want = json.Pull(alice, id, 0);
-            var got = pg.Pull(alice, id, 0);
+            Assert.Equal(await json.Members(alice, id), await pg.Members(alice, id));
+            Assert.Equal(await json.List(bob), await pg.List(bob));
+            var want = await json.Pull(alice, id, 0);
+            var got = await pg.Pull(alice, id, 0);
             Assert.Equal(want.Revision, got.Revision);
             Assert.Equal(want.Items.OrderBy(i => i.Id).Select(i => (i.Id, i.Revision, i.Request?.Name, i.UpdatedBy)),
                          got.Items.OrderBy(i => i.Id).Select(i => (i.Id, i.Revision, i.Request?.Name, i.UpdatedBy)));
-            var next = pg.Push(alice, id, [new ItemChange("r3", 0, new Ghostman.Core.Models.RequestDef { Id = "r3", Name = "Three" })]);
+            var next = await pg.Push(alice, id, [new ItemChange("r3", 0, new Ghostman.Core.Models.RequestDef { Id = "r3", Name = "Three" })]);
             Assert.Equal(want.Revision + 1, next.Revision); // revisions carry on, never reused
         }
         finally { File.Delete(file); }
     }
 
     [Fact]
-    public void Import_DatabaseWithData_IsRefusedAndChangesNothing()
+    public async Task Import_DatabaseWithData_IsRefusedAndChangesNothing()
     {
         var file = Path.Combine(Path.GetTempPath(), $"ghostman-import-{Guid.NewGuid():N}.json");
         try
         {
-            JsonStoreWithData(file, out var id, out var alice, out _);
+            var (_, id, alice, _) = await JsonStoreWithData(file);
             var pg = (PgSharedStore)Open();
-            pg.Import(new SharedStore(file).Snapshot());
-            var before = pg.Pull(alice, id, 0);
+            await pg.Import(new SharedStore(file).Snapshot());
+            var before = await pg.Pull(alice, id, 0);
 
-            var e = Assert.Throws<InvalidOperationException>(() => pg.Import(new SharedStore(file).Snapshot()));
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() => pg.Import(new SharedStore(file).Snapshot()));
 
             Assert.Contains("nothing was imported", e.Message);
-            Assert.Equal(before.Revision, pg.Pull(alice, id, 0).Revision);
-            Assert.Single(pg.List(alice));
+            Assert.Equal(before.Revision, (await pg.Pull(alice, id, 0)).Revision);
+            Assert.Single(await pg.List(alice));
         }
         finally { File.Delete(file); }
     }
 
     [Fact]
-    public void Import_CollectionIdNotAGuid_IsRefusedAndWritesNothing()
+    public async Task Import_CollectionIdNotAGuid_IsRefusedAndWritesNothing()
     {
         var file = Path.Combine(Path.GetTempPath(), $"ghostman-import-{Guid.NewGuid():N}.json");
         try
         {
-            JsonStoreWithData(file, out _, out var alice, out _);
+            var (_, _, alice, _) = await JsonStoreWithData(file);
             var data = new SharedStore(file).Snapshot();
             data.Scopes[0].StringId = "hand-made-id"; // what Snapshot sets for an id it cannot parse
             var pg = (PgSharedStore)Open();
 
-            var e = Assert.Throws<InvalidOperationException>(() => pg.Import(data));
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() => pg.Import(data));
 
             Assert.Contains("hand-made-id", e.Message);
-            Assert.Empty(pg.List(alice));
+            Assert.Empty(await pg.List(alice));
         }
         finally { File.Delete(file); }
     }
 }
 
 /// <summary>The sync invariants against the PostgreSQL store.</summary>
+[Collection("PostgreSQL")]
 public class PgSyncInvariantsTests : SyncInvariants
 {
     readonly string schema;

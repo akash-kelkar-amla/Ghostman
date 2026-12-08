@@ -130,9 +130,12 @@ public static partial class ScriptCompletion
             new("environment", "environment: variables of the selected environment"),
             new("collectionVariables", "collectionVariables: variables of this request's collection"),
             new("globals", "globals: global variables"),
-            new("variables", "variables: read in lookup order (environment, collection, globals)"),
+            new("iterationData", "iterationData: variables from the current runner CSV/JSON row"),
+            new("execution", "execution: setNextRequest to control runner flow"),
+            new("variables", "variables: read in lookup order (data, environment, collection, globals)"),
             new("request", "request: the request being sent; a pre-request script can change it"),
             new("response", "response: the response (post-response script only)"),
+            new("sendRequest", "sendRequest(request, callback): send an HTTP request and run callback(err, res)"),
             new("info", "info: eventName, requestName"),
             new("test", "test(name, fn): a named check; passes unless fn throws"),
             new("expect", "expect(value): an assertion, e.g. gm.expect(x).to.equal(1)"),
@@ -185,6 +188,16 @@ public static partial class ScriptCompletion
         ["gm.environment"] = VariableScope("environment"),
         ["gm.collectionVariables"] = VariableScope("collection"),
         ["gm.globals"] = VariableScope("global"),
+        ["gm.iterationData"] =
+        [
+            new("get", "get(name): the value from the current iteration data row, or undefined"),
+            new("has", "has(name): true when the current iteration data row has this key"),
+            new("toObject", "toObject(): returns the current iteration data row as an object"),
+        ],
+        ["gm.execution"] =
+        [
+            new("setNextRequest", "setNextRequest(nameOrNull): jump to another request or pass null to stop"),
+        ],
         ["gm.variables"] =
         [
             new("get", "get(name): the value in lookup order, or undefined"),

@@ -57,25 +57,27 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     Dictionary<string, Shared> all = Load(path, legacyIssuer);
     long? storeBytes; // size of the state last written (null until the first write)
 
-    public string Create(User user, string name)
+    public Task<string> Create(User user, string name, CancellationToken ct = default)
     {
-        CheckName(name);
+        ct.ThrowIfCancellationRequested();
+        StoreRules.CheckName(name);
         lock (gate)
         {
             var s = new Shared { Id = Guid.NewGuid().ToString("N"), Name = name.Trim() };
-            s.People.Add(new() { Email = Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
+            s.People.Add(new() { Email = StoreRules.Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
             Commit(next => next[s.Id] = s);
-            return s.Id;
+            return Task.FromResult(s.Id);
         }
     }
 
-    public ScopeInfo EnsurePersonalScope(User user)
+    public Task<ScopeInfo> EnsurePersonalScope(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var existing = all.Values.FirstOrDefault(s => s.Kind == "personal" && Find(s, user)?.Role == "owner");
             if (existing != null)
-                return new ScopeInfo(existing.Id, existing.Name, existing.Revision);
+                return Task.FromResult(new ScopeInfo(existing.Id, existing.Name, existing.Revision));
 
             var id = Guid.NewGuid().ToString("N");
             var s = new Shared
@@ -85,140 +87,157 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 Name = "Personal Workspace",
                 Revision = 0
             };
-            s.People.Add(new() { Email = Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
+            s.People.Add(new() { Email = StoreRules.Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
             Commit(next => next[s.Id] = s);
-            return new ScopeInfo(s.Id, s.Name, s.Revision);
+            return Task.FromResult(new ScopeInfo(s.Id, s.Name, s.Revision));
         }
     }
 
-    public IReadOnlyList<SharedCollectionInfo> List(User user)
+    public Task<IReadOnlyList<SharedCollectionInfo>> List(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
-            return all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)).Select(s => (s, p: Find(s, user))).Where(x => x.p != null)
-                .Select(x => new SharedCollectionInfo(x.s.Id, x.s.Name, x.p!.Role)).ToList();
+            return Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(
+                all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)).Select(s => (s, p: Find(s, user))).Where(x => x.p != null)
+                    .Select(x => new SharedCollectionInfo(x.s.Id, x.s.Name, x.p!.Role)).ToList());
     }
 
-    public void Invite(User user, string id, string email)
+    public Task Invite(User user, string id, string email, CancellationToken ct = default)
     {
-        email = Norm(email);
-        CheckInvite(email);
+        ct.ThrowIfCancellationRequested();
+        email = StoreRules.Norm(email);
+        StoreRules.CheckInvite(email);
         lock (gate)
         {
             var s = Get(user, id, owner: true);
-            if (s.People.Any(p => p.Email == email)) return; // already invited or a member
+            if (s.People.Any(p => p.Email == email)) return Task.CompletedTask; // already invited or a member
             var by = Find(s, user)!.Email;
             Edit(id, e => { e.People.Add(new() { Email = email, InvitedBy = by }); return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public IReadOnlyList<Member> Members(User user, string id)
+    public Task<IReadOnlyList<Member>> Members(User user, string id, CancellationToken ct = default)
     {
-        lock (gate) return Get(user, id).People.Select(p => new Member(p.Email, p.Subject == null ? "invited" : p.Role)).ToList();
-    }
-
-    public IReadOnlyList<Invitation> Invitations(User user)
-    {
-        if (!user.EmailVerified) return [];
+        ct.ThrowIfCancellationRequested();
         lock (gate)
-            return all.Values.Where(s => Find(s, user) == null && Open(s, user) != null)
-                .Select(s => new Invitation(s.Id, s.Name, Open(s, user)!.InvitedBy ?? "")).ToList();
+            return Task.FromResult<IReadOnlyList<Member>>(
+                Get(user, id).People.Select(p => new Member(p.Email, p.Subject == null ? "invited" : p.Role)).ToList());
     }
 
-    public void Accept(User user, string id)
+    public Task<IReadOnlyList<Invitation>> Invitations(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+        if (!user.EmailVerified) return Task.FromResult<IReadOnlyList<Invitation>>([]);
+        lock (gate)
+            return Task.FromResult<IReadOnlyList<Invitation>>(
+                all.Values.Where(s => Find(s, user) == null && Open(s, user) != null)
+                    .Select(s => new Invitation(s.Id, s.Name, Open(s, user)!.InvitedBy ?? "")).ToList());
+    }
+
+    public Task Accept(User user, string id, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = all.GetValueOrDefault(id);
-            if (s != null && Find(s, user) != null) return; // already a member
+            if (s != null && Find(s, user) != null) return Task.CompletedTask; // already a member
             if (s == null || !user.EmailVerified || Open(s, user) == null) throw new AccessDeniedException("No such invite.");
             Edit(id, e => { var seat = Open(e, user)!; seat.Issuer = user.Issuer; seat.Subject = user.Subject; return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public void Decline(User user, string id)
+    public Task Decline(User user, string id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = all.GetValueOrDefault(id);
             if (s == null || !user.EmailVerified || Open(s, user) is not { } seat) throw new AccessDeniedException("No such invite.");
             Edit(id, e => { e.People.RemoveAll(x => x.Subject == null && x.Email == seat.Email); return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public void RemoveMember(User user, string id, string? email)
+    public Task RemoveMember(User user, string id, string? email, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = Get(user, id);
             var me = Find(s, user)!;
-            var p = email == null ? me : s.People.FirstOrDefault(x => x.Email == Norm(email));
+            var p = email == null ? me : s.People.FirstOrDefault(x => x.Email == StoreRules.Norm(email));
             if (p != me && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that."); // anyone may leave
-            if (p == null) return;
+            if (p == null) return Task.CompletedTask;
             if (p.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
             Edit(id, e => { e.People.RemoveAll(x => x.Email == p.Email); return true; });
         }
+        return Task.CompletedTask;
     }
 
-    public void Delete(User user, string id)
+    public Task Delete(User user, string id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate) { Get(user, id, owner: true); Commit(next => next.Remove(id)); }
+        return Task.CompletedTask;
     }
 
-    public ChangeSet Pull(User user, string id, long since)
+    public Task<ChangeSet> Pull(User user, string id, long since, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var s = Get(user, id);
-            if (since > 0 && since < s.CompactedRevision)
-                return new(s.Revision, [], FullResyncRequired: true);
+            if (StoreRules.ShouldFullResync(since, s.CompactedRevision))
+                return Task.FromResult(new ChangeSet(s.Revision, [], FullResyncRequired: true));
 
-            return new(s.Revision, s.Items.Values.Where(i => i.Revision > since).ToList());
+            return Task.FromResult(new ChangeSet(s.Revision, s.Items.Values.Where(i => i.Revision > since).ToList()));
         }
     }
 
-    public PushResult? Receipt(User user, string id, string key)
+    public Task<PushResult?> Receipt(User user, string id, string key, CancellationToken ct = default)
     {
-        lock (gate) return Get(user, id).Receipts.FirstOrDefault(r => r.Key == key)?.Result;
+        ct.ThrowIfCancellationRequested();
+        lock (gate) return Task.FromResult(Get(user, id).Receipts.FirstOrDefault(r => r.Key == key)?.Result);
     }
 
-    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null)
+    public Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var shared = Get(user, id);
-            if (shared.Kind != "personal" && changes.Any(ch => ch.Environment != null || ch.Globals != null))
-                throw new InvalidInputException("Environments and globals can only be synced to a personal workspace.");
+            StoreRules.ValidateScopeItems(shared.Kind, changes);
 
-            if (key != null && shared.Receipts.FirstOrDefault(r => r.Key == key) is { } seen) return seen.Result; // sent again: same answer, nothing changes
+            if (key != null && shared.Receipts.FirstOrDefault(r => r.Key == key) is { } seen) return Task.FromResult(seen.Result); // sent again: same answer, nothing changes
             var by = Find(shared, user)!.Email; // shown to teammates as who changed it (#65)
-            Check(changes, caps);
+            StoreRules.Check(changes, caps);
 
-            var ok = new List<RemoteItem>();
-            var bad = new List<RemoteItem>();
+            List<RemoteItem> ok = [];
+            List<RemoteItem> bad = [];
             var copy = Edit(id, s =>
             {
                 var before = Size(s);
-                foreach (var ch in changes)
+                var rev = s.Revision;
+                (ok, bad) = StoreRules.EvaluatePush(changes, by, ref rev, itemId => s.Items.GetValueOrDefault(itemId), (item, _) =>
                 {
-                    var cur = s.Items.GetValueOrDefault(ch.Id);
-                    if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-                    var item = new RemoteItem(ch.Id, ++s.Revision, ch.Request, ch.Folder, by, ch.Collection, ch.Environment, ch.Globals);
-                    s.Items[ch.Id] = item;
-                    if (item.Request == null && item.Folder == null && item.Collection == null && item.Environment == null && item.Globals == null) s.TombstoneDates[ch.Id] = DateTime.UtcNow;
-                    else s.TombstoneDates.Remove(ch.Id);
-                    ok.Add(item with { Request = null, Folder = null, Collection = null, Environment = null, Globals = null });
-                }
+                    s.Items[item.Id] = item;
+                    if (StoreRules.IsTombstone(item)) s.TombstoneDates[item.Id] = DateTime.UtcNow;
+                    else s.TombstoneDates.Remove(item.Id);
+                });
+                s.Revision = rev;
                 // Thrown on the copy, so nothing is applied or written.
-                if (Size(s) is var after && after > caps.MaxCollectionBytes && after > before) throw CollectionFull(s.Name, after, caps);
+                StoreRules.CheckCollectionCap(s.Name, before, Size(s), caps);
                 if (ok.Count == 0) return false; // all-conflict pushes change nothing and write nothing
-                if (key != null)
+                if (StoreRules.CreateReceipt(s.Revision, ok, key) is { } receipt)
                 {
-                    s.Receipts.Add(new(key, new(s.Revision, ok, []))); // ids and revisions only: conflicts are found again by the next sync
+                    s.Receipts.Add(new(key!, receipt));
                     if (s.Receipts.Count > MaxReceipts) s.Receipts.RemoveRange(0, s.Receipts.Count - MaxReceipts);
                 }
                 return true;
             });
-            return new(copy.Revision, ok, bad);
+            return Task.FromResult(new PushResult(copy.Revision, ok, bad));
         }
     }
 
@@ -237,7 +256,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     static Person? Find(Shared s, User user) => s.People.FirstOrDefault(x => x.Subject == user.Subject && x.Issuer == user.Issuer);
 
     // The open invite to the caller's address; the caller checks the address is verified.
-    static Person? Open(Shared s, User user) => s.People.FirstOrDefault(x => x.Subject == null && x.Email == Norm(user.Email));
+    static Person? Open(Shared s, User user) => s.People.FirstOrDefault(x => x.Subject == null && x.Email == StoreRules.Norm(user.Email));
 
     // Changes a copy of one collection, writes everything, then swaps the copy in. Throws (state untouched) if the write fails.
     Shared Edit(string id, Func<Shared, bool> change)
@@ -253,57 +272,14 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         change(next);
         var json = JsonSerializer.SerializeToUtf8Bytes(next);
         storeBytes ??= JsonSerializer.SerializeToUtf8Bytes(all).Length;
-        if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes) throw StoreFull(caps);
+        if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes) throw StoreRules.StoreFull(caps);
         Write(json);
         all = next;
         storeBytes = json.Length;
     }
 
     // ponytail: re-serialises the collection on every push (the store is rewritten whole anyway); cache item sizes if pushes get slow.
-    static long Size(Shared s) => s.Items.Values.Sum(Size);
-
-    // The rules below are shared with PgSharedStore, so both stores refuse the same pushes with the same words.
-
-    /// <summary>Bytes an item counts for against the caps: its JSON as stored.</summary>
-    internal static long Size(RemoteItem item) => JsonSerializer.SerializeToUtf8Bytes(item).Length;
-    static string Mb(long bytes) => $"{bytes / 1_000_000.0:0.#} MB";
-
-    internal static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
-
-    /// <summary>Refuses a malformed change or one item over the request cap, before anything is looked at.</summary>
-    internal static void Check(IReadOnlyList<ItemChange> changes, StoreLimits caps)
-    {
-        foreach (var ch in changes)
-        {
-            var kinds = (ch.Request != null ? 1 : 0) + (ch.Folder != null ? 1 : 0) + (ch.Collection != null ? 1 : 0)
-                + (ch.Environment != null ? 1 : 0) + (ch.Globals != null ? 1 : 0);
-            if (string.IsNullOrEmpty(ch.Id) || kinds > 1
-                || (ch.Request != null && ch.Request.Id != ch.Id)
-                || (ch.Folder != null && ch.Folder.Id != ch.Id)
-                || (ch.Collection != null && ch.Collection.Id != ch.Id)
-                || (ch.Environment != null && ch.Environment.Id != ch.Id))
-                throw new InvalidInputException("A change needs an id matching its request, folder, collection, or environment (and not more than one).");
-        }
-        foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null || c.Collection != null || c.Environment != null || c.Globals != null))
-            if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder, null, ch.Collection, ch.Environment, ch.Globals)) is var size && size > caps.MaxRequestBytes)
-                throw new TooLargeException($"\"{ch.Request?.Name ?? ch.Folder?.Name ?? ch.Collection?.Name ?? ch.Environment?.Name ?? "Globals"}\" is {Mb(size)} with its saved responses; the server takes at most {Mb(caps.MaxRequestBytes)} per request. Delete saved responses or shorten the body.");
-    }
-
-    internal static TooLargeException CollectionFull(string name, long bytes, StoreLimits caps) =>
-        new($"This would make \"{name}\" {Mb(bytes)}; the server takes at most {Mb(caps.MaxCollectionBytes)} per collection. Delete saved responses or requests you no longer need.");
-
-    internal static TooLargeException StoreFull(StoreLimits caps) =>
-        new($"The sharing server is full ({Mb(caps.MaxStoreBytes)} in all). Ask its administrator to raise Data:MaxStoreBytes.");
-
-    internal static void CheckInvite(string email)
-    {
-        if (!email.Contains('@') || email.Length < 3) throw new InvalidInputException("Enter a valid email address.");
-    }
-
-    internal static void CheckName(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) throw new InvalidInputException("A collection needs a name.");
-    }
+    static long Size(Shared s) => s.Items.Values.Sum(StoreRules.Size);
 
     static Dictionary<string, Shared> Load(string? path, string? legacyIssuer)
     {
@@ -330,15 +306,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         Ghostman.Core.Storage.SafeMove.Over(tmp, path);
     }
 
-    static readonly JsonSerializerOptions jsonOptions = new() { PropertyNameCaseInsensitive = true };
-
-    public void Backup(string filePath)
+    public async Task Backup(string filePath, CancellationToken ct = default)
     {
         var backup = Snapshot();
         var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(filePath, json);
+        await File.WriteAllTextAsync(filePath, json, ct);
     }
 
     /// <summary>The whole store in the backup format both stores share; what <c>import</c> copies into PostgreSQL (ADR 0046, point 9).</summary>
@@ -405,23 +379,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
                 foreach (var item in s.Items.Values)
                 {
-                    var kind = item.Request != null ? "request" :
-                               item.Folder != null ? "folder" :
-                               item.Collection != null ? "collection" :
-                               item.Environment != null ? "environment" :
-                               item.Globals != null ? "globals" : "deleted";
-                    var body = item.Request != null ? JsonSerializer.Serialize(item.Request) :
-                               item.Folder != null ? JsonSerializer.Serialize(item.Folder) :
-                               item.Collection != null ? JsonSerializer.Serialize(item.Collection) :
-                               item.Environment != null ? JsonSerializer.Serialize(item.Environment) :
-                               item.Globals != null ? JsonSerializer.Serialize(item.Globals) : null;
                     sb.Items.Add(new ItemBackup
                     {
                         Id = item.Id,
-                        Kind = kind,
+                        Kind = StoreRules.Kind(item),
                         Revision = item.Revision,
-                        Body = body,
-                        Bytes = (int)Size(item),
+                        Body = StoreRules.Body(item),
+                        Bytes = (int)StoreRules.Size(item),
                         UpdatedBy = item.UpdatedBy,
                         // A tombstone keeps its age, so compaction (ADR 0053) still counts from the delete.
                         UpdatedAt = s.TombstoneDates.TryGetValue(item.Id, out var deleted) ? deleted : DateTime.UtcNow
@@ -444,9 +408,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         return backup;
     }
 
-    public void Restore(string filePath)
+    public async Task Restore(string filePath, CancellationToken ct = default)
     {
-        var json = File.ReadAllText(filePath);
+        var json = await File.ReadAllTextAsync(filePath, ct);
         var backup = JsonSerializer.Deserialize<StoreBackupData>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Invalid backup file.");
 
@@ -469,7 +433,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             {
                 var p = new Person
                 {
-                    Email = Norm(m.Email),
+                    Email = StoreRules.Norm(m.Email),
                     Role = m.Role,
                     InvitedBy = m.InvitedBy
                 };
@@ -483,21 +447,8 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
             foreach (var i in sb.Items)
             {
-                RemoteItem item;
-                if (i.Kind == "request" && !string.IsNullOrEmpty(i.Body))
-                    item = new RemoteItem(i.Id, i.Revision, JsonSerializer.Deserialize<RequestDef>(i.Body), null, i.UpdatedBy);
-                else if (i.Kind == "folder" && !string.IsNullOrEmpty(i.Body))
-                    item = new RemoteItem(i.Id, i.Revision, null, JsonSerializer.Deserialize<Folder>(i.Body), i.UpdatedBy);
-                else if (i.Kind == "collection" && !string.IsNullOrEmpty(i.Body))
-                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, JsonSerializer.Deserialize<CollectionDef>(i.Body, jsonOptions));
-                else if (i.Kind == "environment" && !string.IsNullOrEmpty(i.Body))
-                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, null, JsonSerializer.Deserialize<EnvironmentDef>(i.Body, jsonOptions));
-                else if (i.Kind == "globals" && !string.IsNullOrEmpty(i.Body))
-                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy, null, null, JsonSerializer.Deserialize<GlobalsDef>(i.Body, jsonOptions));
-                else
-                    item = new RemoteItem(i.Id, i.Revision, null, null, i.UpdatedBy);
-
-                if (item.Request == null && item.Folder == null && item.Collection == null && item.Environment == null && item.Globals == null)
+                var item = StoreRules.DeserializeItem(i.Id, i.Revision, i.Kind, i.Body, i.UpdatedBy);
+                if (StoreRules.IsTombstone(item))
                     s.TombstoneDates[i.Id] = i.UpdatedAt;
 
                 s.Items[i.Id] = item;
@@ -505,7 +456,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
             foreach (var r in sb.Receipts)
             {
-                var result = JsonSerializer.Deserialize<PushResult>(r.Result, jsonOptions);
+                var result = JsonSerializer.Deserialize<PushResult>(r.Result, StoreRules.JsonOptions);
                 if (result != null)
                     s.Receipts.Add(new PushReceipt(r.Key, result));
             }
@@ -524,8 +475,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         }
     }
 
-    public AccountExport ExportAccount(User user)
+    public Task<AccountExport> ExportAccount(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             var owned = all.Values
@@ -538,17 +490,18 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     s.Items.Values.Where(i => i.Request != null).Select(i => i.Request!).ToList()
                 )).ToList();
 
-            return new AccountExport(Norm(user.Email), DateTime.UtcNow, owned);
+            return Task.FromResult(new AccountExport(StoreRules.Norm(user.Email), DateTime.UtcNow, owned));
         }
     }
 
-    public void DeleteAccount(User user)
+    public Task DeleteAccount(User user, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (gate)
         {
             Commit(next =>
             {
-                var userNormEmail = Norm(user.Email);
+                var userNormEmail = StoreRules.Norm(user.Email);
                 foreach (var s in next.Values.ToList())
                 {
                     var me = Find(s, user);
@@ -581,10 +534,12 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 }
             });
         }
+        return Task.CompletedTask;
     }
 
-    public int CompactTombstones(TimeSpan retention)
+    public Task<int> CompactTombstones(TimeSpan retention, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var cutoff = DateTime.UtcNow - retention;
         var totalDeleted = 0;
         lock (gate)
@@ -594,7 +549,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 foreach (var s in next.Values)
                 {
                     var tombstonesToDelete = s.Items.Values
-                        .Where(i => i.Request == null && i.Folder == null && i.Collection == null && i.Environment == null && i.Globals == null)
+                        .Where(StoreRules.IsTombstone)
                         .Where(i => !s.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
                         .ToList();
 
@@ -613,7 +568,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 }
             });
         }
-        return totalDeleted;
+        return Task.FromResult(totalDeleted);
     }
 }
 

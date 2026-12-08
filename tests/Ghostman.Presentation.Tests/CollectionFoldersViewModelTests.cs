@@ -24,12 +24,12 @@ public class CollectionFoldersViewModelTests
     {
         var c = Col("API");
         var vm = Vm(c);
-        vm.AskFolderName = () => "  Auth ";
+        vm.AskFolderName = () => Task.FromResult<string?>("  Auth ");
         vm.OnSelectionChanged(c);
 
         vm.NewFolderCommand.Execute(null);
         var auth = Assert.Single(c.Folders);
-        vm.AskFolderName = () => "Tokens";
+        vm.AskFolderName = () => Task.FromResult<string?>("Tokens");
         vm.OnSelectionChanged(auth);
         vm.NewFolderCommand.Execute(null);
 
@@ -50,11 +50,11 @@ public class CollectionFoldersViewModelTests
         var vm = Vm(c);
 
         vm.OnSelectionChanged(c);
-        vm.AskFolderName = () => null;
+        vm.AskFolderName = () => Task.FromResult<string?>(null);
         vm.NewFolderCommand.Execute(null);
-        vm.AskFolderName = () => "   ";
+        vm.AskFolderName = () => Task.FromResult<string?>("   ");
         vm.NewFolderCommand.Execute(null);
-        vm.AskFolderName = () => "X";
+        vm.AskFolderName = () => Task.FromResult<string?>("X");
         vm.OnSelectionChanged(r);
         vm.NewFolderCommand.Execute(null);
 
@@ -67,7 +67,7 @@ public class CollectionFoldersViewModelTests
     {
         var c = Col("API");
         var vm = Vm(c);
-        vm.AskFolderName = () => "Auth";
+        vm.AskFolderName = () => Task.FromResult<string?>("Auth");
         vm.OnSelectionChanged(c);
 
         vm.NewFolderCommand.Execute(null);
@@ -86,13 +86,13 @@ public class CollectionFoldersViewModelTests
         var vm = Vm(c);
         vm.OnSelectionChanged(f);
 
-        vm.AskRename = _ => "  New ";
+        vm.AskRename = _ => Task.FromResult<string?>("  New ");
         vm.RenameCommand.Execute(null);
         Assert.Equal("New", f.Name);
 
-        vm.AskRename = _ => "New";
+        vm.AskRename = _ => Task.FromResult<string?>("New");
         vm.RenameCommand.Execute(null);
-        vm.AskRename = _ => "";
+        vm.AskRename = _ => Task.FromResult<string?>("");
         vm.RenameCommand.Execute(null);
         Assert.Equal("New", f.Name);
     }
@@ -124,7 +124,7 @@ public class CollectionFoldersViewModelTests
         var vm = Vm(c);
         vm.OnSelectionChanged(f);
         (Folder, int)? asked = null;
-        vm.ConfirmDeleteFolder = (folder, count) => { asked = (folder, count); return false; };
+        vm.ConfirmDeleteFolder = (folder, count) => { asked = (folder, count); return Task.FromResult(false); };
 
         vm.DeleteCommand.Execute(null);
 
@@ -132,7 +132,7 @@ public class CollectionFoldersViewModelTests
         Assert.Equal(2, c.Folders.Count);
         Assert.Single(c.Requests);
 
-        vm.ConfirmDeleteFolder = (_, _) => true;
+        vm.ConfirmDeleteFolder = (_, _) => Task.FromResult(true);
         vm.DeleteCommand.Execute(null);
 
         Assert.Empty(c.Folders);
@@ -163,14 +163,14 @@ public class CollectionFoldersViewModelTests
         var vm = Vm(c);
         vm.OnSelectionChanged(r);
         RequestDef? asked = null;
-        vm.ConfirmDeleteRequest = req => { asked = req; return false; };
+        vm.ConfirmDeleteRequest = req => { asked = req; return Task.FromResult(false); };
 
         vm.DeleteCommand.Execute(null);
 
         Assert.Same(r, asked);
         Assert.Single(c.Requests);
 
-        vm.ConfirmDeleteRequest = _ => true;
+        vm.ConfirmDeleteRequest = _ => Task.FromResult(true);
         vm.DeleteCommand.Execute(null);
 
         Assert.Empty(c.Requests);
@@ -335,7 +335,7 @@ public class CollectionFoldersViewModelTests
         try
         {
             var vm = Vm();
-            vm.AskImportPath = () => file;
+            vm.AskImportPath = () => Task.FromResult<string?>(file);
 
             vm.ImportCommand.Execute(null);
 
@@ -510,7 +510,7 @@ public class CollectionFoldersViewModelTests
         public void Save(AppData d) { }
     }
 
-    static MainViewModel Main(AppData data) => new(new MemoryStore(data), new RequestExecutor(new HttpClient()));
+    static MainViewModel CreateMain(AppData data) => new(new MemoryStore(data), new RequestExecutor(new HttpClient()));
 
     [Fact]
     public void Save_as_puts_the_request_in_the_selected_folder_and_a_later_save_keeps_it_there_even_if_it_was_moved_meanwhile()
@@ -520,8 +520,8 @@ public class CollectionFoldersViewModelTests
         var f = c.AddFolder("Auth");
         var other = c.AddFolder("Other");
         data.Collections.Add(c);
-        var vm = Main(data);
-        vm.AskSaveTarget = d => { d.Name = "login"; return true; };
+        var vm = CreateMain(data);
+        vm.AskSaveTarget = d => { d.Name = "login"; return Task.FromResult(true); };
         vm.Collections.OnSelectionChanged(f);          // the folder is selected: Save defaults to it
         vm.Editor.Url = "http://x/login";
 

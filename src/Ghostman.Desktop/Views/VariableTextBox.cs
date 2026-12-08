@@ -7,6 +7,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -401,11 +402,18 @@ public class VariableTextBox : TextBox
             var top = TopLevel.GetTopLevel(this);
             if (top?.Clipboard != null)
             {
-                var text = await top.Clipboard.GetTextAsync();
-                if (!string.IsNullOrWhiteSpace(text) && ImportCurl(text))
+                try
                 {
-                    e.Handled = true;
-                    return;
+                    var text = await top.Clipboard.TryGetTextAsync();
+                    if (!string.IsNullOrWhiteSpace(text) && ImportCurl(text))
+                    {
+                        e.Handled = true;
+                        return;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Never allow an async void KeyDown handler to crash the desktop process on clipboard/UI errors.
                 }
             }
         }

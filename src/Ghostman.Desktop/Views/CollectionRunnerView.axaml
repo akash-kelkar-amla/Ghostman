@@ -1,0 +1,189 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Ghostman.ViewModels"
+             xmlns:scripting="using:Ghostman.Core.Scripting"
+             xmlns:views="using:Ghostman.Desktop.Views"
+             x:Class="Ghostman.Desktop.Views.CollectionRunnerView"
+             x:DataType="vm:CollectionRunnerViewModel"
+             Background="{DynamicResource WindowBackground}"
+             Foreground="{DynamicResource TextBrush}">
+    <DockPanel Margin="12">
+        <!-- Header -->
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,0,1" Padding="0,0,0,10" Margin="0,0,0,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding TotalRequestsRun, StringFormat='Requests: {0}'}" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="{Binding PassedTestsCount, StringFormat='Passed: {0}'}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding FailedTestsCount, StringFormat='Failed: {0}'}" Foreground="{DynamicResource MissingVariableBrush}" FontWeight="SemiBold"/>
+                </StackPanel>
+                <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Runner:" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Name="RunnerTargetName" Text="{Binding TargetName}" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TargetKind, StringFormat='({0})'}" FontSize="13" VerticalAlignment="Bottom"
+                                   Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,2"/>
+                    </StackPanel>
+                    <TextBlock Name="RunnerStatusText" Text="{Binding StatusText}" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Split: Configuration (Left) & Results (Right) -->
+        <Grid ColumnDefinitions="320,12,*">
+            <!-- Left: Run Configuration -->
+            <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="12">
+                <DockPanel>
+                    <!-- Action buttons at bottom -->
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                        <Button Name="RunButton" Classes="accent" Content="Run" Command="{Binding RunCommand}"
+                                IsVisible="{Binding !IsRunning}" MinWidth="90"/>
+                        <Button Name="StopButton" Content="Stop" Command="{Binding StopCommand}"
+                                IsVisible="{Binding IsRunning}" MinWidth="90"/>
+                        <Button Name="ClearResultsButton" Classes="quiet" Content="Clear results" Command="{Binding ClearResultsCommand}"/>
+                    </StackPanel>
+
+                    <!-- Options above action buttons -->
+                    <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,12,0,0">
+                        <Grid ColumnDefinitions="*,10,*">
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock Text="Iterations" FontWeight="SemiBold" FontSize="12"/>
+                                <NumericUpDown Name="IterationsInput" Value="{Binding Iterations}" Minimum="1" Maximum="10000" Increment="1" FormatString="0"
+                                               AutomationProperties.Name="Iterations"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="4">
+                                <TextBlock Text="Delay (ms)" FontWeight="SemiBold" FontSize="12"/>
+                                <NumericUpDown Name="DelayInput" Value="{Binding DelayMs}" Minimum="0" Maximum="60000" Increment="50" FormatString="0"
+                                               AutomationProperties.Name="Delay in milliseconds"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Data file (CSV / JSON)" FontWeight="SemiBold" FontSize="12"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Name="SelectDataFileButton" Content="Select file..." Command="{Binding BrowseDataFileCommand}"/>
+                                <Button Name="ClearDataFileButton" Classes="quiet" Content="Clear" Command="{Binding ClearDataFileCommand}"
+                                        IsVisible="{Binding DataFilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            </StackPanel>
+                            <TextBlock Name="DataFilePathText" Text="{Binding DataFilePath}" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding DataFilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Name="DataSummaryText" Text="{Binding DataSummary}" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                                       IsVisible="{Binding DataSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Name="DataErrorText" Text="{Binding DataError}" FontSize="11" Foreground="{DynamicResource MissingVariableBrush}"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding DataError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Request Order & Selection -->
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                <Button Name="MoveUpButton" Classes="quiet" Content="↑" Padding="6,2" FontSize="11"
+                                        Command="{Binding MoveUpCommand}" ToolTip.Tip="Move selected request up"
+                                        AutomationProperties.Name="Move request up"/>
+                                <Button Name="MoveDownButton" Classes="quiet" Content="↓" Padding="6,2" FontSize="11"
+                                        Command="{Binding MoveDownCommand}" ToolTip.Tip="Move selected request down"
+                                        AutomationProperties.Name="Move request down"/>
+                                <Button Classes="quiet" Content="All" Padding="6,2" FontSize="11" Command="{Binding SelectAllCommand}"/>
+                                <Button Classes="quiet" Content="None" Padding="6,2" FontSize="11" Command="{Binding DeselectAllCommand}"/>
+                            </StackPanel>
+                            <TextBlock Text="Run order" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ListBox Name="RunnerRequestList" ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RunnerRequestItem">
+                                    <CheckBox IsChecked="{Binding IsSelected}" Padding="4,2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
+                                                       Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Right: Execution Results & Step Details -->
+            <Grid Grid.Column="2" RowDefinitions="*,8,Auto">
+                <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                        BorderThickness="1" CornerRadius="6" Padding="8">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Results" FontWeight="SemiBold" Margin="4,0,0,6"/>
+                        <ListBox Name="RunnerResultsList" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" Background="Transparent">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RunnerStepViewModel">
+                                    <DockPanel Margin="2,3">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding NextRequestRequested, StringFormat='→ {0}'}" Foreground="{DynamicResource AccentBrush}" FontSize="11"
+                                                       IsVisible="{Binding NextRequestRequested, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            <TextBlock Text="{Binding TestSummary}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                                            <TextBlock Text="{Binding DurationText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" MinWidth="56" TextAlignment="Right"/>
+                                            <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" MinWidth="70" TextAlignment="Right"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Iteration, StringFormat='#{0}'}" Foreground="{DynamicResource MutedBrush}" FontSize="11" MinWidth="24"/>
+                                            <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11"
+                                                       Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                                            <TextBlock Text="{Binding RequestName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                        BorderThickness="1" CornerRadius="6" Padding="10" Height="220"
+                        IsVisible="{Binding SelectedResult, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <DockPanel DataContext="{Binding SelectedResult}" x:DataType="vm:RunnerStepViewModel">
+                        <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding Url}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Error}" FontSize="12" Foreground="{DynamicResource MissingVariableBrush}" TextWrapping="Wrap"
+                                       IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        </StackPanel>
+                        <TabControl>
+                            <TabItem Header="Test Results">
+                                <ListBox ItemsSource="{Binding Tests}" Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="scripting:ScriptTest">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2">
+                                                <TextBlock Text="PASS" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                                                           IsVisible="{Binding Passed}"/>
+                                                <TextBlock Text="FAIL" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource MissingVariableBrush}"
+                                                           IsVisible="{Binding !Passed}"/>
+                                                <TextBlock Text="{Binding Name}"/>
+                                                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource MissingVariableBrush}"
+                                                           IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </TabItem>
+                            <TabItem Header="Console">
+                                <ListBox ItemsSource="{Binding Console}" Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="scripting:ConsoleLine">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2">
+                                                <TextBlock Text="{Binding Level}" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource MutedBrush}" MinWidth="40"/>
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </TabItem>
+                            <TabItem Header="Response Body">
+                                <TextBox IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding ResponseBody, Mode=OneWay}"/>
+                            </TabItem>
+                        </TabControl>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</UserControl>

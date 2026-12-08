@@ -146,6 +146,14 @@ public static class PostmanExporter
                 w.WriteEndObject();
                 w.WriteEndObject();
                 break;
+            case BodyType.Binary when !string.IsNullOrEmpty(r.BinaryFilePath):
+                w.WriteStartObject("body");
+                w.WriteString("mode", "file");
+                w.WriteStartObject("file");
+                w.WriteString("src", r.BinaryFilePath);
+                w.WriteEndObject();
+                w.WriteEndObject();
+                break;
         }
     }
 
@@ -280,9 +288,13 @@ public static class PostmanExporter
     // "raw" carries the full URL with its enabled query; "query" keeps every param including disabled ones.
     static void WriteUrl(Utf8JsonWriter w, RequestDef r)
     {
-        var enabled = r.Params.Where(p => p.Enabled && p.Key != "").Select(p => $"{p.Key}={p.Value}").ToList();
+        var enabledQuery = Http.QueryParams.Format(r.Params);
+        var (_, rawQuery, _) = Http.QueryParams.SplitUrl(r.Url);
+        var raw = rawQuery == enabledQuery
+            ? r.Url
+            : Http.RequestBuilder.AppendQuery(r.Url, enabledQuery);
         w.WriteStartObject("url");
-        w.WriteString("raw", Http.RequestBuilder.AppendQuery(r.Url, string.Join("&", enabled)));
+        w.WriteString("raw", raw);
         if (r.Params.Count > 0)
         {
             w.WriteStartArray("query");

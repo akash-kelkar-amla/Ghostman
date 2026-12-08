@@ -216,7 +216,7 @@ public class CollectionsTreeTests
         Dispatcher.UIThread.RunJobs();
 
         // Check context menus for all node types
-        var colMenu = window.NodeContextMenu(col);
+        var colMenu = window.Sidebar.NodeContextMenu(col);
         Assert.NotNull(colMenu);
         var colHeaders = colMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("New folder...", colHeaders);
@@ -228,7 +228,7 @@ public class CollectionsTreeTests
         Assert.Contains("Export...", colHeaders);
         Assert.Contains("Delete", colHeaders);
 
-        var folderMenu = window.NodeContextMenu(folder);
+        var folderMenu = window.Sidebar.NodeContextMenu(folder);
         Assert.NotNull(folderMenu);
         var folderHeaders = folderMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("New folder...", folderHeaders);
@@ -238,7 +238,7 @@ public class CollectionsTreeTests
         Assert.DoesNotContain("Auth and scripts...", folderHeaders);
         Assert.Contains("Delete", folderHeaders);
 
-        var reqMenu = window.NodeContextMenu(req);
+        var reqMenu = window.Sidebar.NodeContextMenu(req);
         Assert.NotNull(reqMenu);
         var reqHeaders = reqMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("Rename...", reqHeaders);
@@ -246,7 +246,7 @@ public class CollectionsTreeTests
         Assert.Contains("Move to", reqHeaders);
         Assert.Contains("Delete", reqHeaders);
 
-        var exampleMenu = window.NodeContextMenu(example);
+        var exampleMenu = window.Sidebar.NodeContextMenu(example);
         Assert.NotNull(exampleMenu);
         var exHeaders = exampleMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Contains("Rename...", exHeaders);
@@ -296,7 +296,7 @@ public class CollectionsTreeTests
         Assert.Single(vm.Collections.Items);
 
         // Fast-path confirm delete without showing modal dialog
-        vm.Collections.ConfirmDeleteCollection = c => c.Name;
+        vm.Collections.ConfirmDeleteCollection = c => Task.FromResult<string?>(c.Name);
         vm.Collections.Selected = col;
         vm.Collections.DeleteCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
@@ -324,7 +324,7 @@ public class CollectionsTreeTests
             askedConfirmation = true;
             Assert.Same(folder, f);
             Assert.Equal(1, count);
-            return true;
+            return Task.FromResult(true);
         };
 
         vm.Collections.Selected = folder;
@@ -356,7 +356,7 @@ public class CollectionsTreeTests
             var question = window.OwnedWindows.OfType<MessageDialog>().Single();
             Assert.Contains("Delete the request \"Endpoint\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
             Click(question.GetVisualDescendants().OfType<Button>().First(b => b.Name == answer));
-            await window.TreeQuestions;
+            Dispatcher.UIThread.RunJobs();
             Assert.Equal(kept, col.Requests.Contains(req));
         }
         window.Close();

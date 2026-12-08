@@ -14,9 +14,8 @@ namespace Ghostman.Server;
 /// collection's row, so pushes to one collection are serialised across any number of server processes while other
 /// collections push in parallel. The schema is created and upgraded at construction from the embedded migrations.
 /// </summary>
-public sealed class PgSharedStore : ISharedStore
+public sealed class PgSharedStore : ISharedStore, IDisposable
 {
-    static readonly JsonSerializerOptions jsonOptions = new() { PropertyNameCaseInsensitive = true };
     readonly NpgsqlDataSource db;
     readonly StoreLimits caps;
 
@@ -27,13 +26,15 @@ public sealed class PgSharedStore : ISharedStore
         Migrate();
     }
 
-    public bool CheckHealth()
+    public void Dispose() => db.Dispose();
+
+    public async Task<bool> CheckHealth(CancellationToken ct = default)
     {
         try
         {
-            using var c = db.OpenConnection();
-            using var cmd = new NpgsqlCommand("select 1", c);
-            return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand("select 1", c);
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
         }
         catch
         {
@@ -43,249 +44,254 @@ public sealed class PgSharedStore : ISharedStore
 
     record Seat(string Email, string Role);
 
-    public string Create(User user, string name)
+    public Task<string> Create(User user, string name, CancellationToken ct = default)
     {
-        SharedStore.CheckName(name);
-        return Tx((c, tx) =>
+        StoreRules.CheckName(name);
+        return Tx(async (c, tx) =>
         {
             var id = Guid.NewGuid();
-            var uid = UserId(c, tx, user);
-            Exec(c, tx, "insert into scopes (id, name) values (@id, @name)", ("id", id), ("name", name.Trim()));
-            Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
-                ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
-            Audit(c, tx, uid, id, "create", new { name = name.Trim() });
+            var uid = await UserId(c, tx, user, ct);
+            await Exec(c, tx, "insert into scopes (id, name) values (@id, @name)", ct, ("id", id), ("name", name.Trim()));
+            await Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)", ct,
+                ("id", id), ("email", StoreRules.Norm(user.Email)), ("uid", uid));
+            await Audit(c, tx, uid, id, "create", ct, new { name = name.Trim() });
             return Key(id);
-        });
+        }, ct: ct);
     }
 
-    public ScopeInfo EnsurePersonalScope(User user) => Tx((c, tx) =>
+    public Task<ScopeInfo> EnsurePersonalScope(User user, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var uid = UserId(c, tx, user);
-        var existing = Rows(c, tx, """
+        var uid = await UserId(c, tx, user, ct);
+        var existing = (await Rows(c, tx, """
             select s.id, s.name, s.revision from scopes s
             join members m on m.scope_id = s.id
             where m.user_id = @uid and s.kind = 'personal' and m.role = 'owner'
             limit 1
-            """, r => new ScopeInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetInt64(2)), ("uid", uid)).FirstOrDefault();
+            """, r => new ScopeInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetInt64(2)), ct, ("uid", uid))).FirstOrDefault();
 
         if (existing != null) return existing;
 
         var id = Guid.NewGuid();
-        Exec(c, tx, "insert into scopes (id, kind, name, revision, bytes) values (@id, 'personal', 'Personal Workspace', 0, 0)", ("id", id));
-        Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)",
-            ("id", id), ("email", SharedStore.Norm(user.Email)), ("uid", uid));
-        Audit(c, tx, uid, id, "create_personal_scope", new { name = "Personal Workspace" });
+        await Exec(c, tx, "insert into scopes (id, kind, name, revision, bytes) values (@id, 'personal', 'Personal Workspace', 0, 0)", ct, ("id", id));
+        await Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)", ct,
+            ("id", id), ("email", StoreRules.Norm(user.Email)), ("uid", uid));
+        await Audit(c, tx, uid, id, "create_personal_scope", ct, new { name = "Personal Workspace" });
         return new ScopeInfo(Key(id), "Personal Workspace", 0);
-    });
+    }, ct: ct);
 
-    public IReadOnlyList<SharedCollectionInfo> List(User user) => Tx((c, tx) =>
-        Rows(c, tx, """
+    public async Task<IReadOnlyList<SharedCollectionInfo>> List(User user, CancellationToken ct = default) => await Tx(async (c, tx) =>
+        await Rows(c, tx, """
             select s.id, s.name, m.role from scopes s
             join members m on m.scope_id = s.id join users u on u.id = m.user_id
             where u.issuer = @issuer and u.subject = @subject and s.kind = 'shared' order by s.created_at
-            """, r => new SharedCollectionInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)), Who(user)));
+            """, r => new SharedCollectionInfo(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)), ct, Who(user)), ct: ct);
 
-    public void Invite(User user, string id, string email)
+    public Task Invite(User user, string id, string email, CancellationToken ct = default)
     {
-        email = SharedStore.Norm(email);
-        SharedStore.CheckInvite(email);
-        Tx((c, tx) =>
+        email = StoreRules.Norm(email);
+        StoreRules.CheckInvite(email);
+        return Tx(async (c, tx) =>
         {
-            var (scope, me) = Get(c, tx, user, id, owner: true);
-            var uid = UserId(c, tx, user);
-            Exec(c, tx, "insert into members (scope_id, email, role, invited_by) values (@id, @email, 'editor', @by) on conflict do nothing",
+            var (scope, me) = await Get(c, tx, user, id, ct, owner: true);
+            var uid = await UserId(c, tx, user, ct);
+            await Exec(c, tx, "insert into members (scope_id, email, role, invited_by) values (@id, @email, 'editor', @by) on conflict do nothing", ct,
                 ("id", scope), ("email", email), ("by", me.Email)); // already invited or a member: nothing changes
-            Audit(c, tx, uid, scope, "invite", new { email, role = "editor" });
-        });
+            await Audit(c, tx, uid, scope, "invite", ct, new { email, role = "editor" });
+        }, ct);
     }
 
-    public IReadOnlyList<Member> Members(User user, string id) => Tx((c, tx) =>
+    public async Task<IReadOnlyList<Member>> Members(User user, string id, CancellationToken ct = default) => await Tx(async (c, tx) =>
     {
-        var (scope, _) = Get(c, tx, user, id);
-        return Rows(c, tx, "select email, case when user_id is null then 'invited' else role end from members where scope_id = @id order by added_at",
-            r => new Member(r.GetString(0), r.GetString(1)), ("id", scope));
-    });
+        var (scope, _) = await Get(c, tx, user, id, ct);
+        return await Rows(c, tx, "select email, case when user_id is null then 'invited' else role end from members where scope_id = @id order by added_at",
+            r => new Member(r.GetString(0), r.GetString(1)), ct, ("id", scope));
+    }, ct: ct);
 
-    public IReadOnlyList<Invitation> Invitations(User user)
+    public async Task<IReadOnlyList<Invitation>> Invitations(User user, CancellationToken ct = default)
     {
         if (!user.EmailVerified) return [];
-        return Tx((c, tx) => Rows(c, tx, """
+        return await Tx(async (c, tx) => await Rows(c, tx, """
             select s.id, s.name, coalesce(m.invited_by, '') from members m join scopes s on s.id = m.scope_id
             where m.user_id is null and m.email = @email
               and not exists (select 1 from members b join users u on u.id = b.user_id
                               where b.scope_id = m.scope_id and u.issuer = @issuer and u.subject = @subject)
             order by s.created_at
-            """, r => new Invitation(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)),
-            [.. Who(user), ("email", SharedStore.Norm(user.Email))]));
+            """, r => new Invitation(Key(r.GetGuid(0)), r.GetString(1), r.GetString(2)), ct,
+            [.. Who(user), ("email", StoreRules.Norm(user.Email))]), ct: ct);
     }
 
-    public void Accept(User user, string id) => Tx((c, tx) =>
+    public Task Accept(User user, string id, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         var scope = Parse(id);
-        if (scope != null && Find(c, tx, scope.Value, user) != null) return; // already a member
+        if (scope != null && await Find(c, tx, scope.Value, user, ct) != null) return; // already a member
         if (scope == null || !user.EmailVerified) throw new AccessDeniedException("No such invite.");
-        var uid = UserId(c, tx, user);
-        if (Exec(c, tx, "update members set user_id = @uid where scope_id = @id and email = @email and user_id is null",
-                ("uid", uid), ("id", scope.Value), ("email", SharedStore.Norm(user.Email))) == 0)
+        var uid = await UserId(c, tx, user, ct);
+        if (await Exec(c, tx, "update members set user_id = @uid where scope_id = @id and email = @email and user_id is null", ct,
+                ("uid", uid), ("id", scope.Value), ("email", StoreRules.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
-        Audit(c, tx, uid, scope.Value, "accept", new { email = SharedStore.Norm(user.Email) });
-    });
+        await Audit(c, tx, uid, scope.Value, "accept", ct, new { email = StoreRules.Norm(user.Email) });
+    }, ct);
 
-    public void Decline(User user, string id) => Tx((c, tx) =>
+    public Task Decline(User user, string id, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         if (Parse(id) is not { } scope || !user.EmailVerified ||
-            Exec(c, tx, "delete from members where scope_id = @id and email = @email and user_id is null",
-                ("id", scope), ("email", SharedStore.Norm(user.Email))) == 0)
+            await Exec(c, tx, "delete from members where scope_id = @id and email = @email and user_id is null", ct,
+                ("id", scope), ("email", StoreRules.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
-        var uid = UserId(c, tx, user);
-        Audit(c, tx, uid, scope, "decline", new { email = SharedStore.Norm(user.Email) });
-    });
+        var uid = await UserId(c, tx, user, ct);
+        await Audit(c, tx, uid, scope, "decline", ct, new { email = StoreRules.Norm(user.Email) });
+    }, ct);
 
-    public void RemoveMember(User user, string id, string? email) => Tx((c, tx) =>
+    public Task RemoveMember(User user, string id, string? email, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var (scope, me) = Get(c, tx, user, id);
+        var (scope, me) = await Get(c, tx, user, id, ct);
         var target = email == null ? me
-            : Rows(c, tx, "select email, role from members where scope_id = @id and email = @email",
-                r => new Seat(r.GetString(0), r.GetString(1)), ("id", scope), ("email", SharedStore.Norm(email))).FirstOrDefault();
+            : (await Rows(c, tx, "select email, role from members where scope_id = @id and email = @email",
+                r => new Seat(r.GetString(0), r.GetString(1)), ct, ("id", scope), ("email", StoreRules.Norm(email)))).FirstOrDefault();
         if (target?.Email != me.Email && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that."); // anyone may leave
         if (target == null) return;
         if (target.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
-        Exec(c, tx, "delete from members where scope_id = @id and email = @email", ("id", scope), ("email", target.Email));
-        var uid = UserId(c, tx, user);
-        Audit(c, tx, uid, scope, "remove_member", new { email = target.Email, role = target.Role });
-    });
+        await Exec(c, tx, "delete from members where scope_id = @id and email = @email", ct, ("id", scope), ("email", target.Email));
+        var uid = await UserId(c, tx, user, ct);
+        await Audit(c, tx, uid, scope, "remove_member", ct, new { email = target.Email, role = target.Role });
+    }, ct);
 
-    public void Delete(User user, string id) => Tx((c, tx) =>
+    public Task Delete(User user, string id, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var (scope, _) = Get(c, tx, user, id, owner: true);
-        var uid = UserId(c, tx, user);
-        Audit(c, tx, uid, scope, "delete", new { id });
-        Exec(c, tx, "delete from scopes where id = @id", ("id", scope)); // members and items go with it
-    });
+        var (scope, _) = await Get(c, tx, user, id, ct, owner: true);
+        var uid = await UserId(c, tx, user, ct);
+        await Audit(c, tx, uid, scope, "delete", ct, new { id });
+        await Exec(c, tx, "delete from scopes where id = @id", ct, ("id", scope)); // members and items go with it
+    }, ct);
 
     // Repeatable read: the revision and the items come from one snapshot, so the cursor never runs ahead of what was sent.
-    public ChangeSet Pull(User user, string id, long since) => Tx((c, tx) =>
+    public Task<ChangeSet> Pull(User user, string id, long since, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var (scope, _) = Get(c, tx, user, id);
+        var (scope, _) = await Get(c, tx, user, id, ct);
         long revision = 0, compactedRevision = 0;
-        using (var r = Cmd(c, tx, "select revision, compacted_revision from scopes where id = @id", ("id", scope)).ExecuteReader())
+        await using (var cmd = Cmd(c, tx, "select revision, compacted_revision from scopes where id = @id", ("id", scope)))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
-            if (r.Read())
+            if (await r.ReadAsync(ct))
             {
                 revision = r.GetInt64(0);
                 compactedRevision = r.GetInt64(1);
             }
         }
 
-        if (since > 0 && since < compactedRevision)
+        if (StoreRules.ShouldFullResync(since, compactedRevision))
             return new ChangeSet(revision, [], FullResyncRequired: true);
 
-        return new ChangeSet(revision, Items(c, tx, "scope_id = @id and revision > @since order by revision", ("id", scope), ("since", since)));
-    }, IsolationLevel.RepeatableRead);
+        return new ChangeSet(revision, await Items(c, tx, "scope_id = @id and revision > @since order by revision", ct, ("id", scope), ("since", since)));
+    }, IsolationLevel.RepeatableRead, ct);
 
-    public PushResult? Receipt(User user, string id, string key) => Tx((c, tx) =>
+    public Task<PushResult?> Receipt(User user, string id, string key, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var (scope, _) = Get(c, tx, user, id);
-        return FindReceipt(c, tx, scope, key);
-    });
+        var (scope, _) = await Get(c, tx, user, id, ct);
+        return await FindReceipt(c, tx, scope, key, ct);
+    }, ct: ct);
 
-    public PushResult Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null) => Tx((c, tx) =>
+    public Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var (scope, me) = Get(c, tx, user, id);
-        if (key != null && FindReceipt(c, tx, scope, key) is { } already) return already;
-        SharedStore.Check(changes, caps);
+        var (scope, me) = await Get(c, tx, user, id, ct);
+        if (key != null && await FindReceipt(c, tx, scope, key, ct) is { } already) return already;
+        StoreRules.Check(changes, caps);
 
         // The row lock serialises pushes to this collection: revisions stay strict and no change is lost (ADR 0046, point 4).
         long revision = 0, before = 0;
         var name = "";
         var scopeKind = "";
-        using (var r = Cmd(c, tx, "select revision, bytes, name, kind from scopes where id = @id for update", ("id", scope)).ExecuteReader())
-            if (r.Read()) (revision, before, name, scopeKind) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3));
+        await using (var cmd = Cmd(c, tx, "select revision, bytes, name, kind from scopes where id = @id for update", ("id", scope)))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            if (await r.ReadAsync(ct)) (revision, before, name, scopeKind) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3));
 
-        if (scopeKind != "personal" && changes.Any(ch => ch.Environment != null || ch.Globals != null))
-            throw new InvalidInputException("Environments and globals can only be synced to a personal workspace.");
+        StoreRules.ValidateScopeItems(scopeKind, changes);
 
-        if (key != null && FindReceipt(c, tx, scope, key) is { } seen) return seen;
+        if (key != null && await FindReceipt(c, tx, scope, key, ct) is { } seen) return seen;
 
         var ids = changes.Select(ch => ch.Id).Distinct().ToArray();
-        var current = Items(c, tx, "scope_id = @id and id = any(@ids)", ("id", scope), ("ids", ids)).ToDictionary(i => i.Id);
+        var current = (await Items(c, tx, "scope_id = @id and id = any(@ids)", ct, ("id", scope), ("ids", ids))).ToDictionary(i => i.Id);
         var after = before;
-        var ok = new List<RemoteItem>();
-        var bad = new List<RemoteItem>();
-        foreach (var ch in changes)
+        var toUpsert = new List<(RemoteItem Item, long Size)>();
+        var (ok, bad) = StoreRules.EvaluatePush(changes, me.Email, ref revision, itemId => current.GetValueOrDefault(itemId), (item, cur) =>
         {
-            var cur = current.GetValueOrDefault(ch.Id);
-            if ((cur?.Revision ?? 0) != ch.BaseRevision) { bad.Add(cur ?? new RemoteItem(ch.Id, 0, null)); continue; }
-            var item = new RemoteItem(ch.Id, ++revision, ch.Request, ch.Folder, me.Email, ch.Collection, ch.Environment, ch.Globals);
-            var size = SharedStore.Size(item);
-            after += size - (cur == null ? 0 : SharedStore.Size(cur));
-            Exec(c, tx, """
+            var size = StoreRules.Size(item);
+            after += size - (cur == null ? 0 : StoreRules.Size(cur));
+            toUpsert.Add((item, size));
+            current[item.Id] = item;
+        });
+        // Thrown before commit, so the transaction rolls back and nothing is applied.
+        StoreRules.CheckCollectionCap(name, before, after, caps);
+        if (after > before)
+        {
+            // ponytail: other collections are not locked, so concurrent pushes elsewhere can overshoot the store cap by one push each.
+            await using var totalCmd = Cmd(c, tx, "select coalesce(sum(bytes), 0)::bigint from scopes where id <> @id", ("id", scope));
+            var total = (long)(await totalCmd.ExecuteScalarAsync(ct))! + after;
+            StoreRules.CheckStoreCap(total, before, after, caps);
+        }
+        foreach (var (item, size) in toUpsert)
+        {
+            await Exec(c, tx, """
                 insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at)
                 values (@scope, @id, @kind, @revision, @body, @bytes, @by, now())
                 on conflict (scope_id, id) do update set kind = excluded.kind, revision = excluded.revision, body = excluded.body,
                     bytes = excluded.bytes, updated_by = excluded.updated_by, updated_at = excluded.updated_at
-                """, ("scope", scope), ("id", ch.Id), ("kind", Kind(item)), ("revision", revision), ("body", Body(item)),
+                """, ct, ("scope", scope), ("id", item.Id), ("kind", StoreRules.Kind(item)), ("revision", item.Revision), ("body", StoreRules.Body(item)),
                 ("bytes", (int)size), ("by", me.Email));
-            current[ch.Id] = item;
-            ok.Add(item with { Request = null, Folder = null, Collection = null, Environment = null, Globals = null });
-        }
-        // Thrown before commit, so the transaction rolls back and nothing is applied.
-        if (after > caps.MaxCollectionBytes && after > before) throw SharedStore.CollectionFull(name, after, caps);
-        if (after > before)
-        {
-            // ponytail: other collections are not locked, so concurrent pushes elsewhere can overshoot the store cap by one push each.
-            var total = (long)Cmd(c, tx, "select coalesce(sum(bytes), 0)::bigint from scopes where id <> @id", ("id", scope)).ExecuteScalar()! + after;
-            if (total > caps.MaxStoreBytes) throw SharedStore.StoreFull(caps);
         }
         if (ok.Count > 0)
         {
-            Exec(c, tx, "update scopes set revision = @revision, bytes = @bytes where id = @id", ("revision", revision), ("bytes", after), ("id", scope));
-            if (key != null)
+            await Exec(c, tx, "update scopes set revision = @revision, bytes = @bytes where id = @id", ct, ("revision", revision), ("bytes", after), ("id", scope));
+            if (StoreRules.CreateReceipt(revision, ok, key) is { } receipt)
             {
-                var receiptJson = JsonSerializer.Serialize(new PushResult(revision, ok, []));
-                Exec(c, tx, """
+                var receiptJson = JsonSerializer.Serialize(receipt);
+                await Exec(c, tx, """
                     insert into push_receipts (scope_id, key, result, created_at)
                     values (@scope, @key, @result, now())
                     on conflict (scope_id, key) do update set result = excluded.result, created_at = excluded.created_at
-                    """, ("scope", scope), ("key", key), ("result", receiptJson));
-                Exec(c, tx, "delete from push_receipts where scope_id = @scope and created_at < now() - interval '7 days'", ("scope", scope));
+                    """, ct, ("scope", scope), ("key", key!), ("result", receiptJson));
+                await Exec(c, tx, "delete from push_receipts where scope_id = @scope and created_at < now() - interval '7 days'", ct, ("scope", scope));
             }
-            var uid = UserId(c, tx, user);
-            Audit(c, tx, uid, scope, "push", new { revision, accepted = ok.Count, key });
+            var uid = await UserId(c, tx, user, ct);
+            await Audit(c, tx, uid, scope, "push", ct, new { revision, accepted = ok.Count, key });
         }
         return new PushResult(revision, ok, bad);
-    });
+    }, ct: ct);
 
-    static PushResult? FindReceipt(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, string key)
+    static async Task<PushResult?> FindReceipt(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, string key, CancellationToken ct)
     {
-        var json = (string?)Cmd(c, tx,
+        await using var cmd = Cmd(c, tx,
             "select result::text from push_receipts where scope_id = @scope and key = @key and created_at >= now() - interval '7 days'",
-            ("scope", scope), ("key", key)).ExecuteScalar();
-        return json == null ? null : JsonSerializer.Deserialize<PushResult>(json, jsonOptions);
+            ("scope", scope), ("key", key));
+        var json = (string?)await cmd.ExecuteScalarAsync(ct);
+        return json == null ? null : JsonSerializer.Deserialize<PushResult>(json, StoreRules.JsonOptions);
     }
 
     // ---- membership ----
 
     // 404 for a collection the caller cannot see (or an id that is not one), so ids do not leak.
-    static (Guid Scope, Seat Me) Get(NpgsqlConnection c, NpgsqlTransaction tx, User user, string id, bool owner = false)
+    static async Task<(Guid Scope, Seat Me)> Get(NpgsqlConnection c, NpgsqlTransaction tx, User user, string id, CancellationToken ct, bool owner = false)
     {
-        if (Parse(id) is not { } scope || Find(c, tx, scope, user) is not { } me) throw new AccessDeniedException("No such collection.");
+        if (Parse(id) is not { } scope || await Find(c, tx, scope, user, ct) is not { } me) throw new AccessDeniedException("No such collection.");
         if (owner && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that.");
         return (scope, me);
     }
 
     // A seat matches its user key and nothing else (ADR 0033, point 9).
-    static Seat? Find(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, User user) =>
-        Rows(c, tx, """
+    static async Task<Seat?> Find(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, User user, CancellationToken ct) =>
+        (await Rows(c, tx, """
             select m.email, m.role from members m join users u on u.id = m.user_id
             where m.scope_id = @id and u.issuer = @issuer and u.subject = @subject
-            """, r => new Seat(r.GetString(0), r.GetString(1)), [("id", scope), .. Who(user)]).FirstOrDefault();
+            """, r => new Seat(r.GetString(0), r.GetString(1)), ct, [("id", scope), .. Who(user)])).FirstOrDefault();
 
-    static Guid UserId(NpgsqlConnection c, NpgsqlTransaction tx, User user) =>
-        (Guid)Cmd(c, tx, """
+    static async Task<Guid> UserId(NpgsqlConnection c, NpgsqlTransaction tx, User user, CancellationToken ct)
+    {
+        await using var cmd = Cmd(c, tx, """
             insert into users (id, issuer, subject, email) values (gen_random_uuid(), @issuer, @subject, @email)
             on conflict (issuer, subject) do update set email = excluded.email returning id
-            """, [.. Who(user), ("email", user.Email)]).ExecuteScalar()!;
+            """, [.. Who(user), ("email", user.Email)]);
+        return (Guid)(await cmd.ExecuteScalarAsync(ct))!;
+    }
 
     static (string, object?)[] Who(User user) => [("issuer", user.Issuer), ("subject", user.Subject)];
 
@@ -294,46 +300,28 @@ public sealed class PgSharedStore : ISharedStore
 
     // ---- items ----
 
-    static string Kind(RemoteItem i) =>
-        i.Request != null ? "request" :
-        i.Folder != null ? "folder" :
-        i.Collection != null ? "collection" :
-        i.Environment != null ? "environment" :
-        i.Globals != null ? "globals" : "deleted";
-
-    static string? Body(RemoteItem i) =>
-        i.Request != null ? JsonSerializer.Serialize(i.Request) :
-        i.Folder != null ? JsonSerializer.Serialize(i.Folder) :
-        i.Collection != null ? JsonSerializer.Serialize(i.Collection) :
-        i.Environment != null ? JsonSerializer.Serialize(i.Environment) :
-        i.Globals != null ? JsonSerializer.Serialize(i.Globals) : null;
-
-    static List<RemoteItem> Items(NpgsqlConnection c, NpgsqlTransaction tx, string where, params (string, object?)[] args) =>
+    static Task<List<RemoteItem>> Items(NpgsqlConnection c, NpgsqlTransaction tx, string where, CancellationToken ct, params (string, object?)[] args) =>
         Rows(c, tx, $"select id, revision, kind, body::text, updated_by from items where {where}", r =>
-        {
-            var body = r.IsDBNull(3) ? null : r.GetString(3);
-            var kind = r.GetString(2);
-            return new RemoteItem(r.GetString(0), r.GetInt64(1),
-                kind == "request" && body != null ? JsonSerializer.Deserialize<RequestDef>(body) : null,
-                kind == "folder" && body != null ? JsonSerializer.Deserialize<Folder>(body) : null,
-                r.IsDBNull(4) ? null : r.GetString(4),
-                kind == "collection" && body != null ? JsonSerializer.Deserialize<CollectionDef>(body, jsonOptions) : null,
-                kind == "environment" && body != null ? JsonSerializer.Deserialize<EnvironmentDef>(body, jsonOptions) : null,
-                kind == "globals" && body != null ? JsonSerializer.Deserialize<GlobalsDef>(body, jsonOptions) : null);
-        }, args);
+            StoreRules.DeserializeItem(
+                r.GetString(0),
+                r.GetInt64(1),
+                r.GetString(2),
+                r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetString(4)), ct, args);
 
     // ---- plumbing ----
 
-    T Tx<T>(Func<NpgsqlConnection, NpgsqlTransaction, T> work, IsolationLevel level = IsolationLevel.ReadCommitted)
+    async Task<T> Tx<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> work, IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default)
     {
-        using var c = db.OpenConnection();
-        using var tx = c.BeginTransaction(level);
-        var result = work(c, tx); // a throw disposes the transaction uncommitted: nothing was applied
-        tx.Commit();
+        await using var c = await db.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(level, ct);
+        var result = await work(c, tx); // a throw disposes the transaction uncommitted: nothing was applied
+        await tx.CommitAsync(ct);
         return result;
     }
 
-    void Tx(Action<NpgsqlConnection, NpgsqlTransaction> work) => Tx((c, tx) => { work(c, tx); return 0; });
+    Task Tx(Func<NpgsqlConnection, NpgsqlTransaction, Task> work, CancellationToken ct = default) =>
+        Tx(async (c, tx) => { await work(c, tx); return 0; }, IsolationLevel.ReadCommitted, ct);
 
     static NpgsqlCommand Cmd(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params (string Name, object? Value)[] args)
     {
@@ -345,10 +333,10 @@ public sealed class PgSharedStore : ISharedStore
         return cmd;
     }
 
-    static void Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid? userId, Guid? scopeId, string action, object? detail = null)
+    static Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid? userId, Guid? scopeId, string action, CancellationToken ct, object? detail = null)
     {
         var json = detail == null ? null : JsonSerializer.Serialize(detail);
-        Exec(c, tx, "insert into audit (user_id, scope_id, action, detail, at) values (@uid, @scope, @action, @detail, now())",
+        return Exec(c, tx, "insert into audit (user_id, scope_id, action, detail, at) values (@uid, @scope, @action, @detail, now())", ct,
             ("uid", (object?)userId ?? DBNull.Value),
             ("scope", (object?)scopeId ?? DBNull.Value),
             ("action", action),
@@ -357,46 +345,53 @@ public sealed class PgSharedStore : ISharedStore
 
     internal record AuditRecord(long Id, DateTime At, Guid? UserId, Guid? ScopeId, string Action, string? Detail);
 
-    internal IReadOnlyList<AuditRecord> GetAudit(string? collectionId = null) => Tx((c, tx) =>
+    internal async Task<IReadOnlyList<AuditRecord>> GetAudit(string? collectionId = null, CancellationToken ct = default) => await Tx(async (c, tx) =>
     {
         var scope = collectionId != null ? Parse(collectionId) : null;
         var sql = scope != null
             ? "select id, at, user_id, scope_id, action, detail::text from audit where scope_id = @id order by id"
             : "select id, at, user_id, scope_id, action, detail::text from audit order by id";
-        return Rows(c, tx, sql, r => new AuditRecord(
+        return await Rows(c, tx, sql, r => new AuditRecord(
             r.GetInt64(0),
             r.GetDateTime(1),
             r.IsDBNull(2) ? null : r.GetGuid(2),
             r.IsDBNull(3) ? null : r.GetGuid(3),
             r.GetString(4),
             r.IsDBNull(5) ? null : r.GetString(5)),
+            ct,
             scope != null ? [("id", scope)] : []);
-    });
+    }, ct: ct);
 
-    static int Exec(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params (string, object?)[] args)
+    static async Task<int> Exec(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, CancellationToken ct, params (string, object?)[] args)
+    {
+        await using var cmd = Cmd(c, tx, sql, args);
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    static int ExecSync(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, params (string, object?)[] args)
     {
         using var cmd = Cmd(c, tx, sql, args);
         return cmd.ExecuteNonQuery();
     }
 
-    static List<T> Rows<T>(NpgsqlConnection c, NpgsqlTransaction tx, string sql, Func<NpgsqlDataReader, T> read, params (string, object?)[] args)
+    static async Task<List<T>> Rows<T>(NpgsqlConnection c, NpgsqlTransaction tx, string sql, Func<NpgsqlDataReader, T> read, CancellationToken ct, params (string, object?)[] args)
     {
-        using var cmd = Cmd(c, tx, sql, args);
-        using var r = cmd.ExecuteReader();
+        await using var cmd = Cmd(c, tx, sql, args);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
         var list = new List<T>();
-        while (r.Read()) list.Add(read(r));
+        while (await r.ReadAsync(ct)) list.Add(read(r));
         return list;
     }
 
     static DateTime AsUtc(DateTime dt) => dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
 
-    public void Backup(string filePath)
+    public async Task Backup(string filePath, CancellationToken ct = default)
     {
-        var backup = Tx((c, tx) =>
+        var backup = await Tx(async (c, tx) =>
         {
             var data = new StoreBackupData();
 
-            data.Users = Rows(c, tx, "select id, issuer, subject, email, created_at from users order by created_at",
+            data.Users = await Rows(c, tx, "select id, issuer, subject, email, created_at from users order by created_at",
                 r => new UserBackup
                 {
                     Id = r.GetGuid(0),
@@ -404,9 +399,9 @@ public sealed class PgSharedStore : ISharedStore
                     Subject = r.GetString(2),
                     Email = r.GetString(3),
                     CreatedAt = r.GetDateTime(4)
-                });
+                }, ct);
 
-            var scopes = Rows(c, tx, "select id, kind, name, revision, compacted_revision, bytes, created_at from scopes order by created_at",
+            var scopes = await Rows(c, tx, "select id, kind, name, revision, compacted_revision, bytes, created_at from scopes order by created_at",
                 r => new ScopeBackup
                 {
                     Id = r.GetGuid(0),
@@ -416,9 +411,9 @@ public sealed class PgSharedStore : ISharedStore
                     CompactedRevision = r.GetInt64(4),
                     Bytes = r.GetInt64(5),
                     CreatedAt = r.GetDateTime(6)
-                });
+                }, ct);
 
-            var members = Rows(c, tx, "select scope_id, email, role, user_id, invited_by, added_at from members order by added_at",
+            var members = await Rows(c, tx, "select scope_id, email, role, user_id, invited_by, added_at from members order by added_at",
                 r => (
                     ScopeId: r.GetGuid(0),
                     Member: new MemberBackup
@@ -429,9 +424,9 @@ public sealed class PgSharedStore : ISharedStore
                         InvitedBy = r.IsDBNull(4) ? null : r.GetString(4),
                         AddedAt = r.GetDateTime(5)
                     }
-                ));
+                ), ct);
 
-            var items = Rows(c, tx, "select scope_id, id, kind, revision, body::text, bytes, updated_by, updated_at from items order by revision",
+            var items = await Rows(c, tx, "select scope_id, id, kind, revision, body::text, bytes, updated_by, updated_at from items order by revision",
                 r => (
                     ScopeId: r.GetGuid(0),
                     Item: new ItemBackup
@@ -444,9 +439,9 @@ public sealed class PgSharedStore : ISharedStore
                         UpdatedBy = r.IsDBNull(6) ? null : r.GetString(6),
                         UpdatedAt = r.GetDateTime(7)
                     }
-                ));
+                ), ct);
 
-            var receipts = Rows(c, tx, "select scope_id, key, result::text, created_at from push_receipts order by created_at",
+            var receipts = await Rows(c, tx, "select scope_id, key, result::text, created_at from push_receipts order by created_at",
                 r => (
                     ScopeId: r.GetGuid(0),
                     Receipt: new ReceiptBackup
@@ -455,7 +450,7 @@ public sealed class PgSharedStore : ISharedStore
                         Result = r.GetString(2),
                         CreatedAt = r.GetDateTime(3)
                     }
-                ));
+                ), ct);
 
             var membersByScope = members.GroupBy(m => m.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Member).ToList());
             var itemsByScope = items.GroupBy(i => i.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Item).ToList());
@@ -470,7 +465,7 @@ public sealed class PgSharedStore : ISharedStore
 
             data.Scopes = scopes;
 
-            data.Audit = Rows(c, tx, "select id, at, user_id, scope_id, action, detail::text from audit order by id",
+            data.Audit = await Rows(c, tx, "select id, at, user_id, scope_id, action, detail::text from audit order by id",
                 r => new AuditBackup
                 {
                     Id = r.GetInt64(0),
@@ -479,33 +474,33 @@ public sealed class PgSharedStore : ISharedStore
                     ScopeId = r.IsDBNull(3) ? null : r.GetGuid(3),
                     Action = r.GetString(4),
                     Detail = r.IsDBNull(5) ? null : r.GetString(5)
-                });
+                }, ct);
 
             return data;
-        }, IsolationLevel.RepeatableRead);
+        }, IsolationLevel.RepeatableRead, ct);
 
         var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(filePath, json);
+        await File.WriteAllTextAsync(filePath, json, ct);
     }
 
-    public void Restore(string filePath)
+    public async Task Restore(string filePath, CancellationToken ct = default)
     {
-        var json = File.ReadAllText(filePath);
+        var json = await File.ReadAllTextAsync(filePath, ct);
         var backup = JsonSerializer.Deserialize<StoreBackupData>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Invalid backup file.");
 
-        Tx((c, tx) =>
+        await Tx(async (c, tx) =>
         {
-            Exec(c, tx, "delete from push_receipts");
-            Exec(c, tx, "delete from audit");
-            Exec(c, tx, "delete from items");
-            Exec(c, tx, "delete from members");
-            Exec(c, tx, "delete from scopes");
-            Exec(c, tx, "delete from users");
-            Insert(c, tx, backup);
-        });
+            await Exec(c, tx, "delete from push_receipts", ct);
+            await Exec(c, tx, "delete from audit", ct);
+            await Exec(c, tx, "delete from items", ct);
+            await Exec(c, tx, "delete from members", ct);
+            await Exec(c, tx, "delete from scopes", ct);
+            await Exec(c, tx, "delete from users", ct);
+            await Insert(c, tx, backup, ct);
+        }, ct);
     }
 
     /// <summary>
@@ -514,43 +509,44 @@ public sealed class PgSharedStore : ISharedStore
     /// overwrites live data and a second run changes nothing. A collection id that is not a GUID cannot be kept, so clients
     /// would lose track of it: such a store is refused too.
     /// </summary>
-    public void Import(StoreBackupData data) => Tx((c, tx) =>
+    public Task Import(StoreBackupData data, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         if (data.Scopes.FirstOrDefault(s => s.StringId != null) is { } odd)
             throw new InvalidOperationException($"Collection id '{odd.StringId}' is not a GUID and would change; nothing was imported.");
-        if ((bool)Cmd(c, tx, "select exists (select 1 from scopes) or exists (select 1 from users)").ExecuteScalar()!)
+        await using var cmd = Cmd(c, tx, "select exists (select 1 from scopes) or exists (select 1 from users)");
+        if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
             throw new InvalidOperationException("The database already holds collections or users; nothing was imported.");
-        Insert(c, tx, data);
-    });
+        await Insert(c, tx, data, ct);
+    }, ct);
 
-    static void Insert(NpgsqlConnection c, NpgsqlTransaction tx, StoreBackupData backup)
+    static async Task Insert(NpgsqlConnection c, NpgsqlTransaction tx, StoreBackupData backup, CancellationToken ct)
     {
         foreach (var u in backup.Users)
         {
-            Exec(c, tx, "insert into users (id, issuer, subject, email, created_at) values (@id, @issuer, @subject, @email, @at)",
+            await Exec(c, tx, "insert into users (id, issuer, subject, email, created_at) values (@id, @issuer, @subject, @email, @at)", ct,
                 ("id", u.Id), ("issuer", u.Issuer), ("subject", u.Subject), ("email", u.Email), ("at", AsUtc(u.CreatedAt)));
         }
 
         foreach (var s in backup.Scopes)
         {
-            Exec(c, tx, "insert into scopes (id, kind, name, revision, compacted_revision, bytes, created_at) values (@id, @kind, @name, @rev, @compacted_rev, @bytes, @at)",
+            await Exec(c, tx, "insert into scopes (id, kind, name, revision, compacted_revision, bytes, created_at) values (@id, @kind, @name, @rev, @compacted_rev, @bytes, @at)", ct,
                 ("id", s.Id), ("kind", s.Kind ?? "shared"), ("name", s.Name), ("rev", s.Revision), ("compacted_rev", s.CompactedRevision), ("bytes", s.Bytes), ("at", AsUtc(s.CreatedAt)));
 
             foreach (var m in s.Members)
             {
-                Exec(c, tx, "insert into members (scope_id, email, role, user_id, invited_by, added_at) values (@sid, @email, @role, @uid, @by, @at)",
+                await Exec(c, tx, "insert into members (scope_id, email, role, user_id, invited_by, added_at) values (@sid, @email, @role, @uid, @by, @at)", ct,
                     ("sid", s.Id), ("email", m.Email), ("role", m.Role), ("uid", (object?)m.UserId ?? DBNull.Value), ("by", (object?)m.InvitedBy ?? DBNull.Value), ("at", AsUtc(m.AddedAt)));
             }
 
             foreach (var i in s.Items)
             {
-                Exec(c, tx, "insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at) values (@sid, @id, @kind, @rev, @body, @bytes, @by, @at)",
+                await Exec(c, tx, "insert into items (scope_id, id, kind, revision, body, bytes, updated_by, updated_at) values (@sid, @id, @kind, @rev, @body, @bytes, @by, @at)", ct,
                     ("sid", s.Id), ("id", i.Id), ("kind", i.Kind), ("rev", i.Revision), ("body", (object?)i.Body ?? DBNull.Value), ("bytes", i.Bytes), ("by", (object?)i.UpdatedBy ?? DBNull.Value), ("at", AsUtc(i.UpdatedAt)));
             }
 
             foreach (var r in s.Receipts)
             {
-                Exec(c, tx, "insert into push_receipts (scope_id, key, result, created_at) values (@sid, @key, @result, @at)",
+                await Exec(c, tx, "insert into push_receipts (scope_id, key, result, created_at) values (@sid, @key, @result, @at)", ct,
                     ("sid", s.Id), ("key", r.Key), ("result", r.Result), ("at", AsUtc(r.CreatedAt)));
             }
         }
@@ -559,60 +555,61 @@ public sealed class PgSharedStore : ISharedStore
         {
             foreach (var a in backup.Audit)
             {
-                Exec(c, tx, "insert into audit (id, at, user_id, scope_id, action, detail) overriding system value values (@id, @at, @uid, @sid, @action, @detail)",
+                await Exec(c, tx, "insert into audit (id, at, user_id, scope_id, action, detail) overriding system value values (@id, @at, @uid, @sid, @action, @detail)", ct,
                     ("id", a.Id), ("at", AsUtc(a.At)), ("uid", (object?)a.UserId ?? DBNull.Value), ("sid", (object?)a.ScopeId ?? DBNull.Value), ("action", a.Action), ("detail", (object?)a.Detail ?? DBNull.Value));
             }
-            Exec(c, tx, "select setval(pg_get_serial_sequence('audit', 'id'), coalesce(max(id), 1), max(id) is not null) from audit");
+            await Exec(c, tx, "select setval(pg_get_serial_sequence('audit', 'id'), coalesce(max(id), 1), max(id) is not null) from audit", ct);
         }
     }
 
-    public AccountExport ExportAccount(User user) => Tx((c, tx) =>
+    public Task<AccountExport> ExportAccount(User user, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var ownedScopes = Rows(c, tx, """
+        var ownedScopes = await Rows(c, tx, """
             select s.id, s.name from scopes s
             join members m on m.scope_id = s.id
             join users u on u.id = m.user_id
             where u.issuer = @issuer and u.subject = @subject and m.role = 'owner'
             order by s.created_at
-            """, r => (Id: r.GetGuid(0), Name: r.GetString(1)), Who(user));
+            """, r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, Who(user));
 
         var collections = new List<AccountCollectionExport>();
         foreach (var (scopeId, name) in ownedScopes)
         {
-            var items = Items(c, tx, "scope_id = @id", ("id", scopeId));
+            var items = await Items(c, tx, "scope_id = @id", ct, ("id", scopeId));
             var folders = items.Where(i => i.Folder != null).Select(i => i.Folder!).ToList();
             var requests = items.Where(i => i.Request != null).Select(i => i.Request!).ToList();
             collections.Add(new AccountCollectionExport(Key(scopeId), name, folders, requests));
         }
 
-        return new AccountExport(SharedStore.Norm(user.Email), DateTime.UtcNow, collections);
-    }, IsolationLevel.RepeatableRead);
+        return new AccountExport(StoreRules.Norm(user.Email), DateTime.UtcNow, collections);
+    }, IsolationLevel.RepeatableRead, ct);
 
-    public void DeleteAccount(User user) => Tx((c, tx) =>
+    public Task DeleteAccount(User user, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
-        var uidObj = Cmd(c, tx, "select id from users where issuer = @issuer and subject = @subject", Who(user)).ExecuteScalar();
+        await using var uidCmd = Cmd(c, tx, "select id from users where issuer = @issuer and subject = @subject", Who(user));
+        var uidObj = await uidCmd.ExecuteScalarAsync(ct);
         if (uidObj == null)
         {
-            Exec(c, tx, "delete from members where email = @email and user_id is null",
-                ("email", SharedStore.Norm(user.Email)));
+            await Exec(c, tx, "delete from members where email = @email and user_id is null", ct,
+                ("email", StoreRules.Norm(user.Email)));
             return;
         }
 
         var uid = (Guid)uidObj;
 
-        var memberships = Rows(c, tx, "select scope_id, role from members where user_id = @uid",
-            r => (ScopeId: r.GetGuid(0), Role: r.GetString(1)), ("uid", uid));
+        var memberships = await Rows(c, tx, "select scope_id, role from members where user_id = @uid",
+            r => (ScopeId: r.GetGuid(0), Role: r.GetString(1)), ct, ("uid", uid));
 
         foreach (var (scopeId, role) in memberships)
         {
             if (role == "owner")
             {
-                var otherMembers = Rows(c, tx, """
+                var otherMembers = await Rows(c, tx, """
                     select email, user_id, role from members
                     where scope_id = @sid and (user_id is null or user_id <> @uid)
                     order by added_at
                     """, r => (Email: r.GetString(0), UserId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Role: r.GetString(2)),
-                    ("sid", scopeId), ("uid", uid));
+                    ct, ("sid", scopeId), ("uid", uid));
 
                 var nextOwner = otherMembers.FirstOrDefault(m => m.UserId != null && m.Role == "editor");
                 if (nextOwner.Email == null)
@@ -620,59 +617,59 @@ public sealed class PgSharedStore : ISharedStore
 
                 if (nextOwner.Email != null)
                 {
-                    Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email",
+                    await Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email", ct,
                         ("sid", scopeId), ("email", nextOwner.Email));
-                    Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid",
+                    await Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid", ct,
                         ("sid", scopeId), ("uid", uid));
-                    Audit(c, tx, uid, scopeId, "transfer_ownership", new { new_owner = nextOwner.Email });
+                    await Audit(c, tx, uid, scopeId, "transfer_ownership", ct, new { new_owner = nextOwner.Email });
                 }
                 else
                 {
-                    Exec(c, tx, "delete from scopes where id = @sid", ("sid", scopeId));
-                    Audit(c, tx, uid, scopeId, "delete_orphan_scope", new { id = Key(scopeId) });
+                    await Exec(c, tx, "delete from scopes where id = @sid", ct, ("sid", scopeId));
+                    await Audit(c, tx, uid, scopeId, "delete_orphan_scope", ct, new { id = Key(scopeId) });
                 }
             }
             else
             {
-                Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid",
+                await Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid", ct,
                     ("sid", scopeId), ("uid", uid));
             }
         }
 
-        Exec(c, tx, "delete from members where user_id = @uid or email = @email",
-            ("uid", uid), ("email", SharedStore.Norm(user.Email)));
+        await Exec(c, tx, "delete from members where user_id = @uid or email = @email", ct,
+            ("uid", uid), ("email", StoreRules.Norm(user.Email)));
 
-        Exec(c, tx, "delete from users where id = @uid", ("uid", uid));
+        await Exec(c, tx, "delete from users where id = @uid", ct, ("uid", uid));
 
-        Audit(c, tx, uid, null, "account_delete", new { email = user.Email, issuer = user.Issuer, subject = user.Subject });
-    });
+        await Audit(c, tx, uid, null, "account_delete", ct, new { email = user.Email, issuer = user.Issuer, subject = user.Subject });
+    }, ct);
 
-    public int CompactTombstones(TimeSpan retention) => Tx((c, tx) =>
+    public Task<int> CompactTombstones(TimeSpan retention, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         var cutoff = DateTime.UtcNow - retention;
 
-        var scopesToUpdate = Rows(c, tx, """
+        var scopesToUpdate = await Rows(c, tx, """
             select scope_id, max(revision) from items
             where kind = 'deleted' and updated_at <= @cutoff
             group by scope_id
-            """, r => (ScopeId: r.GetGuid(0), MaxRev: r.GetInt64(1)), ("cutoff", cutoff));
+            """, r => (ScopeId: r.GetGuid(0), MaxRev: r.GetInt64(1)), ct, ("cutoff", cutoff));
 
         foreach (var (scopeId, maxRev) in scopesToUpdate)
         {
-            Exec(c, tx, "update scopes set compacted_revision = greatest(compacted_revision, @maxRev) where id = @sid",
+            await Exec(c, tx, "update scopes set compacted_revision = greatest(compacted_revision, @maxRev) where id = @sid", ct,
                 ("maxRev", maxRev), ("sid", scopeId));
         }
 
-        var deleted = Exec(c, tx, "delete from items where kind = 'deleted' and updated_at <= @cutoff",
+        var deleted = await Exec(c, tx, "delete from items where kind = 'deleted' and updated_at <= @cutoff", ct,
             ("cutoff", cutoff));
 
         if (deleted > 0)
         {
-            Audit(c, tx, null, null, "compact_tombstones", new { deleted, retention_days = retention.TotalDays });
+            await Audit(c, tx, null, null, "compact_tombstones", ct, new { deleted, retention_days = retention.TotalDays });
         }
 
         return deleted;
-    });
+    }, ct: ct);
 
     // Numbered migrations (Migrations/NNN_name.sql), applied in order in one transaction under an advisory lock, so two
     // servers starting together do not both apply them. A database newer than this server is refused (ADR 0046, point 7).
@@ -687,16 +684,16 @@ public sealed class PgSharedStore : ISharedStore
 
         using var c = db.OpenConnection();
         using var tx = c.BeginTransaction();
-        Exec(c, tx, "select pg_advisory_xact_lock(46046)");
-        Exec(c, tx, "create table if not exists schema_version (version int not null)");
+        ExecSync(c, tx, "select pg_advisory_xact_lock(46046)");
+        ExecSync(c, tx, "create table if not exists schema_version (version int not null)");
         var current = Cmd(c, tx, "select max(version) from schema_version").ExecuteScalar() is int v ? v : 0;
         if (current > known)
             throw new InvalidOperationException($"The database schema is version {current}; this server knows up to {known}. Run a newer server.");
         foreach (var (version, name) in steps.Where(s => s.Version > current))
         {
             using var sql = new StreamReader(assembly.GetManifestResourceStream(name)!);
-            Exec(c, tx, sql.ReadToEnd());
-            Exec(c, tx, "insert into schema_version (version) values (@v)", ("v", version));
+            ExecSync(c, tx, sql.ReadToEnd());
+            ExecSync(c, tx, "insert into schema_version (version) values (@v)", ("v", version));
         }
         tx.Commit();
     }

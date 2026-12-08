@@ -2,20 +2,54 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ghostman.Core.Models;
-using static Ghostman.Core.Variables.VariableResolver;
+using Ghostman.Core.Variables;
 
 namespace Ghostman.Core.Http;
 
-/// <summary>Turns a RequestDef into an HttpRequestMessage: variables, params, headers, auth, body.</summary>
+public sealed record ResolvedHeader(string Name, string Value, bool IsContent);
+public sealed record ResolvedFormField(string Name, string Value, bool IsFile);
+public sealed record ResolvedRequest(
+    string Method,
+    string Url,
+    IReadOnlyList<ResolvedHeader> Headers,
+    string? Body,
+    IReadOnlyList<ResolvedFormField>? Form,
+    string? BinaryFile);
+
+/// <summary>Turns a RequestDef into an HttpRequestMessage or an in-memory ResolvedRequest plan: variables, params, headers, auth, body.</summary>
 public static partial class RequestBuilder
 {
     [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9+.-]*://")]
     private static partial Regex SchemeRegex();
 
-    public static HttpRequestMessage Build(RequestDef r, EnvironmentSet? env)
+    public static HttpRequestMessage Build(RequestDef r, EnvironmentSet? env) =>
+        BuildCore(r, env, openFiles: true, out _, out _, out _);
+
+    /// <summary>Resolves URL, headers, auth, and body into an in-memory plan without opening files on disk.</summary>
+    public static ResolvedRequest Resolve(RequestDef r, EnvironmentSet? env)
+    {
+        using var m = BuildCore(r, env, openFiles: false, out var textBody, out var form, out var binaryFile);
+        var headers = m.Headers.NonValidated.SelectMany(h => h.Value.Select(v => new ResolvedHeader(h.Key, v, false))).ToList();
+        if (m.Content != null)
+            headers.AddRange(m.Content.Headers.NonValidated.Where(h => h.Key != "Content-Length")
+                .SelectMany(h => h.Value.Select(v => new ResolvedHeader(h.Key, v, true))));
+        return new ResolvedRequest(m.Method.Method, m.RequestUri!.AbsoluteUri, headers, textBody, form, binaryFile);
+    }
+
+    static HttpRequestMessage BuildCore(
+        RequestDef r,
+        EnvironmentSet? env,
+        bool openFiles,
+        out string? textBody,
+        out List<ResolvedFormField>? formFields,
+        out string? binaryFile)
     {
         var auth = r.Auth;
-        var url = PathVariables.Apply(Resolve(r.Url, env), r.PathVariables, v => Resolve(v, env));
+        var rawUrl = r.Url;
+        var (basePart, rawQuery, fragment) = QueryParams.SplitUrl(rawUrl);
+        if (rawQuery != null && rawQuery == QueryParams.Format(r.Params))
+            rawUrl = basePart + fragment;
+        var url = PathVariables.Apply(Var(rawUrl, env), r.PathVariables, v => Var(v, env));
         // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.
         if (string.IsNullOrWhiteSpace(url)) throw new FormatException("Enter a request URL.");
         url = url.Trim();
@@ -27,19 +61,19 @@ public static partial class RequestBuilder
         var query = new List<string>();
         foreach (var p in r.Params)
             if (p.Enabled && p.Key.Length > 0)
-                query.Add(QueryPart(Resolve(p.Key, env)) + "=" + QueryPart(Resolve(p.Value, env)));
+                query.Add(QueryPart(Var(p.Key, env)) + "=" + QueryPart(Var(p.Value, env)));
         if (auth.Type == AuthType.ApiKey && auth.InQuery)
-            query.Add(QueryPart(Resolve(auth.KeyName, env)) + "=" + QueryPart(Resolve(auth.KeyValue, env)));
+            query.Add(QueryPart(Var(auth.KeyName, env)) + "=" + QueryPart(Var(auth.KeyValue, env)));
         url = AppendQuery(url, string.Join('&', query));
 
         var req = new HttpRequestMessage(new HttpMethod(r.Method), url);
-        ApplyBody(req, r, env);   // first, so content headers (Content-Language, ...) have somewhere to go
+        ApplyBody(req, r, env, openFiles, out textBody, out formFields, out binaryFile);   // first, so content headers (Content-Language, ...) have somewhere to go
         // Content-Type is applied by the body itself.
         foreach (var h in r.Headers)
         {
             if (!h.Enabled || h.Key.Length == 0 || h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
                 continue;
-            AddHeader(req, Resolve(h.Key, env), Resolve(h.Value, env));
+            AddHeader(req, Var(h.Key, env), Var(h.Value, env));
         }
 
         ApplyAuth(req, r, auth, env);
@@ -128,16 +162,16 @@ public static partial class RequestBuilder
         switch (a.Type)
         {
             case AuthType.Bearer:
-                var token = Resolve(a.Token, env).Trim();
+                var token = Var(a.Token, env).Trim();
                 if (token.StartsWith("Bearer", StringComparison.OrdinalIgnoreCase) && (token.Length == 6 || char.IsWhiteSpace(token[6])))
                     token = token[6..].TrimStart();   // typed prefix is not doubled
                 if (token == "") break;   // no token, no header (like Postman)
                 req.Headers.Remove("Authorization");
                 AddHeader(req, "Authorization", "Bearer " + token); break;
             case AuthType.Basic:
-                req.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Resolve(a.User, env)}:{Resolve(a.Pass, env)}"))); break;
+                req.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Var(a.User, env)}:{Var(a.Pass, env)}"))); break;
             case AuthType.ApiKey when !a.InQuery && a.KeyName != "":
-                AddHeader(req, Resolve(a.KeyName, env), Resolve(a.KeyValue, env)); break;
+                AddHeader(req, Var(a.KeyName, env), Var(a.KeyValue, env)); break;
             case AuthType.OAuth1:
                 AuthSigner.ApplyOAuth1(req, r, a, env); break;
             case AuthType.OAuth2:
@@ -151,20 +185,31 @@ public static partial class RequestBuilder
         }
     }
 
-    static void ApplyBody(HttpRequestMessage req, RequestDef r, EnvironmentSet? env)
+    static void ApplyBody(
+        HttpRequestMessage req,
+        RequestDef r,
+        EnvironmentSet? env,
+        bool openFiles,
+        out string? textBody,
+        out List<ResolvedFormField>? formFields,
+        out string? binaryFile)
     {
+        textBody = null;
+        formFields = null;
+        binaryFile = null;
         var content = r.BodyType switch
         {
-            BodyType.UrlEncoded => UrlEncoded(r, env),
-            BodyType.FormData => FormData(r, env),
-            BodyType.GraphQL => GraphQL(r, env),
-            _ => Raw(r, env),
+            BodyType.UrlEncoded => UrlEncoded(r, env, out textBody),
+            BodyType.FormData => FormData(r, env, openFiles, out formFields),
+            BodyType.GraphQL => GraphQL(r, env, out textBody),
+            BodyType.Binary => Binary(r, env, openFiles, out binaryFile),
+            _ => Raw(r, env, out textBody),
         };
 
         // A typed Content-Type wins over the automatic one for every body type, and is sent even with no body (#117).
         if (r.Headers.FirstOrDefault(h => h.Enabled && h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) is { } typed)
         {
-            var value = Check("Content-Type", Resolve(typed.Value, env));
+            var value = Check("Content-Type", Var(typed.Value, env));
             content ??= new ByteArrayContent([]);
             // Multipart cannot be parsed without the boundary the body was written with.
             if (content is MultipartContent && !value.Contains("boundary=", StringComparison.OrdinalIgnoreCase))
@@ -181,19 +226,22 @@ public static partial class RequestBuilder
         content.Headers.TryAddWithoutValidation("Content-Type", value);
     }
 
-    static HttpContent? Raw(RequestDef r, EnvironmentSet? env)
+    static string Var(string text, EnvironmentSet? env) => VariableResolver.Resolve(text, env);
+
+    static HttpContent? Raw(RequestDef r, EnvironmentSet? env, out string? textBody)
     {
-        if (r.Body == "") return null;
-        var content = new StringContent(Resolve(r.Body, env), Encoding.UTF8);
+        if (r.Body == "") { textBody = null; return null; }
+        textBody = Var(r.Body, env);
+        var content = new StringContent(textBody, Encoding.UTF8);
         SetContentType(content, r.RawLanguage.ContentType(r.Body));
         return content;
     }
 
-    static HttpContent? GraphQL(RequestDef r, EnvironmentSet? env)
+    static HttpContent? GraphQL(RequestDef r, EnvironmentSet? env, out string? textBody)
     {
-        var query = Resolve(r.GraphQLQuery ?? "", env);
-        var varsText = Resolve(r.GraphQLVariables ?? "", env);
-        if (string.IsNullOrWhiteSpace(query) && string.IsNullOrWhiteSpace(varsText)) return null;
+        var query = Var(r.GraphQLQuery ?? "", env);
+        var varsText = Var(r.GraphQLVariables ?? "", env);
+        if (string.IsNullOrWhiteSpace(query) && string.IsNullOrWhiteSpace(varsText)) { textBody = null; return null; }
 
         using var ms = new MemoryStream();
         using (var w = new System.Text.Json.Utf8JsonWriter(ms))
@@ -215,43 +263,49 @@ public static partial class RequestBuilder
             }
             w.WriteEndObject();
         }
-        var content = new StringContent(Encoding.UTF8.GetString(ms.ToArray()), Encoding.UTF8);
+        textBody = Encoding.UTF8.GetString(ms.ToArray());
+        var content = new StringContent(textBody, Encoding.UTF8);
         SetContentType(content, "application/json");
         return content;
     }
 
-    static HttpContent? UrlEncoded(RequestDef r, EnvironmentSet? env)
+    static HttpContent? UrlEncoded(RequestDef r, EnvironmentSet? env, out string? textBody)
     {
         var fields = r.UrlEncodedFields.Where(f => f.Enabled && f.Key != "")
-            .Select(f => new KeyValuePair<string, string>(Resolve(f.Key, env), Resolve(f.Value, env))).ToList();
-        return fields.Count == 0 ? null : new FormUrlEncodedContent(fields);
+            .Select(f => new KeyValuePair<string, string>(Var(f.Key, env), Var(f.Value, env))).ToList();
+        if (fields.Count == 0) { textBody = null; return null; }
+        var form = new FormUrlEncodedContent(fields);
+        using var ms = new MemoryStream();
+        form.CopyTo(ms, null, default);
+        textBody = Encoding.UTF8.GetString(ms.ToArray());
+        return form;
     }
 
     /// <summary>
-    /// Multipart body. A file field streams from disk; the stream is owned by the returned content and
-    /// released when the request message is disposed. A missing or unreadable file throws an IOException,
-    /// which the executor reports as an error result.
+    /// Multipart body. A file field streams from disk when <paramref name="openFiles"/> is true; the stream is owned
+    /// by the returned content and released when the request message is disposed.
     /// </summary>
-    static HttpContent? FormData(RequestDef r, EnvironmentSet? env)
+    static HttpContent? FormData(RequestDef r, EnvironmentSet? env, bool openFiles, out List<ResolvedFormField>? formFields)
     {
         var fields = r.FormDataFields.Where(f => f.Enabled && f.Key != "").ToList();
-        if (fields.Count == 0) return null;
+        if (fields.Count == 0) { formFields = null; return null; }
+
+        formFields = fields.Select(f => new ResolvedFormField(Var(f.Key, env), Var(f.Value, env), f.IsFile)).ToList();
+        if (!openFiles) return null;
 
         var boundary = "--------------------------" + Guid.NewGuid().ToString("N")[..24];
         var form = new MultipartFormDataContent(boundary);
         form.Headers.ContentType!.Parameters.First(p => p.Name == "boundary").Value = boundary;   // .NET quotes it; Postman does not (#53)
         try
         {
-            foreach (var f in fields)
+            foreach (var f in formFields)
             {
-                var name = Resolve(f.Key, env);
-                var value = Resolve(f.Value, env);
-                if (!f.IsFile) { form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(value)), name); continue; }   // no per-part Content-Type, like Postman (#53)
-                if (string.IsNullOrWhiteSpace(value)) throw new IOException($"Form-data field '{name}' is marked File but no file is chosen.");
+                if (!f.IsFile) { form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(f.Value)), f.Name); continue; }   // no per-part Content-Type, like Postman (#53)
+                if (string.IsNullOrWhiteSpace(f.Value)) throw new IOException($"Form-data field '{f.Name}' is marked File but no file is chosen.");
 
-                var file = new StreamContent(File.OpenRead(value));
-                file.Headers.ContentType = MediaTypeHeaderValue.Parse(MimeTypes.For(Path.GetExtension(value)));
-                form.Add(file, name, Path.GetFileName(value));
+                var file = new StreamContent(File.OpenRead(f.Value));
+                file.Headers.ContentType = MediaTypeHeaderValue.Parse(MimeTypes.For(Path.GetExtension(f.Value)));
+                form.Add(file, f.Name, Path.GetFileName(f.Value));
             }
         }
         catch
@@ -260,5 +314,20 @@ public static partial class RequestBuilder
             throw;
         }
         return form;
+    }
+
+    /// <summary>
+    /// Raw binary file body without multipart wrapping. Streams from disk when <paramref name="openFiles"/> is true;
+    /// when false, carries only the resolved path and Content-Type header for code generation.
+    /// </summary>
+    static HttpContent? Binary(RequestDef r, EnvironmentSet? env, bool openFiles, out string? binaryFile)
+    {
+        var path = Var(r.BinaryFilePath ?? "", env);
+        if (string.IsNullOrWhiteSpace(path)) { binaryFile = null; return null; }
+
+        binaryFile = path;
+        HttpContent content = openFiles ? new StreamContent(File.OpenRead(path)) : new ByteArrayContent([]);
+        SetContentType(content, MimeTypes.For(Path.GetExtension(path)));
+        return content;
     }
 }
