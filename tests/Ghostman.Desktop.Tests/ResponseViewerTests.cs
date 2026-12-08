@@ -365,6 +365,36 @@ public class ResponseViewerTests
         Assert.Empty(tab.Origin.SavedResponses);
     }
 
+    // #213: a minified 5 MB JSON body is one line; switching it to Raw with word wrap on froze the window for 6-10 s.
+    [AvaloniaFact]
+    public void Switching_a_5mb_single_line_response_to_raw_with_word_wrap_stays_fast()
+    {
+        var (window, vm) = Shown();
+        vm.WordWrap = true;
+        Dispatcher.UIThread.RunJobs();
+        var row = "{\"id\":0,\"name\":\"item\",\"payload\":\"" + new string('x', 90) + "\"}";
+        var body = "[" + string.Join(",", Enumerable.Repeat(row, 5_000_000 / row.Length)) + "]";
+        body = body[..19_995] + "MARK-ACROSS" + body[20_006..];
+        vm.Response.Show(new ResponseResult(200, "OK", 100, body.Length, "Content-Type: application/json", body, null));
+        Dispatcher.UIThread.RunJobs();
+
+        var sw = Stopwatch.StartNew();
+        vm.Response.ViewMode = ResponseView.Raw;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"Switching to Raw took {sw.ElapsedMilliseconds} ms");
+        Assert.Equal(body, vm.Response.DisplayText);   // Copy and Export still get the body exactly
+
+        // Find still highlights the right text across a display-only line break.
+        var editor = window.FindControl<CodeEditor>("ResponseBody")!;
+        vm.Response.SearchText = "MARK-ACROSS";   // placed over the break at 20 000
+        Dispatcher.UIThread.RunJobs();
+        var h = editor.Colorizer.HighlightSpan!.Value;
+        Assert.Equal("MARK-ACROSS", editor.Document.GetText(h.Start, h.Length).Replace("\n", ""));
+    }
+
     [AvaloniaFact]
     public void Large_5mb_response_renders_in_subsecond_and_tree_caps_at_5000_nodes()
     {
