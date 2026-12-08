@@ -84,6 +84,10 @@ public class ServerIssuerTests : IAsyncLifetime
         { "expired", Token(Broker, "ghostman-api", new() { ["sub"] = "x", ["email"] = "alice@x.com" }, expiresInMinutes: -10), HttpStatusCode.Unauthorized },
         { "no subject", Token(Broker, "ghostman-api", new() { ["email"] = "alice@x.com" }), HttpStatusCode.Forbidden },
         { "Entra token without oid", Token(Entra, "entra-api", new() { ["sub"] = "x", ["email"] = "alice@x.com" }), HttpStatusCode.Forbidden },
+        // #216: shaped like a JWT (three or five parts) but not Base64url JSON: a 401, never an unhandled 500.
+        { "malformed three-part token", "not.a.jwt", HttpStatusCode.Unauthorized },
+        { "malformed five-part token", "x.y.z.w.v", HttpStatusCode.Unauthorized },
+        { "not a token", "abc", HttpStatusCode.Unauthorized },
     };
 
     [Theory]
