@@ -20,13 +20,19 @@ public sealed class Shell : IDisposable
     readonly HttpClient issuerHttp;
     readonly HttpClient http;
     readonly HttpClient geminiHttp;
+    readonly PreviewFiles previews;
 
     public MainViewModel ViewModel { get; }
     public string DataPath { get; }
 
-    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor, HttpClient issuerHttp, HttpClient http, HttpClient geminiHttp) =>
-        (this.dataLock, DataPath, ViewModel, this.executor, this.issuerHttp, this.http, this.geminiHttp) =
-            (dataLock, dataPath, vm, executor, issuerHttp, http, geminiHttp);
+    /// <summary>The profile's temp folder: preview files and the preview engine's profile (ADR 0075).</summary>
+    public string TempFolder => TempFolderFor(DataPath);
+
+    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor, HttpClient issuerHttp, HttpClient http, HttpClient geminiHttp, PreviewFiles previews) =>
+        (this.dataLock, DataPath, ViewModel, this.executor, this.issuerHttp, this.http, this.geminiHttp, this.previews) =
+            (dataLock, dataPath, vm, executor, issuerHttp, http, geminiHttp, previews);
+
+    static string TempFolderFor(string dataPath) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "Temp");
 
     /// <summary>
     /// Opens the data file: <paramref name="dataPath"/> when given, else GHOSTMAN_DATA (one file, profiles off), else
@@ -82,7 +88,9 @@ public sealed class Shell : IDisposable
         vm.Sharing.Membership.TermsUrl = config.TermsUrl;
         vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
         vm.Sharing.Membership.OpenUrl = browser;
-        return new Shell(held, dataPath, vm, executor, issuerHttp, http, geminiHttp);
+        var previews = new PreviewFiles(TempFolderFor(dataPath));
+        vm.OpenHtmlInBrowser = html => browser(previews.Write(html));   // its scripts run there; the button's tooltip says so
+        return new Shell(held, dataPath, vm, executor, issuerHttp, http, geminiHttp, previews);
     }
 
     /// <summary>
@@ -122,6 +130,7 @@ public sealed class Shell : IDisposable
             geminiHttp.Dispose();
             http.Dispose();
             issuerHttp.Dispose();
+            previews.Dispose();
         }
         finally
         {

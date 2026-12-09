@@ -8,6 +8,8 @@
     <RootNamespace>Ghostman.Desktop</RootNamespace>
     <AssemblyName>Ghostman.Desktop</AssemblyName>
     <ApplicationIcon>Assets\Ghostman.ico</ApplicationIcon>
+    <!-- Declares Windows 10/11, which Avalonia's native control host needs for the HTML preview (ADR 0075). -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- MainWindow requires MainViewModel via constructor injection and is never loaded via runtime XAML loader. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
