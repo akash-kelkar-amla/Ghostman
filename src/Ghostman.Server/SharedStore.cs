@@ -499,38 +499,26 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         ct.ThrowIfCancellationRequested();
         lock (gate)
         {
+            // Changes copies, so a failed write leaves memory as it was (#231).
             Commit(next =>
             {
                 var userNormEmail = StoreRules.Norm(user.Email);
-                foreach (var s in next.Values.ToList())
+                foreach (var old in next.Values.ToList())
                 {
+                    if (Find(old, user) == null && !old.People.Any(p => p.Subject == null && p.Email == userNormEmail)) continue;
+                    var s = old.Copy();
                     var me = Find(s, user);
-                    if (me != null)
+                    if (me?.Role == "owner")
                     {
-                        if (me.Role == "owner")
-                        {
-                            var others = s.People.Where(p => p != me).ToList();
-                            var nextOwner = others.FirstOrDefault(p => p.Subject != null && p.Role == "editor")
-                                ?? others.FirstOrDefault(p => p.Role == "editor");
-
-                            if (nextOwner != null)
-                            {
-                                nextOwner.Role = "owner";
-                                s.People.Remove(me);
-                            }
-                            else
-                            {
-                                next.Remove(s.Id);
-                            }
-                        }
-                        else
-                        {
-                            s.People.Remove(me);
-                        }
+                        // Only a bound editor takes over: an open invite would make whoever accepts it the owner (#231).
+                        var nextOwner = s.People.FirstOrDefault(p => p != me && p.Subject != null && p.Role == "editor");
+                        if (nextOwner == null) { next.Remove(s.Id); continue; }
+                        nextOwner.Role = "owner";
                     }
-
+                    if (me != null) s.People.Remove(me);
                     // Also remove any unaccepted invites for this user's email
                     s.People.RemoveAll(p => p.Subject == null && p.Email == userNormEmail);
+                    next[s.Id] = s;
                 }
             });
         }
@@ -546,15 +534,16 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         {
             Commit(next =>
             {
-                foreach (var s in next.Values)
+                foreach (var old in next.Values.ToList())
                 {
-                    var tombstonesToDelete = s.Items.Values
+                    var tombstonesToDelete = old.Items.Values
                         .Where(StoreRules.IsTombstone)
-                        .Where(i => !s.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
+                        .Where(i => !old.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
                         .ToList();
 
                     if (tombstonesToDelete.Count > 0)
                     {
+                        var s = old.Copy(); // a failed write leaves memory as it was (#231)
                         var maxRev = tombstonesToDelete.Max(i => i.Revision);
                         s.CompactedRevision = Math.Max(s.CompactedRevision, maxRev);
 
@@ -564,6 +553,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                             s.TombstoneDates.Remove(t.Id);
                             totalDeleted++;
                         }
+                        next[s.Id] = s;
                     }
                 }
             });
