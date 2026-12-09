@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
@@ -542,6 +543,29 @@ public class RequestEditorTests
 }
 
 // #212: Enter in the URL box sends, as in Postman; Enter that picks a {{variable}} suggestion does not.
+/// <summary>#221: the body-type picker reads Postman's names, on screen and to a screen reader.</summary>
+public class BodyTypeLabelTests
+{
+    [AvaloniaFact]
+    public void Body_type_picker_shows_postman_names()
+    {
+        var window = TestShell.NewWindow(out _);
+        window.Show();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 3; // Body
+        Dispatcher.UIThread.RunJobs();
+        var picker = window.FindControl<ComboBox>("BodyTypePicker")!;
+
+        picker.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        var items = picker.GetRealizedContainers().OfType<ComboBoxItem>().ToList();
+
+        string[] expected = ["raw", "x-www-form-urlencoded", "form-data", "GraphQL", "binary"];
+        Assert.Equal(expected, items.Select(i => i.GetVisualDescendants().OfType<TextBlock>().First().Text));
+        Assert.Equal(expected, items.Select(AutomationProperties.GetName));
+        window.Close();
+    }
+}
+
 public class UrlBoxEnterTests
 {
     static async Task<bool> SentWithin(MainViewModel vm, int ms = 5000)

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Ghostman.ViewModels;
@@ -12,6 +13,10 @@ namespace Ghostman.Desktop.Views;
 /// </summary>
 public partial class RequestWorkspaceView : UserControl
 {
+    /// <summary>Shows a body type by its Postman name in the Body tab's picker (#221).</summary>
+    public static readonly IValueConverter BodyTypeLabel =
+        new FuncValueConverter<Ghostman.Core.Models.BodyType, string>(RequestEditorViewModel.BodyTypeLabel);
+
     MainViewModel? vm;
     ResponseViewModel? watchedResponse;
 
