@@ -245,9 +245,17 @@ public class CodeEditor : TextEditor
     void ApplyThemeResources()
     {
         // Theme-aware lookup: the brushes live in the app's Light / Dark theme dictionaries.
-        if (colorizer.ResolveBrush("InputBackground") is { } bg) Background = bg;
+        var bg = colorizer.ResolveBrush("InputBackground");
+        var muted = colorizer.ResolveBrush("MutedBrush");
+        if (bg != null) Background = bg;
         if (colorizer.ResolveBrush("TextBrush") is { } fg) Foreground = fg;
-        if (colorizer.ResolveBrush("MutedBrush") is { } muted) LineNumbersForeground = muted;
+        if (muted != null) LineNumbersForeground = muted;
+        // Fold markers default to a white box with a grey outline whatever the theme, glaring on dark palettes.
+        // They are inherited properties, so setting them on the text area reaches its folding margin.
+        if (colorizer.ResolveBrush("DisabledTextBrush") is { } marker) TextArea.SetValue(FoldingMargin.FoldingMarkerBrushProperty, marker);
+        if (bg != null) TextArea.SetValue(FoldingMargin.FoldingMarkerBackgroundBrushProperty, bg);
+        if (muted != null) TextArea.SetValue(FoldingMargin.SelectedFoldingMarkerBrushProperty, muted);
+        if (colorizer.ResolveBrush("HoverBrush") is { } hover) TextArea.SetValue(FoldingMargin.SelectedFoldingMarkerBackgroundBrushProperty, hover);
     }
 
     public void UpdateFoldings()

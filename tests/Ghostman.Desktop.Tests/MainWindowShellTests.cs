@@ -180,6 +180,24 @@ public class MainWindowShellTests
     }
 
     [AvaloniaFact]
+    public void Fold_markers_follow_the_palette_not_a_white_box()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var editor = window.FindControl<Ghostman.Desktop.Views.CodeEditor>("ResponseBody")!;
+        var margin = editor.TextArea.LeftMargins.OfType<AvaloniaEdit.Folding.FoldingMargin>().Single();
+
+        foreach (var choice in new[] { ThemeChoice.Dark, ThemeChoice.Light })
+        {
+            vm.Theme = choice;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Brush(window, "InputBackground"), ((ISolidColorBrush)margin.GetValue(AvaloniaEdit.Folding.FoldingMargin.FoldingMarkerBackgroundBrushProperty)).Color);
+            Assert.Equal(Brush(window, "DisabledTextBrush"), ((ISolidColorBrush)margin.GetValue(AvaloniaEdit.Folding.FoldingMargin.FoldingMarkerBrushProperty)).Color);
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Send_is_filled_with_the_palette_accent_not_the_system_one()
     {
         var window = TestShell.NewWindow(out var vm);
