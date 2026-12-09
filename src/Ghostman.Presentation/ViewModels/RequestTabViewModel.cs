@@ -16,7 +16,8 @@ public sealed record TabHost(
     Func<int> BeautifyIndent,
     Func<RequestTabViewModel, Collection?> GetCollection,
     Action<string> CopyToClipboard,
-    Action<RequestTabViewModel>? OnOriginChanged = null);
+    Action<RequestTabViewModel>? OnOriginChanged = null,
+    Action<string>? OpenHtmlInBrowser = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -54,6 +55,7 @@ public partial class RequestTabViewModel : ObservableObject
         {
             Response.IndentSize = host.BeautifyIndent;
             Response.CopyToClipboard = host.CopyToClipboard;
+            Response.OpenInBrowser = host.OpenHtmlInBrowser;
         }
         SendCommand = new(async () =>
         {

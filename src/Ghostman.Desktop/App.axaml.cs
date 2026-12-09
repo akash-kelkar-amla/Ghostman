@@ -25,6 +25,7 @@ public partial class App : Application
 
             if (Shell.Open(null, out var lockedPath) is { } shell)
             {
+                ResponsePreview.EngineFolder = Path.Combine(shell.TempFolder, "PreviewEngine");
                 var window = new MainWindow(shell.ViewModel);
                 desktop.MainWindow = window;
                 var restarting = false;

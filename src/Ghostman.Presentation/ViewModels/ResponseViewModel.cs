@@ -17,7 +17,8 @@ public partial class ResponseViewModel : ObservableObject
     /// <summary>Longer bodies use a plain text box: a rich document of tens of thousands of runs would make the window sluggish.</summary>
     public const int MaxRichChars = 200_000;
 
-    public static ResponseView[] ViewModes { get; } = Enum.GetValues<ResponseView>();
+    static readonly ResponseView[] TextModes = [ResponseView.Pretty, ResponseView.Raw, ResponseView.Tree];
+    static readonly ResponseView[] HtmlModes = [.. TextModes, ResponseView.Preview];
 
     [ObservableProperty]
     string status = Empty;
@@ -58,6 +59,7 @@ public partial class ResponseViewModel : ObservableObject
         CollapseAllCommand = new(() => SetExpanded(false));
         NextMatchCommand = new(() => StepMatch(+1));
         PreviousMatchCommand = new(() => StepMatch(-1));
+        OpenInBrowserCommand = new(() => OpenInBrowser?.Invoke(PreviewHtml), () => CanPreview);
     }
 
     /// <summary>The response currently shown, live or saved. Null before the first send.</summary>
@@ -70,6 +72,13 @@ public partial class ResponseViewModel : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasResponse));
             OnPropertyChanged(nameof(CanSave));
+            OnPropertyChanged(nameof(CanPreview));
+            OnPropertyChanged(nameof(ViewModes));
+            OnPropertyChanged(nameof(PreviewHtml));
+            OpenInBrowserCommand.NotifyCanExecuteChanged();
+            LoadExternalResources = false;   // lifted for one response only (ADR 0075)
+            if (viewMode == ResponseView.Preview && !CanPreview) ViewMode = ResponseView.Pretty;
+            else OnPropertyChanged(nameof(ViewMode));   // a picker whose items just changed selects it again
         }
     }
 
@@ -89,24 +98,62 @@ public partial class ResponseViewModel : ObservableObject
         set { if (value != null) ShowSaved(value); }
     }
 
-    // ---- views: pretty / raw / tree ----
+    // ---- views: pretty / raw / tree / preview ----
 
+    /// <summary>The views offered for the response shown: Preview only when it is HTML (ADR 0075).</summary>
+    public ResponseView[] ViewModes => CanPreview ? HtmlModes : TextModes;
+
+    /// <summary>Preview is chosen only while the response is HTML; otherwise the view stays (or goes back to) Pretty.</summary>
     public ResponseView ViewMode
     {
         get => viewMode;
         set
         {
-            if (viewMode == value) return;
+            if (value == ResponseView.Preview && !CanPreview) value = ResponseView.Pretty;
+            if (viewMode == value) { OnPropertyChanged(); return; }   // a refused choice puts the picker back
             viewMode = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTextView));
             OnPropertyChanged(nameof(IsTreeView));
+            OnPropertyChanged(nameof(IsPreviewView));
             Redisplay();
         }
     }
 
-    public bool IsTextView => viewMode != ResponseView.Tree;
+    public bool IsTextView => viewMode is ResponseView.Pretty or ResponseView.Raw;
     public bool IsTreeView => viewMode == ResponseView.Tree;
+    public bool IsPreviewView => viewMode == ResponseView.Preview;
+
+    // ---- preview (ADR 0075) ----
+
+    /// <summary>True when the response is HTML: its Content-Type says so, or the body starts like an HTML document.</summary>
+    public bool CanPreview => last is { IsHttpResponse: true } r && IsHtml(r);
+
+    /// <summary>The page to render in Preview: the body of an HTML response, else empty.</summary>
+    public string PreviewHtml => CanPreview ? last!.Body : "";
+
+    /// <summary>Lets the preview load images, styles and fonts from the network; off again for every new response.</summary>
+    [ObservableProperty]
+    bool loadExternalResources;
+
+    /// <summary>Set by the app: opens the HTML in the system browser, where its scripts run.</summary>
+    public Action<string>? OpenInBrowser { get; set; }
+
+    public RelayCommand OpenInBrowserCommand { get; }
+
+    internal static bool IsHtml(ResponseResult r)
+    {
+        foreach (var line in r.Headers.Split('\n'))
+        {
+            var colon = line.IndexOf(':');
+            if (colon < 0 || !line[..colon].Trim().Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) continue;
+            var type = line[(colon + 1)..].Split(';')[0].Trim();
+            if (type.Equals("text/html", StringComparison.OrdinalIgnoreCase) || type.Equals("application/xhtml+xml", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        var start = r.Body.AsSpan().TrimStart();
+        return start.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) || start.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
+    }
 
     public bool UseRichView => Coloured != null;
 

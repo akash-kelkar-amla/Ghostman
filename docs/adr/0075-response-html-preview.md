@@ -1,6 +1,6 @@
 # ADR 0075: Response Preview tab for HTML
 
-Status: proposed (2026-12-09; product gaps #60)
+Status: accepted (2026-12-09; product gaps #60)
 
 ## Context
 Postman's response pane has a Preview view that renders an HTML answer as a page. Ghostman shows HTML only as text
@@ -40,6 +40,11 @@ file system, or send the user's cookies or tokens anywhere.
   and opens it with the OS. The notice says scripts in the page will run there. Files are deleted when the app exits.
 - **Accessibility:** the WebView2 host has `AutomationProperties.Name = "Response preview"`; the notice and button
   are reachable by keyboard.
+- **App manifest (amendment, 2026-12-09):** Avalonia hosts the engine through `NativeControlHost`, whose Win32 child
+  window cannot be created unless the executable declares Windows 10/11 support. `Ghostman.Desktop` gets an
+  `app.manifest` with only that `supportedOS` entry (as Avalonia's own templates have). Without it, opening Preview
+  ended the app.
+- The "Find in body" box is hidden in Preview, which has no text to search.
 
 ## Invariants
 1. Preview never runs scripts inside the app and never shares cookies or storage with the bot-check engine.
@@ -50,6 +55,17 @@ file system, or send the user's cookies or tokens anywhere.
 - No new package. Windows users get an in-app preview; other OSes get a one-click path to their browser.
 - Pages that need scripts to draw (single-page apps) look blank in-app; that matches the safety goal and the notice
   says to use "Open in browser".
+- Chromium's private-network rule blocks a page loaded from a string from fetching `localhost` / private addresses,
+  so a page's resources on a local server do not load even with "Load external resources" on. Public resources do.
+  Relative URLs do not resolve either (the page has no base URL). "Open in browser" is the way to see those.
 - Image / PDF preview needs the raw response bytes, which `ResponseResult` does not keep; a later ADR if asked for.
-- Tests: `ResponseViewModel` `CanPreview` rules (Presentation.Tests); the hardening settings and navigation cancel
-  (Desktop.Tests on Windows); the temp-file path and cleanup (Desktop.Tests, all OSes).
+- Tests: `ResponsePreviewTests` in Presentation.Tests (when Preview is offered, the fall back to Pretty, the toggle
+  reset, Open in browser) and in Desktop.Tests (the navigation / resource / link rules, the notice without an engine,
+  the temp files and their cleanup). The engine settings need a real WebView2, so they are checked in the real window.
+- Verified (2026-12-09) in the real Avalonia window on Windows against a local 502 HTML page with a script, a
+  stylesheet and images on other hosts, and a link: the page renders, its script does not run, no request reaches the
+  other hosts until the toggle is on (then the public image loads; the local ones stay blocked, see above), a new
+  response turns the toggle off, a clicked link is cancelled and offered in a "Open this link in your browser?"
+  dialog, Open in browser writes `Temp/preview-<guid>/preview-<guid>.html` next to the data and the folder is gone
+  after the app closes, the engine keeps its profile in `Temp/PreviewEngine` (not the bot-check engine's `WebView2`),
+  and a JSON response puts the view back to Pretty without Preview in the list. Not run on macOS / Linux.

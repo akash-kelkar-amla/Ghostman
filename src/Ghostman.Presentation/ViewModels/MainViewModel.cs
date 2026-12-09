@@ -39,7 +39,8 @@ public partial class MainViewModel : ObservableObject
             () => Settings.BeautifyIndent,
             CollectionOf,
             text => SetClipboardText?.Invoke(text),
-            tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); }));
+            tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); },
+            html => OpenHtmlInBrowser?.Invoke(html)));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -305,6 +306,9 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
     public Action<string>? SetClipboardText { get; set; }
+
+    /// <summary>Set by the app: opens an HTML response in the system browser (ADR 0075).</summary>
+    public Action<string>? OpenHtmlInBrowser { get; set; }
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
     public Func<string, Task<string?>>? AskExportPath { get; set; }

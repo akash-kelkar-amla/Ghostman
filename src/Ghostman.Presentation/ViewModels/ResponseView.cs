@@ -9,4 +9,6 @@ public enum ResponseView
     Raw,
     /// <summary>Collapsible tree for JSON.</summary>
     Tree,
+    /// <summary>The HTML body rendered as a page, offered only for HTML (ADR 0075).</summary>
+    Preview,
 }
