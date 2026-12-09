@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.JsonWebTokens;
 
@@ -62,7 +63,8 @@ public static class ServerApp
         bool? killSwitch = null,
         string? minClientVersion = null,
         SyncState? syncState = null,
-        Action<ILoggingBuilder>? configureLogging = null)
+        Action<ILoggingBuilder>? configureLogging = null,
+        StoreLimits? limits = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);
@@ -262,7 +264,7 @@ public static class ServerApp
 
         // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
         foreach (var prefix in new[] { "/v1", "" })
-            Map(app.MapGroup(prefix).RequireRateLimiting("v1"));
+            Map(app.MapGroup(prefix).RequireRateLimiting("v1").WithMetadata(new RequestSizeLimitAttribute(MaxSmallBody)));
         return app;
 
         void Map(RouteGroupBuilder root)
@@ -317,14 +319,19 @@ public static class ServerApp
                     res.Headers["X-Ghostman-Full-Resync"] = "true";
                 return Results.Ok(changes);
             });
+            // A push carries at most a whole collection (a first share), and a little JSON around it.
+            var pushBody = new RequestSizeLimitAttribute((limits ?? StoreLimits.Default).MaxCollectionBytes + 1_000_000);
             group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct)));
+                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
             group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct)));
+                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
             group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
                 await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
         }
     }
+
+    /// <summary>Body cap for every call but a push (#230): a name or an address, never megabytes.</summary>
+    const long MaxSmallBody = 64_000;
 
     record NameBody(string Name);
     record EmailBody(string Email);

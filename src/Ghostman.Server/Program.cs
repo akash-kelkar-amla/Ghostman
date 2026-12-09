@@ -13,6 +13,8 @@ using Ghostman.Server;
 //   Data:ConnectionString  PostgreSQL (ADR 0046); when set, shared data lives there and Data:Path is not used
 //   Data:Path       shared data file, default data/shared.json (development and self-hosting)
 //   Data:MaxRequestBytes / Data:MaxCollectionBytes / Data:MaxStoreBytes   size caps, default 5 MB / 50 MB / 1 GB
+//   Data:MaxOwnerBytes      bytes of all the collections one user owns, default 200 MB
+//   Data:MaxOwnedCollections / Data:MaxSeatsPerCollection / Data:MaxOpenInvitesPerAddress   count caps, default 50 / 50 / 20
 // Members saved before ADR 0033 are bound to the first issuer listed, so a server moving to the list keeps its Entra
 // tenant as Auth:Issuers:0 with SubjectClaim oid.
 var cfg = new ConfigurationBuilder().AddJsonFile("appsettings.json", optional: true).AddEnvironmentVariables().Build();
@@ -23,7 +25,9 @@ if (issuers.Count == 0 && !string.IsNullOrEmpty(cfg["Auth:Authority"]))
     issuers.Add(IssuerSettings.Entra(cfg["Auth:Authority"]!, cfg["Auth:Audience"] ?? ""));
 
 var caps = StoreLimits.Default;
-caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes));
+caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes),
+    Cap("MaxOwnerBytes", caps.MaxOwnerBytes), (int)Cap("MaxOwnedCollections", caps.MaxOwnedCollections),
+    (int)Cap("MaxSeatsPerCollection", caps.MaxSeatsPerCollection), (int)Cap("MaxOpenInvitesPerAddress", caps.MaxOpenInvitesPerAddress));
 var legacyIssuer = issuers.FirstOrDefault()?.Issuer ?? "https://login.microsoftonline.com/common/v2.0";
 ISharedStore store = cfg["Data:ConnectionString"] is { Length: > 0 } pg
     ? new PgSharedStore(pg, caps)
@@ -107,6 +111,19 @@ if (args.Length >= 1 && string.Equals(args[0], "compact-tombstones", StringCompa
     return 0;
 }
 
+// Audit retention (#230): the trail is append-only for the server, so it is pruned by this maintenance command.
+if (args.Length >= 1 && string.Equals(args[0], "prune-audit", StringComparison.OrdinalIgnoreCase))
+{
+    if (store is not PgSharedStore pgAudit)
+    {
+        Console.Error.WriteLine("prune-audit needs Data:ConnectionString: only the PostgreSQL store keeps an audit trail.");
+        return 1;
+    }
+    var keepDays = args.Length >= 3 && args[1] == "--days" && int.TryParse(args[2], out var kd) && kd > 0 ? kd : 365;
+    Console.WriteLine($"Pruned {await pgAudit.PruneAudit(TimeSpan.FromDays(keepDays))} audit rows older than {keepDays} days.");
+    return 0;
+}
+
 if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
     Console.Error.WriteLine("Set Auth:Issuers:0:Issuer and Auth:Issuers:0:Audience (see README, 'Sharing collections').");
@@ -114,7 +131,7 @@ if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 }
 var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without it are refused
 
-ServerApp.Build(args, store, issuers, auth => ServerApp.AddIssuers(auth, issuers), scope).Run();
+ServerApp.Build(args, store, issuers, auth => ServerApp.AddIssuers(auth, issuers), scope, limits: caps).Run();
 return 0;
 
 long Cap(string name, long fallback) => long.TryParse(cfg[$"Data:{name}"], out var v) && v > 0 ? v : fallback;

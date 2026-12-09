@@ -182,6 +182,21 @@ public class SharingHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_large_body_is_413_except_on_a_push_which_takes_up_to_a_collection()
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(url) };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+
+        var create = await http.PostAsJsonAsync("/v1/collections", new { name = new string('n', 100_000) });
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, create.StatusCode);
+        var alice = As("a", "alice@x.com");
+        var id = await alice.CreateAsync("API");
+        var big = new RequestDef { Id = "big", Name = "Upload", Url = "http://x/" + new string('a', 100_000) };
+        Assert.Single((await alice.PushAsync(id, new[] { new ItemChange("big", 0, big) }, "k1")).Accepted);
+    }
+
+    [Fact]
     public async Task Non_owner_invite_is_403_and_bad_input_is_400()
     {
         var alice = As("a", "alice@x.com");

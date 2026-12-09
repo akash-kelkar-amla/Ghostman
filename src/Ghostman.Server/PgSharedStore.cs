@@ -50,7 +50,10 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         return Tx(async (c, tx) =>
         {
             var id = Guid.NewGuid();
-            var uid = await UserId(c, tx, user, ct);
+            var uid = await UserId(c, tx, user, ct); // its upsert locks the user's row, so the caller's creates count one at a time
+            StoreRules.CheckOwnedCount(await Count(c, tx,
+                "select count(*) from members m join scopes s on s.id = m.scope_id where m.user_id = @uid and m.role = 'owner' and s.kind = 'shared'",
+                ct, ("uid", uid)), caps);
             await Exec(c, tx, "insert into scopes (id, name) values (@id, @name)", ct, ("id", id), ("name", name.Trim()));
             await Exec(c, tx, "insert into members (scope_id, email, role, user_id) values (@id, @email, 'owner', @uid)", ct,
                 ("id", id), ("email", StoreRules.Norm(user.Email)), ("uid", uid));
@@ -93,6 +96,13 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         return Tx(async (c, tx) =>
         {
             var (scope, me) = await Get(c, tx, user, id, ct, owner: true);
+            await Exec(c, tx, "select 1 from scopes where id = @id for update", ct, ("id", scope)); // invites to one collection count one at a time
+            if (await Count(c, tx, "select count(*) from members where scope_id = @id and email = @email", ct, ("id", scope), ("email", email)) > 0)
+                return; // already invited or a member: nothing changes
+            // ponytail: open invites to one address across collections are not locked, so concurrent invites can overshoot that cap by one each.
+            StoreRules.CheckInviteCaps(
+                await Count(c, tx, "select count(*) from members where scope_id = @id", ct, ("id", scope)),
+                await Count(c, tx, "select count(*) from members where email = @email and user_id is null", ct, ("email", email)), caps);
             var uid = await UserId(c, tx, user, ct);
             await Exec(c, tx, "insert into members (scope_id, email, role, invited_by) values (@id, @email, 'editor', @by) on conflict do nothing", ct,
                 ("id", scope), ("email", email), ("by", me.Email)); // already invited or a member: nothing changes
@@ -187,12 +197,14 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
     public Task<PushResult?> Receipt(User user, string id, string key, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
+        StoreRules.CheckKey(key);
         var (scope, _) = await Get(c, tx, user, id, ct);
         return await FindReceipt(c, tx, scope, key, ct);
     }, ct: ct);
 
     public Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
+        StoreRules.CheckKey(key);
         var (scope, me) = await Get(c, tx, user, id, ct);
         if (key != null && await FindReceipt(c, tx, scope, key, ct) is { } already) return already;
         StoreRules.Check(changes, caps);
@@ -228,6 +240,11 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             await using var totalCmd = Cmd(c, tx, "select coalesce(sum(bytes), 0)::bigint from scopes where id <> @id", ("id", scope));
             var total = (long)(await totalCmd.ExecuteScalarAsync(ct))! + after;
             StoreRules.CheckStoreCap(total, before, after, caps);
+            await using var ownerCmd = Cmd(c, tx, """
+                select coalesce(sum(s.bytes), 0)::bigint from scopes s join members m on m.scope_id = s.id and m.role = 'owner'
+                where s.id <> @id and m.user_id = (select user_id from members where scope_id = @id and role = 'owner' limit 1)
+                """, ("id", scope));
+            StoreRules.CheckOwnerCap((long)(await ownerCmd.ExecuteScalarAsync(ct))! + after, before, after, caps);
         }
         foreach (var (item, size) in toUpsert)
         {
@@ -361,6 +378,19 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             ct,
             scope != null ? [("id", scope)] : []);
     }, ct: ct);
+
+    static async Task<int> Count(NpgsqlConnection c, NpgsqlTransaction tx, string sql, CancellationToken ct, params (string, object?)[] args)
+    {
+        await using var cmd = Cmd(c, tx, sql, args);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+    }
+
+    /// <summary>
+    /// Deletes audit rows older than <paramref name="retention"/> (#230): the trail would otherwise grow for ever. A maintenance
+    /// command (<c>prune-audit</c>), run with a role that may delete; the server's own role only inserts (ADR 0050).
+    /// </summary>
+    public Task<int> PruneAudit(TimeSpan retention, CancellationToken ct = default) => Tx(async (c, tx) =>
+        await Exec(c, tx, "delete from audit where at < @cutoff", ct, ("cutoff", DateTime.UtcNow - retention)), ct: ct);
 
     static async Task<int> Exec(NpgsqlConnection c, NpgsqlTransaction? tx, string sql, CancellationToken ct, params (string, object?)[] args)
     {
