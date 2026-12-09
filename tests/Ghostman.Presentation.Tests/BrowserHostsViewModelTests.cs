@@ -90,4 +90,25 @@ public class BrowserHostsViewModelTests
         Assert.DoesNotContain("via Edge", response.Status);
         Assert.Equal("", response.Notice);
     }
+
+    // #215: a host the bot-check fallback adds while Settings is open shows when Settings is back on screen.
+    [Fact]
+    public void Host_added_while_settings_is_open_shows_when_settings_is_selected_again()
+    {
+        var data = new AppData();
+        var vm = Vm(data);
+        vm.Tabs.OpenSettings();
+        var settings = vm.Tabs.Selected;
+        vm.Tabs.Selected = vm.Tabs.Items.First(t => !t.IsSettings);
+        var notified = false;
+        vm.PropertyChanged += (_, e) => notified |= e.PropertyName == nameof(MainViewModel.BrowserHostsText);
+
+        lock (data.Settings.BrowserHosts) data.Settings.BrowserHosts.Add("api.bot.test");   // what RequestExecutor does
+        vm.Tabs.Selected = settings;
+
+        Assert.True(notified);
+        Assert.Equal("api.bot.test", vm.BrowserHostsText);
+        vm.BrowserHostsText = "";                                                            // the user clears it there
+        Assert.Empty(data.Settings.BrowserHosts);
+    }
 }

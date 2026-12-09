@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Ghostman.ViewModels;
@@ -12,6 +13,10 @@ namespace Ghostman.Desktop.Views;
 /// </summary>
 public partial class RequestWorkspaceView : UserControl
 {
+    /// <summary>Shows a body type by its Postman name in the Body tab's picker (#221).</summary>
+    public static readonly IValueConverter BodyTypeLabel =
+        new FuncValueConverter<Ghostman.Core.Models.BodyType, string>(RequestEditorViewModel.BodyTypeLabel);
+
     MainViewModel? vm;
     ResponseViewModel? watchedResponse;
 
@@ -24,6 +29,15 @@ public partial class RequestWorkspaceView : UserControl
     {
         vm = viewModel;
         UrlBox.ImportCurl = text => viewModel.Editor.ImportCurl(text);
+        // Enter sends, as in Postman (#212). Enter that picks a {{variable}} suggestion is handled by the box first.
+        UrlBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && viewModel.Tabs.Selected?.SendCommand is { } send && send.CanExecute(null))
+            {
+                send.Execute(null);
+                e.Handled = true;
+            }
+        };
         RequestNameBox.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -72,6 +86,8 @@ public partial class RequestWorkspaceView : UserControl
     {
         if (vm == null) return;
         if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
+        if (e.PropertyName == nameof(ResponseViewModel.CurrentTreeMatch) && vm.Response.CurrentTreeMatch is { } match)
+            Dispatcher.UIThread.Post(() => ResponseTree.ScrollIntoView(match));   // after the list has the expanded lines
         if (e.PropertyName is nameof(ResponseViewModel.Status) or null or "")
         {
             Dispatcher.UIThread.Post(() => AutomationProperties.SetName(StatusText, vm.Response.Status));

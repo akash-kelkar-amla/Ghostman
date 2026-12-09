@@ -441,7 +441,7 @@ public static class PostmanImporter
         public List<string> ToWarnings()
         {
             var w = new List<string>();
-            if (Bodies > 0) w.Add($"{Bodies} request(s) with binary-file or graphql bodies imported without a body");
+            if (Bodies > 0) w.Add($"{Bodies} request(s) with an unsupported body mode imported without a body");
             if (AuthTypes.Count > 0) w.Add($"unsupported auth skipped ({string.Join(", ", AuthTypes)})");
             if (Scripts > 0) w.Add($"disabled or unsupported scripts in {Scripts} item(s) not imported");
             return w;

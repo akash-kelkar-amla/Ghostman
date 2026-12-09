@@ -611,6 +611,24 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public void ToggleSidebarCommand_hides_and_shows_the_sidebar()
+    {
+        var vm = Vm();
+        var changes = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName != null) changes.Add(e.PropertyName); };
+        Assert.False(vm.IsSidebarCollapsed);
+        Assert.Equal("Hide sidebar", vm.SidebarToggleTooltip);
+
+        vm.ToggleSidebarCommand.Execute(null);
+        Assert.True(vm.IsSidebarCollapsed);
+        Assert.Equal("Show sidebar", vm.SidebarToggleTooltip);
+        Assert.Contains(nameof(vm.SidebarToggleTooltip), changes);
+
+        vm.ToggleSidebarCommand.Execute(null);
+        Assert.False(vm.IsSidebarCollapsed);
+    }
+
+    [Fact]
     public void TogglePaneLayoutCommand_flips_layout_state()
     {
         var vm = Vm();

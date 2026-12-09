@@ -12,6 +12,7 @@
         <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
         <views:PassFailBrushConverter x:Key="PassFailBrush"/>
         <views:PassFailTextConverter x:Key="PassFailText"/>
+        <views:TreeIndentConverter x:Key="TreeIndent"/>
     </UserControl.Resources>
 
     <UserControl.Styles>
@@ -193,7 +194,18 @@
                                     <ComboBox Name="BodyTypePicker" Width="180"
                                               ItemsSource="{x:Static vm:RequestEditorViewModel.BodyTypes}"
                                               SelectedItem="{Binding Editor.BodyType}"
-                                              AutomationProperties.Name="Body type"/>
+                                              AutomationProperties.Name="Body type">
+                                        <ComboBox.Styles>
+                                            <Style Selector="ComboBoxItem">
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Converter={x:Static views:RequestWorkspaceView.BodyTypeLabel}}"/>
+                                            </Style>
+                                        </ComboBox.Styles>
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={x:Static views:RequestWorkspaceView.BodyTypeLabel}}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <ComboBox Name="RawLanguagePicker" Width="120"
                                               ItemsSource="{x:Static vm:RequestEditorViewModel.RawLanguages}"
                                               SelectedItem="{Binding Editor.RawLanguage}"
@@ -368,9 +380,9 @@
                             <!-- Body Toolbar: ViewModePicker, Copy, Expand/Collapse (tree), Search -->
                             <DockPanel DockPanel.Dock="Top" Margin="0,4,0,4">
                                 <ComboBox Name="ViewModePicker" DockPanel.Dock="Left" Width="90" Margin="0,0,4,0"
-                                          ItemsSource="{x:Static vm:ResponseViewModel.ViewModes}"
+                                          ItemsSource="{Binding Response.ViewModes}"
                                           SelectedItem="{Binding Response.ViewMode}"
-                                          ToolTip.Tip="Pretty: indented JSON. Raw: exactly as received. Tree: collapsible JSON."
+                                          ToolTip.Tip="Pretty: indented JSON. Raw: exactly as received. Tree: collapsible JSON. Preview (HTML only): the page as a browser draws it."
                                           AutomationProperties.Name="View mode"/>
                                 <Button Name="CopyResponseButton" Classes="quiet" DockPanel.Dock="Left" Margin="0,0,4,0"
                                         IsEnabled="{Binding Response.HasResponse}" Command="{Binding Response.CopyCommand}"
@@ -384,9 +396,23 @@
                                             Command="{Binding Response.CollapseAllCommand}"
                                             AutomationProperties.Name="Collapse all tree nodes"/>
                                 </StackPanel>
+                                <!-- Preview toolbar (ADR 0075): external resources stay blocked until turned on for this response -->
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8"
+                                            IsVisible="{Binding Response.IsPreviewView}">
+                                    <CheckBox Name="LoadExternalResourcesBox" Content="Load external resources"
+                                              IsChecked="{Binding Response.LoadExternalResources}"
+                                              IsVisible="{Binding #ResponsePreview.InApp}"
+                                              ToolTip.Tip="Let this page load images, styles and fonts from the network. Off again for the next response."
+                                              AutomationProperties.Name="Load external resources"/>
+                                    <Button Name="OpenInBrowserButton" Classes="quiet" Content="Open in browser"
+                                            Command="{Binding Response.OpenInBrowserCommand}"
+                                            ToolTip.Tip="Open the page in your browser. Its scripts run there."
+                                            AutomationProperties.Name="Open in browser"/>
+                                </StackPanel>
 
-                                <!-- Search controls on the right -->
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                <!-- Search controls on the right; not in Preview, which has no text to search -->
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4"
+                                            IsVisible="{Binding !Response.IsPreviewView}">
                                     <TextBlock Name="SearchSummary" Foreground="{DynamicResource MutedBrush}"
                                                VerticalAlignment="Center" Margin="0,0,4,0"
                                                Text="{Binding Response.SearchSummary}"/>
@@ -400,6 +426,7 @@
                                             AutomationProperties.Name="Next match"><views:Icon Data="{StaticResource ChevronDownIcon}"/></Button>
                                 </StackPanel>
                                 <TextBox Name="SearchBox" Margin="0,0,6,0" Watermark="Find in body"
+                                         IsVisible="{Binding !Response.IsPreviewView}"
                                          Text="{Binding Response.SearchText, Mode=TwoWay}"
                                          ToolTip.Tip="Find in the body (Enter: next, Shift+Enter: previous)"
                                          AutomationProperties.Name="Find in body"/>
@@ -418,27 +445,61 @@
                                                       HighlightSpan="{Binding Response.HighlightSpan}"/>
                                 </Grid>
 
+                                <!-- Preview (HTML) -->
+                                <views:ResponsePreview Name="ResponsePreview"
+                                                       IsVisible="{Binding Response.IsPreviewView}"
+                                                       IsActive="{Binding Response.IsPreviewView}"
+                                                       Html="{Binding Response.PreviewHtml}"
+                                                       LoadExternal="{Binding Response.LoadExternalResources}"/>
+
                                 <!-- Tree View (JSON Tree) -->
                                 <Grid IsVisible="{Binding Response.IsTreeView}">
-                                    <views:AccessibleTreeView Name="ResponseTree" ItemsSource="{Binding Response.JsonTree}"
+                                    <!-- A virtualized list of the visible lines, not a TreeView: see JsonTreeList (#214). -->
+                                    <views:JsonTreeList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
                                               IsVisible="{Binding Response.IsTreeView}"
+                                              Background="Transparent"
                                               FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                               AutomationProperties.Name="JSON tree">
-                                        <views:AccessibleTreeView.Styles>
-                                            <Style Selector="TreeViewItem" x:DataType="http:JsonTreeNode">
-                                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <views:JsonTreeList.Styles>
+                                            <Style Selector="ListBoxItem">
+                                                <Setter Property="Padding" Value="4,0"/>
+                                                <Setter Property="MinHeight" Value="0"/>
                                             </Style>
-                                        </views:AccessibleTreeView.Styles>
-                                        <views:AccessibleTreeView.ItemTemplate>
-                                            <TreeDataTemplate x:DataType="http:JsonTreeNode" ItemsSource="{Binding Children}">
-                                                <Border Name="NodeHighlight" CornerRadius="3" Padding="4,1"
-                                                        Classes.treeMatch="{Binding IsMatch}"
-                                                        Classes.treeCurrentMatch="{Binding IsCurrentMatch}">
-                                                    <TextBlock Text="{Binding Display}"/>
-                                                </Border>
-                                            </TreeDataTemplate>
-                                        </views:AccessibleTreeView.ItemTemplate>
-                                    </views:AccessibleTreeView>
+                                            <Style Selector="ToggleButton.treeToggle">
+                                                <Setter Property="Content" Value="▸"/>
+                                                <Setter Property="Width" Value="16"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="MinHeight" Value="0"/>
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="BorderThickness" Value="0"/>
+                                                <Setter Property="Focusable" Value="False"/>
+                                            </Style>
+                                            <Style Selector="ToggleButton.treeToggle:checked">
+                                                <Setter Property="Content" Value="▾"/>
+                                            </Style>
+                                            <!-- a plain chevron in every state, not the theme's filled checked button -->
+                                            <Style Selector="ToggleButton.treeToggle /template/ ContentPresenter#PART_ContentPresenter">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                                            </Style>
+                                        </views:JsonTreeList.Styles>
+                                        <views:JsonTreeList.ItemTemplate>
+                                            <DataTemplate x:DataType="http:JsonTreeNode">
+                                                <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
+                                                    <Panel Width="16">
+                                                        <ToggleButton Classes="treeToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                                      IsVisible="{Binding HasChildren}"
+                                                                      AutomationProperties.Name="Expand or collapse"/>
+                                                    </Panel>
+                                                    <Border Name="NodeHighlight" CornerRadius="3" Padding="4,1"
+                                                            Classes.treeMatch="{Binding IsMatch}"
+                                                            Classes.treeCurrentMatch="{Binding IsCurrentMatch}">
+                                                        <TextBlock Text="{Binding Display}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </views:JsonTreeList.ItemTemplate>
+                                    </views:JsonTreeList>
                                     <TextBlock Name="TreeMessageText" Text="{Binding Response.TreeMessage}"
                                                Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"
                                                IsVisible="{Binding Response.TreeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -456,7 +517,7 @@
                     </TabItem>
 
                     <!-- Cookies Tab -->
-                    <TabItem Name="ResponseCookiesTab" Header="{Binding Cookies.Header}" AutomationProperties.Name="Response cookies tab">
+                    <TabItem Name="ResponseCookiesTab" Header="{Binding Cookies.Header}" AutomationProperties.Name="{Binding Cookies.Header, StringFormat='Response {0} tab'}">
                         <DockPanel Margin="0,4,0,0">
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
@@ -519,7 +580,7 @@
                     </TabItem>
 
                     <!-- Test Results Tab -->
-                    <TabItem Name="TestResultsTab" Header="{Binding Response.TestsHeader}" AutomationProperties.Name="Test results tab">
+                    <TabItem Name="TestResultsTab" Header="{Binding Response.TestsHeader}" AutomationProperties.Name="{Binding Response.TestsHeader, StringFormat='{}{0} tab'}">
                         <DockPanel Margin="0,6,0,0">
                             <TextBlock Name="ScriptErrorText" DockPanel.Dock="Top" Margin="2,0,0,8" TextWrapping="Wrap"
                                        Foreground="{DynamicResource FailBrush}" Text="{Binding Response.ScriptError}"
@@ -553,7 +614,7 @@
                     </TabItem>
 
                     <!-- Console Tab -->
-                    <TabItem Name="ConsoleTab" Header="{Binding Response.ConsoleHeader}" AutomationProperties.Name="Console tab">
+                    <TabItem Name="ConsoleTab" Header="{Binding Response.ConsoleHeader}" AutomationProperties.Name="{Binding Response.ConsoleHeader, StringFormat='{}{0} tab'}">
                         <Grid Margin="0,6,0,0">
                             <TextBlock Name="NoConsoleText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                        Text="Nothing logged. console.log(...) in a script writes here."

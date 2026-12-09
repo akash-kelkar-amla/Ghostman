@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 
@@ -8,6 +9,8 @@ namespace Ghostman.Desktop.Views;
 /// <summary>
 /// Converts an HTTP response status string ("200 OK ...", "404 Not Found", "Error: ...")
 /// to an appropriate status class brush (2xx green, 3xx blue, 4xx amber, 5xx red, error red).
+/// Anything else ("No response yet", "Request cancelled.") keeps the inherited text colour: UnsetValue, not null,
+/// which would paint the text with no brush at all.
 /// </summary>
 public class StatusBrushConverter : IValueConverter
 {
@@ -29,10 +32,10 @@ public class StatusBrushConverter : IValueConverter
                 '3' => Redirect,
                 '4' => ClientError,
                 '5' => ServerError,
-                _ => null,
+                _ => AvaloniaProperty.UnsetValue,
             };
         }
-        return null;
+        return AvaloniaProperty.UnsetValue;
     }
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
@@ -51,8 +54,8 @@ public class ConsoleLevelBrushConverter : IValueConverter
         {
             "warn" => Warn,
             "error" => Error,
-            _ => null,
-        } : null;
+            _ => AvaloniaProperty.UnsetValue,   // log/info keep the inherited text colour
+        } : AvaloniaProperty.UnsetValue;
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

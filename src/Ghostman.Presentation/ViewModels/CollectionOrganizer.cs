@@ -31,9 +31,13 @@ internal sealed class CollectionOrganizer
         _ => [],
     };
 
-    static IEnumerable<MoveTarget> Targets(Collection c) =>
-        new[] { new MoveTarget(c, null, c.Name) }
-            .Concat(c.Folders.Select(f => new MoveTarget(c, f, $"{c.Name} / {FolderTree.PathOf(c, f)}")));
+    // One layout pass per collection instead of one per folder.
+    static IEnumerable<MoveTarget> Targets(Collection c)
+    {
+        var paths = FolderTree.FolderPathsOf(c);
+        return new[] { new MoveTarget(c, null, c.Name) }
+            .Concat(c.Folders.Select(f => new MoveTarget(c, f, $"{c.Name} / {paths.GetValueOrDefault(f.Id) ?? FolderTree.PathOf(c, f)}")));
+    }
 
     /// <summary>Checks whether <paramref name="source"/> can be dropped onto <paramref name="target"/>.</summary>
     public bool CanDrop(object? source, object? target)

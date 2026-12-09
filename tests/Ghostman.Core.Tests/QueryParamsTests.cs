@@ -130,4 +130,68 @@ public class QueryParamsTests
 
         Assert.Equal("http://x.test/search?page=2", raw);
     }
+
+    // #210: a URL query that the Params grid mirrors but does not format identically must not be sent twice.
+    [Theory]
+    [InlineData("?flag", "?flag=")]
+    [InlineData("?a=1&", "?a=1")]
+    [InlineData("?x=1&&y=2", "?x=1&y=2")]
+    [InlineData("?a=1&a", "?a=1&a=")]
+    [InlineData("?flag&empty=", "?flag=&empty=")]
+    public void RequestBuilder_sends_each_synced_param_once(string typed, string sent)
+    {
+        var r = new RequestDef { Url = "http://x.test/echo" + typed };
+        r.Url = QueryParams.ReconcileOnLoad(r.Url, r.Params);   // what the editor does on load / typing
+
+        using var msg = RequestBuilder.Build(r, null);
+
+        Assert.Equal("http://x.test/echo" + sent, msg.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void RequestBuilder_does_not_duplicate_param_value_containing_ampersand()
+    {
+        var r = new RequestDef { Url = "http://x.test/echo", Params = [new KeyValue("a", "A&B")] };
+        r.Url = QueryParams.ApplyToUrl(r.Url, r.Params);
+
+        using var msg = RequestBuilder.Build(r, null);
+
+        Assert.Equal("http://x.test/echo?a=A%26B", msg.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void PostmanExporter_keeps_typed_query_when_params_mirror_it()
+    {
+        var req = new RequestDef { Name = "Flag", Url = "http://x.test/echo?flag", Params = [new KeyValue("flag", "")] };
+        var col = new Collection { Name = "C", Requests = [req] };
+
+        var root = JsonDocument.Parse(PostmanExporter.Export(col)).RootElement;
+        var raw = root.GetProperty("item")[0].GetProperty("request").GetProperty("url").GetProperty("raw").GetString();
+
+        Assert.Equal("http://x.test/echo?flag", raw);
+    }
+
+    [Fact]
+    public void ReconcileOnLoad_does_not_merge_a_query_the_params_already_mirror()
+    {
+        var rows = new ObservableCollection<KeyValue> { new("flag", "") };
+
+        var url = QueryParams.ReconcileOnLoad("http://x.test/echo?flag", rows);
+
+        Assert.Equal("http://x.test/echo?flag", url);
+        Assert.Single(rows);
+    }
+
+    // #211: spaces typed after the last query value are not part of it, as Send already trims the URL.
+    [Fact]
+    public void Trailing_spaces_after_the_query_are_not_sent()
+    {
+        var r = new RequestDef { Url = "  http://x.test/echo?trim=1   " };
+        r.Url = QueryParams.ReconcileOnLoad(r.Url, r.Params);
+        QueryParams.SyncFromUrl(r.Url, r.Params);
+
+        Assert.Equal("1", Assert.Single(r.Params).Value);
+        using var msg = RequestBuilder.Build(r, null);
+        Assert.Equal("http://x.test/echo?trim=1", msg.RequestUri!.AbsoluteUri);
+    }
 }

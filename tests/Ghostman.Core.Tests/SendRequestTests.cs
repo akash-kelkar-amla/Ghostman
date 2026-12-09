@@ -330,4 +330,52 @@ public class SendRequestTests
         Assert.Contains(expected, report.Error);
         Assert.EndsWith("(line 1)", report.Error);
     }
+
+    // #217: Postman's promise form, `await pm.sendRequest(...)` at the top level of a script.
+    [Fact]
+    public async Task Await_at_the_top_level_resolves_to_the_response()
+    {
+        var handler = new StubHandler(r => Json(HttpStatusCode.OK, $$"""{"path":"{{r.RequestUri!.AbsolutePath}}"}"""));
+        var executor = new RequestExecutor(new HttpClient(handler));
+
+        var report = await ScriptRunner.RunAsync("""
+            const a = await pm.sendRequest('http://x.test/one');
+            const b = await pm.sendRequest({ url: 'http://x.test/two', method: 'POST' });
+            console.log('await code ' + a.code, a.json().path, b.json().path);
+            pm.environment.set('done', 'yes');
+            """, new("prerequest", "Test", null), new(new(), new(), new()),
+            (r, env, ct) => executor.ExecuteAsync(r, env, null, ct));
+
+        Assert.Null(report.Error);
+        Assert.Equal("await code 200 /one /two", Assert.Single(report.Console).Text);
+        Assert.Equal(new VariableWrite(ScriptScope.Environment, "done", "yes"), Assert.Single(report.Writes));
+        Assert.Equal(["/one", "/two"], handler.Sent.Select(s => new Uri(s.Url).AbsolutePath));
+    }
+
+    [Fact]
+    public async Task Await_of_a_failed_request_throws_with_the_line()
+    {
+        var report = await ScriptRunner.RunAsync("""
+            console.log('before');
+            const r = await pm.sendRequest('http://x.test/down');
+            console.log('not reached');
+            """, new("prerequest", "Test", null), new(new(), new(), new()),
+            (r, env, ct) => Task.FromResult(new ResponseResult(0, "", 0, 0, "", "", "Connection refused")));
+
+        Assert.Equal("Connection refused (line 2)", report.Error);
+        Assert.Equal("before", Assert.Single(report.Console).Text);
+    }
+
+    [Fact]
+    public async Task An_error_after_an_await_keeps_its_line()
+    {
+        var report = await ScriptRunner.RunAsync("""
+            const r = await pm.sendRequest('http://x.test/a');
+
+            null.x;
+            """, new("prerequest", "Test", null), new(new(), new(), new()),
+            (r, env, ct) => Task.FromResult(new ResponseResult(200, "OK", 1, 2, "", "{}", null)));
+
+        Assert.Equal("Cannot read properties of null (reading 'x') (line 3)", report.Error);
+    }
 }

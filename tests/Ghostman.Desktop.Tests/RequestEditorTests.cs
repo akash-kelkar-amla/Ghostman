@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
@@ -537,6 +538,97 @@ public class RequestEditorTests
         Assert.Equal("https://api.example.com/items?a=99", urlBox.Text);
         Assert.Equal(2, vm.Editor.Params.Count);
 
+        window.Close();
+    }
+}
+
+// #212: Enter in the URL box sends, as in Postman; Enter that picks a {{variable}} suggestion does not.
+/// <summary>#221: the body-type picker reads Postman's names, on screen and to a screen reader.</summary>
+public class BodyTypeLabelTests
+{
+    [AvaloniaFact]
+    public void Body_type_picker_shows_postman_names()
+    {
+        var window = TestShell.NewWindow(out _);
+        window.Show();
+        window.FindControl<TabControl>("RequestTabs")!.SelectedIndex = 3; // Body
+        Dispatcher.UIThread.RunJobs();
+        var picker = window.FindControl<ComboBox>("BodyTypePicker")!;
+
+        picker.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        var items = picker.GetRealizedContainers().OfType<ComboBoxItem>().ToList();
+
+        string[] expected = ["raw", "x-www-form-urlencoded", "form-data", "GraphQL", "binary"];
+        Assert.Equal(expected, items.Select(i => i.GetVisualDescendants().OfType<TextBlock>().First().Text));
+        Assert.Equal(expected, items.Select(AutomationProperties.GetName));
+        window.Close();
+    }
+}
+
+public class UrlBoxEnterTests
+{
+    static async Task<bool> SentWithin(MainViewModel vm, int ms = 5000)
+    {
+        for (var waited = 0; waited < ms && vm.History.Items.Count == 0; waited += 20)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(20);
+        }
+        return vm.History.Items.Count > 0;
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_in_the_url_box_sends_the_request()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        url.Text = "http://127.0.0.1:1/enter";   // refused at once: the send ends quickly and lands in History
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+        Assert.True(await SentWithin(vm));
+        Assert.Equal("http://127.0.0.1:1/enter", vm.History.Items[0].Url);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Ctrl_enter_in_the_url_box_still_sends()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        url.Text = "http://127.0.0.1:1/ctrl-enter";
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.Control);
+
+        Assert.True(await SentWithin(vm));
+        Assert.Single(vm.History.Items);   // once, not by both the box and the window's Ctrl+Enter
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Enter_that_picks_a_variable_suggestion_does_not_send()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        vm.Variables.Globals.Add(new Variable { Key = "userId", Value = "7" });
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        url.Text = "http://127.0.0.1:1/?q={{us";
+        url.CaretIndex = url.Text.Length;
+        url.Suggest();
+        Assert.True(url.SuggestionsOpen);
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+        Assert.Equal("http://127.0.0.1:1/?q={{userId}}", url.Text);
+        Assert.False(await SentWithin(vm, 500));
         window.Close();
     }
 }

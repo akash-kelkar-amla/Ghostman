@@ -47,7 +47,7 @@ public static partial class RequestBuilder
         var auth = r.Auth;
         var rawUrl = r.Url;
         var (basePart, rawQuery, fragment) = QueryParams.SplitUrl(rawUrl);
-        if (rawQuery != null && rawQuery == QueryParams.Format(r.Params))
+        if (QueryParams.Mirrors(rawQuery, r.Params))
             rawUrl = basePart + fragment;
         var url = PathVariables.Apply(Var(rawUrl, env), r.PathVariables, v => Var(v, env));
         // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.

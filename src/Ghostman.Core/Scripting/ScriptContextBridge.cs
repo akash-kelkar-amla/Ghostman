@@ -501,7 +501,12 @@ internal sealed class ScriptContextBridge
             var id = enqueueSendRequest(JSON.stringify(spec));
             if (id === -1) throw new Error('gm.sendRequest is not available in this context.');
             if (id === -2) throw new Error('Script stopped: too many gm.sendRequest calls.');
-            if (typeof cb === 'function') pendingCallbacks[id] = cb;
+            if (typeof cb === 'function') { pendingCallbacks[id] = cb; return; }
+            // No callback: Postman's promise form, `const res = await pm.sendRequest(url)` (#217).
+            var calledAt = new Error().stack;   // a failure points at the script line that sent it
+            return new Promise(function (resolve, reject) {
+              pendingCallbacks[id] = function (err, res) { if (err) { err.stack = calledAt; reject(err); } else resolve(res); };
+            });
           }
           // gm is Ghostman's name; pm is the same object, so Postman scripts run unchanged (ADR 0035, point 6).
           var iterationData = unsupported('gm.iterationData.', {
@@ -540,7 +545,8 @@ internal sealed class ScriptContextBridge
               catch (e) { test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
             }
           });
-          g.postman = unsupported('postman.', {});
+          // Postman's legacy object: only setNextRequest, which imported collections still use (#218).
+          g.postman = unsupported('postman.', { setNextRequest: execution.setNextRequest });
           // CryptoJS lookalike (point 6): the digests are computed by the host; a result only knows toString(encoder).
           function must(v, what) { if (v === null) throw new Error('Malformed ' + what + ' data.'); return v; }
           function words(hex) {

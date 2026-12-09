@@ -8,10 +8,14 @@ namespace Ghostman.Core.Http;
 /// </summary>
 public static class QueryParams
 {
-    /// <summary>Splits <paramref name="url"/> into base (before ? or #), query (between ? and #, or null if no ?), and #fragment.</summary>
+    /// <summary>
+    /// Splits <paramref name="url"/> into base (before ? or #), query (between ? and #, or null if no ?), and #fragment.
+    /// Whitespace around the whole URL is not part of it: "?a=1   " is a = "1", as Send trims the URL (#211).
+    /// </summary>
     public static (string Base, string? Query, string Fragment) SplitUrl(string url)
     {
-        if (string.IsNullOrEmpty(url)) return ("", null, "");
+        url = url?.Trim() ?? "";
+        if (url.Length == 0) return ("", null, "");
         var hash = url.IndexOf('#');
         var (beforeHash, fragment) = hash < 0 ? (url, "") : (url[..hash], url[hash..]);
         var q = beforeHash.IndexOf('?');
@@ -39,6 +43,15 @@ public static class QueryParams
         string.Join('&', rows
             .Where(p => p.Enabled && p.Key.Length > 0)
             .Select(p => $"{p.Key}={p.Value}"));
+
+    /// <summary>
+    /// True when <paramref name="query"/> holds the same enabled params as <paramref name="rows"/>, in order, even when it is
+    /// written differently (<c>?flag</c> for <c>flag=</c>, a stray <c>&amp;</c>). Then the rows alone are the query (#210).
+    /// </summary>
+    public static bool Mirrors(string? query, IEnumerable<KeyValue> rows) =>
+        query != null && (query == Format(rows) ||
+            Parse(query).Where(p => p.Key.Length > 0)
+                .SequenceEqual(rows.Where(r => r.Enabled && r.Key.Length > 0).Select(r => (r.Key, r.Value))));
 
     /// <summary>Replaces the query string of <paramref name="url"/> with the enabled <paramref name="rows"/>, preserving any #fragment.</summary>
     public static string ApplyToUrl(string url, IEnumerable<KeyValue> rows)
@@ -129,7 +142,7 @@ public static class QueryParams
             return ApplyToUrl(url, rows);
         }
 
-        if (urlPairs.Count > 0 && query != Format(rows))
+        if (urlPairs.Count > 0 && !Mirrors(query, rows))
         {
             if (!hasEnabledRows)
             {

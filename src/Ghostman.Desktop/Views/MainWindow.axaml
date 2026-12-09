@@ -118,6 +118,9 @@
                 <!-- Tabs on one line: with too many to fit the strip scrolls (the selected tab is brought into view)
                      and + stays right after the last visible tab; the drop-down lists every tab. -->
                 <DockPanel Name="TabsRegion">
+                    <Button Name="SidebarToggleButton" DockPanel.Dock="Left" Classes="quiet" Margin="0,0,6,0"
+                            Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="{Binding SidebarToggleTooltip}"
+                            AutomationProperties.Name="{Binding SidebarToggleTooltip}"><views:Icon Data="{StaticResource SidebarIcon}"/></Button>
                     <Button Name="TabListButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0" IsVisible="False"
                             ToolTip.Tip="Open tabs" AutomationProperties.Name="Open tabs"><views:Icon Data="{StaticResource ChevronDownIcon}"/>
                         <!-- Entries are made when it opens (MainWindow.TabList): one per open tab. -->
@@ -126,7 +129,7 @@
                     <DockPanel HorizontalAlignment="Left">
                         <Button Name="NewTabButton" DockPanel.Dock="Right" Classes="quiet" Margin="2,0,0,0"
                                 Command="{Binding Tabs.NewCommand}" ToolTip.Tip="New request (Ctrl+T)" AutomationProperties.Name="New request"><views:Icon Data="{StaticResource PlusIcon}"/></Button>
-                        <ListBox Name="TabStrip" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}"
+                        <ListBox Name="TabStrip" AutomationProperties.Name="Request tabs" ItemsSource="{Binding Tabs.Items}" SelectedItem="{Binding Tabs.Selected}"
                                  ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled">
                             <ListBox.ItemsPanel>
                                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>

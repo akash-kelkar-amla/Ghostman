@@ -359,7 +359,7 @@ public class BodyTypesTests : IDisposable
 
         var result = PostmanImporter.Import(json);
 
-        Assert.Contains(result.Warnings, w => w.Contains("binary-file"));
+        Assert.Contains(result.Warnings, w => w.Contains("unsupported body mode"));
     }
 
     [Fact]

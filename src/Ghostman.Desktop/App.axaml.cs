@@ -25,6 +25,7 @@ public partial class App : Application
 
             if (Shell.Open(null, out var lockedPath) is { } shell)
             {
+                ResponsePreview.EngineFolder = Path.Combine(shell.TempFolder, "PreviewEngine");
                 var window = new MainWindow(shell.ViewModel);
                 desktop.MainWindow = window;
                 var restarting = false;
@@ -41,7 +42,12 @@ public partial class App : Application
                 desktop.Exit += (_, _) =>
                 {
                     shell.Dispose(); // the lock goes before the new process starts, so it never meets its predecessor's
-                    if (restarting) Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false });
+                    if (restarting)
+                    {
+                        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+                        start.Environment["GHOSTMAN_RESTART"] = "1";
+                        Process.Start(start);
+                    }
                 };
             }
             else

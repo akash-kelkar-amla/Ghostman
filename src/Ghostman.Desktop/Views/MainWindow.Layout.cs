@@ -42,6 +42,22 @@ public partial class MainWindow
         if (w.Maximized) WindowState = WindowState.Maximized;
     }
 
+    GridLength? expandedSidebarWidth; // the dragged width, restored when the sidebar is shown again
+
+    /// <summary>Hides or shows the sidebar and its splitter; the workspace takes the freed width.</summary>
+    internal void ApplySidebar()
+    {
+        var column = ShellGrid.ColumnDefinitions[0];
+        if (vm.IsSidebarCollapsed)
+        {
+            expandedSidebarWidth = column.Width;
+            (column.MinWidth, column.Width) = (0, new GridLength(0));
+        }
+        else if (expandedSidebarWidth is { } width) column.Width = width;
+        Sidebar.IsVisible = SidebarSplitter.IsVisible = !vm.IsSidebarCollapsed;
+        UpdateSidebarConstraints();
+    }
+
     /// <summary>
     /// Computes the left sidebar's MinWidth and MaxWidth (and the right pane's MinWidth) from the
     /// measured control sizes and current window width so neither pane distorts at any DPI or font scale.
@@ -49,6 +65,12 @@ public partial class MainWindow
     internal void UpdateSidebarConstraints()
     {
         if (ShellGrid.ColumnDefinitions.Count < 3) return;
+        if (vm.IsSidebarCollapsed)
+        {
+            ShellGrid.ColumnDefinitions[0].MinWidth = 0;
+            ShellGrid.ColumnDefinitions[2].MinWidth = 0;
+            return;
+        }
 
         var sidebarMin = MeasureSidebarMinWidth();
         var rightMin = MeasureRightPaneMinWidth();

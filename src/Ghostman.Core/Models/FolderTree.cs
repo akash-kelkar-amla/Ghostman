@@ -73,15 +73,39 @@ public static class FolderTree
     /// </summary>
     public static List<Folder> ChainOf(Collection c, string? folderId)
     {
+        if (string.IsNullOrEmpty(folderId)) return [];
+        var byId = c.Folders.ToDictionary(f => f.Id);
+        if (!byId.TryGetValue(folderId, out var cur)) return [];
+
         var layout = LayoutOf(c);
         var parentOf = new Dictionary<string, Folder>();
         foreach (var (parent, list) in layout.Folders)
-            foreach (var f in list)
-                if (parent != Root && c.Folders.FirstOrDefault(x => x.Id == parent) is { } p) parentOf[f.Id] = p;
+            if (parent != Root && byId.TryGetValue(parent, out var p))
+                foreach (var f in list) parentOf[f.Id] = p;
 
         var chain = new List<Folder>();
-        for (var cur = c.Folders.FirstOrDefault(f => f.Id == folderId); cur != null; cur = parentOf.GetValueOrDefault(cur.Id)) chain.Insert(0, cur);
+        for (; cur != null; cur = parentOf.GetValueOrDefault(cur.Id))
+            chain.Add(cur);
+        chain.Reverse();
         return chain;
+    }
+
+    /// <summary>Computes the path of every folder in <paramref name="c"/> in a single layout pass.</summary>
+    public static Dictionary<string, string> FolderPathsOf(Collection c)
+    {
+        var layout = LayoutOf(c);
+        var paths = new Dictionary<string, string>();
+        void Walk(string parentId, string prefix)
+        {
+            foreach (var f in layout.FoldersIn(parentId))
+            {
+                var path = string.IsNullOrEmpty(prefix) ? f.Name : $"{prefix} / {f.Name}";
+                paths[f.Id] = path;
+                Walk(f.Id, path);
+            }
+        }
+        Walk(Root, "");
+        return paths;
     }
 
     /// <summary>

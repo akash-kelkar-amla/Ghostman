@@ -171,6 +171,7 @@ public class CodeEditor : TextEditor
                 try
                 {
                     var newText = change.GetNewValue<string?>() ?? string.Empty;
+                    if (IsReadOnly) (newText, lineBreaks) = BreakLongLines(newText);
                     if (Text != newText)
                     {
                         var caret = CaretOffset;
@@ -180,6 +181,7 @@ public class CodeEditor : TextEditor
                             Text = newText;
                         if (caret <= (Document?.TextLength ?? 0))
                             CaretOffset = caret;
+                        colorizer.ColouredText = lineBreaks.Length == 0 ? ColouredText : null;
                     }
                 }
                 finally
@@ -190,15 +192,18 @@ public class CodeEditor : TextEditor
         }
         else if (change.Property == ColouredTextProperty)
         {
-            colorizer.ColouredText = ColouredText;
+            colorizer.ColouredText = lineBreaks.Length == 0 ? ColouredText : null; // its offsets are the unbroken text's
             TextArea.TextView.Redraw();
             UpdateFoldings();
         }
         else if (change.Property == HighlightSpanProperty)
         {
-            colorizer.HighlightSpan = HighlightSpan;
+            var span = HighlightSpan is { } h && lineBreaks.Length > 0
+                ? new TextSpan(ToShown(h.Start), h.Length == 0 ? 0 : ToShown(h.Start + h.Length - 1) + 1 - ToShown(h.Start))
+                : HighlightSpan;
+            colorizer.HighlightSpan = span;
             TextArea.TextView.Redraw();
-            if (HighlightSpan is { Length: > 0 } s && Document != null && s.Start >= 0 && s.Start + s.Length <= Document.TextLength)
+            if (span is { Length: > 0 } s && Document != null && s.Start >= 0 && s.Start + s.Length <= Document.TextLength)
             {
                 var loc = Document.GetLocation(s.Start);
                 ScrollTo(loc.Line, loc.Column);
@@ -206,12 +211,51 @@ public class CodeEditor : TextEditor
         }
     }
 
+    // AvaloniaEdit lays out a whole line at once, so one 5 MB line (minified JSON in Raw view) froze the window for
+    // seconds (#213). A read-only view shows such lines in rows of LongLine characters; the bound text stays whole.
+    const int LongLine = 10_000;
+    int[] lineBreaks = [];   // offsets in the bound text before which a display-only line break was inserted
+
+    static (string Shown, int[] Breaks) BreakLongLines(string text)
+    {
+        if (text.Length <= LongLine) return (text, []);
+        List<int>? breaks = null;
+        var lineStart = 0;
+        for (var i = 0; i <= text.Length; i++)
+        {
+            if (i < text.Length && text[i] != '\n') continue;
+            for (var at = lineStart + LongLine; at < i; at += LongLine) (breaks ??= []).Add(at);
+            lineStart = i + 1;
+        }
+        if (breaks == null) return (text, []);
+        var sb = new System.Text.StringBuilder(text.Length + breaks.Count);
+        var from = 0;
+        foreach (var at in breaks) { sb.Append(text, from, at - from).Append('\n'); from = at; }
+        sb.Append(text, from, text.Length - from);
+        return (sb.ToString(), breaks.ToArray());
+    }
+
+    // An offset in the bound text as an offset in the shown text.
+    int ToShown(int offset)
+    {
+        var i = Array.BinarySearch(lineBreaks, offset);
+        return offset + (i >= 0 ? i + 1 : ~i);
+    }
+
     void ApplyThemeResources()
     {
         // Theme-aware lookup: the brushes live in the app's Light / Dark theme dictionaries.
-        if (colorizer.ResolveBrush("InputBackground") is { } bg) Background = bg;
+        var bg = colorizer.ResolveBrush("InputBackground");
+        var muted = colorizer.ResolveBrush("MutedBrush");
+        if (bg != null) Background = bg;
         if (colorizer.ResolveBrush("TextBrush") is { } fg) Foreground = fg;
-        if (colorizer.ResolveBrush("MutedBrush") is { } muted) LineNumbersForeground = muted;
+        if (muted != null) LineNumbersForeground = muted;
+        // Fold markers default to a white box with a grey outline whatever the theme, glaring on dark palettes.
+        // They are inherited properties, so setting them on the text area reaches its folding margin.
+        if (colorizer.ResolveBrush("DisabledTextBrush") is { } marker) TextArea.SetValue(FoldingMargin.FoldingMarkerBrushProperty, marker);
+        if (bg != null) TextArea.SetValue(FoldingMargin.FoldingMarkerBackgroundBrushProperty, bg);
+        if (muted != null) TextArea.SetValue(FoldingMargin.SelectedFoldingMarkerBrushProperty, muted);
+        if (colorizer.ResolveBrush("HoverBrush") is { } hover) TextArea.SetValue(FoldingMargin.SelectedFoldingMarkerBackgroundBrushProperty, hover);
     }
 
     public void UpdateFoldings()

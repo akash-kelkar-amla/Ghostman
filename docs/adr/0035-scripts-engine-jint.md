@@ -242,3 +242,17 @@ One pull request per step, each with its tests:
   - a failing test shows in Test results;
   - `console.log` shows in Console;
   - a pre-request error blocks the send.
+
+## Amendment 2026-12-09: what has shipped since v1
+
+Points 2 and 6 describe v1. Since then `gm.sendRequest` / `pm.sendRequest` (string or object request, callback
+`(err, res)`), the collection runner and `gm.execution.setNextRequest` have shipped, so they no longer throw.
+Two Postman forms were added after the 2026-12-08 QA pass:
+
+- **`await pm.sendRequest(url)` (#217).** Without a callback `sendRequest` returns a promise. A script that contains
+  `await` runs as the body of an async function, opened on its first line so error lines stay true; the runner
+  delivers each response and runs the continuations until nothing is pending. A failed request rejects with the
+  line that sent it. Rejected: parsing with Acornima's `AllowAwaitOutsideFunction`, which Jint 4.17 cannot execute
+  as a script.
+- **`postman.setNextRequest(name)` (#218)**, the legacy form imported collections still use, does what
+  `pm.execution.setNextRequest` does. Other `postman.*` members still throw.

@@ -290,7 +290,7 @@ public static class PostmanExporter
     {
         var enabledQuery = Http.QueryParams.Format(r.Params);
         var (_, rawQuery, _) = Http.QueryParams.SplitUrl(r.Url);
-        var raw = rawQuery == enabledQuery
+        var raw = rawQuery == enabledQuery || Http.QueryParams.Mirrors(rawQuery, r.Params)
             ? r.Url
             : Http.RequestBuilder.AppendQuery(r.Url, enabledQuery);
         w.WriteStartObject("url");

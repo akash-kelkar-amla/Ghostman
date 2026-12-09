@@ -18,7 +18,7 @@ sealed class CodeEditorAutomationPeer(CodeEditor owner) : ControlAutomationPeer(
     protected override bool IsContentElementCore() => true;
     protected override bool IsControlElementCore() => true;
 
-    public string? Value => owner.Text;
+    public string? Value => owner.IsReadOnly ? owner.TextBinding ?? owner.Text : owner.Text; // read-only: without display line breaks
     public bool IsReadOnly => owner.IsReadOnly;
     public void SetValue(string? value) { if (!owner.IsReadOnly) owner.Text = value ?? ""; }
 

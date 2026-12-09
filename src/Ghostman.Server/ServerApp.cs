@@ -353,9 +353,18 @@ public static class ServerApp
         auth.AddPolicyScheme("Bearer", "Bearer", o => o.ForwardDefaultSelector = ctx =>
         {
             var token = ctx.Request.Headers.Authorization.ToString() is var h && h.StartsWith("Bearer ") ? h["Bearer ".Length..] : "";
-            var i = TokenReader.CanReadToken(token) ? keys.IndexOf(User.NormIssuer(TokenReader.ReadJsonWebToken(token).Issuer)) : -1;
+            var i = IssuerOf(token) is { } iss ? keys.IndexOf(User.NormIssuer(iss)) : -1;
             return $"issuer{Math.Max(i, 0)}";
         });
+    }
+
+    // The issuer a token names, or null when it is not a readable JWT. CanReadToken checks only the shape (three or
+    // five parts), so "not.a.jwt" passes it and fails to decode: that must reach the scheme as a 401, not a 500 (#216).
+    static string? IssuerOf(string token)
+    {
+        if (!TokenReader.CanReadToken(token)) return null;
+        try { return TokenReader.ReadJsonWebToken(token).Issuer; }
+        catch (ArgumentException) { return null; }   // SecurityTokenMalformedException is one
     }
 
     // The user key is the token's issuer plus the subject claim that issuer's entry names (ADR 0033, point 7). A token

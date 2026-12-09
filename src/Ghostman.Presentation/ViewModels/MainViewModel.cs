@@ -39,7 +39,8 @@ public partial class MainViewModel : ObservableObject
             () => Settings.BeautifyIndent,
             CollectionOf,
             text => SetClipboardText?.Invoke(text),
-            tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); }));
+            tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); },
+            html => OpenHtmlInBrowser?.Invoke(html)));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -52,6 +53,7 @@ public partial class MainViewModel : ObservableObject
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
+        ToggleSidebarCommand = new(() => IsSidebarCollapsed = !IsSidebarCollapsed);
         CodeCommand = new(() =>
         {
             var tab = Tabs.Selected;
@@ -71,7 +73,14 @@ public partial class MainViewModel : ObservableObject
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
-        Tabs.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(Editor)); OnPropertyChanged(nameof(Response)); FollowSelectedTab(); };
+        Tabs.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(Editor));
+            OnPropertyChanged(nameof(Response));
+            FollowSelectedTab();
+            // A send (or a run) may have added a bot-check host since Settings was last on screen (#215).
+            if (Tabs.Selected?.IsSettings == true) OnPropertyChanged(nameof(BrowserHostsText));
+        };
         FollowSelectedTab();
 
         SaveCommand = new(SaveAsync);
@@ -260,6 +269,15 @@ public partial class MainViewModel : ObservableObject
 
     public RelayCommand TogglePaneLayoutCommand { get; }
 
+    /// <summary>The sidebar (environments, collections, history) is hidden to give the workspace the full width.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidebarToggleTooltip))]
+    bool isSidebarCollapsed;
+
+    public string SidebarToggleTooltip => IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar";
+
+    public RelayCommand ToggleSidebarCommand { get; }
+
     public static string NormalizeLayout(string? layout) => Core.Models.PaneLayout.Normalize(layout);
 
     public double? StackedSplitRatio { get => data.Ui.StackedSplitRatio; set => data.Ui.StackedSplitRatio = value; }
@@ -288,6 +306,9 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
     public Action<string>? SetClipboardText { get; set; }
+
+    /// <summary>Set by the app: opens an HTML response in the system browser (ADR 0075).</summary>
+    public Action<string>? OpenHtmlInBrowser { get; set; }
 
     /// <summary>Set by the view to pick an export file; takes a suggested file name, returns the chosen path or null.</summary>
     public Func<string, Task<string?>>? AskExportPath { get; set; }

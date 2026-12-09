@@ -41,6 +41,18 @@ public class ResponseViewerTests
     }
 
     [AvaloniaFact]
+    public void Status_line_shows_no_response_yet_in_the_text_colour_before_the_first_send()
+    {
+        var (window, _) = Shown();
+        var statusText = window.FindControl<TextBlock>("StatusText")!;
+
+        Assert.Equal("No response yet", statusText.Text);
+        Assert.True(statusText.IsEffectivelyVisible);
+        Assert.Same(window.Foreground, statusText.Foreground);   // inherited TextBrush, not null (invisible)
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Status_line_formats_and_colours_by_class_and_shows_via_edge()
     {
         var (window, vm) = Shown();
@@ -103,7 +115,7 @@ public class ResponseViewerTests
 
         var viewModePicker = window.FindControl<ComboBox>("ViewModePicker")!;
         var richEditor = window.FindControl<CodeEditor>("ResponseBody")!;
-        var tree = window.FindControl<TreeView>("ResponseTree")!;
+        var tree = window.FindControl<JsonTreeList>("ResponseTree")!;
         var copyBtn = window.FindControl<Button>("CopyResponseButton")!;
 
         // Default is Pretty view: text is formatted with indentation and coloured tokens exist
@@ -318,7 +330,7 @@ public class ResponseViewerTests
         Assert.Equal(3, vm.Response.ConsoleLines.Count);
 
         var converter = new ConsoleLevelBrushConverter();
-        Assert.Null(converter.Convert("log", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Same(Avalonia.AvaloniaProperty.UnsetValue, converter.Convert("log", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture));
         var warnBrush = (SolidColorBrush)converter.Convert("warn", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
         Assert.Equal(Color.FromRgb(0xE0, 0x8A, 0x00), warnBrush.Color);
         var errBrush = (SolidColorBrush)converter.Convert("error", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
@@ -363,6 +375,65 @@ public class ResponseViewerTests
         // Delete saved response
         Click(deleteBtn);
         Assert.Empty(tab.Origin.SavedResponses);
+    }
+
+    // #213: a minified 5 MB JSON body is one line; switching it to Raw with word wrap on froze the window for 6-10 s.
+    [AvaloniaFact]
+    public void Switching_a_5mb_single_line_response_to_raw_with_word_wrap_stays_fast()
+    {
+        var (window, vm) = Shown();
+        vm.WordWrap = true;
+        Dispatcher.UIThread.RunJobs();
+        var row = "{\"id\":0,\"name\":\"item\",\"payload\":\"" + new string('x', 90) + "\"}";
+        var body = "[" + string.Join(",", Enumerable.Repeat(row, 5_000_000 / row.Length)) + "]";
+        body = body[..19_995] + "MARK-ACROSS" + body[20_006..];
+        vm.Response.Show(new ResponseResult(200, "OK", 100, body.Length, "Content-Type: application/json", body, null));
+        Dispatcher.UIThread.RunJobs();
+
+        var sw = Stopwatch.StartNew();
+        vm.Response.ViewMode = ResponseView.Raw;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"Switching to Raw took {sw.ElapsedMilliseconds} ms");
+        Assert.Equal(body, vm.Response.DisplayText);   // Copy and Export still get the body exactly
+
+        // Find still highlights the right text across a display-only line break.
+        var editor = window.FindControl<CodeEditor>("ResponseBody")!;
+        vm.Response.SearchText = "MARK-ACROSS";   // placed over the break at 20 000
+        Dispatcher.UIThread.RunJobs();
+        var h = editor.Colorizer.HighlightSpan!.Value;
+        Assert.Equal("MARK-ACROSS", editor.Document.GetText(h.Start, h.Length).Replace("\n", ""));
+    }
+
+    // #214: switching a 5 MB JSON response to Tree blocked the window for 3-6 s.
+    [AvaloniaFact]
+    public void Switching_a_5mb_response_to_tree_stays_fast()
+    {
+        var (window, vm) = Shown();
+        var row = "{\"id\":0,\"name\":\"item\",\"payload\":\"" + new string('x', 90) + "\"}";
+        var body = "[" + string.Join(",", Enumerable.Repeat(row, 5_000_000 / row.Length)) + "]";
+        vm.Response.Show(new ResponseResult(200, "OK", 100, body.Length, "Content-Type: application/json", body, null));
+        Dispatcher.UIThread.RunJobs();
+
+        var sw = Stopwatch.StartNew();
+        vm.Response.ViewMode = ResponseView.Tree;
+        var tVm = sw.ElapsedMilliseconds;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Switching to Tree took {sw.ElapsedMilliseconds} ms (view model {tVm} ms)");
+        Assert.NotEmpty(vm.Response.JsonTree);
+
+        sw.Restart();
+        vm.Response.CollapseAllCommand.Execute(null);
+        vm.Response.ExpandAllCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Collapse all then expand all took {sw.ElapsedMilliseconds} ms");
+        Assert.Equal(JsonTreeBuilder.DefaultMaxNodes + 1, vm.Response.TreeRows.Count);   // every node, plus the "truncated" line
     }
 
     [AvaloniaFact]
@@ -427,8 +498,8 @@ public class ResponseViewerTests
         // Check tabs have accessible automation names
         Assert.Equal("Response body tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseBodyTab")!));
         Assert.Equal("Response headers tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseHeadersTab")!));
-        Assert.Equal("Response cookies tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseCookiesTab")!));
-        Assert.Equal("Test results tab", AutomationProperties.GetName(window.FindControl<TabItem>("TestResultsTab")!));
+        Assert.Equal("Response Cookies tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseCookiesTab")!));
+        Assert.Equal("Test Results tab", AutomationProperties.GetName(window.FindControl<TabItem>("TestResultsTab")!));
         Assert.Equal("Console tab", AutomationProperties.GetName(window.FindControl<TabItem>("ConsoleTab")!));
     }
 }

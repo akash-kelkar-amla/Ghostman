@@ -35,6 +35,20 @@ public class MainWindowShellTests
     }
 
     [AvaloniaFact]
+    public void Every_window_has_the_app_icon_in_its_title_bar()
+    {
+        var window = TestShell.NewWindow(out _);
+        var dialog = new Ghostman.Desktop.Views.MessageDialog("Hi", yesNo: false);
+        window.Show();
+        dialog.Show();
+
+        Assert.NotNull(window.Icon);
+        Assert.NotNull(dialog.Icon);
+        dialog.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Layout_toggle_moves_the_response_beside_the_request_and_back()
     {
         var window = TestShell.NewWindow(out var vm);
@@ -141,6 +155,31 @@ public class MainWindowShellTests
         w.TryFindResource(key, w.ActualThemeVariant, out var r) && r is ISolidColorBrush b ? b.Color : default;
 
     [AvaloniaFact]
+    public void Sidebar_button_collapses_the_sidebar_and_restores_its_width()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var sidebar = window.FindControl<Control>("Sidebar")!;
+        var button = window.FindControl<Button>("SidebarToggleButton")!;
+        var width = sidebar.Bounds.Width;
+        Assert.True(width > 0);
+
+        button.Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(sidebar.IsVisible);
+        Assert.False(window.FindControl<Control>("SidebarSplitter")!.IsVisible);
+        Assert.True(button.IsEffectivelyVisible);   // still there to bring it back
+        Assert.Equal("Show sidebar", Avalonia.Automation.AutomationProperties.GetName(button));
+
+        button.Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(sidebar.IsVisible);
+        Assert.Equal(width, sidebar.Bounds.Width);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Every_palette_applies_its_colours_and_the_matching_fluent_base()
     {
         var window = TestShell.NewWindow(out var vm);
@@ -162,6 +201,24 @@ public class MainWindowShellTests
         vm.Theme = ThemeChoice.System;
         Assert.Equal(ThemeVariant.Default, Application.Current!.RequestedThemeVariant);
         vm.Theme = ThemeChoice.Light;
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Fold_markers_follow_the_palette_not_a_white_box()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var editor = window.FindControl<Ghostman.Desktop.Views.CodeEditor>("ResponseBody")!;
+        var margin = editor.TextArea.LeftMargins.OfType<AvaloniaEdit.Folding.FoldingMargin>().Single();
+
+        foreach (var choice in new[] { ThemeChoice.Dark, ThemeChoice.Light })
+        {
+            vm.Theme = choice;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Brush(window, "InputBackground"), ((ISolidColorBrush)margin.GetValue(AvaloniaEdit.Folding.FoldingMargin.FoldingMarkerBackgroundBrushProperty)).Color);
+            Assert.Equal(Brush(window, "DisabledTextBrush"), ((ISolidColorBrush)margin.GetValue(AvaloniaEdit.Folding.FoldingMargin.FoldingMarkerBrushProperty)).Color);
+        }
         window.Close();
     }
 
@@ -235,6 +292,27 @@ public class ShellCompositionTests
 
         foreach (var client in clients)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => client.GetAsync("http://localhost/"));
+    }
+
+    [Fact]
+    public async Task Restarting_shell_waits_for_predecessor_lock_release_and_clears_restart_flag()
+    {
+        var path = TestShell.ScratchDataPath();
+        var first = Shell.Open(path, out _);
+        Assert.NotNull(first);
+        var releaser = Task.Run(() => { Thread.Sleep(250); first.Dispose(); });
+        Environment.SetEnvironmentVariable("GHOSTMAN_RESTART", "1");
+        try
+        {
+            using var restarted = Shell.Open(path, out _);
+            Assert.NotNull(restarted);
+            Assert.Null(Environment.GetEnvironmentVariable("GHOSTMAN_RESTART"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GHOSTMAN_RESTART", null);
+            await releaser;
+        }
     }
 }
 
