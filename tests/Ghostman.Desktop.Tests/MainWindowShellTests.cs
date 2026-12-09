@@ -155,6 +155,31 @@ public class MainWindowShellTests
         w.TryFindResource(key, w.ActualThemeVariant, out var r) && r is ISolidColorBrush b ? b.Color : default;
 
     [AvaloniaFact]
+    public void Sidebar_button_collapses_the_sidebar_and_restores_its_width()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var sidebar = window.FindControl<Control>("Sidebar")!;
+        var button = window.FindControl<Button>("SidebarToggleButton")!;
+        var width = sidebar.Bounds.Width;
+        Assert.True(width > 0);
+
+        button.Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(sidebar.IsVisible);
+        Assert.False(window.FindControl<Control>("SidebarSplitter")!.IsVisible);
+        Assert.True(button.IsEffectivelyVisible);   // still there to bring it back
+        Assert.Equal("Show sidebar", Avalonia.Automation.AutomationProperties.GetName(button));
+
+        button.Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(sidebar.IsVisible);
+        Assert.Equal(width, sidebar.Bounds.Width);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Every_palette_applies_its_colours_and_the_matching_fluent_base()
     {
         var window = TestShell.NewWindow(out var vm);

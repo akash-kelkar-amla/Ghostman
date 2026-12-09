@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         switch (e.PropertyName)
         {
             case nameof(MainViewModel.Theme): ThemeVariants.Use(vm.Theme); break;
+            case nameof(MainViewModel.IsSidebarCollapsed): ApplySidebar(); break;
             case nameof(MainViewModel.EditorFont) or nameof(MainViewModel.EditorFontSize) or nameof(MainViewModel.WordWrap): ApplyEditorSettings(); break;
         }
     }

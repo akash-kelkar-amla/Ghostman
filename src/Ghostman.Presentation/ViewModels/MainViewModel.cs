@@ -52,6 +52,7 @@ public partial class MainViewModel : ObservableObject
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
+        ToggleSidebarCommand = new(() => IsSidebarCollapsed = !IsSidebarCollapsed);
         CodeCommand = new(() =>
         {
             var tab = Tabs.Selected;
@@ -266,6 +267,15 @@ public partial class MainViewModel : ObservableObject
     public string PaneLayoutToggleGlyph => IsSideBySide ? "\uE799" : "\uE740";
 
     public RelayCommand TogglePaneLayoutCommand { get; }
+
+    /// <summary>The sidebar (environments, collections, history) is hidden to give the workspace the full width.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidebarToggleTooltip))]
+    bool isSidebarCollapsed;
+
+    public string SidebarToggleTooltip => IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar";
+
+    public RelayCommand ToggleSidebarCommand { get; }
 
     public static string NormalizeLayout(string? layout) => Core.Models.PaneLayout.Normalize(layout);
 
