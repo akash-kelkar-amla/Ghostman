@@ -24,5 +24,9 @@
             <Setter Property="FontSize" Value="{DynamicResource EditorFontSize}"/>
             <Setter Property="WordWrap" Value="{DynamicResource EditorWordWrap}"/>
         </Style>
+        <!-- Title-bar and taskbar icon of every window and dialog (ApplicationIcon only brands the exe file). -->
+        <Style Selector=":is(Window)">
+            <Setter Property="Icon" Value="/Assets/Ghostman.ico"/>
+        </Style>
     </Application.Styles>
 </Application>
