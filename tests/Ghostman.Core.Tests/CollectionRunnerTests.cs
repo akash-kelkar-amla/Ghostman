@@ -186,6 +186,26 @@ public class CollectionRunnerTests
         Assert.Equal("(stop)", summary.Steps[1].NextRequestRequested);
     }
 
+    // #218: the legacy postman.setNextRequest of imported Postman collections jumps like pm.execution.setNextRequest.
+    [Fact]
+    public async Task RunAsync_LegacyPostmanSetNextRequest_Jumps()
+    {
+        var handler = new StubHandler();
+        var executor = new RequestExecutor(new HttpClient(handler));
+        var col = new Collection { Name = "Flow" };
+        var r1 = new RequestDef { Name = "L1", Url = "http://example.test/1", PostResponseScript = "postman.setNextRequest('L3');" };
+        var r2 = new RequestDef { Name = "L2", Url = "http://example.test/2" };
+        var r3 = new RequestDef { Name = "L3", Url = "http://example.test/3", PostResponseScript = "postman.setNextRequest(null);" };
+        col.Requests.Add(r1);
+        col.Requests.Add(r2);
+        col.Requests.Add(r3);
+
+        var summary = await CollectionRunner.RunAsync(executor, col, [r1, r2, r3], EmptyScopes());
+
+        Assert.Equal(["http://example.test/1", "http://example.test/3"], handler.Urls);
+        Assert.All(summary.Steps, s => Assert.Null(s.Error));
+    }
+
     [Fact]
     public async Task RunAsync_SetNextRequest_UnknownTargetRecordsErrorAndStops()
     {

@@ -540,7 +540,8 @@ internal sealed class ScriptContextBridge
               catch (e) { test(String(name), false, e && e.message !== undefined ? String(e.message) : String(e)); }
             }
           });
-          g.postman = unsupported('postman.', {});
+          // Postman's legacy object: only setNextRequest, which imported collections still use (#218).
+          g.postman = unsupported('postman.', { setNextRequest: execution.setNextRequest });
           // CryptoJS lookalike (point 6): the digests are computed by the host; a result only knows toString(encoder).
           function must(v, what) { if (v === null) throw new Error('Malformed ' + what + ' data.'); return v; }
           function words(hex) {

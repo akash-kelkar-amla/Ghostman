@@ -157,7 +157,7 @@ public class ScriptRunnerTests
     // No line: Jint keeps a stack frame for function calls only, and these fail on the property read.
     [Theory]
     [InlineData("gm.cookies.get('a');", "gm.cookies is not supported by Ghostman yet.")]
-    [InlineData("postman.setNextRequest('next');", "postman.setNextRequest is not supported by Ghostman yet.")]
+    [InlineData("postman.setEnvironmentVariable('a', '1');", "postman.setEnvironmentVariable is not supported by Ghostman yet.")]
     public void Unsupported_members_fail_loudly(string script, string expected)
     {
         Assert.Equal(expected, Run(script).Error);
