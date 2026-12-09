@@ -71,7 +71,14 @@ public partial class MainViewModel : ObservableObject
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
-        Tabs.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(Editor)); OnPropertyChanged(nameof(Response)); FollowSelectedTab(); };
+        Tabs.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(Editor));
+            OnPropertyChanged(nameof(Response));
+            FollowSelectedTab();
+            // A send (or a run) may have added a bot-check host since Settings was last on screen (#215).
+            if (Tabs.Selected?.IsSettings == true) OnPropertyChanged(nameof(BrowserHostsText));
+        };
         FollowSelectedTab();
 
         SaveCommand = new(SaveAsync);
