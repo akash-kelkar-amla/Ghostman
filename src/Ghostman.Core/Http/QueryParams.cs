@@ -8,10 +8,14 @@ namespace Ghostman.Core.Http;
 /// </summary>
 public static class QueryParams
 {
-    /// <summary>Splits <paramref name="url"/> into base (before ? or #), query (between ? and #, or null if no ?), and #fragment.</summary>
+    /// <summary>
+    /// Splits <paramref name="url"/> into base (before ? or #), query (between ? and #, or null if no ?), and #fragment.
+    /// Whitespace around the whole URL is not part of it: "?a=1   " is a = "1", as Send trims the URL (#211).
+    /// </summary>
     public static (string Base, string? Query, string Fragment) SplitUrl(string url)
     {
-        if (string.IsNullOrEmpty(url)) return ("", null, "");
+        url = url?.Trim() ?? "";
+        if (url.Length == 0) return ("", null, "");
         var hash = url.IndexOf('#');
         var (beforeHash, fragment) = hash < 0 ? (url, "") : (url[..hash], url[hash..]);
         var q = beforeHash.IndexOf('?');
