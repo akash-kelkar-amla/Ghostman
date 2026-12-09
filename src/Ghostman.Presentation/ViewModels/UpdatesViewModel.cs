@@ -74,6 +74,13 @@ public partial class UpdatesViewModel : ObservableObject
         try
         {
             var result = await checker.CheckAsync();
+            if (result.RateLimitedUntil is { } until)
+            {
+                StatusMessage = until == DateTimeOffset.MaxValue
+                    ? "GitHub's update check limit was reached; try again later."
+                    : $"GitHub's update check limit was reached; try again after {until.ToLocalTime():HH:mm}.";
+                return;
+            }
             if (!string.IsNullOrEmpty(result.Error))
             {
                 StatusMessage = $"Could not check for updates: {result.Error}";

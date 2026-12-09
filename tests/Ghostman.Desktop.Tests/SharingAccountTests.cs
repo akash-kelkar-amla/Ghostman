@@ -58,7 +58,7 @@ public class SharingAccountTests
     static (MainWindow Window, MainViewModel Vm) Shown(FakeServer server, FakeSignIn signIn, AccountViewModel? account = null)
     {
         var store = new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key);
-        var vm = new MainViewModel(store, new RequestExecutor(), server, signIn, account);
+        var vm = new MainViewModel(store, new RequestExecutor(), server, signIn, account, TestShell.NoUpdates.Instance);
         var window = new MainWindow(vm);
         window.Show();
         Dispatcher.UIThread.RunJobs();

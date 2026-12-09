@@ -33,6 +33,7 @@ Every OS package is built from a self-contained `dotnet publish src/Ghostman.Des
   - On startup (when `CheckForUpdates` is `true`), `MainViewModel` checks in the background; failures (offline, rate limit, timeout) are silently ignored on startup.
   - When a newer version is found and not equal to `SkippedUpdateVersion`, `MainWindow` shows a dismissible banner (`UpdateBanner`) with **Download** (opens the release page in the system browser), **Skip version** (saves `SkippedUpdateVersion`), and **Dismiss** (hides for this session).
   - `SettingsDialog` → **General → Updates** shows the current version, the **Check for updates automatically** toggle, and a **Check for updates** button that reports "Up to date", "Update available", or an error message.
+  - **Rate limit** (the anonymous API allows 60 calls an hour per IP): `UpdateChecker` keeps the last ETag and result and sends `If-None-Match`, so a repeat check that gets 304 costs nothing; a 403/429 with `X-RateLimit-Remaining: 0` or `Retry-After` is reported as rate-limited with the reset time, no further call is made until then, and Settings shows "GitHub's update check limit was reached; try again after HH:MM". UI tests pass a stub checker so opened windows never call GitHub.
 
 ## Invariants
 1. **No new NuGet packages**: `UpdateChecker` uses BCL `HttpClient` and `System.Text.Json`.
