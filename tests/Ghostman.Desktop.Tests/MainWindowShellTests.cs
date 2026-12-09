@@ -35,6 +35,20 @@ public class MainWindowShellTests
     }
 
     [AvaloniaFact]
+    public void Every_window_has_the_app_icon_in_its_title_bar()
+    {
+        var window = TestShell.NewWindow(out _);
+        var dialog = new Ghostman.Desktop.Views.MessageDialog("Hi", yesNo: false);
+        window.Show();
+        dialog.Show();
+
+        Assert.NotNull(window.Icon);
+        Assert.NotNull(dialog.Icon);
+        dialog.Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Layout_toggle_moves_the_response_beside_the_request_and_back()
     {
         var window = TestShell.NewWindow(out var vm);

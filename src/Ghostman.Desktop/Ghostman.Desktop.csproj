@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AvaloniaResource Include="Assets\Ghostman.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Ghostman.Desktop.Tests" />
   </ItemGroup>
 
