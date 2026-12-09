@@ -14,6 +14,14 @@ public partial class RequestEditorViewModel : ObservableObject
     public static string[] Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
     public static AuthType[] AuthTypes { get; } = Enum.GetValues<AuthType>();
     public static BodyType[] BodyTypes { get; } = Enum.GetValues<BodyType>();
+    /// <summary>The picker's label for a body type: Postman's names, not the enum's (#221).</summary>
+    public static string BodyTypeLabel(BodyType t) => t switch
+    {
+        BodyType.UrlEncoded => "x-www-form-urlencoded",
+        BodyType.FormData => "form-data",
+        BodyType.GraphQL => "GraphQL",
+        _ => t.ToString().ToLowerInvariant(),   // raw, binary
+    };
     public static RawLanguage[] RawLanguages { get; } = Enum.GetValues<RawLanguage>();
 
     public RequestEditorViewModel()
