@@ -41,6 +41,18 @@ public class ResponseViewerTests
     }
 
     [AvaloniaFact]
+    public void Status_line_shows_no_response_yet_in_the_text_colour_before_the_first_send()
+    {
+        var (window, _) = Shown();
+        var statusText = window.FindControl<TextBlock>("StatusText")!;
+
+        Assert.Equal("No response yet", statusText.Text);
+        Assert.True(statusText.IsEffectivelyVisible);
+        Assert.Same(window.Foreground, statusText.Foreground);   // inherited TextBrush, not null (invisible)
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Status_line_formats_and_colours_by_class_and_shows_via_edge()
     {
         var (window, vm) = Shown();
@@ -318,7 +330,7 @@ public class ResponseViewerTests
         Assert.Equal(3, vm.Response.ConsoleLines.Count);
 
         var converter = new ConsoleLevelBrushConverter();
-        Assert.Null(converter.Convert("log", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Same(Avalonia.AvaloniaProperty.UnsetValue, converter.Convert("log", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture));
         var warnBrush = (SolidColorBrush)converter.Convert("warn", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
         Assert.Equal(Color.FromRgb(0xE0, 0x8A, 0x00), warnBrush.Color);
         var errBrush = (SolidColorBrush)converter.Convert("error", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
