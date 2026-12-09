@@ -242,8 +242,10 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
-Product gaps vs Postman: mock server, WebSocket / gRPC, persistent cookies, response preview,
-proxy settings. (Binary bodies, the collection runner and `gm.sendRequest` have shipped.)
+Product gaps vs Postman (#60), each with a proposed ADR: response HTML Preview (0075), proxy / client certificates /
+custom CA (0076; timeout already exists, ADR 0023), persistent cookies (0077), SSE (0078), WebSocket (0079), gRPC
+(0080, adds packages to Core), local mock server (0081). Suggested order: 0075, 0076, 0077, 0078, then 0079, 0081, 0080.
+(Binary bodies, the collection runner and `gm.sendRequest` have shipped.)
 
 ## 10. Where to look for…
 
