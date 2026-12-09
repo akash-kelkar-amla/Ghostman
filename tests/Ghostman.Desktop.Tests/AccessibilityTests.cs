@@ -143,4 +143,31 @@ public class AccessibilityTests
         Assert.Same(tags.Parent, list.SelectedItem);   // Left on a collapsed line goes to its parent
         window.Close();
     }
+
+    // #219: the Tests and Console tabs carry their counts; the tab strip, the collections tree and the Save dialog's inputs have names.
+    [AvaloniaFact]
+    public void Count_tabs_lists_and_save_dialog_inputs_have_names()
+    {
+        var (window, vm) = Shown();
+        string Name(string control) => AutomationProperties.GetName(window.FindControl<Control>(control)!) ?? "";
+
+        Assert.Equal("Request tabs", Name("TabStrip"));
+        Assert.Equal("Collections", Name("CollectionsTree"));
+        Assert.Equal("Test Results tab", Name("TestResultsTab"));
+
+        var post = new Ghostman.Core.Scripting.ScriptReport();
+        post.Tests.Add(new("ok", true, null));
+        post.Console.Add(new("log", "hi"));
+        vm.Response.ShowScripts(null, post);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Test Results (1/1) tab", Name("TestResultsTab"));
+        Assert.Equal("Console (1) tab", Name("ConsoleTab"));
+
+        var dialog = new SaveRequestDialog(new SaveRequestViewModel([new Collection { Name = "C" }], null, "R"));
+        dialog.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Request name", "Collection", "Folder", "New collection name"],
+            new[] { "NameBox", "CollectionList", "FolderPicker", "NewCollectionBox" }.Select(n => AutomationProperties.GetName(dialog.GetVisualDescendants().OfType<Control>().First(c => c.Name == n))));
+        dialog.Close();
+    }
 }

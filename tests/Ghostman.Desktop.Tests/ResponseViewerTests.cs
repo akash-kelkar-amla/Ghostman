@@ -486,8 +486,8 @@ public class ResponseViewerTests
         // Check tabs have accessible automation names
         Assert.Equal("Response body tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseBodyTab")!));
         Assert.Equal("Response headers tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseHeadersTab")!));
-        Assert.Equal("Response cookies tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseCookiesTab")!));
-        Assert.Equal("Test results tab", AutomationProperties.GetName(window.FindControl<TabItem>("TestResultsTab")!));
+        Assert.Equal("Response Cookies tab", AutomationProperties.GetName(window.FindControl<TabItem>("ResponseCookiesTab")!));
+        Assert.Equal("Test Results tab", AutomationProperties.GetName(window.FindControl<TabItem>("TestResultsTab")!));
         Assert.Equal("Console tab", AutomationProperties.GetName(window.FindControl<TabItem>("ConsoleTab")!));
     }
 }

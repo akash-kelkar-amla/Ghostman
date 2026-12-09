@@ -484,7 +484,7 @@
                     </TabItem>
 
                     <!-- Cookies Tab -->
-                    <TabItem Name="ResponseCookiesTab" Header="{Binding Cookies.Header}" AutomationProperties.Name="Response cookies tab">
+                    <TabItem Name="ResponseCookiesTab" Header="{Binding Cookies.Header}" AutomationProperties.Name="{Binding Cookies.Header, StringFormat='Response {0} tab'}">
                         <DockPanel Margin="0,4,0,0">
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
@@ -547,7 +547,7 @@
                     </TabItem>
 
                     <!-- Test Results Tab -->
-                    <TabItem Name="TestResultsTab" Header="{Binding Response.TestsHeader}" AutomationProperties.Name="Test results tab">
+                    <TabItem Name="TestResultsTab" Header="{Binding Response.TestsHeader}" AutomationProperties.Name="{Binding Response.TestsHeader, StringFormat='{}{0} tab'}">
                         <DockPanel Margin="0,6,0,0">
                             <TextBlock Name="ScriptErrorText" DockPanel.Dock="Top" Margin="2,0,0,8" TextWrapping="Wrap"
                                        Foreground="{DynamicResource FailBrush}" Text="{Binding Response.ScriptError}"
@@ -581,7 +581,7 @@
                     </TabItem>
 
                     <!-- Console Tab -->
-                    <TabItem Name="ConsoleTab" Header="{Binding Response.ConsoleHeader}" AutomationProperties.Name="Console tab">
+                    <TabItem Name="ConsoleTab" Header="{Binding Response.ConsoleHeader}" AutomationProperties.Name="{Binding Response.ConsoleHeader, StringFormat='{}{0} tab'}">
                         <Grid Margin="0,6,0,0">
                             <TextBlock Name="NoConsoleText" Margin="2,0,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                        Text="Nothing logged. console.log(...) in a script writes here."

@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
@@ -33,10 +34,12 @@ public sealed class SaveRequestDialog : Window
 
         var nameLabel = new TextBlock { Text = "Request name", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var nameBox = new TextBox { Name = "NameBox", Margin = new Thickness(0, 0, 0, 12) };
+        AutomationProperties.SetName(nameBox, "Request name");
         nameBox.Bind(TextBox.TextProperty, new Binding(nameof(SaveRequestViewModel.Name)) { Mode = BindingMode.TwoWay });
 
         var colLabel = new TextBlock { Text = "Save to collection", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var colList = new ListBox { Name = "CollectionList", Height = 120, Margin = new Thickness(0, 0, 0, 12) };
+        AutomationProperties.SetName(colList, "Collection");
         colList.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(SaveRequestViewModel.Collections)));
         colList.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(SaveRequestViewModel.SelectedCollection)) { Mode = BindingMode.TwoWay });
         colList.ItemTemplate = new FuncDataTemplate<Collection>((c, _) =>
@@ -44,6 +47,7 @@ public sealed class SaveRequestDialog : Window
 
         var folderLabel = new TextBlock { Text = "Folder", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var folderPicker = new ComboBox { Name = "FolderPicker", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 12) };
+        AutomationProperties.SetName(folderPicker, "Folder");
         folderPicker.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(SaveRequestViewModel.FolderChoices)));
         folderPicker.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(nameof(SaveRequestViewModel.SelectedFolder)) { Mode = BindingMode.TwoWay });
         folderPicker.Bind(InputElement.IsEnabledProperty, new Binding(nameof(SaveRequestViewModel.CanPickFolder)));
@@ -52,6 +56,7 @@ public sealed class SaveRequestDialog : Window
 
         var newColLabel = new TextBlock { Text = "Or create a new collection (used instead of the selection)", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var newColBox = new TextBox { Name = "NewCollectionBox", Margin = new Thickness(0, 0, 0, 16) };
+        AutomationProperties.SetName(newColBox, "New collection name");
         newColBox.Bind(TextBox.TextProperty, new Binding(nameof(SaveRequestViewModel.NewCollectionName)) { Mode = BindingMode.TwoWay });
 
         var saveButton = new Button
