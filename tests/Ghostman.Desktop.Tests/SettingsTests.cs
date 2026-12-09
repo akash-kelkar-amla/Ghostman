@@ -28,6 +28,21 @@ public class SettingsTests
     static T Named<T>(Control view, string name) where T : Control => view.FindControl<T>(name)!;
 
     [AvaloniaFact]
+    public void Close_button_closes_the_settings_tab()
+    {
+        var (window, vm, view) = Opened();
+        var close = Named<Button>(view, "SettingsCloseButton");
+        Assert.True(close.IsEffectivelyVisible);
+
+        close.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.DoesNotContain(vm.Tabs.Items, t => t.IsSettings);
+        Assert.False(view.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void General_edits_the_live_request_settings_and_reclicking_focuses_single_tab()
     {
         var (window, vm, view) = Opened();
