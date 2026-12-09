@@ -179,7 +179,7 @@
                             </StackPanel>
                             <!-- Tree + Empty States -->
                             <Grid>
-                                <views:AccessibleTreeView Name="CollectionsTree"
+                                <views:AccessibleTreeView Name="CollectionsTree" AutomationProperties.Name="Collections"
                                           ItemsSource="{Binding Collections.VisibleItems}"
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                           views:TreeDragDrop.IsEnabled="True">
