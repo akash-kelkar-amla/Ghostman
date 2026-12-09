@@ -181,4 +181,17 @@ public class QueryParamsTests
         Assert.Equal("http://x.test/echo?flag", url);
         Assert.Single(rows);
     }
+
+    // #211: spaces typed after the last query value are not part of it, as Send already trims the URL.
+    [Fact]
+    public void Trailing_spaces_after_the_query_are_not_sent()
+    {
+        var r = new RequestDef { Url = "  http://x.test/echo?trim=1   " };
+        r.Url = QueryParams.ReconcileOnLoad(r.Url, r.Params);
+        QueryParams.SyncFromUrl(r.Url, r.Params);
+
+        Assert.Equal("1", Assert.Single(r.Params).Value);
+        using var msg = RequestBuilder.Build(r, null);
+        Assert.Equal("http://x.test/echo?trim=1", msg.RequestUri!.AbsoluteUri);
+    }
 }
