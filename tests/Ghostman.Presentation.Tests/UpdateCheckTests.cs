@@ -63,6 +63,29 @@ public class UpdateCheckTests
     }
 
     [Fact]
+    public async Task ManualCheck_RateLimited_ShowsPlainMessageWithLocalResetTime()
+    {
+        var reset = new DateTimeOffset(2026, 12, 9, 10, 45, 0, TimeSpan.Zero);
+        var vm = new UpdatesViewModel(new RequestSettings(),
+            new StubChecker(new UpdateCheckResult(false, "1.0.0", Error: "limit", RateLimitedUntil: reset)));
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Equal($"GitHub's update check limit was reached; try again after {reset.ToLocalTime():HH:mm}.", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task ManualCheck_RateLimitedWithUnknownReset_SaysTryAgainLater()
+    {
+        var vm = new UpdatesViewModel(new RequestSettings(),
+            new StubChecker(new UpdateCheckResult(false, "1.0.0", Error: "limit", RateLimitedUntil: DateTimeOffset.MaxValue)));
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Equal("GitHub's update check limit was reached; try again later.", vm.StatusMessage);
+    }
+
+    [Fact]
     public async Task SkipAndDismiss_HideBanner_AndDownloadOpensUrl()
     {
         var settings = new RequestSettings();

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
+using Ghostman.Core.Updates;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
 
@@ -15,7 +16,7 @@ public static class TestShell
 
     public static MainViewModel NewViewModel(string? dataPath = null)
     {
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath ?? ScratchDataPath(), TestKey.Instance), new RequestExecutor());
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath ?? ScratchDataPath(), TestKey.Instance), new RequestExecutor(), updateChecker: NoUpdates.Instance);
         var env = new EnvironmentSet
         {
             Name = "Development",
@@ -42,6 +43,13 @@ public static class TestShell
         public static readonly TestKey Instance = new();
         static readonly byte[] Key32 = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
         public byte[]? Key() => Key32;
+    }
+
+    /// <summary>An update checker that never calls GitHub: every opened window runs the startup check, and the live API allows 60 calls an hour.</summary>
+    public sealed class NoUpdates : IUpdateChecker
+    {
+        public static readonly NoUpdates Instance = new();
+        public Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default) => Task.FromResult(new UpdateCheckResult(false, "0.0.0"));
     }
 
     public static MainWindow NewWindow(out MainViewModel vm)
