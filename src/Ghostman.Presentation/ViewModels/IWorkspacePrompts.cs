@@ -12,6 +12,8 @@ public interface IWorkspacePrompts
     Task<bool> AskSaveTargetAsync(SaveRequestViewModel dialog);
     Task<string?> AskDataFilePathAsync();
     Task<string?> AskBinaryFilePathAsync();
+    /// <summary>A certificate or key file for Settings (ADR 0076); <paramref name="title"/> says which.</summary>
+    Task<string?> AskCertificateFilePathAsync(string title);
     IReadOnlyList<string>? AskFormFilePaths();
     void SetClipboardText(string text);
     Task<string?> AskExportResponsePathAsync(string suggestedName);
@@ -43,6 +45,7 @@ public sealed class NullWorkspacePrompts : IWorkspacePrompts
     public Task<bool> AskSaveTargetAsync(SaveRequestViewModel dialog) => Task.FromResult(false);
     public Task<string?> AskDataFilePathAsync() => Task.FromResult<string?>(null);
     public Task<string?> AskBinaryFilePathAsync() => Task.FromResult<string?>(null);
+    public Task<string?> AskCertificateFilePathAsync(string title) => Task.FromResult<string?>(null);
     public IReadOnlyList<string>? AskFormFilePaths() => null;
     public void SetClipboardText(string text) { }
     public Task<string?> AskExportResponsePathAsync(string suggestedName) => Task.FromResult<string?>(null);

@@ -158,6 +158,105 @@
             </ScrollViewer>
         </TabItem>
 
+        <TabItem Name="ProxyCategory" Header="Proxy">
+            <ScrollViewer>
+                <StackPanel Margin="0,0,18,0">
+                    <TextBlock Classes="page" Text="Proxy"/>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="ProxyModePicker" DockPanel.Dock="Right" Width="140" VerticalAlignment="Center"
+                                      ItemsSource="{x:Static vm:NetworkSettingsViewModel.ProxyModes}" SelectedItem="{Binding Network.ProxyMode}"
+                                      AutomationProperties.Name="Proxy"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Proxy"/>
+                                <TextBlock Classes="help" Text="System uses the operating system's proxy (and HTTPS_PROXY / HTTP_PROXY). None sends every request directly. Manual uses the proxy below, e.g. Fiddler or mitmproxy."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel IsEnabled="{Binding Network.IsManualProxy}">
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Proxy URL"/>
+                                <TextBlock Classes="help" Text="For example http://127.0.0.1:8888. Without a scheme, http is assumed."/>
+                                <TextBox Name="ProxyUrlBox" Margin="0,8,0,0" Text="{Binding Network.Proxy.Url}"
+                                         AutomationProperties.Name="Proxy URL"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Proxy sign-in"/>
+                                <TextBlock Classes="help" Text="Only when the proxy asks for a user name and password. The password is stored encrypted on this device."/>
+                                <Grid ColumnDefinitions="*,8,*" Margin="0,8,0,0">
+                                    <TextBox Name="ProxyUserBox" Watermark="User" Text="{Binding Network.Proxy.User}"
+                                             AutomationProperties.Name="Proxy user"/>
+                                    <TextBox Name="ProxyPasswordBox" Grid.Column="2" Watermark="Password" PasswordChar="●"
+                                             Text="{Binding Network.Proxy.Password}" AutomationProperties.Name="Proxy password"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Bypass the proxy for"/>
+                                <TextBlock Classes="help" Text="One host per line; * matches any part of a name, e.g. localhost or *.internal.example.com."/>
+                                <TextBox Name="ProxyBypassBox" Margin="0,8,0,0" VerticalContentAlignment="Top" MinHeight="72" MaxHeight="160" AcceptsReturn="True" TextWrapping="NoWrap"
+                                         FontFamily="{DynamicResource EditorFont}" Text="{Binding Network.ProxyBypassText}"
+                                         AutomationProperties.Name="Hosts that bypass the proxy"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <TabItem Name="CertificatesCategory" Header="Certificates">
+            <ScrollViewer>
+                <StackPanel Margin="0,0,18,0">
+                    <TextBlock Classes="page" Text="Certificates"/>
+
+                    <TextBlock Classes="section" Text="Client certificates"/>
+                    <TextBlock Classes="help" Text="Sent to a host that asks for one (mutual TLS). Give a PFX file, or a PEM certificate and key. Passphrases are stored encrypted on this device; the files stay where they are."/>
+                    <ItemsControl Name="ClientCertificatesList" ItemsSource="{Binding Network.Certificates}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ClientCertificateRow">
+                                <Border Classes="row">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                                        <TextBlock Text="Host" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Watermark="api.example.com or *.example.com" Text="{Binding Host}"
+                                                 AutomationProperties.Name="Certificate host"/>
+                                        <Button Grid.Column="2" Content="Remove" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding RemoveCommand}" AutomationProperties.Name="Remove certificate"/>
+                                        <TextBlock Grid.Row="1" Text="PFX file" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PfxPath}" AutomationProperties.Name="PFX file"/>
+                                        <Button Grid.Row="1" Grid.Column="2" Content="Browse…" Command="{Binding BrowsePfxCommand}" AutomationProperties.Name="Browse for PFX file"/>
+                                        <TextBlock Grid.Row="2" Text="or CRT file" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding CrtPath}" AutomationProperties.Name="Certificate file"/>
+                                        <Button Grid.Row="2" Grid.Column="2" Content="Browse…" Command="{Binding BrowseCrtCommand}" AutomationProperties.Name="Browse for certificate file"/>
+                                        <TextBlock Grid.Row="3" Text="Key file" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KeyPath}" AutomationProperties.Name="Key file"/>
+                                        <Button Grid.Row="3" Grid.Column="2" Content="Browse…" Command="{Binding BrowseKeyCommand}" AutomationProperties.Name="Browse for key file"/>
+                                        <TextBlock Grid.Row="4" Text="Passphrase" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Row="4" Grid.Column="1" PasswordChar="●" Text="{Binding Passphrase}" AutomationProperties.Name="Certificate passphrase"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Name="AddCertificateButton" Content="Add certificate" Margin="0,8,0,0"
+                            Command="{Binding Network.AddCertificateCommand}"/>
+
+                    <TextBlock Classes="section" Text="CA certificates"/>
+                    <Border Classes="row">
+                        <StackPanel>
+                            <TextBlock Classes="help" Text="PEM files of certificate authorities to trust as well as the system's, e.g. your company's internal CA. One path per line. Ignored while SSL certificate verification is off."/>
+                            <TextBox Name="CaPathsBox" Margin="0,8,0,0" VerticalContentAlignment="Top" MinHeight="72" MaxHeight="160" AcceptsReturn="True" TextWrapping="NoWrap"
+                                     FontFamily="{DynamicResource EditorFont}" Text="{Binding Network.CaPathsText}"
+                                     AutomationProperties.Name="CA certificate files"/>
+                            <Button Name="AddCaFileButton" Content="Add file…" Margin="0,8,0,0" Command="{Binding Network.AddCaFileCommand}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
         <TabItem Name="AppearanceCategory" Header="Appearance">
             <ScrollViewer>
                 <StackPanel Margin="0,0,18,0">

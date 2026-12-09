@@ -144,6 +144,7 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 
 ### 18. Gemini AI assistant (ADR 0069)
 - Response **Gemini** tab (Explain response, Generate tests, Draft request from prompt) and **Settings > Gemini AI** (API key encrypted at rest in `data.json` or via `GEMINI_API_KEY`, model picker).
+- **Settings > Proxy** and **Settings > Certificates** (ADR 0076): proxy System (default) / None / Manual with URL, sign-in (password encrypted in `data.json`) and bypass hosts (`*.corp.test`); requests go through Fiddler / mitmproxy when Manual; a bad proxy URL or unreadable certificate file fails the request with a message naming it. Client certificates per host (`api.test`, `*.test`) as PFX or PEM cert + key, Browse pickers, Remove; a server requiring mTLS answers; CA PEM files make an internal-CA server pass with verification on; changing any of these affects the next request, not one in flight; a host needing a manual proxy or client certificate is never sent through Edge; Code dialog cURL gets `--proxy`, `--noproxy`, `--cert`/`--key`, `--cacert`, never a password.
 - Verify: sensitive headers (`Authorization`, `Cookie`, `X-Api-Key`, `X-Goog-Api-Key`) are redacted as `[redacted]` before sending context; generated tests insert into `PostResponseScript`; drafted requests apply to the active request editor; API key is encrypted (`v1:`) on disk.
 
 ## Known gaps (from README/handover - confirm once, do not file individually)
