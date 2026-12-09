@@ -75,6 +75,7 @@ public static class ScriptRunner
     // A syntax error's message already ends with "(script:1:5)"; the line is added uniformly instead.
     private static readonly Regex Position = new(@"\s*\(\w+:\d+:\d+\)$");
     private static readonly Regex ScriptFrame = new($@"\b{Source}:(\d+):\d+");
+    private static readonly Regex TopLevelAwait = new(@"\bawait\b");
 
     /// <summary>Chai 5.3.3 module AST prepared once per process (ADR 0047).</summary>
     private static readonly Lazy<Prepared<Acornima.Ast.Module>> PreparedChai = new(() =>
@@ -118,10 +119,25 @@ public static class ScriptRunner
         {
             var (engine, chaiExpect, chaiUse) = CreateEngine(ct);
             bridge.Bind(engine, chaiExpect, chaiUse);
-            engine.Execute(script, Source);
+            // A script that awaits runs as the body of an async function, so `await pm.sendRequest(...)` works at the
+            // top level as in Postman (#217). The wrapper opens on the script's first line, so line numbers stay true.
+            var done = JsValue.Undefined;
+            if (TopLevelAwait.IsMatch(script)) done = engine.Evaluate("(async function () {" + script + "\n})()", Source);
+            else engine.Execute(script, Source);
 
             while (bridge.HasPendingRequests)
+            {
                 await bridge.DeliverNextResponseAsync(engine);
+                engine.Advanced.ProcessTasks();   // runs the code after each await
+            }
+            done.UnwrapIfPromise();               // an error thrown after an await surfaces here
+        }
+        catch (PromiseRejectedException p)
+        {
+            var e = p.RejectedValue;
+            var message = e.IsObject() && !e.AsObject().Get("message").IsUndefined() ? e.AsObject().Get("message").ToString() : e.ToString();
+            var line = e.IsObject() && ScriptFrame.Match(e.AsObject().Get("stack").ToString()) is { Success: true } f ? int.Parse(f.Groups[1].Value) : bridge.LastLine;
+            report.Error = message + (line is { } l ? $" (line {l})" : "");
         }
         catch (JavaScriptException j)
         {
