@@ -60,7 +60,7 @@ public sealed class NullWorkspacePrompts : IWorkspacePrompts
     public Task<string?> AskImportEnvironmentPathAsync() => Task.FromResult<string?>(null);
     public Task<string?> AskExportEnvironmentPathAsync(string suggestedName) => Task.FromResult<string?>(null);
     public Task<FirstSyncAction> AskFirstSyncActionAsync() => Task.FromResult(FirstSyncAction.MergeAndUpload);
-    public Task<bool> AskTokenLeakWarningAsync(IReadOnlyList<TokenScanMatch> leaks) => Task.FromResult(true);
+    public Task<bool> AskTokenLeakWarningAsync(IReadOnlyList<TokenScanMatch> leaks) => Task.FromResult(false); // no one to ask: do not upload
     public Task<bool?> AskCopyLocalOnSignInAsync() => Task.FromResult<bool?>(null);
     public Task<bool?> AskKeepAccountDataOnSignOutAsync(string accountName) => Task.FromResult<bool?>(null);
     public Task<bool> ConfirmRemoveUnsyncedAccountAsync(int unsyncedCount) => Task.FromResult(false);

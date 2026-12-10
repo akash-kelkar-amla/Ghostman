@@ -293,13 +293,10 @@ public static class TokenScanner
                     ScanText(c.Name, $"Collection variable '{v.Key}'", v.Value, matches);
                 }
             }
-            foreach (var f in c.Folders.Where(WorkspaceSync.IsDirty))
-            {
-                ScanAuth(c.Name, $"Folder '{f.Name}' Auth", f.Auth, matches);
-            }
+            // What sync sends (ADR 0082): a folder's auth goes up without its secrets, so only requests are scanned, in their upload form.
             foreach (var r in c.Requests.Where(WorkspaceSync.IsDirty))
             {
-                matches.AddRange(Scan(r, c.Name));
+                matches.AddRange(Scan(SyncSecrets.ForUpload(r), c.Name));
             }
         }
         foreach (var env in data.Envs.Where(WorkspaceSync.IsDirty))
