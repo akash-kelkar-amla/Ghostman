@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The development Auth0 tenant stays out of published builds (issue #232). -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Ghostman.Core\Ghostman.Core.csproj" />
   </ItemGroup>
 
