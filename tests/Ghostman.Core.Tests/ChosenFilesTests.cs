@@ -5,7 +5,7 @@ using Ghostman.Core.Postman;
 
 namespace Ghostman.Tests;
 
-/// <summary>ADR 0082: a request uploads only a file the user chose on this machine; any other path is not read.</summary>
+/// <summary>ADR 0084: a request uploads only a file the user chose on this machine; any other path is not read.</summary>
 public class ChosenFilesTests : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("ghostman-chosen-").FullName;

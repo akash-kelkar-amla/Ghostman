@@ -9,7 +9,7 @@ namespace Ghostman.Core.Http;
 
 /// <summary>
 /// Sends requests and reports failures as a result, never as an exception. The body is kept exactly as received; views format it.
-/// Owns one HttpClient per redirect/TLS setting, all sharing one cookie jar (ADR 0023).
+/// Owns one HttpClient per redirect/TLS/proxy/certificate setting, all sharing one cookie jar (ADR 0023, 0076).
 /// </summary>
 public class RequestExecutor : IDisposable
 {
@@ -30,7 +30,7 @@ public class RequestExecutor : IDisposable
             UseCookies = true,
         };
         if (credentials != null) handler.Credentials = credentials;
-        if (!s.VerifyTls) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+        NetworkOptions.Apply(handler, s);   // proxy, client certificates, TLS trust (ADR 0076)
         return handler;
     }
 
@@ -67,7 +67,7 @@ public class RequestExecutor : IDisposable
     sealed class HttpClientPool : IDisposable
     {
         const int MaxNtlmClients = 32;
-        public readonly record struct PoolKey(bool FollowRedirects, bool VerifyTls, string? User, string? Domain)
+        public readonly record struct PoolKey(bool FollowRedirects, bool VerifyTls, string Network, string? User, string? Domain)
         {
             public bool IsNtlm => User != null || Domain != null;
         }
@@ -88,7 +88,7 @@ public class RequestExecutor : IDisposable
 
         public Lease Acquire(RequestSettings s, string? user, string? pass, string? domain, Func<RequestSettings, ICredentials?, HttpMessageHandler> createHandler)
         {
-            var key = new PoolKey(s.FollowRedirects, s.VerifyTls, user, domain);
+            var key = new PoolKey(s.FollowRedirects, s.VerifyTls, NetworkOptions.Fingerprint(s), user, domain);
             HttpClient? retiredToDispose = null;
             Lease? result;
 
@@ -182,7 +182,8 @@ public class RequestExecutor : IDisposable
             using var message = RequestBuilder.Build(request, env);   // disposing it also releases any uploaded file streams
             sent = message.RequestUri!;
             var host = sent.Host;
-            var browserOn = browserClient != null && settings.BrowserFallback;
+            // The browser engine cannot use a manual proxy or a client certificate (ADR 0076).
+            var browserOn = browserClient != null && settings.BrowserFallback && !settings.NeedsDirectSend(host);
             var viaBrowser = browserOn && IsBrowserHost(settings, host);
             using var res = await Send(message, viaBrowser);
             if (!viaBrowser && request.Auth.Type == AuthType.Digest && !request.Auth.DigestDisableRetry && res.StatusCode == HttpStatusCode.Unauthorized)

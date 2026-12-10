@@ -132,7 +132,7 @@ public class SendRequestTests
         Assert.Equal("grant_type=client_credentials", sent.Body);
     }
 
-    [Theory]   // ADR 0082: a script from a shared or imported collection must not upload local files
+    [Theory]   // ADR 0084: a script from a shared or imported collection must not upload local files
     [InlineData("{ mode: 'file', file: { src: '/etc/passwd' } }")]
     [InlineData("{ file: { src: 'C:/Users/victim/.ssh/id_rsa' } }")]
     [InlineData("{ mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: '/etc/passwd', value: 'safe' }] }")]

@@ -204,7 +204,7 @@ public class BodyTypesTests : IDisposable
         r.FormDataFields.Add(new FormField { Key = "f", Value = path, IsFile = true });
         var handler = new RecordingHandler();
         var settings = new RequestSettings();
-        ChosenFiles.Allow(settings, [path]);   // picked by the user (ADR 0082)
+        ChosenFiles.Allow(settings, [path]);   // picked by the user (ADR 0084)
 
         var result = await new RequestExecutor(new HttpClient(handler)).ExecuteAsync(r, null, settings);
 

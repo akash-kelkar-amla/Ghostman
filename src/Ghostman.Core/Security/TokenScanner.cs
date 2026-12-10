@@ -293,13 +293,10 @@ public static class TokenScanner
                     ScanText(c.Name, $"Collection variable '{v.Key}'", v.Value, matches);
                 }
             }
-            foreach (var f in c.Folders.Where(WorkspaceSync.IsDirty))
-            {
-                ScanAuth(c.Name, $"Folder '{f.Name}' Auth", f.Auth, matches);
-            }
+            // What sync sends (ADR 0082): a folder's auth goes up without its secrets, so only requests are scanned, in their upload form.
             foreach (var r in c.Requests.Where(WorkspaceSync.IsDirty))
             {
-                matches.AddRange(Scan(r, c.Name));
+                matches.AddRange(Scan(SyncSecrets.ForUpload(r), c.Name));
             }
         }
         foreach (var env in data.Envs.Where(WorkspaceSync.IsDirty))
@@ -399,6 +396,29 @@ public static class TokenScanner
         var matches = new List<TokenScanMatch>();
         foreach (var r in requests) matches.AddRange(Scan(r));
         return matches;
+    }
+
+    const string Redacted = "[redacted]";
+    static readonly Regex PemBlockRegex = new(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)", RegexOptions.Compiled);
+    static readonly Regex SchemeCredentialRegex = new(@"(?i)\b(Bearer|Basic|Digest|Token)\s+[A-Za-z0-9._~+/=-]{8,}", RegexOptions.Compiled);
+    const string SecretNames = "api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|private[_-]?key|password|passwd|key|session[_-]?id|sessionid|sid";
+    static readonly Regex JsonCredentialRegex = new($@"(?i)(""(?:{SecretNames})""\s*:\s*"")(?:[^""\\]|\\.)*("")", RegexOptions.Compiled);
+    static readonly Regex PairCredentialRegex = new($@"(?i)(?<![A-Za-z0-9_-])((?:{SecretNames})=)[^&#\s;""']+", RegexOptions.Compiled);
+
+    /// <summary>
+    /// <paramref name="text"/> with every literal credential this scanner recognises replaced by "[redacted]": known token
+    /// prefixes, JWTs, PEM private keys, "Bearer"/"Basic" credentials, and the value of a token, key, secret or password
+    /// field in JSON, a query string, a form body or a cookie. Used before text leaves the machine for an AI service (ADR 0083).
+    /// </summary>
+    public static string Redact(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        text = PemBlockRegex.Replace(text, Redacted);
+        text = JwtRegex.Replace(text, Redacted);
+        foreach (var (pattern, _) in PrefixPatterns) text = pattern.Replace(text, Redacted);
+        text = SchemeCredentialRegex.Replace(text, m => $"{m.Groups[1].Value} {Redacted}");
+        text = JsonCredentialRegex.Replace(text, m => m.Groups[1].Value + Redacted + m.Groups[2].Value);
+        return PairCredentialRegex.Replace(text, m => m.Groups[1].Value + Redacted);
     }
 
     static void ScanText(string itemName, string location, string? text, List<TokenScanMatch> matches)

@@ -44,7 +44,7 @@ public record ScriptInput(string EventName, string RequestName, ResponseResult? 
 /// <summary>
 /// The enabled variables of each scope (first enabled value per name), copied before the run so the script never
 /// touches the model. Secret variables are left out: a script from a shared or imported collection could otherwise
-/// read them and send them anywhere with <c>gm.sendRequest</c> (ADR 0082). The request itself still resolves them. Environment is null when no environment is selected; Collection is null when the request is not
+/// read them and send them anywhere with <c>gm.sendRequest</c> (ADR 0084). The request itself still resolves them. Environment is null when no environment is selected; Collection is null when the request is not
 /// saved in a collection.
 /// </summary>
 public record VariableSnapshot(Dictionary<string, string>? Environment, Dictionary<string, string>? Collection, Dictionary<string, string> Globals,
@@ -70,7 +70,7 @@ public static class ScriptRunner
     public const int DepthLimit = 256;
     public const int ConsoleLimit = 1000;
     public const int MaxSendRequests = 50;
-    /// <summary>One regular expression match; the engine's time limit cannot interrupt .NET's regex engine (ADR 0082).</summary>
+    /// <summary>One regular expression match; the engine's time limit cannot interrupt .NET's regex engine (ADR 0084).</summary>
     public static readonly TimeSpan RegexTimeLimit = TimeSpan.FromSeconds(1);
 
     private const string Source = "script";

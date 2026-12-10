@@ -1,4 +1,4 @@
-# ADR 0082: Scripts get no files and no secrets; requests upload only files chosen on this computer
+# ADR 0084: Scripts get no files and no secrets; requests upload only files chosen on this computer
 
 Status: accepted (2026-12-09; security #229). Amends ADR 0035, point 3.
 
@@ -40,8 +40,8 @@ about 16 s (measured), past the 5 s script limit.
    request would read (after variables and `..` are resolved) before it builds the message; any other path fails
    with "Not sent: the file '…' was not chosen on this computer. Choose it again with the file button to upload it."
    Nothing is read. Settings are saved locally and never synced, so a path from a pull, an import, a cURL paste or a
-   script is never on the list. Paths compare case-insensitively on Windows and macOS. Schema 18 → 19 adds the list
-   (empty step, corpus `41-chosen-files.json`); existing file requests must be chosen once more after the upgrade.
+   script is never on the list. Paths compare case-insensitively on Windows and macOS. Schema 20 → 21 adds the list
+   (empty step, corpus `43-chosen-files.json`); existing file requests must be chosen once more after the upgrade.
    This is deliberate: a pre-filled list would also approve any malicious path already imported.
 4. **Regex limit.** The engine is created with `RegexTimeoutInterval(1 s)`; a timed-out match ends the script with
    "Script stopped: a regular expression ran longer than 1 s."

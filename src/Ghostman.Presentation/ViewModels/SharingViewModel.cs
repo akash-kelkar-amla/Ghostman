@@ -242,8 +242,6 @@ public partial class SharingViewModel : ObservableObject, IDisposable
 
     public async Task<bool> ShouldAbortForTokenLeaksAsync(ScopeInfo? personalWs)
     {
-        if (AskTokenLeakWarning == null) return false;
-
         var leaks = new List<TokenScanMatch>();
         if (data != null && personalWs is { Enabled: true })
             leaks.AddRange(TokenScanner.ScanDirty(data));
@@ -251,10 +249,11 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         foreach (var c in items.Where(c => c.IsShared))
         {
             foreach (var r in c.Requests.Where(CollectionSync.IsDirty))
-                leaks.AddRange(TokenScanner.Scan(r, c.Name));
+                leaks.AddRange(TokenScanner.Scan(SyncSecrets.ForUpload(r), c.Name)); // what is sent: auth secrets stay here
         }
 
         if (leaks.Count == 0) return false;
+        if (AskTokenLeakWarning == null) return true; // nobody to ask: fail closed (#228)
 
         var key = string.Join('\n', leaks.Select(l => $"{l.ItemName}|{l.Location}|{l.MaskedValue}"));
         if (key == declinedLeaks || !await AskTokenLeakWarning(leaks))

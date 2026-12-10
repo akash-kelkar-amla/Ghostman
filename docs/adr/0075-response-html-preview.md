@@ -37,7 +37,7 @@ file system, or send the user's cookies or tokens anywhere.
   - `NewWindowRequested` is handled and cancelled.
 - **Desktop, macOS / Linux (and Windows without the WebView2 runtime):** Preview shows a notice and an "Open in browser"
   button. It writes the body to a new file in a fresh folder under the profile's temp folder (`preview-<guid>.html`)
-  and opens it with the OS. The notice says scripts in the page will run there. Files are deleted when the app exits.
+  and opens it with the OS. The notice said scripts in the page would run there; since the #235 amendment they are blocked there too. Files are deleted when the app exits.
 - **Accessibility:** the WebView2 host has `AutomationProperties.Name = "Response preview"`; the notice and button
   are reachable by keyboard.
 - **App manifest (amendment, 2026-12-09):** Avalonia hosts the engine through `NativeControlHost`, whose Win32 child
@@ -45,10 +45,26 @@ file system, or send the user's cookies or tokens anywhere.
   `app.manifest` with only that `supportedOS` entry (as Avalonia's own templates have). Without it, opening Preview
   ended the app.
 - The "Find in body" box is hidden in Preview, which has no text to search.
+- **URL and content rules (amendment, 2026-12-09, issue #235):**
+  - Every URL handed to the OS shell goes through `Ghostman.Core.Security.WebLinks` first: `Web` accepts only absolute
+    `http` / `https` URLs, so `file:`, UNC paths, `javascript:` and custom protocols are never opened. This covers sign-in
+    and terms / privacy links (`Shell.cs`) and links clicked in the preview. The update link uses `UpdatePage`: `https`
+    on `github.com` only, whatever the update endpoint (or `GHOSTMAN_UPDATE_URL`) returns.
+  - With "Load external resources" on, the in-app preview loads only `http` / `https` sub-resources (plus the page's own
+    `data:` / `about:`); `file:`, UNC and other schemes stay blocked, so a `file://attacker/share/a.png` image cannot
+    make Windows send the user's credentials.
+  - Every "Open in browser" file starts with
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https:; style-src 'unsafe-inline' https:">`
+    (after a leading doctype, else first, so it is in the head before anything else). Scripts in the page no longer run
+    in the browser and cannot probe local services; https images and styles still draw. A policy of the page's own
+    can only narrow this. Pages that need scripts to draw look blank there too.
 
 ## Invariants
 1. Preview never runs scripts inside the app and never shares cookies or storage with the bot-check engine.
-2. No network request is made from Preview unless the user turns on external resources for that response.
+2. No network request is made from Preview unless the user turns on external resources for that response, and then
+   only over http / https.
+4. Nothing reaches the OS shell but an http / https URL that passed `WebLinks`, or the app's own preview file.
+5. No script of a response runs, in the app or in the browser.
 3. Pretty / Raw / Tree behave exactly as today; Preview is additive.
 
 ## Consequences
@@ -59,6 +75,8 @@ file system, or send the user's cookies or tokens anywhere.
   so a page's resources on a local server do not load even with "Load external resources" on. Public resources do.
   Relative URLs do not resolve either (the page has no base URL). "Open in browser" is the way to see those.
 - Image / PDF preview needs the raw response bytes, which `ResponseResult` does not keep; a later ADR if asked for.
+- Tests for the amendment: `WebLinksTests` in Core.Tests (schemes, UNC, the github.com rule) and
+  `ResponsePreviewTests` in Desktop.Tests (`AllowsResource` with external resources on, the CSP in the browser file).
 - Tests: `ResponsePreviewTests` in Presentation.Tests (when Preview is offered, the fall back to Pretty, the toggle
   reset, Open in browser) and in Desktop.Tests (the navigation / resource / link rules, the notice without an engine,
   the temp files and their cleanup). The engine settings need a real WebView2, so they are checked in the real window.

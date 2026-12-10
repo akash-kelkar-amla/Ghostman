@@ -5,7 +5,7 @@ using Ghostman.ViewModels;
 
 namespace Ghostman.Tests;
 
-/// <summary>ADR 0082: a file picked through the app's pickers is recorded as chosen, so its request uploads it.</summary>
+/// <summary>ADR 0084: a file picked through the app's pickers is recorded as chosen, so its request uploads it.</summary>
 public class ChosenFilesViewModelTests
 {
     class MemoryStore(AppData data) : IAppDataStore

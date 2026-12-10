@@ -174,7 +174,7 @@ internal sealed class ScriptContextBridge
         if (_sendRequest == null) return -1;
         if (_totalRequests >= ScriptRunner.MaxSendRequests) return -2;
         var def = ParseSendRequest(specJson);
-        if (def == null) return -3;   // a file body: scripts never read files (ADR 0082)
+        if (def == null) return -3;   // a file body: scripts never read files (ADR 0084)
         _totalRequests++;
         var id = _nextRequestId++;
         var envSnapshot = CurrentEnv();
@@ -185,7 +185,7 @@ internal sealed class ScriptContextBridge
     /// <summary>
     /// Parses a JSON request specification from <c>gm.sendRequest</c> into a <see cref="RequestDef"/>; null when it asks
     /// for a file body (<c>mode: 'file'</c> or a form-data part of <c>type: 'file'</c>), which scripts may not send
-    /// because a script from a shared or imported collection could upload any local file (ADR 0082).
+    /// because a script from a shared or imported collection could upload any local file (ADR 0084).
     /// </summary>
     private static RequestDef? ParseSendRequest(string specJson)
     {

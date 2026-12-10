@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Core.Security;
 
 namespace Ghostman.Core.Ai;
 
@@ -37,7 +38,7 @@ public sealed class GeminiClient : IDisposable
 
     static readonly HashSet<string> SensitiveHeaderNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key", "X-Goog-Api-Key",
+        "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key", "X-Goog-Api-Key", "Api-Key", "X-Auth-Token",
     };
 
     readonly HttpClient http;
@@ -350,7 +351,8 @@ public sealed class GeminiClient : IDisposable
             sb.AppendLine(Truncate(response.Body, MaxBodyPreviewChars));
         }
 
-        return sb.ToString();
+        // Tokens in the URL, bodies and other headers must not reach Google either (ADR 0083).
+        return TokenScanner.Redact(sb.ToString());
     }
 
     static string ExtractApiError(string rawBody)

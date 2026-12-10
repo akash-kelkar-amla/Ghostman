@@ -15,14 +15,38 @@ internal static class StoreRules
 
     public static string Norm(string email) => (email ?? "").Trim().ToLowerInvariant();
 
+    // Field lengths (#230): generous for real use, small enough that no field can carry a payload.
+    public const int MaxNameLength = 200, MaxEmailLength = 254, MaxKeyLength = 128, MaxItemIdLength = 64;
+
     public static void CheckName(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new InvalidInputException("A collection needs a name.");
+        if (name.Trim().Length > MaxNameLength) throw new InvalidInputException($"A collection name can be at most {MaxNameLength} characters.");
     }
 
     public static void CheckInvite(string email)
     {
-        if (!email.Contains('@') || email.Length < 3) throw new InvalidInputException("Enter a valid email address.");
+        if (!email.Contains('@') || email.Length < 3 || email.Length > MaxEmailLength) throw new InvalidInputException("Enter a valid email address.");
+    }
+
+    public static void CheckKey(string? key)
+    {
+        if (key?.Length > MaxKeyLength) throw new InvalidInputException($"An Idempotency-Key can be at most {MaxKeyLength} characters.");
+    }
+
+    public static void CheckOwnedCount(int owned, StoreLimits caps)
+    {
+        if (owned >= caps.MaxOwnedCollections)
+            throw new InvalidInputException($"You own {owned} shared collections, the most this server allows. Delete one you no longer need first.");
+    }
+
+    /// <summary><paramref name="seats"/>: members and open invites of the collection; <paramref name="openToAddress"/>: open invites to the address, anywhere.</summary>
+    public static void CheckInviteCaps(int seats, int openToAddress, StoreLimits caps)
+    {
+        if (seats >= caps.MaxSeatsPerCollection)
+            throw new InvalidInputException($"This collection has {seats} members and invites, the most this server allows. Remove one first.");
+        if (openToAddress >= caps.MaxOpenInvitesPerAddress)
+            throw new InvalidInputException("That address has too many invites it has not answered yet.");
     }
 
     public static void ValidateScopeItems(string scopeKind, IReadOnlyList<ItemChange> changes)
@@ -79,12 +103,12 @@ internal static class StoreRules
         {
             var kinds = (ch.Request != null ? 1 : 0) + (ch.Folder != null ? 1 : 0) + (ch.Collection != null ? 1 : 0)
                 + (ch.Environment != null ? 1 : 0) + (ch.Globals != null ? 1 : 0);
-            if (string.IsNullOrEmpty(ch.Id) || kinds > 1
+            if (string.IsNullOrEmpty(ch.Id) || ch.Id.Length > MaxItemIdLength || kinds > 1
                 || (ch.Request != null && ch.Request.Id != ch.Id)
                 || (ch.Folder != null && ch.Folder.Id != ch.Id)
                 || (ch.Collection != null && ch.Collection.Id != ch.Id)
                 || (ch.Environment != null && ch.Environment.Id != ch.Id))
-                throw new InvalidInputException("A change needs an id matching its request, folder, collection, or environment (and not more than one).");
+                throw new InvalidInputException($"A change needs an id of at most {MaxItemIdLength} characters matching its request, folder, collection, or environment (and not more than one).");
         }
         foreach (var ch in changes.Where(c => c.Request != null || c.Folder != null || c.Collection != null || c.Environment != null || c.Globals != null))
             if (Size(new RemoteItem(ch.Id, 0, ch.Request, ch.Folder, null, ch.Collection, ch.Environment, ch.Globals)) is var size && size > caps.MaxRequestBytes)
@@ -95,6 +119,13 @@ internal static class StoreRules
     {
         if (after > caps.MaxCollectionBytes && after > before)
             throw new TooLargeException($"This would make \"{name}\" {Mb(after)}; the server takes at most {Mb(caps.MaxCollectionBytes)} per collection. Delete saved responses or requests you no longer need.");
+    }
+
+    /// <summary><paramref name="ownerAfter"/>: every collection the owner owns, this one at its new size.</summary>
+    public static void CheckOwnerCap(long ownerAfter, long before, long after, StoreLimits caps)
+    {
+        if (after > before && ownerAfter > caps.MaxOwnerBytes)
+            throw new TooLargeException($"The collections this one's owner owns would be {Mb(ownerAfter)}; the server takes at most {Mb(caps.MaxOwnerBytes)} per owner. Delete saved responses or collections you no longer need.");
     }
 
     public static void CheckStoreCap(long totalAfter, long before, long after, StoreLimits caps)

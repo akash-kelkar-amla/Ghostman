@@ -3,7 +3,7 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Http;
 
 /// <summary>
-/// A request uploads a local file only when the user chose that file with a file picker on this machine (ADR 0082).
+/// A request uploads a local file only when the user chose that file with a file picker on this machine (ADR 0084).
 /// A path that arrived in an imported or pulled collection, or that a script wrote, is not chosen, so it is not read.
 /// The list lives in <see cref="RequestSettings.ChosenFiles"/>, which is saved locally and never synced.
 /// </summary>

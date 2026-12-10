@@ -193,6 +193,14 @@ public class SchemaVersionTests : IDisposable
         Assert.Null(store.Warning);
         Assert.Equal(DataMigrations.Current, VersionIn(path));
         if (wasCurrent) Assert.Empty(Backups());
-        else Assert.Equal(original, File.ReadAllBytes(Path.Combine(dir, Assert.Single(Backups()))));
+        else Assert.Equal(WithoutSecrets(original), WithoutSecrets(File.ReadAllBytes(Path.Combine(dir, Assert.Single(Backups())))));
+    }
+
+    /// <summary>A file with every secret value blanked: a backup leaves plain-text secrets out (ADR 0083) and keeps the rest as it was.</summary>
+    static string WithoutSecrets(byte[] json)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        Secrets.Transform(root, _ => "");
+        return root.ToJsonString();
     }
 }

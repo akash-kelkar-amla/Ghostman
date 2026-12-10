@@ -52,7 +52,7 @@ public class ScriptedRequestTests
         Assert.Equal("2", globals.Single(v => v.Key == "g").Value);
     }
 
-    [Fact]   // ADR 0082
+    [Fact]   // ADR 0084
     public async Task A_script_cannot_read_a_secret_variable_but_the_request_still_uses_it()
     {
         env.Vars.Add(new Variable { Key = "key", Value = "s3cr3t", Secret = true });

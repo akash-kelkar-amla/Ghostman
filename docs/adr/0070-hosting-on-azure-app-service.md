@@ -48,6 +48,21 @@ backups and a restore drill before real users (plan section 10), no new package 
 7. **Deployment is by hand from a clean `dev`/`main` checkout**, following `docs/deploy/azure.md`. CI deploys are
    deferred with the rest of CI (no Actions minutes until December 2026).
 8. **No code change.** `Ghostman.Server` runs as it is; nothing Azure-specific enters `src/`.
+   Amended by #233: the server trusts `X-Forwarded-For` / `X-Forwarded-Proto` from any sender only when
+   `ForwardedHeaders__TrustAllProxies` is true, which it is by default when App Service's own `WEBSITE_SITE_NAME`
+   is set. Only the App Service front end can reach the app, and with `ForwardLimit` 1 the server reads only the
+   right-most `X-Forwarded-For` entry, the one the front end appended, so a client cannot spoof its address.
+
+## Amendment (2026-12-09, #233): rate limits, `/health`, forwarded headers, HTTPS
+- The limiter runs after authentication (which only reads the token) and before authorization, so refused and
+  anonymous requests are throttled per IP; every request also counts against a per-IP global limit
+  (`RateLimit__IpPermitLimit`, default 600 per `RateLimit__WindowSeconds`).
+- `/health` reuses its answer for 5 seconds: a flood never opens a database connection per request.
+- Forwarded headers: loopback only by default. Self-hosters behind a proxy name it with
+  `ForwardedHeaders__KnownProxies` or `ForwardedHeaders__KnownNetworks` (comma separated); on App Service nothing
+  needs setting (see point 8). Without a trusted proxy a client's `X-Forwarded-*` headers are ignored.
+- HTTPS stays off in the app on App Service (the platform redirects). A self-hosted server without a TLS front end
+  sets `Https__Enforce=true` (HSTS and a redirect to `https_port`) so bearer tokens never travel in clear text.
 
 ## Options considered
 - **Azure Container Apps.** Scales to zero, cheaper when idle, but needs a Dockerfile and a registry, and scale

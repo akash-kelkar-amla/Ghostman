@@ -226,26 +226,27 @@ environments and variables, settings, cookies and code dialog, sharing and accou
 packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured); 5.6 retire WPF (done: `Ghostman.App` and `tests/Ghostman.Tests` removed).
 
 **Open from earlier phases:**
-- **Phase 4 rollout:** personal sync is gated **server-side per account** (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`, off by default, ADR 0068). QA pass `RQ-4.6` is done (2026-12-04); two weeks of team dogfood (`RQ-4.5`) and opt-in beta remain open.
+- **Phase 4 rollout:** personal sync is gated **server-side per account** (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`, off by default, ADR 0068). QA pass `RQ-4.6` is done (2026-12-04). **Dogfood started 2026-12-09:** `main` (`5966dab`, PR #238) deployed to `ghostman-api` and `Sync__PersonalSyncUsers=akash.kelkar@amla.io` set in the App Service (it replaced the placeholder `alice@example.com,bob@example.com`). Still open: a real sign-in that shows `enabled: true` on `/v1/workspace/personal`, the rest of two weeks of dogfood (`RQ-4.5`), and the opt-in beta. **Do not widen the allow-list (or set `*`) until #228 is fixed** (personal sync uploads request auth credentials and saved responses in plaintext) and the server issues #230–#233 are triaged. Rollback: empty the setting, or `Sync__KillSwitch=true`.
+- **Deploying the server:** `docs/deploy/azure.md` §5 from a clean `main` worktree. `dotnet publish` copies `data/shared.json` (committed user data, #232) into the output; delete `publish/server/data` before zipping until #232 is fixed. The Linux App Service is `ghostman-api` in `rg-ghostman`; `az login` needs `--tenant 36ada831-cfb0-4e5f-96e3-5d961dc524c2` (the tenant requires MFA).
 - **2.3 (c) "Sign out everywhere":** deferred post-launch (2026-12-05); needs the broker's management credentials on the server.
 - **2.4 built-in service address:** **done** (`3cf6f7d`, `SharingConfig.Hosted` points to `https://ghostman-api.azurewebsites.net` and Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com`, ADR 0070); `sharing.json` stays as an override for self-hosting.
 - **2.1 loopback-port check:** **done** against the Auth0 tenant (`dd0950d`, 2026-11-26).
 - **Launch gates (RQ-L1–L5):** **done** (security review 2026-12-04, region `indiasouthcentral` in `docs/legal/privacy.md`, issuer host confirmed 2026-12-05, PITR restore drill and kill switch verified 2026-12-01, `/legal/terms` and `/legal/privacy` served by `Ghostman.Server` and linked from sign-in).
 - **Cross-platform QA & retiring WPF (`RQ-5.6`, `RQ-5.7`, `RQ-5.8`):** **done** (Windows charter & accessibility pass on `179c91e`, `QA-056` / #204 fixed; WPF retired in PR #206; `.github/workflows/cross-platform-qa.yml` run `47630025063` on `552e9f6` passed `Desktop.Tests`, `verify-real-window.ps1`, and unsigned packaging on `ubuntu-latest`, `macos-latest`, and `windows-latest`).
 - **Earlier QA issues (2026-11-25):** all defects listed from earlier QA runs (#36, #45, #46, #47, #48, #52–#59, #68, #118–#122, #142) are fixed or confirmed fixed in `dev` (see `docs/plans/remaining-requirements.md` §8).
-- **Desktop differences from WPF the QA run recorded but did not file** (cosmetic): no title-bar icon, Settings has
-  no Close button, "No response yet" not drawn before the first send, code-fold markers bright in Dark, no
-  collapse-sidebar button. The look itself now follows WPF (`Themes/Styles.axaml`: tonal buttons, palette accent,
+- **Desktop differences from WPF** (cosmetic): title-bar icon, Settings Close button, "No response yet", Dark fold
+  markers and the collapse-sidebar button are **done** (PRs #222–#226). The look itself now follows WPF (`Themes/Styles.axaml`: tonal buttons, palette accent,
   underline tabs, ruled tables; outline icons are `Views/Icon.cs` geometries, since macOS / Linux have no Segoe icon
   font). The theme is picked in Settings only, as in WPF. Fluent reads the system accent statically, so the accent
   of each control is set by a style there, not by a `SystemAccentColor` resource.
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
-Product gaps vs Postman (#60), each with a proposed ADR: response HTML Preview (0075), proxy / client certificates /
-custom CA (0076; timeout already exists, ADR 0023), persistent cookies (0077), SSE (0078), WebSocket (0079), gRPC
-(0080, adds packages to Core), local mock server (0081). Suggested order: 0075, 0076, 0077, 0078, then 0079, 0081, 0080.
-(Binary bodies, the collection runner and `gm.sendRequest` have shipped.)
+Product gaps vs Postman: #60 is closed and split into issues #240–#252 (proxy #240 / PR #239, per-request settings
+#241, dynamic variables #242, initial vs current values #243, persistent cookies #244, visualizer #245, `require` #246,
+SSE #247, WebSocket #248, gRPC #249, mock server #250, collection-level auth sync #251, Markdown descriptions #252);
+ADRs 0076–0081 cover the bigger ones. Shipped: HTML Preview (#237, ADR 0075), binary bodies, the collection runner and
+`gm.sendRequest`. Open security findings from 2026-12-09: #228–#236.
 
 ## 10. Where to look for…
 
