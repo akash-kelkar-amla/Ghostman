@@ -11,11 +11,13 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
 {
     const int BackupsKept = 5;
     const int SecretsEncryptedFrom = 4; // from this data version on, a non-empty secret value in the file is always cipher text (ADR 0031)
+    const int HeadersEncryptedFrom = 20; // from this data version on, so is a credential header's value (ADR 0083)
 
     string? lastSaved;   // the data last written, before its secrets were encrypted, so an unchanged autosave does no I/O
     /// <summary>The file must not be overwritten: unreadable and not set aside, newer than this build, or not backed up. <see cref="Warning"/> says which.</summary>
     public bool ReadOnly { get; private set; }
     bool pruneBackups;   // a backup was made by this load: thin out old ones once the changed data is safely saved
+    bool backupsScrubbed; // older backups were checked for plain-text secrets after the first save (ADR 0083)
 
     /// <summary>Where the app keeps its data: %APPDATA%\Ghostman\data.json, or the file named by the GHOSTMAN_DATA environment variable (lets a test run use a throw-away file).</summary>
     public static string DefaultPath =>
@@ -48,7 +50,8 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
         {
             // JsonObject refuses a repeated property name with ArgumentException; that file is as unreadable as any other bad JSON.
             JsonNode? node;
-            try { node = JsonNode.Parse(File.ReadAllText(path)); }
+            var text = File.ReadAllText(path);
+            try { node = JsonNode.Parse(text); }
             catch (ArgumentException e) { throw new JsonException(e.Message, e); }
             if (node is null) return new();
             if (node is not JsonObject root) throw new JsonException("The file does not hold a JSON object.");
@@ -79,7 +82,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
                     var plain = Cipher()?.Unprotect(stored);
                     if (plain == null) unreadable++;
                     return plain ?? "";
-                });
+                }, headers: version >= HeadersEncryptedFrom); // an older file's credential headers are plain text and load as they are
 
             // The next save replaces the file with something an older build, or a returning key, could no longer use: keep the original.
             if (upgrade || unreadable > 0)
@@ -87,7 +90,10 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
                 var backup = $"{path}.v{version}.{(now ?? (() => DateTime.Now))():yyyyMMdd-HHmmss}.bak";
                 try
                 {
-                    File.Copy(path, backup, overwrite: true);
+                    // A backup never holds a secret in plain text (ADR 0083): those are left out, cipher text is kept.
+                    var copy = JsonNode.Parse(text)!.AsObject();
+                    if (version < HeadersEncryptedFrom && ScrubPlainSecrets(copy, version)) WriteJson(backup, copy);
+                    else File.Copy(path, backup, overwrite: true);
                     pruneBackups = true;
                     if (unreadable > 0)
                         Warn($"{unreadable} secret value(s) in {path} could not be read on this device and show as empty; enter them again. " +
@@ -95,8 +101,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
                              $"The file as it was is kept as\n{backup}");
                     else if (plainSecrets > 0 && Cipher() != null && version < SecretsEncryptedFrom)
                         Notice = "Passwords, tokens, API keys and secret variables are now saved encrypted. " +
-                                 $"The backup made before this upgrade still holds them in plain text:\n{backup}\n" +
-                                 "Delete it once you no longer need to go back to an older Ghostman.";
+                                 $"The backup made before this upgrade leaves them out, so an older Ghostman opened on it asks for them again:\n{backup}";
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
@@ -147,25 +152,54 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
         var tmp = path + ".tmp";
         try
         {
-            using (var file = new FileStream(tmp, FileMode.Create, FileAccess.Write))
-            {
-                using (var writer = new Utf8JsonWriter(file, new JsonWriterOptions { Indented = true }))
-                {
-                    root.WriteTo(writer);
-                    writer.Flush();
-                }
-                file.Flush(flushToDisk: true);
-            }
+            WriteJson(tmp, root);
             SafeMove.Over(tmp, path);
         }
         catch (UnauthorizedAccessException e) { throw new UnauthorizedAccessException($"Access to {path} is denied (is the file read-only?).", e); }
         finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
         lastSaved = plain;
 
+        if (!backupsScrubbed)
+        {
+            // Backups written by builds before ADR 0083 may hold plain-text secrets: once the data is safely saved, blank them.
+            backupsScrubbed = true;
+            foreach (var old in Backups())
+                try
+                {
+                    if (!int.TryParse(Path.GetFileName(old).Split('.')[^3].TrimStart('v'), out var version) || version >= HeadersEncryptedFrom) continue;
+                    if (JsonNode.Parse(File.ReadAllText(old)) is JsonObject backup && ScrubPlainSecrets(backup, version)) WriteJson(old, backup);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { } // left as it is
+        }
+
         if (!pruneBackups) return;
         pruneBackups = false;
         foreach (var old in Backups().SkipLast(BackupsKept))
             try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // an extra backup is harmless
+    }
+
+    /// <summary>Blanks every secret of a file of <paramref name="version"/> that is not cipher text. True when there was one.</summary>
+    static bool ScrubPlainSecrets(JsonObject root, int version)
+    {
+        var plain = 0;
+        Secrets.Transform(root, value =>
+        {
+            if (version >= SecretsEncryptedFrom && value.StartsWith("v1:", StringComparison.Ordinal)) return value;
+            plain++;
+            return "";
+        });
+        return plain > 0;
+    }
+
+    static void WriteJson(string file, JsonObject root)
+    {
+        using var stream = new FileStream(file, FileMode.Create, FileAccess.Write);
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        {
+            root.WriteTo(writer);
+            writer.Flush();
+        }
+        stream.Flush(flushToDisk: true);
     }
 
     /// <summary>Creates an on-demand backup of the data file before sync or migration operations (ADR 0056).</summary>
