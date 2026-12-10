@@ -136,7 +136,7 @@ public partial class ResponseViewModel : ObservableObject
     [ObservableProperty]
     bool loadExternalResources;
 
-    /// <summary>Set by the app: opens the HTML in the system browser, where its scripts run.</summary>
+    /// <summary>Set by the app: opens the HTML in the system browser, with its scripts blocked (ADR 0075).</summary>
     public Action<string>? OpenInBrowser { get; set; }
 
     public RelayCommand OpenInBrowserCommand { get; }
