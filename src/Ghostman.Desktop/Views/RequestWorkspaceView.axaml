@@ -406,7 +406,7 @@
                                               AutomationProperties.Name="Load external resources"/>
                                     <Button Name="OpenInBrowserButton" Classes="quiet" Content="Open in browser"
                                             Command="{Binding Response.OpenInBrowserCommand}"
-                                            ToolTip.Tip="Open the page in your browser. Its scripts run there."
+                                            ToolTip.Tip="Open the page in your browser. Its scripts are blocked there too."
                                             AutomationProperties.Name="Open in browser"/>
                                 </StackPanel>
 

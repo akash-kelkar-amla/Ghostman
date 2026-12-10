@@ -217,4 +217,33 @@ public class TokenScannerTests
         Assert.Single(matches);
         Assert.Equal("Slack bot token", matches[0].Description);
     }
+
+    // ---- Redact (ADR 0083) ----
+
+    [Theory]
+    [InlineData("https://api.example.com/me?access_token=opaque-query-token&page=2", "opaque-query-token")]
+    [InlineData("{\"access_token\": \"opaque-body-token\", \"expires_in\": 3600}", "opaque-body-token")]
+    [InlineData("{\"refresh_token\":\"opaque-refresh\\\"quoted\"}", "opaque-refresh")]
+    [InlineData("username=bob&password=hunter2-secret", "hunter2-secret")]
+    [InlineData("Set-Cookie: sid=session-cookie-value; Path=/", "session-cookie-value")]
+    [InlineData("Authorization: Bearer opaque-bearer-value", "opaque-bearer-value")]
+    [InlineData("token is eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl here", "eyJhbGciOiJIUzI1NiJ9")]
+    [InlineData("key sk_live_1234567890abcdef in text", "sk_live_1234567890abcdef")]
+    [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----", "MIIEpAIBAAKCAQEA")]
+    public void Redact_TextWithACredential_RemovesIt(string text, string secret)
+    {
+        var redacted = TokenScanner.Redact(text);
+
+        Assert.DoesNotContain(secret, redacted);
+        Assert.Contains("[redacted]", redacted);
+    }
+
+    [Theory]
+    [InlineData("https://api.example.com/users?page=2&monkey=banana")]
+    [InlineData("{\"name\": \"Ada\", \"status\": \"active\"}")]
+    [InlineData("Content-Type: application/json")]
+    public void Redact_TextWithoutACredential_IsUnchanged(string text)
+    {
+        Assert.Equal(text, TokenScanner.Redact(text));
+    }
 }

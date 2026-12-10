@@ -1,6 +1,6 @@
 # ADR 0076: Proxy, client certificates and custom CA
 
-Status: proposed (2026-12-09; product gaps #60; extends ADR 0023)
+Status: accepted (2026-12-09; product gaps #60; extends ADR 0023)
 
 ## Context
 ADR 0023 gave Ghostman one global `RequestSettings` with `TimeoutSeconds`, `FollowRedirects` and `VerifyTls`, and an
@@ -28,7 +28,7 @@ compared with Postman:
   - `ProxySettings { Mode: System | None | Manual, Url, Bypass (list of host patterns), User, Password }` in
     `RequestSettings.Proxy`. `Password` is a secret, encrypted at rest with `Secrets.Transform` (ADR 0031) like
     `GeminiApiKey`. Default `System`, so existing users see no change.
-  - `ClientCertificate { Host (pattern, optional port), PfxPath | CrtPath + KeyPath, Passphrase }` list in
+  - `ClientCertificate { Host (exact name or `*.domain`), PfxPath | CrtPath + KeyPath, Passphrase }` list in
     `RequestSettings.ClientCertificates`. The files stay where the user keeps them; Ghostman stores paths, and
     `Passphrase` is a secret. `CaCertificatePaths` (PEM files) in `RequestSettings`.
   - New properties are null / empty when unused, so older `data.json` files load with today's behaviour.
@@ -51,6 +51,11 @@ compared with Postman:
   the existing delegate pattern. The sharing client and `GeminiClient` keep their own clients and are not affected.
 - **Code generation:** cURL output adds `--proxy`, `--cert` / `--key`, `--cacert` when the matching setting applies;
   other targets get a comment.
+
+- **As built:** the host pattern has no port, because the TLS selection callback is given only the host name. A
+  request whose bot check cannot be retried because it must go directly gets the usual bot-check notice, which now
+  says so. cURL gets `--noproxy '*'` for None, `--cert-type P12` for a PFX, and only the first CA file (curl takes
+  one `--cacert`). The saved shape is schema version 19 (ADR 0028).
 
 ## Invariants
 1. Defaults behave exactly as today (system proxy, no client certificate, system roots).

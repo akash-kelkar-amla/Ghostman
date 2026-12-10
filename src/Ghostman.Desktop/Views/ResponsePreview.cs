@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Avalonia;
@@ -8,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Ghostman.Core.Security;
 using Microsoft.Web.WebView2.Core;
 
 namespace Ghostman.Desktop.Views;
@@ -28,7 +28,7 @@ public sealed class ResponsePreview : Decorator
 
     /// <summary>Shown where the page cannot be rendered in the app.</summary>
     public const string FallbackNotice = "The in-app preview needs Windows and the Microsoft Edge WebView2 Runtime. "
-        + "Use Open in browser to see the page; its scripts run there.";
+        + "Use Open in browser to see the page; scripts stay off there too.";
 
     /// <summary>The engine's own profile folder, never the bot-check engine's (set by the app; tests leave the default).</summary>
     public static string EngineFolder { get; set; } = Path.Combine(Path.GetTempPath(), "Ghostman", "PreviewEngine");
@@ -90,12 +90,14 @@ public sealed class ResponsePreview : Decorator
     internal static bool IsPageItself(string uri) =>
         uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Sub-requests (images, styles, fonts, frames) load only inline or when the user turned external resources on.</summary>
-    internal static bool AllowsResource(string uri, bool loadExternal) => IsPageItself(uri) || loadExternal;
+    /// <summary>
+    /// Sub-requests (images, styles, fonts, frames) load only inline, or over http / https when the user turned external
+    /// resources on; file:, UNC and other schemes never load (a file:// image would send Windows credentials, #235).
+    /// </summary>
+    internal static bool AllowsResource(string uri, bool loadExternal) => IsPageItself(uri) || loadExternal && WebLinks.Web(uri) != null;
 
     /// <summary>A link the user may open in the system browser: http or https only.</summary>
-    internal static Uri? LinkTarget(string uri) =>
-        Uri.TryCreate(uri, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) ? u : null;
+    internal static Uri? LinkTarget(string uri) => WebLinks.Web(uri);
 
     /// <summary>NavigateToString takes at most 2 MB; a larger page is offered in the browser instead.</summary>
     internal const int MaxInAppChars = 1_500_000;
@@ -160,7 +162,7 @@ public sealed class ResponsePreview : Decorator
             }
             catch (Exception e) when (e is WebView2RuntimeNotFoundException or COMException or InvalidOperationException or UnauthorizedAccessException)
             {
-                owner.FallBack($"The in-app preview could not start ({e.Message}). Use Open in browser to see the page; its scripts run there.");
+                owner.FallBack($"The in-app preview could not start ({e.Message}). Use Open in browser to see the page; scripts stay off there too.");
             }
         }
 
@@ -204,7 +206,7 @@ public sealed class ResponsePreview : Decorator
             {
                 controller?.Close();
                 (controller, web) = (null, null);
-                owner.FallBack("The in-app preview stopped. Use Open in browser to see the page; its scripts run there.");
+                owner.FallBack("The in-app preview stopped. Use Open in browser to see the page; scripts stay off there too.");
             };
         }
 
@@ -223,7 +225,7 @@ public sealed class ResponsePreview : Decorator
             Dispatcher.UIThread.Post(async () =>
             {
                 if (await MessageDialog.Show(top, $"Open this link in your browser?\n\n{target.AbsoluteUri}", yesNo: true))
-                    Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
+                    Shell.OpenWithShell(target.AbsoluteUri);
             });
         }
 

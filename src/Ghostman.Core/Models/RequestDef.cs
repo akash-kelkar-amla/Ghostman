@@ -233,10 +233,11 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this, HashedShape)));
 
     /// <summary>
-    /// What <see cref="ContentHash"/> covers: everything but the id of a saved response. Counting that id would make
-    /// every shared request with a saved response look edited after the upgrade that added it; it joins the hash when
-    /// the wire format is versioned (ADR 0029 point 6, plan step 3.2).
+    /// What <see cref="ContentHash"/> covers: what sync sends (ADR 0082), so the auth without its secrets and no saved
+    /// responses (an empty list, so a request without any hashes as before).
     /// </summary>
+    static readonly ObservableCollection<SavedResponse> NoResponses = new();
+
     static readonly JsonSerializerOptions HashedShape = new()
     {
         TypeInfoResolver = new DefaultJsonTypeInfoResolver
@@ -245,17 +246,14 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             {
                 type =>
                 {
-                    if (type.Type == typeof(SavedResponse))
-                    {
-                        for (var i = type.Properties.Count - 1; i >= 0; i--)
-                            if (type.Properties[i].Name == nameof(SavedResponse.Id)) type.Properties.RemoveAt(i);
-                    }
-                    else if (type.Type == typeof(RequestDef))
+                    if (type.Type == typeof(RequestDef))
                     {
                         foreach (var prop in type.Properties)
                         {
                             if (prop.Name == nameof(Revision)) prop.Get = _ => 0L;
                             else if (prop.Name == nameof(SyncedHash)) prop.Get = _ => string.Empty;
+                            else if (prop.Name == nameof(Auth)) prop.Get = o => SyncSecrets.Blank(((RequestDef)o).Auth);
+                            else if (prop.Name == nameof(SavedResponses)) prop.Get = _ => NoResponses;
                         }
                         for (var i = type.Properties.Count - 1; i >= 0; i--)
                             if (type.Properties[i].Name == nameof(ChangedBy)) type.Properties.RemoveAt(i); // local marker, not content

@@ -27,9 +27,21 @@ public class ResponsePreviewTests
     [InlineData("https://cdn.example.com/site.css", false, false)]
     [InlineData("https://cdn.example.com/site.css", true, true)]
     [InlineData("file:///C:/secret.txt", false, false)]
+    [InlineData("http://cdn.example.com/a.png", true, true)]
     [InlineData("data:image/png;base64,iVBOR", false, true)]
     public void Sub_requests_are_blocked_until_external_resources_are_on(string uri, bool external, bool allowed) =>
         Assert.Equal(allowed, ResponsePreview.AllowsResource(uri, external));
+
+    [Theory]
+    [InlineData("file:///C:/secret.txt")]
+    [InlineData("file://attacker/share/a.png")]
+    [InlineData(@"\\attacker\share\a.png")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("ms-settings:privacy")]
+    [InlineData("ftp://example.com/a.png")]
+    [InlineData("blob:https://example.com/1")]
+    public void With_external_resources_on_only_http_and_https_load(string uri) =>
+        Assert.False(ResponsePreview.AllowsResource(uri, loadExternal: true));
 
     [Theory]
     [InlineData("https://example.com/docs", "https://example.com/docs")]
@@ -37,6 +49,7 @@ public class ResponsePreviewTests
     [InlineData("file:///C:/Windows/win.ini", null)]
     [InlineData("javascript:alert(1)", null)]
     [InlineData("ms-settings:privacy", null)]
+    [InlineData(@"\\attacker\share\a.exe", null)]
     [InlineData("not a url", null)]
     public void Only_web_links_are_offered_to_the_system_browser(string uri, string? offered) =>
         Assert.Equal(offered, ResponsePreview.LinkTarget(uri)?.AbsoluteUri);
@@ -90,6 +103,18 @@ public class ResponsePreviewTests
         finally { ResponsePreview.Supported = supported; }
     }
 
+    [Theory]
+    [InlineData("<html><script>fetch('http://localhost:1')</script></html>", "{0}<html><script>fetch('http://localhost:1')</script></html>")]
+    [InlineData("<!DOCTYPE html><html><body>x</body></html>", "<!DOCTYPE html>{0}<html><body>x</body></html>")]
+    [InlineData("\n  <!doctype HTML>\n<p>x", "\n  <!doctype HTML>{0}\n<p>x")]
+    [InlineData("", "{0}")]
+    public void Browser_files_start_with_a_policy_that_blocks_scripts(string page, string expected)
+    {
+        Assert.Equal(string.Format(expected, PreviewFiles.Policy), PreviewFiles.WithPolicy(page));
+        Assert.Contains("default-src 'none'", PreviewFiles.Policy);
+        Assert.DoesNotContain("script", PreviewFiles.Policy);
+    }
+
     [Fact]
     public void Browser_files_go_in_a_folder_of_their_own_and_are_deleted_on_exit()
     {
@@ -108,7 +133,7 @@ public class ResponsePreviewTests
                 second = files.Write("<html>2</html>");
 
                 Assert.NotEqual(first, second);
-                Assert.Equal(Page, File.ReadAllText(first));
+                Assert.Equal(PreviewFiles.Policy + Page, File.ReadAllText(first));
                 Assert.Matches(@"^preview-[0-9a-f]{32}\.html$", Path.GetFileName(first));
                 Assert.Equal(Path.GetDirectoryName(first), Path.GetDirectoryName(second));
                 Assert.Equal(temp, Path.GetDirectoryName(Path.GetDirectoryName(first)));

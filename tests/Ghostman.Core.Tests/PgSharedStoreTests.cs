@@ -97,6 +97,19 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     [Fact]
+    public async Task PruneAudit_deletes_only_rows_older_than_the_retention()
+    {
+        var store = (PgSharedStore)Open();
+        await store.Create(Alice, "Recent");
+        PgTestDb.Exec(connection, "insert into audit (action, at) values ('old', now() - interval '400 days')");
+
+        var pruned = await store.PruneAudit(TimeSpan.FromDays(365));
+
+        Assert.Equal(1, pruned);
+        Assert.Equal(["create"], AuditActions());
+    }
+
+    [Fact]
     public async Task Audit_trail_records_lifecycle_actions()
     {
         var store = Open();

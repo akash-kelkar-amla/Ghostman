@@ -487,3 +487,6 @@ qa/reports/
 
 # graphify code graph
 graphify-out/
+
+# Server JSON store and backups: real user data, never committed (issue #232)
+src/Ghostman.Server/data/

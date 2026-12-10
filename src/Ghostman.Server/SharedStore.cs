@@ -63,6 +63,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         StoreRules.CheckName(name);
         lock (gate)
         {
+            StoreRules.CheckOwnedCount(all.Values.Count(x => x.Kind == "shared" && Find(x, user)?.Role == "owner"), caps);
             var s = new Shared { Id = Guid.NewGuid().ToString("N"), Name = name.Trim() };
             s.People.Add(new() { Email = StoreRules.Norm(user.Email), Role = "owner", Issuer = user.Issuer, Subject = user.Subject });
             Commit(next => next[s.Id] = s);
@@ -111,6 +112,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         {
             var s = Get(user, id, owner: true);
             if (s.People.Any(p => p.Email == email)) return Task.CompletedTask; // already invited or a member
+            StoreRules.CheckInviteCaps(s.People.Count, all.Values.Count(x => x.People.Any(p => p.Subject == null && p.Email == email)), caps);
             var by = Find(s, user)!.Email;
             Edit(id, e => { e.People.Add(new() { Email = email, InvitedBy = by }); return true; });
         }
@@ -199,12 +201,14 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     public Task<PushResult?> Receipt(User user, string id, string key, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        StoreRules.CheckKey(key);
         lock (gate) return Task.FromResult(Get(user, id).Receipts.FirstOrDefault(r => r.Key == key)?.Result);
     }
 
     public Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        StoreRules.CheckKey(key);
         lock (gate)
         {
             var shared = Get(user, id);
@@ -228,7 +232,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 });
                 s.Revision = rev;
                 // Thrown on the copy, so nothing is applied or written.
-                StoreRules.CheckCollectionCap(s.Name, before, Size(s), caps);
+                var after = Size(s);
+                StoreRules.CheckCollectionCap(s.Name, before, after, caps);
+                if (after > before) StoreRules.CheckOwnerCap(OwnedBytesBesides(s) + after, before, after, caps);
                 if (ok.Count == 0) return false; // all-conflict pushes change nothing and write nothing
                 if (StoreRules.CreateReceipt(s.Revision, ok, key) is { } receipt)
                 {
@@ -278,6 +284,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         storeBytes = json.Length;
     }
 
+    // Bytes of the other collections the owner of s owns. Caller holds the lock.
+    long OwnedBytesBesides(Shared s)
+    {
+        if (s.People.FirstOrDefault(p => p.Role == "owner") is not { Subject: not null } owner) return 0;
+        return all.Values.Where(x => x.Id != s.Id && x.People.Any(p => p.Role == "owner" && p.Issuer == owner.Issuer && p.Subject == owner.Subject)).Sum(Size);
+    }
+
     // ponytail: re-serialises the collection on every push (the store is rewritten whole anyway); cache item sizes if pushes get slow.
     static long Size(Shared s) => s.Items.Values.Sum(StoreRules.Size);
 
@@ -309,10 +322,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     public async Task Backup(string filePath, CancellationToken ct = default)
     {
         var backup = Snapshot();
-        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(filePath, json, ct);
+        await backup.WriteTo(filePath, ct);
     }
 
     /// <summary>The whole store in the backup format both stores share; what <c>import</c> copies into PostgreSQL (ADR 0046, point 9).</summary>

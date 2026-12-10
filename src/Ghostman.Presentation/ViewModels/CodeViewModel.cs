@@ -13,12 +13,14 @@ public partial class CodeViewModel : ObservableObject
 
     readonly RequestDef request;
     readonly EnvironmentSet? env;
+    readonly RequestSettings? settings;
 
     [ObservableProperty]
     string notice = "";
 
-    public CodeViewModel(RequestDef request, EnvironmentSet? env)
+    public CodeViewModel(RequestDef request, EnvironmentSet? env, RequestSettings? settings = null)
     {
+        this.settings = settings;
         this.request = request.Clone();   // a snapshot: editing the tab meanwhile does not change the code shown
         this.env = env;
     }
@@ -42,7 +44,7 @@ public partial class CodeViewModel : ObservableObject
     {
         get
         {
-            try { return CodeGenerator.Generate(Language, request, env); }
+            try { return CodeGenerator.Generate(Language, request, env, settings); }
             catch (Exception e) when (e is FormatException or UriFormatException or InvalidOperationException or ArgumentException)
             {
                 return "This request cannot be sent yet: " + e.Message;

@@ -48,7 +48,7 @@ public class SettingsTests
         var (window, vm, view) = Opened();
         Assert.True(view.IsVisible);
         Assert.True(vm.Tabs.Selected.IsSettings);
-        Assert.Equal(["General", "Appearance", "GeminiCategory"], Named<TabControl>(view, "Categories").Items.Cast<TabItem>().Select(t => t.Header as string ?? t.Name));   // Gemini has an icon header (ADR 0069)
+        Assert.Equal(["General", "Proxy", "Certificates", "Appearance", "GeminiCategory"], Named<TabControl>(view, "Categories").Items.Cast<TabItem>().Select(t => t.Header as string ?? t.Name));   // Gemini has an icon header (ADR 0069)
 
         Named<TextBox>(view, "TimeoutBox").Text = "5";
         Named<ToggleSwitch>(view, "FollowRedirectsCheck").IsChecked = false;
@@ -163,5 +163,37 @@ public class SettingsTests
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]   // ADR 0076
+    public void Proxy_and_certificates_edit_the_live_request_settings()
+    {
+        var (window, vm, view) = Opened();
+        var categories = Named<TabControl>(view, "Categories");
+
+        categories.SelectedItem = Named<TabItem>(view, "ProxyCategory");
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(Named<TextBox>(view, "ProxyUrlBox").IsEffectivelyEnabled);   // System by default
+        Named<ComboBox>(view, "ProxyModePicker").SelectedItem = ProxyMode.Manual;
+        Named<TextBox>(view, "ProxyUrlBox").Text = "http://127.0.0.1:8888";
+        Named<TextBox>(view, "ProxyBypassBox").Text = "localhost";
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(Named<TextBox>(view, "ProxyUrlBox").IsEffectivelyEnabled);
+        Assert.Equal(ProxyMode.Manual, vm.Settings.Proxy.Mode);
+        Assert.Equal("http://127.0.0.1:8888", vm.Settings.Proxy.Url);
+        Assert.Equal(["localhost"], vm.Settings.Proxy.Bypass);
+
+        categories.SelectedItem = Named<TabItem>(view, "CertificatesCategory");
+        Dispatcher.UIThread.RunJobs();
+        Named<Button>(view, "AddCertificateButton").Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var host = Named<ItemsControl>(view, "ClientCertificatesList").GetVisualDescendants().OfType<TextBox>().First();
+        host.Text = "api.test";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("api.test", Assert.Single(vm.Settings.ClientCertificates).Host);
+        Named<ItemsControl>(view, "ClientCertificatesList").GetVisualDescendants().OfType<Button>().First(b => b.Content as string == "Remove").Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(vm.Settings.ClientCertificates);
+        window.Close();
     }
 }

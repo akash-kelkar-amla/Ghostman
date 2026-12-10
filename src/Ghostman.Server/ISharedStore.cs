@@ -106,8 +106,18 @@ public class InvalidInputException(string message) : Exception(message);
 /// <summary>A push would go over one of the <see cref="StoreLimits"/>. Mapped to 413.</summary>
 public class TooLargeException(string message) : Exception(message);
 
-/// <summary>Size caps in bytes of stored JSON: one request (saved responses included), one collection, the whole store (#68).</summary>
-public record StoreLimits(long MaxRequestBytes, long MaxCollectionBytes, long MaxStoreBytes)
+/// <summary>
+/// Size caps in bytes of stored JSON: one request (saved responses included), one collection, the whole store (#68), and
+/// everything one owner owns; and count caps per user so one account cannot fill the server for everyone (#230, ADR 0050).
+/// </summary>
+public record StoreLimits(
+    long MaxRequestBytes,
+    long MaxCollectionBytes,
+    long MaxStoreBytes,
+    long MaxOwnerBytes = 200_000_000,
+    int MaxOwnedCollections = 50,
+    int MaxSeatsPerCollection = 50,
+    int MaxOpenInvitesPerAddress = 20)
 {
     public static readonly StoreLimits Default = new(5_000_000, 50_000_000, 1_000_000_000);
 }

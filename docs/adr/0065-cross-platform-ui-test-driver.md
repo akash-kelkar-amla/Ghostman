@@ -14,8 +14,8 @@ OS-native accessibility bridges (macOS `NSAccessibility`, Linux `AT-SPI2`, Windo
 
 ### 1. Opt-in in-process UI driver in `Ghostman.Desktop`
 Add `Ghostman.Desktop.Automation.UiDriverServer` inside `src/Ghostman.Desktop`:
-- **Opt-in only**: started in `App.OnFrameworkInitializationCompleted` **only** when `GHOSTMAN_UI_PORT` is set to a valid port (`1..65535`, or `0` to bind an ephemeral port and write it to `GHOSTMAN_UI_PORT_FILE` if set). When `GHOSTMAN_UI_PORT` is unset, no socket is opened and no driver code runs.
-- **Loopback-only HTTP/JSON**: uses .NET's built-in `TcpListener` bound strictly to `IPAddress.Loopback` (`127.0.0.1`) with `System.Text.Json`. No new NuGet packages are added. If `GHOSTMAN_UI_TOKEN` is set, every request must include `X-Ghostman-Ui-Token: <token>`.
+- **Opt-in only**: started in `App.OnFrameworkInitializationCompleted` **only** when `GHOSTMAN_UI_PORT` is set to a valid port **and** `GHOSTMAN_UI_TOKEN` is set (`1..65535`, or `0` to bind an ephemeral port and write it to `GHOSTMAN_UI_PORT_FILE` if set). When `GHOSTMAN_UI_PORT` is unset, no socket is opened and no driver code runs.
+- **Loopback-only HTTP/JSON**: uses .NET's built-in `TcpListener` bound strictly to `IPAddress.Loopback` (`127.0.0.1`) with `System.Text.Json`. No new NuGet packages are added. Every request must include `X-Ghostman-Ui-Token: <token>` (see the amendment below).
 - **UI-thread dispatch**: inspects and drives `IClassicDesktopStyleApplicationLifetime.Windows` (main window and any owned dialogs) and open `Popup` roots on `Dispatcher.UIThread`.
 
 ### 2. Driver endpoints
@@ -45,3 +45,10 @@ Update `qa/tools/verify-real-window.ps1`, `qa/CHARTER.md`, and `.claude/agents/q
 2. **Secret protection**: `PasswordTextBox` never exposes its text via `GET /text` or `GET /tree` (returns `""`, matching `PasswordTextBox.Peer`).
 3. **Window-only screenshots**: `GET /screenshot` renders only the Avalonia `Window` visual via `RenderTargetBitmap`, never capturing the user's desktop.
 4. **No new packages**: `Ghostman.Core`, `Ghostman.Presentation`, and `Ghostman.Desktop` add no NuGet dependencies.
+5. **Token always required**: the driver never serves a request without the token (see the amendment).
+
+## Amendment (2026-12-09, issue #234: CSRF and DNS rebinding)
+Bound to loopback is not enough: any web page the user visits can POST `text/plain` JSON to `127.0.0.1` without a preflight (CSRF), and DNS rebinding lets a page read `/text`, `/tree` and `/screenshot`. So:
+- **Token required.** `GHOSTMAN_UI_PORT` without `GHOSTMAN_UI_TOKEN` starts no driver (a line on stderr says why); `UiDriverServer` refuses an empty token. A wrong or missing `X-Ghostman-Ui-Token` gets **401**; tokens are compared with `CryptographicOperations.FixedTimeEquals`. `qa/tools/ui.ps1` (`Start-Ghostman`) already generates a fresh token per launch and sends it.
+- **Host and Origin.** A request whose `Host` is not exactly `127.0.0.1:<port>`, or that carries any `Origin` header, gets **403** before the token is checked. Browsers always send `Origin` on cross-origin POSTs and send the attacker's host name after rebinding; `Invoke-RestMethod` and `HttpClient` send neither. Clients must therefore use `http://127.0.0.1:<port>`, not `localhost`.
+- **Limits.** A `Content-Length` over 1 MB gets **413** without reading the body; a client that has not sent a whole request within 10 seconds is disconnected.

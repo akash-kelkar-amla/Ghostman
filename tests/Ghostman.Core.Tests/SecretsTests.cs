@@ -214,10 +214,13 @@ public class SecretsTests : IDisposable
         Assert.Equal("old-plain-global", data.Globals[0].Value);
         Assert.Null(store.Warning);
         Assert.Contains("data.json.v3.20261111-090000.bak", store.Notice);
-        Assert.Contains("plain text", store.Notice);
+        Assert.Contains("leaves them out", store.Notice);
         Assert.DoesNotContain("old-plain", File.ReadAllText(path));
         Assert.Contains("not secret", File.ReadAllText(path));
-        Assert.Equal(Version3, File.ReadAllText(Path.Combine(dir, Backups().Single())));
+        var backup = File.ReadAllText(Path.Combine(dir, Backups().Single()));
+        Assert.DoesNotContain("old-plain", backup); // ADR 0083: a backup never holds a secret in plain text
+        Assert.Contains("not secret", backup);
+        Assert.Equal(3, JsonNode.Parse(backup)!["SchemaVersion"]!.GetValue<int>());
     }
 
     [Fact]
@@ -274,7 +277,7 @@ public class SecretsTests : IDisposable
         Assert.Contains("not saved", store.Warning);
         Assert.Null(store.Notice);
         Assert.DoesNotContain("old-plain", File.ReadAllText(path));
-        Assert.Equal(Version3, File.ReadAllText(Path.Combine(dir, Backups().Single())));
+        Assert.DoesNotContain("old-plain", File.ReadAllText(Path.Combine(dir, Backups().Single())));
     }
 
     [Fact]
@@ -356,6 +359,138 @@ public class SecretsTests : IDisposable
         File.WriteAllText(path, json);
 
         Store().Load();
+    }
+
+    // ---- credential headers (ADR 0083) ----
+
+    static AppData WithHeaders(string auth = "Bearer header-token") => new()
+    {
+        Collections =
+        {
+            new Collection
+            {
+                Name = "c",
+                Requests =
+                {
+                    new RequestDef
+                    {
+                        Name = "r",
+                        Headers =
+                        {
+                            new KeyValue { Key = "Authorization", Value = auth, Enabled = true },
+                            new KeyValue { Key = " x-api-key ", Value = "header-api-key", Enabled = true },
+                            new KeyValue { Key = "Cookie", Value = "sid=header-cookie", Enabled = true },
+                            new KeyValue { Key = "Proxy-Authorization", Value = "Basic header-proxy", Enabled = true },
+                            new KeyValue { Key = "Accept", Value = "application/json", Enabled = true },
+                        },
+                    },
+                },
+            },
+        },
+    };
+
+    [Fact]
+    public void Save_CredentialHeaders_AreEncryptedAndComeBack()
+    {
+        Store().Save(WithHeaders());
+
+        var text = File.ReadAllText(path);
+        var back = Store().Load().Collections[0].Requests[0].Headers;
+
+        Assert.All(new[] { "header-token", "header-api-key", "header-cookie", "header-proxy" }, secret => Assert.DoesNotContain(secret, text));
+        Assert.Contains("application/json", text);
+        Assert.StartsWith("v1:", JsonNode.Parse(text)!["Collections"]![0]!["Requests"]![0]!["Headers"]![0]!["Value"]!.GetValue<string>());
+        Assert.Equal(new[] { "Bearer header-token", "header-api-key", "sid=header-cookie", "Basic header-proxy", "application/json" }, back.Select(h => h.Value));
+    }
+
+    [Fact]
+    public void Save_HistoryAndTabCredentialHeaders_AreEncryptedToo()
+    {
+        var data = new AppData();
+        data.History.Add(new RequestDef { Headers = { new KeyValue { Key = "Authorization", Value = "history-header" } } });
+        data.Ui.Tabs.Add(new TabState { Request = new RequestDef { Headers = { new KeyValue { Key = "Authorization", Value = "tab-header" } } } });
+
+        Store().Save(data);
+
+        Assert.DoesNotContain("history-header", File.ReadAllText(path));
+        Assert.DoesNotContain("tab-header", File.ReadAllText(path));
+    }
+
+    const string Version18 = """
+        {"SchemaVersion":18,
+         "Collections":[{"Id":"c","Name":"c","Requests":[{"Id":"r","Name":"r",
+           "Headers":[{"Key":"Authorization","Value":"Bearer v18-plain-header","Enabled":true},{"Key":"Accept","Value":"text/plain","Enabled":true}],
+           "Auth":{"Type":"Bearer","Token":"TOKEN_CIPHER"}}]}]}
+        """;
+
+    string WriteVersion18()
+    {
+        var json = Version18.Replace("TOKEN_CIPHER", new SecretCipher(TestKeys.Fixed.Key()!).Protect("v18-auth-token"));
+        File.WriteAllText(path, json);
+        return json;
+    }
+
+    [Fact]
+    public void Load_Version18FileWithPlainCredentialHeader_ReadsItAndSavesItEncrypted()
+    {
+        WriteVersion18();
+        var store = Store();
+
+        var data = store.Load();
+        store.Save(data);
+
+        var request = data.Collections[0].Requests[0];
+        Assert.Null(store.Warning);
+        Assert.Equal("Bearer v18-plain-header", request.Headers[0].Value);
+        Assert.Equal("v18-auth-token", request.Auth.Token);
+        Assert.DoesNotContain("v18-plain-header", File.ReadAllText(path));
+        Assert.Equal("Bearer v18-plain-header", Store().Load().Collections[0].Requests[0].Headers[0].Value);
+    }
+
+    [Fact]
+    public void Load_Version18File_BackupLeavesThePlainHeaderOutAndKeepsCipherText()
+    {
+        WriteVersion18();
+
+        Store().Load();
+
+        var backup = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, Backups().Single())))!;
+        var request = backup["Collections"]![0]!["Requests"]![0]!;
+        Assert.Equal("", request["Headers"]![0]!["Value"]!.GetValue<string>());
+        Assert.Equal("text/plain", request["Headers"]![1]!["Value"]!.GetValue<string>());
+        Assert.Equal("v18-auth-token", new SecretCipher(TestKeys.Fixed.Key()!).Unprotect(request["Auth"]!["Token"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void Save_FirstSave_BlanksPlainSecretsInBackupsLeftByOlderBuilds()
+    {
+        Store().Save(WithSecrets());
+        var oldV3 = Path.Combine(dir, "data.json.v3.20250101-000000.bak");
+        File.WriteAllText(oldV3, Version3);
+        var oldV18 = Path.Combine(dir, "data.json.v18.20250101-000000.bak");
+        var cipherText = new SecretCipher(TestKeys.Fixed.Key()!).Protect("v18-auth-token");
+        File.WriteAllText(oldV18, Version18.Replace("TOKEN_CIPHER", cipherText));
+        var store = Store();
+
+        store.Save(store.Load());
+
+        Assert.DoesNotContain("old-plain", File.ReadAllText(oldV3));
+        Assert.Contains("not secret", File.ReadAllText(oldV3));
+        Assert.DoesNotContain("v18-plain-header", File.ReadAllText(oldV18));
+        Assert.Equal(cipherText, JsonNode.Parse(File.ReadAllText(oldV18))!["Collections"]![0]!["Requests"]![0]!["Auth"]!["Token"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Save_BackupThatIsNotJson_IsLeftAsItIs()
+    {
+        Store().Save(WithSecrets());
+        var broken = Path.Combine(dir, "data.json.v3.20250101-000000.bak");
+        File.WriteAllText(broken, "not json");
+        var store = Store();
+
+        store.Save(store.Load());
+
+        Assert.Equal("not json", File.ReadAllText(broken));
     }
 
     // ---- every historical file ----
