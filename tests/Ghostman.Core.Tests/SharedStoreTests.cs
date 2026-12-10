@@ -746,6 +746,36 @@ public abstract class SharedStoreContract : IDisposable
     }
 
     [Fact]
+    public async Task DeleteAccount_owner_with_only_an_open_invite_deletes_the_collection_and_never_makes_the_invitee_owner()
+    {
+        var s = Open();
+        var id = await s.Create(Alice, "Invited");
+        await s.Invite(Alice, id, Bob.Email); // Bob has not accepted: the seat is unbound
+
+        await s.DeleteAccount(Alice);
+
+        Assert.Empty(await s.Invitations(Bob));
+        await Assert.ThrowsAsync<AccessDeniedException>(() => s.Accept(Bob, id));
+        Assert.Empty(await s.List(Bob));
+    }
+
+    [Fact]
+    public async Task DeleteAccount_passes_ownership_to_a_bound_editor_and_an_earlier_open_invite_stays_an_editor_invite()
+    {
+        var s = Open();
+        var id = await s.Create(Alice, "Team");
+        await s.Invite(Alice, id, Eve.Email); // open invite, added first
+        await s.Invite(Alice, id, Bob.Email);
+        await s.Accept(Bob, id);
+
+        await s.DeleteAccount(Alice);
+
+        Assert.Equal("owner", Assert.Single(await s.List(Bob)).Role);
+        await s.Accept(Eve, id);
+        Assert.Equal("editor", Assert.Single(await s.List(Eve)).Role);
+    }
+
+    [Fact]
     public async Task CompactTombstones_purges_tombstones_and_updates_compacted_revision()
     {
         var s = Open();
@@ -1095,6 +1125,37 @@ public class SharedStoreTests : SharedStoreContract
         Assert.Single(retry.Accepted);
         Assert.Empty(retry.Conflicts);
         Assert.Single((await new SharedStore(File_).Pull(Alice, id, 0)).Items); // and it really reached the disk
+    }
+
+    [Fact]
+    public async Task DeleteAccount_failed_write_leaves_ownership_and_membership_unchanged()
+    {
+        var s = new SharedStore(File_);
+        var id = await s.Create(Alice, "API");
+        await s.Invite(Alice, id, Bob.Email);
+        await s.Accept(Bob, id);
+        Directory.CreateDirectory(File_ + ".tmp"); // the write can no longer create its temp file
+
+        await Assert.ThrowsAnyAsync<Exception>(() => s.DeleteAccount(Alice));
+
+        Assert.Equal("owner", Assert.Single(await s.List(Alice)).Role);
+        Assert.Equal("editor", Assert.Single(await s.List(Bob)).Role);
+    }
+
+    [Fact]
+    public async Task CompactTombstones_failed_write_keeps_the_tombstones_in_memory()
+    {
+        var s = new SharedStore(File_);
+        var id = await s.Create(Alice, "API");
+        await s.Push(Alice, id, [Put("r-1", 0)]);
+        await s.Push(Alice, id, [new ItemChange("r-1", 1, null)]); // tombstone at rev 2
+        Directory.CreateDirectory(File_ + ".tmp");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => s.CompactTombstones(TimeSpan.Zero));
+
+        var pull = await s.Pull(Alice, id, 1);
+        Assert.False(pull.FullResyncRequired);
+        Assert.Equal("r-1", Assert.Single(pull.Items).Id);
     }
 
     [Fact]

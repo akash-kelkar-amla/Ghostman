@@ -205,21 +205,19 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
     public Task<PushResult> Push(User user, string id, IReadOnlyList<ItemChange> changes, string? key = null, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         StoreRules.CheckKey(key);
-        var (scope, me) = await Get(c, tx, user, id, ct);
-        if (key != null && await FindReceipt(c, tx, scope, key, ct) is { } already) return already;
-        StoreRules.Check(changes, caps);
-
         // The row lock serialises pushes to this collection: revisions stay strict and no change is lost (ADR 0046, point 4).
+        // It is taken before the membership check, and the seat is locked too, so a member removed meanwhile cannot push (#231).
         long revision = 0, before = 0;
         var name = "";
         var scopeKind = "";
-        await using (var cmd = Cmd(c, tx, "select revision, bytes, name, kind from scopes where id = @id for update", ("id", scope)))
+        await using (var cmd = Cmd(c, tx, "select revision, bytes, name, kind from scopes where id = @id for update", ("id", Parse(id) ?? Guid.Empty)))
         await using (var r = await cmd.ExecuteReaderAsync(ct))
             if (await r.ReadAsync(ct)) (revision, before, name, scopeKind) = (r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3));
 
-        StoreRules.ValidateScopeItems(scopeKind, changes);
-
+        var (scope, me) = await Get(c, tx, user, id, ct, lockSeat: true);
         if (key != null && await FindReceipt(c, tx, scope, key, ct) is { } seen) return seen;
+        StoreRules.Check(changes, caps);
+        StoreRules.ValidateScopeItems(scopeKind, changes);
 
         var ids = changes.Select(ch => ch.Id).Distinct().ToArray();
         var current = (await Items(c, tx, "scope_id = @id and id = any(@ids)", ct, ("id", scope), ("ids", ids))).ToDictionary(i => i.Id);
@@ -287,19 +285,20 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
     // ---- membership ----
 
     // 404 for a collection the caller cannot see (or an id that is not one), so ids do not leak.
-    static async Task<(Guid Scope, Seat Me)> Get(NpgsqlConnection c, NpgsqlTransaction tx, User user, string id, CancellationToken ct, bool owner = false)
+    static async Task<(Guid Scope, Seat Me)> Get(NpgsqlConnection c, NpgsqlTransaction tx, User user, string id, CancellationToken ct, bool owner = false, bool lockSeat = false)
     {
-        if (Parse(id) is not { } scope || await Find(c, tx, scope, user, ct) is not { } me) throw new AccessDeniedException("No such collection.");
+        if (Parse(id) is not { } scope || await Find(c, tx, scope, user, ct, lockSeat) is not { } me) throw new AccessDeniedException("No such collection.");
         if (owner && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that.");
         return (scope, me);
     }
 
     // A seat matches its user key and nothing else (ADR 0033, point 9).
-    static async Task<Seat?> Find(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, User user, CancellationToken ct) =>
+    // lockSeat holds the seat until commit, so it cannot be removed while the caller acts on it.
+    static async Task<Seat?> Find(NpgsqlConnection c, NpgsqlTransaction tx, Guid scope, User user, CancellationToken ct, bool lockSeat = false) =>
         (await Rows(c, tx, """
             select m.email, m.role from members m join users u on u.id = m.user_id
             where m.scope_id = @id and u.issuer = @issuer and u.subject = @subject
-            """, r => new Seat(r.GetString(0), r.GetString(1)), ct, [("id", scope), .. Who(user)])).FirstOrDefault();
+            """ + (lockSeat ? " for share of m" : ""), r => new Seat(r.GetString(0), r.GetString(1)), ct, [("id", scope), .. Who(user)])).FirstOrDefault();
 
     static async Task<Guid> UserId(NpgsqlConnection c, NpgsqlTransaction tx, User user, CancellationToken ct)
     {
@@ -638,9 +637,8 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                     """, r => (Email: r.GetString(0), UserId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Role: r.GetString(2)),
                     ct, ("sid", scopeId), ("uid", uid));
 
+                // Only a bound editor takes over: an open invite would make whoever accepts it the owner (#231).
                 var nextOwner = otherMembers.FirstOrDefault(m => m.UserId != null && m.Role == "editor");
-                if (nextOwner.Email == null)
-                    nextOwner = otherMembers.FirstOrDefault(m => m.Role == "editor");
 
                 if (nextOwner.Email != null)
                 {

@@ -48,6 +48,55 @@ public class PgSharedStoreTests : SharedStoreContract
     }
 
     [Fact]
+    public async Task Push_checks_membership_under_the_collection_lock_so_a_member_removed_while_it_waits_cannot_push()
+    {
+        var store = Open();
+        var alice = new User(TestAuth.Issuer, "oid-alice", "alice@x.com");
+        var bob = new User(TestAuth.Issuer, "oid-bob", "bob@x.com");
+        var id = await store.Create(alice, "Locked");
+        await store.Invite(alice, id, bob.Email);
+        await store.Accept(bob, id);
+
+        // Another transaction holds the collection lock, as a concurrent push or removal would.
+        await using var c = new NpgsqlConnection(connection);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        await using (var lockCmd = new NpgsqlCommand("select 1 from scopes where id = @id::uuid for update", c, tx))
+        {
+            lockCmd.Parameters.AddWithValue("id", id);
+            await lockCmd.ExecuteScalarAsync();
+        }
+
+        var push = store.Push(bob, id, [new ItemChange("r-1", 0, new Ghostman.Core.Models.RequestDef { Id = "r-1", Name = "r-1" })]);
+        await WaitForALockWaiter();
+
+        await using (var remove = new NpgsqlCommand("delete from members where scope_id = @id::uuid and email = 'bob@x.com'", c, tx))
+        {
+            remove.Parameters.AddWithValue("id", id);
+            Assert.Equal(1, await remove.ExecuteNonQueryAsync());
+        }
+        await tx.CommitAsync();
+
+        await Assert.ThrowsAsync<AccessDeniedException>(() => push);
+        Assert.Empty((await store.Pull(alice, id, 0)).Items);
+    }
+
+    // Polls until a backend in this database waits on a lock: the push is blocked behind the test's transaction.
+    async Task WaitForALockWaiter()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var c = new NpgsqlConnection(connection);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", c);
+            if ((long)(await cmd.ExecuteScalarAsync())! > 0) return;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("The push never waited for the collection lock.");
+    }
+
+    [Fact]
     public async Task PruneAudit_deletes_only_rows_older_than_the_retention()
     {
         var store = (PgSharedStore)Open();
