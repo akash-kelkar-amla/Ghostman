@@ -48,6 +48,30 @@ public class SyncState
 public static class ServerApp
 {
     static readonly JsonWebTokenHandler TokenReader = new();
+    const long HealthCacheMs = 5000;
+
+    /// <summary>
+    /// The server's settings: <c>appsettings.json</c>, then <c>appsettings.{environment}.json</c>, then environment
+    /// variables (e.g. <c>Auth__Issuers__0__Issuer</c>). The shipped <c>appsettings.json</c> trusts no issuer; the
+    /// development tenant is only in <c>appsettings.Development.json</c> (issue #232).
+    /// </summary>
+    public static IConfiguration LoadConfig(string environment, string? baseDir = null) =>
+        new ConfigurationBuilder().SetBasePath(baseDir ?? AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: true)
+            .AddJsonFile($"appsettings.{environment}.json", optional: true)
+            .AddEnvironmentVariables()
+            .Build();
+
+    /// <summary>The trusted issuers (<c>Auth:Issuers</c>), or the single Entra tenant of the shape before ADR 0033 (<c>Auth:Authority</c>).</summary>
+    public static List<IssuerSettings> ReadIssuers(IConfiguration cfg)
+    {
+        var issuers = cfg.GetSection("Auth:Issuers").GetChildren()
+            .Select(e => new IssuerSettings(e["Issuer"] ?? "", e["Audience"] ?? "", e["SubjectClaim"] ?? "sub", e["EmailClaim"] ?? "email", e["EmailVerifiedClaim"] ?? "email_verified"))
+            .ToList();
+        if (issuers.Count == 0 && !string.IsNullOrEmpty(cfg["Auth:Authority"]))
+            issuers.Add(IssuerSettings.Entra(cfg["Auth:Authority"]!, cfg["Auth:Audience"] ?? ""));
+        return issuers;
+    }
     /// <summary>
     /// Builds the app. <paramref name="auth"/> registers the "Bearer" scheme (<see cref="AddIssuers"/> in production, a stub
     /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,
@@ -74,12 +98,27 @@ public static class ServerApp
         builder.Logging.AddFilter("Microsoft.AspNetCore.Routing.EndpointRoutingMiddleware", LogLevel.Warning);
 
         configureLogging?.Invoke(builder.Logging);
+        // Forwarded headers (#233): only trusted senders may set the client IP and scheme. By default that is loopback.
+        // ForwardedHeaders:KnownNetworks / KnownProxies (comma separated) name the front end; ForwardedHeaders:TrustAllProxies
+        // (on by default on Azure App Service, where WEBSITE_SITE_NAME is set and only its front end reaches the app) trusts
+        // any sender, and ForwardLimit 1 then reads only the right-most X-Forwarded-For entry, the one the front end added.
+        var fwd = builder.Configuration.GetSection("ForwardedHeaders");
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
+            options.ForwardLimit = 1;
+            var networks = Split(fwd["KnownNetworks"]);
+            var proxies = Split(fwd["KnownProxies"]);
+            var trustAll = bool.TryParse(fwd["TrustAllProxies"], out var t) ? t : !string.IsNullOrEmpty(builder.Configuration["WEBSITE_SITE_NAME"]);
+            if (trustAll || networks.Length > 0 || proxies.Length > 0)
+            {
+                options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
+            }
+            foreach (var n in networks) options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(n));
+            foreach (var ip in proxies) options.KnownProxies.Add(System.Net.IPAddress.Parse(ip));
         });
+        static string[] Split(string? v) => (v ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         auth(builder.Services.AddAuthentication("Bearer"));
         builder.Services.AddAuthorization();
 
@@ -151,6 +190,18 @@ public static class ServerApp
                 await context.HttpContext.Response.WriteAsync("Too many requests. Please try again later.", token);
             };
 
+            // Every request, signed in or not, also counts against its client IP (#233), so floods of /health or of
+            // refused tokens are throttled. Generous: many users can share one address behind a NAT.
+            var ipLimit = int.TryParse(builder.Configuration["RateLimit:IpPermitLimit"], out var il) ? il : 600;
+            var ipWindow = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var iw) ? iw : 60;
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+                RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = ipLimit,
+                    Window = TimeSpan.FromSeconds(ipWindow),
+                    QueueLimit = 0
+                }));
+
             if (configureRateLimiting != null)
             {
                 configureRateLimiting(options);
@@ -174,6 +225,12 @@ public static class ServerApp
 
         var app = builder.Build();
         app.UseForwardedHeaders();
+        // Opt-in for self-hosting without a TLS-terminating front end (#233); App Service redirects by itself (ADR 0070).
+        if (bool.TryParse(builder.Configuration["Https:Enforce"], out var enforceHttps) && enforceHttps)
+        {
+            app.UseHsts();
+            app.UseHttpsRedirection();
+        }
         app.UseHttpLogging();
 
         // Kill switch and client version enforcement on sync routes
@@ -217,9 +274,11 @@ public static class ServerApp
             await next();
         });
 
+        // Authentication only reads the token (it never refuses), so the limiter can key signed-in callers by user and
+        // everyone else by IP; authorization's 401 comes after the limiter, so refused tokens are throttled too (#233).
         app.UseAuthentication();
-        app.UseAuthorization();
         app.UseRateLimiter();
+        app.UseAuthorization();
 
         app.Use(async (ctx, next) =>
         {
@@ -241,10 +300,27 @@ public static class ServerApp
             }
         });
 
-        // Health check endpoint (ADR 0050): unauthenticated, checks store/database health.
-        app.MapGet("/health", async (CancellationToken ct) => await store.CheckHealth(ct)
-            ? Results.Ok(new { status = "healthy" })
-            : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+        // Health check endpoint (ADR 0050): unauthenticated, checks store/database health. The answer is reused for a few
+        // seconds (#233), so a flood of /health never opens a database connection per request.
+        var healthLock = new object();
+        Task<bool>? health = null;
+        long healthAt = 0;
+        app.MapGet("/health", async () =>
+        {
+            Task<bool> check;
+            lock (healthLock)
+            {
+                if (health == null || Environment.TickCount64 - healthAt > HealthCacheMs)
+                {
+                    health = store.CheckHealth(CancellationToken.None);
+                    healthAt = Environment.TickCount64;
+                }
+                check = health;
+            }
+            return await check
+                ? Results.Ok(new { status = "healthy" })
+                : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        });
 
         // Status endpoint (ADR 0050): unauthenticated, returns service status
         foreach (var prefix in new[] { "/v1/status", "/status" })

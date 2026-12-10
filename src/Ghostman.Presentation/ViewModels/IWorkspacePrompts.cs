@@ -12,6 +12,8 @@ public interface IWorkspacePrompts
     Task<bool> AskSaveTargetAsync(SaveRequestViewModel dialog);
     Task<string?> AskDataFilePathAsync();
     Task<string?> AskBinaryFilePathAsync();
+    /// <summary>A certificate or key file for Settings (ADR 0076); <paramref name="title"/> says which.</summary>
+    Task<string?> AskCertificateFilePathAsync(string title);
     IReadOnlyList<string>? AskFormFilePaths();
     void SetClipboardText(string text);
     Task<string?> AskExportResponsePathAsync(string suggestedName);
@@ -43,6 +45,7 @@ public sealed class NullWorkspacePrompts : IWorkspacePrompts
     public Task<bool> AskSaveTargetAsync(SaveRequestViewModel dialog) => Task.FromResult(false);
     public Task<string?> AskDataFilePathAsync() => Task.FromResult<string?>(null);
     public Task<string?> AskBinaryFilePathAsync() => Task.FromResult<string?>(null);
+    public Task<string?> AskCertificateFilePathAsync(string title) => Task.FromResult<string?>(null);
     public IReadOnlyList<string>? AskFormFilePaths() => null;
     public void SetClipboardText(string text) { }
     public Task<string?> AskExportResponsePathAsync(string suggestedName) => Task.FromResult<string?>(null);
@@ -57,7 +60,7 @@ public sealed class NullWorkspacePrompts : IWorkspacePrompts
     public Task<string?> AskImportEnvironmentPathAsync() => Task.FromResult<string?>(null);
     public Task<string?> AskExportEnvironmentPathAsync(string suggestedName) => Task.FromResult<string?>(null);
     public Task<FirstSyncAction> AskFirstSyncActionAsync() => Task.FromResult(FirstSyncAction.MergeAndUpload);
-    public Task<bool> AskTokenLeakWarningAsync(IReadOnlyList<TokenScanMatch> leaks) => Task.FromResult(true);
+    public Task<bool> AskTokenLeakWarningAsync(IReadOnlyList<TokenScanMatch> leaks) => Task.FromResult(false); // no one to ask: do not upload
     public Task<bool?> AskCopyLocalOnSignInAsync() => Task.FromResult<bool?>(null);
     public Task<bool?> AskKeepAccountDataOnSignOutAsync(string accountName) => Task.FromResult<bool?>(null);
     public Task<bool> ConfirmRemoveUnsyncedAccountAsync(int unsyncedCount) => Task.FromResult(false);

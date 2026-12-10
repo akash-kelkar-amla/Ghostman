@@ -61,11 +61,12 @@ public sealed class SecretCipher(byte[] key)
 
 /// <summary>
 /// The one list of what is secret in a data.json (ADR 0031, point 4): the value of a variable marked Secret, and
-/// the password, token and API key of every request, collection and folder, wherever one or a variable is saved.
+/// the password, token and API key of every request, collection and folder, wherever one or a variable is saved, and
+/// the value of a credential header (Authorization, Cookie, X-API-Key, ...) typed into a request's Headers (ADR 0083).
 /// </summary>
 public static class Secrets
 {
-    static readonly string[] AuthFields =
+    public static readonly IReadOnlyList<string> AuthFields = new[]
     {
         "Pass", "Token", "KeyValue",
         "OAuth1ConsumerSecret", "OAuth1Token", "OAuth1TokenSecret",
@@ -74,8 +75,17 @@ public static class Secrets
         "HawkKey",
     };
 
-    /// <summary>Replaces every non-empty secret value in <paramref name="root"/> by what <paramref name="map"/> makes of it. Returns how many there were.</summary>
-    public static int Transform(JsonObject root, Func<string, string> map)
+    /// <summary>Header names whose value is a credential and is kept like an auth secret (ADR 0083).</summary>
+    public static readonly HashSet<string> CredentialHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Authorization", "Proxy-Authorization", "Cookie", "X-API-Key", "Api-Key", "X-Auth-Token",
+    };
+
+    /// <summary>
+    /// Replaces every non-empty secret value in <paramref name="root"/> by what <paramref name="map"/> makes of it. Returns how many there were.
+    /// <paramref name="headers"/> false leaves credential headers out (a file older than ADR 0083 holds them in plain text).
+    /// </summary>
+    public static int Transform(JsonObject root, Func<string, string> map, bool headers = true)
     {
         var count = 0;
 
@@ -95,6 +105,9 @@ public static class Secrets
         // A request, or a collection or folder with an auth of its own (ADR 0036).
         void Request(JsonObject request)
         {
+            if (headers)
+                foreach (var header in DataMigrations.Objects(request["Headers"]))
+                    if (DataMigrations.Text(header["Key"])?.Trim() is { } key && CredentialHeaders.Contains(key)) Field(header, "Value");
             if (request["Auth"] is not JsonObject auth) return;
             foreach (var name in AuthFields) Field(auth, name);
         }
@@ -111,7 +124,12 @@ public static class Secrets
         foreach (var request in DataMigrations.Objects(root["History"])) Request(request);
         foreach (var tab in DataMigrations.Objects((root["Ui"] as JsonObject)?["Tabs"]))
             if (tab["Request"] is JsonObject request) Request(request);
-        if (root["Settings"] is JsonObject settings) Field(settings, "GeminiApiKey");
+        if (root["Settings"] is JsonObject settings)
+        {
+            Field(settings, "GeminiApiKey");
+            if (settings["Proxy"] is JsonObject proxy) Field(proxy, "Password");
+            foreach (var cert in DataMigrations.Objects(settings["ClientCertificates"])) Field(cert, "Passphrase");
+        }
         return count;
     }
 }

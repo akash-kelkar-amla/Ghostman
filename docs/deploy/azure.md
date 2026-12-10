@@ -69,8 +69,10 @@ If `DOTNETCORE:10.0` is not listed in the region, publish self-contained instead
 `--self-contained -r linux-x64`) and set the startup command to `./Ghostman.Server`.
 
 ## 4. Settings
-The issuer and claim names already ship in `src/Ghostman.Server/appsettings.json`; they are repeated here so the
-running service does not depend on that file's contents.
+These are required: the shipped `src/Ghostman.Server/appsettings.json` trusts no issuer, and the server refuses to
+start in Production until `Auth__Issuers__0__Issuer` and `__Audience` are set (issue #232). The development tenant in
+`appsettings.Development.json` is not published and is never read here (App Service runs as `Production`; do not set
+`ASPNETCORE_ENVIRONMENT=Development`).
 ```powershell
 $conn = "Host=$pg.postgres.database.azure.com;Database=ghostman;Username=ghostman_app;Password=$appPw;SSL Mode=Require"
 az webapp config appsettings set --resource-group $rg --name $app --settings `
@@ -82,7 +84,10 @@ az webapp config appsettings set --resource-group $rg --name $app --settings `
   "Sync__KillSwitch=false"
 ```
 Optional, as needed: `Sync__MinClientVersion`, `Sync__PersonalSyncEnabled`, `Sync__PersonalSyncUsers`
-(ADR 0068), `RateLimit__PermitLimit`, `RateLimit__WindowSeconds`, `Data__MaxRequestBytes` and the other caps.
+(ADR 0068), `RateLimit__PermitLimit`, `RateLimit__WindowSeconds`, `RateLimit__IpPermitLimit` (per-IP limit on every
+request, default 600 per window), `Data__MaxRequestBytes` and the other caps. Forwarded headers need nothing: App Service
+sets `WEBSITE_SITE_NAME`, which makes the server trust its front end (ADR 0070, #233). Leave `Https__Enforce` unset; the
+platform's HTTPS-only setting redirects.
 
 ## 5. Deploy
 From a clean checkout of the branch being released:

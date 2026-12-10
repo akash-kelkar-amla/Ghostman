@@ -29,4 +29,19 @@ public class RequestSettings
     public string GeminiApiKey { get; set; } = "";
     /// <summary>Gemini model used by the AI assistant.</summary>
     public string GeminiModel { get; set; } = Ai.GeminiClient.DefaultModel;
+    /// <summary>The proxy requests go through (ADR 0076).</summary>
+    public ProxySettings Proxy { get; set; } = new();
+    /// <summary>Certificates presented to the hosts they name (mTLS, ADR 0076). Paths are per device.</summary>
+    public List<ClientCertificate> ClientCertificates { get; set; } = [];
+    /// <summary>PEM files of extra certificate authorities trusted alongside the system's (ADR 0076).</summary>
+    public List<string> CaCertificatePaths { get; set; } = [];
+
+    /// <summary>The certificate for <paramref name="host"/>, the first that matches; null when none does.</summary>
+    public ClientCertificate? CertificateFor(string host) => ClientCertificates.FirstOrDefault(c => c.Matches(host));
+
+    /// <summary>
+    /// True when a request to <paramref name="host"/> must go directly, never through the browser engine (ADR 0076):
+    /// the engine cannot use a manual proxy or a client certificate.
+    /// </summary>
+    public bool NeedsDirectSend(string host) => Proxy.Mode == ProxyMode.Manual || CertificateFor(host) != null;
 }

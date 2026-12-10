@@ -15,14 +15,18 @@ using Ghostman.Server;
 //   Data:MaxRequestBytes / Data:MaxCollectionBytes / Data:MaxStoreBytes   size caps, default 5 MB / 50 MB / 1 GB
 //   Data:MaxOwnerBytes      bytes of all the collections one user owns, default 200 MB
 //   Data:MaxOwnedCollections / Data:MaxSeatsPerCollection / Data:MaxOpenInvitesPerAddress   count caps, default 50 / 50 / 20
+//   RateLimit:PermitLimit / WindowSeconds / IpPermitLimit   per caller and per IP limits, default 100 and 600 per 60 s
+//   ForwardedHeaders:KnownProxies / KnownNetworks / TrustAllProxies   who may set X-Forwarded-*; default loopback only,
+//                                        trust-all (right-most entry) on Azure App Service (#233, ADR 0070)
+//   Https:Enforce   HSTS plus http->https redirect for self-hosting without a TLS front end (#233)
 // Members saved before ADR 0033 are bound to the first issuer listed, so a server moving to the list keeps its Entra
 // tenant as Auth:Issuers:0 with SubjectClaim oid.
-var cfg = new ConfigurationBuilder().AddJsonFile("appsettings.json", optional: true).AddEnvironmentVariables().Build();
-var issuers = cfg.GetSection("Auth:Issuers").GetChildren()
-    .Select(e => new IssuerSettings(e["Issuer"] ?? "", e["Audience"] ?? "", e["SubjectClaim"] ?? "sub", e["EmailClaim"] ?? "email", e["EmailVerifiedClaim"] ?? "email_verified"))
-    .ToList();
-if (issuers.Count == 0 && !string.IsNullOrEmpty(cfg["Auth:Authority"]))
-    issuers.Add(IssuerSettings.Entra(cfg["Auth:Authority"]!, cfg["Auth:Audience"] ?? ""));
+// The shipped appsettings.json trusts no issuer: a deployment names its own, and the development Auth0 tenant is only in
+// appsettings.Development.json (dotnet run uses Development through launchSettings.json; issue #232).
+var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+                  ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? "Production";
+var cfg = ServerApp.LoadConfig(environment);
+var issuers = ServerApp.ReadIssuers(cfg);
 
 var caps = StoreLimits.Default;
 caps = new(Cap("MaxRequestBytes", caps.MaxRequestBytes), Cap("MaxCollectionBytes", caps.MaxCollectionBytes), Cap("MaxStoreBytes", caps.MaxStoreBytes),
@@ -126,7 +130,9 @@ if (args.Length >= 1 && string.Equals(args[0], "prune-audit", StringComparison.O
 
 if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
-    Console.Error.WriteLine("Set Auth:Issuers:0:Issuer and Auth:Issuers:0:Audience (see README, 'Sharing collections').");
+    Console.Error.WriteLine($"No trusted sign-in issuer is configured (environment {environment}). Set Auth__Issuers__0__Issuer and " +
+                            "Auth__Issuers__0__Audience, and every Auth__Issuers__<n> listed needs both (see README, 'Sharing collections'). " +
+                            "The shipped appsettings.json trusts none; the development tenant is only in appsettings.Development.json.");
     return 1;
 }
 var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without it are refused
