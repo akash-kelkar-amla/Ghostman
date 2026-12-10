@@ -116,7 +116,8 @@ public static class ScriptedRequest
         Func<RequestDef, EnvironmentSet?, CancellationToken, Task<ResponseResult>> sendRequest, CancellationToken ct)
     {
         var snapshot = scopes.Snapshot();
-        var report = await Task.Run(() => ScriptRunner.RunAsync(script, input, snapshot, sendRequest, ct), ct);
+        // No ct on Task.Run: a cancel before the task starts would throw instead of reporting "cancelled"; the runner honours ct.
+        var report = await Task.Run(() => ScriptRunner.RunAsync(script, input, snapshot, sendRequest, ct));
         scopes.Apply(report.Writes);
         return report;
     }
