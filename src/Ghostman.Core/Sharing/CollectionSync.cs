@@ -42,15 +42,13 @@ public static class CollectionSync
 
     static ISyncItem? Find(Collection c, string id) => Items(c).FirstOrDefault(i => i.Id == id);
 
-    // What goes on the wire: a frozen copy of the item (not Clone(): that drops a request's saved responses).
+    // What goes on the wire: a frozen copy of the item without secrets or saved responses (ADR 0082).
     static ItemChange Change(ISyncItem item) => item switch
     {
-        RequestDef r => new(r.Id, r.Revision, r.Duplicate().WithId(r.Id)),
-        Folder f => new(f.Id, f.Revision, null, f.Snapshot()),
+        RequestDef r => new(r.Id, r.Revision, SyncSecrets.ForUpload(r)),
+        Folder f => new(f.Id, f.Revision, null, SyncSecrets.ForUpload(f)),
         _ => throw new NotSupportedException(item.GetType().Name),
     };
-
-    static RequestDef WithId(this RequestDef r, string id) { r.Id = id; return r; }
 
     /// <summary>
     /// Puts a server version in place of <paramref name="local"/> (null = none yet); an item with neither request nor folder
@@ -67,13 +65,13 @@ public static class CollectionSync
         ISyncItem stored;
         if (item.Request is { } request)
         {
-            if (local is RequestDef r) { r.CopyFrom(request); stored = r; } // in place: open tabs keep their link
+            if (local is RequestDef r) { SyncSecrets.KeepLocal(request, r); r.CopyFrom(request); stored = r; } // in place: open tabs keep their link
             else { Remove(c, local); c.Requests.Add(request); stored = request; }
         }
         else
         {
             var folder = item.Folder!;
-            if (local is Folder f) { f.CopyFrom(folder); stored = f; }
+            if (local is Folder f) { SyncSecrets.KeepLocal(folder, f); f.CopyFrom(folder); stored = f; }
             else { Remove(c, local); c.Folders.Add(folder); stored = folder; }
         }
         SyncEngine.ApplySyncMetadata(stored, item, local, mark);

@@ -65,7 +65,7 @@ public sealed class SecretCipher(byte[] key)
 /// </summary>
 public static class Secrets
 {
-    static readonly string[] AuthFields =
+    public static readonly IReadOnlyList<string> AuthFields = new[]
     {
         "Pass", "Token", "KeyValue",
         "OAuth1ConsumerSecret", "OAuth1Token", "OAuth1TokenSecret",
