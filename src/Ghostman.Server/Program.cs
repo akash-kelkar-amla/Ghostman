@@ -13,6 +13,10 @@ using Ghostman.Server;
 //   Data:ConnectionString  PostgreSQL (ADR 0046); when set, shared data lives there and Data:Path is not used
 //   Data:Path       shared data file, default data/shared.json (development and self-hosting)
 //   Data:MaxRequestBytes / Data:MaxCollectionBytes / Data:MaxStoreBytes   size caps, default 5 MB / 50 MB / 1 GB
+//   RateLimit:PermitLimit / WindowSeconds / IpPermitLimit   per caller and per IP limits, default 100 and 600 per 60 s
+//   ForwardedHeaders:KnownProxies / KnownNetworks / TrustAllProxies   who may set X-Forwarded-*; default loopback only,
+//                                        trust-all (right-most entry) on Azure App Service (#233, ADR 0070)
+//   Https:Enforce   HSTS plus http->https redirect for self-hosting without a TLS front end (#233)
 // Members saved before ADR 0033 are bound to the first issuer listed, so a server moving to the list keeps its Entra
 // tenant as Auth:Issuers:0 with SubjectClaim oid.
 var cfg = new ConfigurationBuilder().AddJsonFile("appsettings.json", optional: true).AddEnvironmentVariables().Build();

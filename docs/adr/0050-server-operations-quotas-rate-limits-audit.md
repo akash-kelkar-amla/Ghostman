@@ -22,6 +22,7 @@ Operating Ghostman's hosted sync service (ADR 0027, step 3.3) requires productio
 2. **Rate Limiting (In-box ASP.NET Core)**:
    - Built on `Microsoft.AspNetCore.RateLimiting` introduced in ASP.NET Core (.NET 7+).
    - Applied to `/v1` API endpoints: fixed or sliding window rate limiter (e.g. 100 requests per minute partitioned by caller identity/bearer subject, with IP fallback for anonymous attempts).
+   - Since #233 the limiter runs after authentication and before authorization, so refused tokens are throttled by IP, and a global per-IP limit (`RateLimit:IpPermitLimit`, default 600 per window) covers every route, `/health` included (ADR 0070 amendment).
    - Exceeded rate limits answer HTTP `429 Too Many Requests` with a standard `Retry-After` header indicating wait seconds.
    - Client handling: `HttpSharingClient` catches HTTP 429, parses the `Retry-After` header (handling both delta seconds and HTTP date format) into `SharingException.RetryAfter`, and exposes `SharingException.IsRateLimited` so callers can implement backoff.
 3. **Append-Only Audit Trail**:

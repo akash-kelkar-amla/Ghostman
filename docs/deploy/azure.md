@@ -82,7 +82,10 @@ az webapp config appsettings set --resource-group $rg --name $app --settings `
   "Sync__KillSwitch=false"
 ```
 Optional, as needed: `Sync__MinClientVersion`, `Sync__PersonalSyncEnabled`, `Sync__PersonalSyncUsers`
-(ADR 0068), `RateLimit__PermitLimit`, `RateLimit__WindowSeconds`, `Data__MaxRequestBytes` and the other caps.
+(ADR 0068), `RateLimit__PermitLimit`, `RateLimit__WindowSeconds`, `RateLimit__IpPermitLimit` (per-IP limit on every
+request, default 600 per window), `Data__MaxRequestBytes` and the other caps. Forwarded headers need nothing: App Service
+sets `WEBSITE_SITE_NAME`, which makes the server trust its front end (ADR 0070, #233). Leave `Https__Enforce` unset; the
+platform's HTTPS-only setting redirects.
 
 ## 5. Deploy
 From a clean checkout of the branch being released:
