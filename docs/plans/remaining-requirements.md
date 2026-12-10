@@ -17,8 +17,8 @@ each remaining item must do and *how we know it is done*.
 | Milestone | Means | Needs | Status |
 |---|---|---|---|
 | M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* | **Done** |
-| M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Code complete** (RQ-4.5, RQ-4.6 open) |
-| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done (redeploy server for `/legal/*`; RQ-4.5 dogfood open) |
+| M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Dogfood started 2026-12-09** (RQ-4.6 done; RQ-4.5 open, allow-list = owner only until #228) |
+| M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done; `main` deployed 2026-12-09 with `/legal/*` live (RQ-4.5 dogfood open) |
 | M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | **Done** (`RQ-5.7` automated cross-platform QA & packaging passed on Windows, macOS, and Ubuntu in run `47630025063`; `RQ-5.8` done) |
 | M5 WPF retired | One UI codebase | M1, M4, 5.6 | **Done** (`Ghostman.App` & `Ghostman.Tests` removed, PR #206) |
 
@@ -232,8 +232,8 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 | Id | Item | Source | Effort | Notes |
 |---|---|---|---|---|
 | `BL-01` | macOS 13+ & Ubuntu LTS QA and accessibility passes (`RQ-5.7`) | §7, ADR 0063 | M | Verifies Keychain / `secret-tool` key stores and packaging on real OSes. |
-| `BL-02` | Personal sync dogfood & opt-in beta (`RQ-4.5`) | §4, ADR 0068 | S | 2 weeks team dogfood behind `Sync:PersonalSyncEnabled`. |
-| `BL-03` | GitHub issue housekeeping (`#204`, `#60`) | §8 | XS | Close `#204` (fixed in PR `#205`); split `#60` into tracked backlog issues. |
+| `BL-02` | Personal sync dogfood & opt-in beta (`RQ-4.5`) | §4, ADR 0068 | S | Started 2026-12-09 for the owner (`Sync__PersonalSyncUsers`); widen after #228 is fixed. |
+| `BL-03` | GitHub issue housekeeping (`#204`, `#60`) | §8 | XS | **Done 2026-12-09:** `#60` split into #240–#252 and closed. |
 
 ### P1 — High-Value Postman Core Parity
 | Id | Item | Postman Baseline / Gap | Effort | Notes |

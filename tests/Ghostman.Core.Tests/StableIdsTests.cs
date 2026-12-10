@@ -48,22 +48,24 @@ public class StableIdsTests : IDisposable
     static readonly string[] ListsWithIds = { "Collections", "Envs", "Requests", "Folders", "SavedResponses", "History" };
 
     [Fact]
-    public void ContentHash_RequestWithASavedResponse_IsWhatItWasBeforeSavedResponsesHadIds()
+    public void ContentHash_RequestWithASavedResponse_HashesAsTheSameRequestWithoutIt()
     {
-        // The value the build before ADR 0029 gave this request. If it changed, every shared request with a saved
-        // response would look edited after the upgrade and upgraded teammates would conflict on untouched requests.
-        Assert.Equal("771D611F704E2E14982A41C13671294EC424206A4ABFA9C01B7BFE8ABF76D9EE", WithSavedResponse().ContentHash());
+        // Saved responses are not synced (ADR 0082, #228), so they are not part of what the sync hash covers.
+        var without = WithSavedResponse();
+        without.SavedResponses.Clear();
+
+        Assert.Equal(without.ContentHash(), WithSavedResponse().ContentHash());
     }
 
     [Fact]
-    public void ContentHash_ChangeInsideASavedResponse_IsStillSeen()
+    public void ContentHash_ChangeInsideASavedResponse_IsNotASyncChange()
     {
         var request = WithSavedResponse();
         var before = request.ContentHash();
 
         request.SavedResponses[0].Body = "{\"changed\":true}";
 
-        Assert.NotEqual(before, request.ContentHash());
+        Assert.Equal(before, request.ContentHash());
     }
 
     [Fact]

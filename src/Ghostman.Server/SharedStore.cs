@@ -309,10 +309,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     public async Task Backup(string filePath, CancellationToken ct = default)
     {
         var backup = Snapshot();
-        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(filePath, json, ct);
+        await backup.WriteTo(filePath, ct);
     }
 
     /// <summary>The whole store in the backup format both stores share; what <c>import</c> copies into PostgreSQL (ADR 0046, point 9).</summary>

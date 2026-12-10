@@ -48,6 +48,29 @@ public static class ServerApp
 {
     static readonly JsonWebTokenHandler TokenReader = new();
     const long HealthCacheMs = 5000;
+
+    /// <summary>
+    /// The server's settings: <c>appsettings.json</c>, then <c>appsettings.{environment}.json</c>, then environment
+    /// variables (e.g. <c>Auth__Issuers__0__Issuer</c>). The shipped <c>appsettings.json</c> trusts no issuer; the
+    /// development tenant is only in <c>appsettings.Development.json</c> (issue #232).
+    /// </summary>
+    public static IConfiguration LoadConfig(string environment, string? baseDir = null) =>
+        new ConfigurationBuilder().SetBasePath(baseDir ?? AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: true)
+            .AddJsonFile($"appsettings.{environment}.json", optional: true)
+            .AddEnvironmentVariables()
+            .Build();
+
+    /// <summary>The trusted issuers (<c>Auth:Issuers</c>), or the single Entra tenant of the shape before ADR 0033 (<c>Auth:Authority</c>).</summary>
+    public static List<IssuerSettings> ReadIssuers(IConfiguration cfg)
+    {
+        var issuers = cfg.GetSection("Auth:Issuers").GetChildren()
+            .Select(e => new IssuerSettings(e["Issuer"] ?? "", e["Audience"] ?? "", e["SubjectClaim"] ?? "sub", e["EmailClaim"] ?? "email", e["EmailVerifiedClaim"] ?? "email_verified"))
+            .ToList();
+        if (issuers.Count == 0 && !string.IsNullOrEmpty(cfg["Auth:Authority"]))
+            issuers.Add(IssuerSettings.Entra(cfg["Auth:Authority"]!, cfg["Auth:Audience"] ?? ""));
+        return issuers;
+    }
     /// <summary>
     /// Builds the app. <paramref name="auth"/> registers the "Bearer" scheme (<see cref="AddIssuers"/> in production, a stub
     /// in tests); a caller is read with the claim names of the <paramref name="issuers"/> entry its token's <c>iss</c> names,

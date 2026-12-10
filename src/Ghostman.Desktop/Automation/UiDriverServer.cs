@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,7 +13,7 @@ namespace Ghostman.Desktop.Automation;
 
 /// <summary>
 /// Opt-in loopback HTTP/JSON server for cross-platform UI automation of Ghostman.Desktop (ADR 0065).
-/// Active only when GHOSTMAN_UI_PORT is set.
+/// Active only when GHOSTMAN_UI_PORT and GHOSTMAN_UI_TOKEN are set (issue #234).
 /// </summary>
 public sealed class UiDriverServer : IDisposable
 {
@@ -24,16 +25,20 @@ public sealed class UiDriverServer : IDisposable
 
     readonly UiAutomationDriver driver;
     readonly TcpListener listener;
-    readonly string? token;
+    const int MaxBodyBytes = 1024 * 1024;
+    static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+
+    readonly byte[] token;
     readonly CancellationTokenSource cts = new();
     readonly Task acceptLoop;
 
     public int Port { get; }
 
-    public UiDriverServer(UiAutomationDriver driver, int port = 0, string? token = null)
+    public UiDriverServer(UiAutomationDriver driver, int port, string token)
     {
+        if (string.IsNullOrEmpty(token)) throw new ArgumentException("A token is required.", nameof(token));
         this.driver = driver;
-        this.token = string.IsNullOrEmpty(token) ? null : token;
+        this.token = Encoding.UTF8.GetBytes(token);
         listener = new TcpListener(IPAddress.Loopback, port);
         listener.Start();
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -47,6 +52,11 @@ public sealed class UiDriverServer : IDisposable
             return null;
 
         var token = Environment.GetEnvironmentVariable("GHOSTMAN_UI_TOKEN");
+        if (string.IsNullOrEmpty(token))
+        {
+            Console.Error.WriteLine("GHOSTMAN_UI_PORT is set but GHOSTMAN_UI_TOKEN is not: the UI driver is not started.");
+            return null;
+        }
         var server = new UiDriverServer(new UiAutomationDriver(getWindows), port, token);
 
         if (Environment.GetEnvironmentVariable("GHOSTMAN_UI_PORT_FILE") is { Length: > 0 } portFile)
@@ -82,12 +92,28 @@ public sealed class UiDriverServer : IDisposable
         {
             try
             {
-                var req = await ReadHttpRequestAsync(stream, cts.Token).ConfigureAwait(false);
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+                readCts.CancelAfter(ReadTimeout);
+                HttpReq? req;
+                try { req = await ReadHttpRequestAsync(stream, readCts.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (!cts.IsCancellationRequested) { return; }
+                catch (BodyTooLargeException)
+                {
+                    await WriteJsonAsync(stream, 413, new { error = "Payload Too Large" }).ConfigureAwait(false);
+                    return;
+                }
                 if (req == null) return;
 
-                if (token != null &&
-                    (!req.Headers.TryGetValue("X-Ghostman-Ui-Token", out var supplied) ||
-                     !string.Equals(supplied, token, StringComparison.Ordinal)))
+                // A browser page (CSRF) always sends Origin on POST; DNS rebinding sends a foreign Host.
+                if (req.Headers.ContainsKey("Origin") ||
+                    !req.Headers.TryGetValue("Host", out var host) || host != $"127.0.0.1:{Port}")
+                {
+                    await WriteJsonAsync(stream, 403, new { error = "Forbidden" }).ConfigureAwait(false);
+                    return;
+                }
+
+                if (!req.Headers.TryGetValue("X-Ghostman-Ui-Token", out var supplied) ||
+                    !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), token))
                 {
                     await WriteJsonAsync(stream, 401, new { error = "Unauthorized" }).ConfigureAwait(false);
                     return;
@@ -249,7 +275,7 @@ public sealed class UiDriverServer : IDisposable
 
     static async Task WriteBytesAsync(NetworkStream stream, int status, string contentType, byte[] body)
     {
-        var reason = status switch { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 404 => "Not Found", _ => "Internal Server Error" };
+        var reason = status switch { 200 => "OK", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 413 => "Payload Too Large", _ => "Internal Server Error" };
         var header = $"HTTP/1.1 {status} {reason}\r\nContent-Type: {contentType}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
         var headerBytes = Encoding.ASCII.GetBytes(header);
         await stream.WriteAsync(headerBytes).ConfigureAwait(false);
@@ -296,6 +322,7 @@ public sealed class UiDriverServer : IDisposable
         }
 
         var contentLength = headers.TryGetValue("Content-Length", out var cl) && int.TryParse(cl, out var len) ? Math.Max(0, len) : 0;
+        if (contentLength > MaxBodyBytes) throw new BodyTooLargeException();
         var bodyOffset = headerEnd + 4;
         var bodyHave = totalLen - bodyOffset;
         while (bodyHave < contentLength)
@@ -342,6 +369,8 @@ public sealed class UiDriverServer : IDisposable
         listener.Stop();
         cts.Dispose();
     }
+
+    sealed class BodyTooLargeException : Exception;
 
     sealed record TargetRequest(string? Id, string? Name, string? Type, int? Window);
     sealed record SetTextRequest(string? Id, string? Name, string? Type, string? Text, int? Window);

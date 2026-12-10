@@ -69,8 +69,10 @@ If `DOTNETCORE:10.0` is not listed in the region, publish self-contained instead
 `--self-contained -r linux-x64`) and set the startup command to `./Ghostman.Server`.
 
 ## 4. Settings
-The issuer and claim names already ship in `src/Ghostman.Server/appsettings.json`; they are repeated here so the
-running service does not depend on that file's contents.
+These are required: the shipped `src/Ghostman.Server/appsettings.json` trusts no issuer, and the server refuses to
+start in Production until `Auth__Issuers__0__Issuer` and `__Audience` are set (issue #232). The development tenant in
+`appsettings.Development.json` is not published and is never read here (App Service runs as `Production`; do not set
+`ASPNETCORE_ENVIRONMENT=Development`).
 ```powershell
 $conn = "Host=$pg.postgres.database.azure.com;Database=ghostman;Username=ghostman_app;Password=$appPw;SSL Mode=Require"
 az webapp config appsettings set --resource-group $rg --name $app --settings `

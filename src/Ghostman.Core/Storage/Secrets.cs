@@ -65,7 +65,7 @@ public sealed class SecretCipher(byte[] key)
 /// </summary>
 public static class Secrets
 {
-    static readonly string[] AuthFields =
+    public static readonly IReadOnlyList<string> AuthFields = new[]
     {
         "Pass", "Token", "KeyValue",
         "OAuth1ConsumerSecret", "OAuth1Token", "OAuth1TokenSecret",
@@ -111,7 +111,12 @@ public static class Secrets
         foreach (var request in DataMigrations.Objects(root["History"])) Request(request);
         foreach (var tab in DataMigrations.Objects((root["Ui"] as JsonObject)?["Tabs"]))
             if (tab["Request"] is JsonObject request) Request(request);
-        if (root["Settings"] is JsonObject settings) Field(settings, "GeminiApiKey");
+        if (root["Settings"] is JsonObject settings)
+        {
+            Field(settings, "GeminiApiKey");
+            if (settings["Proxy"] is JsonObject proxy) Field(proxy, "Password");
+            foreach (var cert in DataMigrations.Objects(settings["ClientCertificates"])) Field(cert, "Passphrase");
+        }
         return count;
     }
 }

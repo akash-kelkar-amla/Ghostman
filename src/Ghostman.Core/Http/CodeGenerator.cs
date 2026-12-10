@@ -11,17 +11,52 @@ public static class CodeGenerator
     public static readonly string[] Languages = ["cURL", "PowerShell", "C# HttpClient", "JavaScript fetch"];
 
     /// <summary>Throws what <see cref="RequestBuilder.Build"/> throws for a request that cannot be sent (bad URL, header).</summary>
-    public static string Generate(string language, RequestDef r, EnvironmentSet? env)
+    /// <param name="settings">Proxy, client certificate and CA settings (ADR 0076): cURL gets the matching options,
+    /// the other languages a comment that they are not applied.</param>
+    public static string Generate(string language, RequestDef r, EnvironmentSet? env, RequestSettings? settings = null)
     {
         var p = RequestBuilder.Resolve(r, env);
+        var network = settings == null ? [] : CurlNetworkOptions(settings, p.Url);
         return language switch
         {
-            "cURL" => Curl(p),
-            "PowerShell" => PowerShell(p),
-            "C# HttpClient" => CSharp(p),
-            "JavaScript fetch" => Fetch(p),
+            "cURL" => Curl(p, network),
+            "PowerShell" => Note("#", network) + PowerShell(p),
+            "C# HttpClient" => Note("//", network) + CSharp(p),
+            "JavaScript fetch" => Note("//", network) + Fetch(p),
             _ => throw new ArgumentOutOfRangeException(nameof(language), language, null),
         };
+    }
+
+    static string Note(string comment, List<string> network) =>
+        network.Count == 0 ? "" : $"{comment} Ghostman's proxy / certificate settings apply to this request but are not written here.\n";
+
+    // Secrets (proxy password, passphrases) are left out: curl asks for them.
+    static List<string> CurlNetworkOptions(RequestSettings s, string url)
+    {
+        var options = new List<string>();
+        var proxy = s.Proxy;
+        if (proxy.Mode == ProxyMode.None) options.Add("--noproxy " + Sh("*"));
+        if (proxy.Mode == ProxyMode.Manual && proxy.Url.Trim() != "")
+        {
+            options.Add("--proxy " + Sh(proxy.Url.Trim()));
+            if (proxy.User.Trim() != "") options.Add("--proxy-user " + Sh(proxy.User));
+            var bypass = proxy.Bypass.Where(b => b.Trim() != "").Select(b => b.Trim().TrimStart('*')).ToList();
+            if (bypass.Count > 0) options.Add("--noproxy " + Sh(string.Join(",", bypass)));
+        }
+        var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "";
+        if (uri?.Scheme == Uri.UriSchemeHttps && s.CertificateFor(host) is { } cert)
+        {
+            if (cert.PfxPath.Trim() != "") options.Add("--cert-type P12 --cert " + Sh(cert.PfxPath.Trim()));
+            else if (cert.CrtPath.Trim() != "")
+            {
+                options.Add("--cert " + Sh(cert.CrtPath.Trim()));
+                if (cert.KeyPath.Trim() != "") options.Add("--key " + Sh(cert.KeyPath.Trim()));
+            }
+        }
+        // ponytail: curl takes one --cacert, so only the first CA file; a bundle file holds several CAs.
+        if (uri?.Scheme == Uri.UriSchemeHttps && s.VerifyTls && s.CaCertificatePaths.FirstOrDefault(c => c.Trim() != "") is { } ca)
+            options.Add("--cacert " + Sh(ca.Trim()));
+        return options;
     }
 
     static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
@@ -30,7 +65,7 @@ public static class CodeGenerator
 
     static string Sh(string s) => "'" + s.Replace("'", "'\\''") + "'";
 
-    static string Curl(ResolvedRequest p)
+    static string Curl(ResolvedRequest p, List<string> network)
     {
         var parts = new List<string> { "curl --location" + p.Method switch
         {
@@ -44,6 +79,7 @@ public static class CodeGenerator
         if (p.BinaryFile != null) parts.Add("--data-binary " + Sh("@" + p.BinaryFile));
         // --form-string: a text value starting with @ or < must not be read as a file name
         foreach (var f in p.Form ?? []) parts.Add(f.IsFile ? "--form " + Sh($"{f.Name}=@\"{f.Value}\"") : "--form-string " + Sh($"{f.Name}={f.Value}"));
+        parts.AddRange(network);
         return string.Join(" \\\n  ", parts);
     }
 
