@@ -365,7 +365,8 @@ public partial class ResponseViewModel : ObservableObject
 
     /// <summary>Says why the response is a bot-check page and not the API's answer (ADR 0064).</summary>
     public const string BotCheckNotice = "This host answered with a bot check (such as Cloudflare's), so this is the check page, not the API's response. "
-        + "On Windows, Ghostman can send it through the Edge engine (Settings > General > Bot checks); on macOS and Linux it cannot pass the check.";
+        + "On Windows, Ghostman can send it through the Edge engine (Settings > General > Bot checks); on macOS and Linux it cannot pass the check. "
+        + "A request that uses a manual proxy or a client certificate is always sent directly, because the Edge engine cannot use them.";
 
     /// <summary>Says why a response came through the browser engine (ADR 0043): its timing and headers differ from a direct send.</summary>
     public const string ViaBrowserNotice = "Sent through the Edge engine because this host has a bot check. Hosts are listed in Settings > General > Bot checks.";

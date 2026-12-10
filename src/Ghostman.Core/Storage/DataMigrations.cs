@@ -31,10 +31,11 @@ public static class DataMigrations
         _ => { }, // 15 -> 16: BodyType.GraphQL, GraphQLQuery, and GraphQLVariables (ADR 0067); older files have none
         _ => { }, // 16 -> 17: AuthType.OAuth1/OAuth2/Digest/Aws/Ntlm/Hawk and their AuthDef fields; older files have none
         _ => { }, // 17 -> 18: BodyType.Binary and BinaryFilePath; older files have none
+        _ => { }, // 18 -> 19: Settings.Proxy, ClientCertificates and CaCertificatePaths (ADR 0076); older files have none and get the system proxy, no certificates
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 18;
+    public const int Current = 19;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

@@ -44,6 +44,22 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    public async Task<string?> AskCertificateFilePathAsync(string title)
+    {
+        if (!window.StorageProvider.CanOpen) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Certificates and keys") { Patterns = ["*.pfx", "*.p12", "*.pem", "*.crt", "*.cer", "*.key"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public IReadOnlyList<string>? AskFormFilePaths() => null;
 
     public void SetClipboardText(string text)
