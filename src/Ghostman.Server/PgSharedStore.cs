@@ -479,10 +479,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             return data;
         }, IsolationLevel.RepeatableRead, ct);
 
-        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(filePath, json, ct);
+        await backup.WriteTo(filePath, ct);
     }
 
     public async Task Restore(string filePath, CancellationToken ct = default)
