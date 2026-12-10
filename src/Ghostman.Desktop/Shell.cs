@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
+using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Desktop.Storage;
@@ -73,7 +74,7 @@ public sealed class Shell : IDisposable
         // Hosted service config is built in; sharing.json remains an override for self-hosting (ADR 0033 point 5).
         var config = SharingConfig.LoadOrDefault(sharingConfig);
         var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        Action<string> browser = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); // open / xdg-open elsewhere
+        Action<string> browser = url => { if (WebLinks.Web(url) is { } web) OpenWithShell(web.AbsoluteUri); };   // http(s) only (#235)
         var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
         ISignIn signIn = oidc;
         var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
@@ -89,9 +90,12 @@ public sealed class Shell : IDisposable
         vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
         vm.Sharing.Membership.OpenUrl = browser;
         var previews = new PreviewFiles(TempFolderFor(dataPath));
-        vm.OpenHtmlInBrowser = html => browser(previews.Write(html));   // its scripts run there; the button's tooltip says so
+        vm.OpenHtmlInBrowser = html => OpenWithShell(previews.Write(html));   // our own temp file; its CSP blocks scripts (#235)
         return new Shell(held, dataPath, vm, executor, issuerHttp, http, geminiHttp, previews);
     }
+
+    /// <summary>Opens a target with the OS (open / xdg-open elsewhere); callers pass only checked web URLs or our own files.</summary>
+    public static void OpenWithShell(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
 
     /// <summary>
     /// The request executor: on Windows, hosts behind a bot check are sent through Edge's engine, which keeps its profile

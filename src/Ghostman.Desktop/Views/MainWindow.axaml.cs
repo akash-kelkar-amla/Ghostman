@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         PositionChanged += (_, _) => RememberNormalBounds();
         Resized += (_, _) => RememberNormalBounds();
 
-        vm.Updates.OpenUrl = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        vm.Updates.OpenUrl = url => { if (Ghostman.Core.Security.WebLinks.UpdatePage(url) is { } page) Shell.OpenWithShell(page.AbsoluteUri); };   // https://github.com only (#235)
         Opened += async (_, _) =>
         {
             try
