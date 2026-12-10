@@ -66,7 +66,8 @@ managed code with a `net8.0` build. Together they add about 3 MB.
    press Send. A script can read the same variables and change the same request, so it adds no new way to leak
    data. It only makes a leak harder to spot by eye. v1 therefore adds no trust prompt. When a pull changes a
    script, the change is shown like any other edit. Revisit when scripts gain `pm.sendRequest`, which can reach a
-   second host without the URL showing it.
+   second host without the URL showing it. **Superseded in part by ADR 0082 (2026-12-09):** scripts no longer see
+   secret variables or read files, and a request uploads only files chosen on this computer.
 4. **Where scripts are stored: on the request, in v1.** `RequestDef` gets `PreRequestScript` and
    `PostResponseScript` (strings), stored only when not empty, like `PathVariables`. Requests without scripts then
    serialize and hash exactly as before, and shared collections do not look edited. Scripts are part of the shared

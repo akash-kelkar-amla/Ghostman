@@ -29,4 +29,9 @@ public class RequestSettings
     public string GeminiApiKey { get; set; } = "";
     /// <summary>Gemini model used by the AI assistant.</summary>
     public string GeminiModel { get; set; } = Ai.GeminiClient.DefaultModel;
+    /// <summary>
+    /// Full paths of the files the user chose with a file picker on this machine; a request uploads no other file
+    /// (ADR 0082). Local only: settings are never synced, so a pulled or imported path is never on this list.
+    /// </summary>
+    public List<string> ChosenFiles { get; set; } = [];
 }

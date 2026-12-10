@@ -173,16 +173,21 @@ internal sealed class ScriptContextBridge
     {
         if (_sendRequest == null) return -1;
         if (_totalRequests >= ScriptRunner.MaxSendRequests) return -2;
+        var def = ParseSendRequest(specJson);
+        if (def == null) return -3;   // a file body: scripts never read files (ADR 0082)
         _totalRequests++;
         var id = _nextRequestId++;
-        var def = ParseSendRequest(specJson);
         var envSnapshot = CurrentEnv();
         _pending[id] = _sendRequest(def, envSnapshot, _ct);
         return id;
     }
 
-    /// <summary>Parses a JSON request specification from <c>gm.sendRequest</c> into a <see cref="RequestDef"/>.</summary>
-    private static RequestDef ParseSendRequest(string specJson)
+    /// <summary>
+    /// Parses a JSON request specification from <c>gm.sendRequest</c> into a <see cref="RequestDef"/>; null when it asks
+    /// for a file body (<c>mode: 'file'</c> or a form-data part of <c>type: 'file'</c>), which scripts may not send
+    /// because a script from a shared or imported collection could upload any local file (ADR 0082).
+    /// </summary>
+    private static RequestDef? ParseSendRequest(string specJson)
     {
         using var doc = JsonDocument.Parse(specJson);
         var root = doc.RootElement;
@@ -248,6 +253,9 @@ internal sealed class ScriptContextBridge
                         def.BodyType = BodyType.FormData;
                         if (body.TryGetProperty("formdata", out var fd))
                         {
+                            if (fd.ValueKind == JsonValueKind.Array && fd.EnumerateArray().Any(f => f.ValueKind == JsonValueKind.Object
+                                    && f.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "file"))
+                                return null;
                             var pairs = new List<KeyValue>();
                             ReadKeyValues(fd, pairs);
                             foreach (var kv in pairs)
@@ -263,13 +271,7 @@ internal sealed class ScriptContextBridge
                         }
                         break;
                     case "file":
-                        def.BodyType = BodyType.Binary;
-                        if (body.TryGetProperty("file", out var fileEl) && fileEl.ValueKind == JsonValueKind.Object
-                            && fileEl.TryGetProperty("src", out var srcEl) && srcEl.ValueKind == JsonValueKind.String)
-                        {
-                            def.BinaryFilePath = srcEl.GetString();
-                        }
-                        break;
+                        return null;
                 }
             }
         }
@@ -501,6 +503,7 @@ internal sealed class ScriptContextBridge
             var id = enqueueSendRequest(JSON.stringify(spec));
             if (id === -1) throw new Error('gm.sendRequest is not available in this context.');
             if (id === -2) throw new Error('Script stopped: too many gm.sendRequest calls.');
+            if (id === -3) throw new Error('gm.sendRequest cannot send a file: scripts have no access to local files.');
             if (typeof cb === 'function') { pendingCallbacks[id] = cb; return; }
             // No callback: Postman's promise form, `const res = await pm.sendRequest(url)` (#217).
             var calledAt = new Error().stack;   // a failure points at the script line that sent it
