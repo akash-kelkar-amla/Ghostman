@@ -41,9 +41,10 @@ public class PgSoakTests : IDisposable
         PgTestDb.Drop(schema);
     }
 
+    // Soak tests seat more people in one collection than the default per-collection cap (#230).
     ISharedStore Open()
     {
-        var store = new PgSharedStore(connection);
+        var store = new PgSharedStore(connection, StoreLimits.Default with { MaxSeatsPerCollection = 1_000 });
         opened.Add(store);
         return store;
     }
