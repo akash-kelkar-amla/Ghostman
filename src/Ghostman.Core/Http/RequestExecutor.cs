@@ -176,6 +176,9 @@ public class RequestExecutor : IDisposable
         Uri? sent = null;
         try
         {
+            if (ChosenFiles.FirstNotChosen(request, env, settings) is { } notChosen)
+                return new(0, "", sw.ElapsedMilliseconds, 0, "", "",
+                    $"Not sent: the file '{notChosen}' was not chosen on this computer. Choose it again with the file button to upload it.");
             using var message = RequestBuilder.Build(request, env);   // disposing it also releases any uploaded file streams
             sent = message.RequestUri!;
             var host = sent.Host;

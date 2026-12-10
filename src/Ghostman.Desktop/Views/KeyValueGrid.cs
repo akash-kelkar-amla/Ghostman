@@ -13,7 +13,9 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using Ghostman.Core.Models;
+using Ghostman.ViewModels;
 
 namespace Ghostman.Desktop.Views;
 
@@ -416,6 +418,8 @@ public class KeyValueGrid : UserControl
 
         if (files is { Count: > 0 } && ItemsSource is ObservableCollection<FormField> forms)
         {
+            // Only files chosen here may be uploaded (ADR 0084).
+            (this.FindAncestorOfType<RequestWorkspaceView>()?.DataContext as MainViewModel)?.AllowChosenFiles(files.Select(f => f.Path.LocalPath));
             var localPath = files[0].Path.LocalPath;
             field.Value = localPath;
             field.IsFile = true;

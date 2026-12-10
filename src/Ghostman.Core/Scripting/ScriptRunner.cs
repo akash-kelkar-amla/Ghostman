@@ -43,7 +43,8 @@ public record ScriptInput(string EventName, string RequestName, ResponseResult? 
 
 /// <summary>
 /// The enabled variables of each scope (first enabled value per name), copied before the run so the script never
-/// touches the model. Environment is null when no environment is selected; Collection is null when the request is not
+/// touches the model. Secret variables are left out: a script from a shared or imported collection could otherwise
+/// read them and send them anywhere with <c>gm.sendRequest</c> (ADR 0084). The request itself still resolves them. Environment is null when no environment is selected; Collection is null when the request is not
 /// saved in a collection.
 /// </summary>
 public record VariableSnapshot(Dictionary<string, string>? Environment, Dictionary<string, string>? Collection, Dictionary<string, string> Globals,
@@ -52,7 +53,7 @@ public record VariableSnapshot(Dictionary<string, string>? Environment, Dictiona
     public static Dictionary<string, string> Of(IEnumerable<Variable>? list)
     {
         var d = new Dictionary<string, string>();
-        foreach (var v in list ?? []) if (v.Enabled && v.Key != "") d.TryAdd(v.Key, v.Value);
+        foreach (var v in list ?? []) if (v.Enabled && !v.Secret && v.Key != "") d.TryAdd(v.Key, v.Value);
         return d;
     }
 }
@@ -69,6 +70,8 @@ public static class ScriptRunner
     public const int DepthLimit = 256;
     public const int ConsoleLimit = 1000;
     public const int MaxSendRequests = 50;
+    /// <summary>One regular expression match; the engine's time limit cannot interrupt .NET's regex engine (ADR 0084).</summary>
+    public static readonly TimeSpan RegexTimeLimit = TimeSpan.FromSeconds(1);
 
     private const string Source = "script";
 
@@ -90,6 +93,7 @@ public static class ScriptRunner
     {
         var engine = new Engine(o => o
             .TimeoutInterval(TimeLimit)
+            .RegexTimeoutInterval(RegexTimeLimit)
             .LimitMemory(MemoryLimitBytes)
             .LimitRecursion(DepthLimit)
             .CancellationToken(ct));   // AllowClr is never called: scripts cannot reach .NET types (ADR 0035, point 2)
@@ -144,6 +148,7 @@ public static class ScriptRunner
             var line = LineOf(j, bridge.LastLine);
             report.Error = Position.Replace(j.Message, "") + (line is { } l ? $" (line {l})" : "");
         }
+        catch (RegexMatchTimeoutException) { report.Error = $"Script stopped: a regular expression ran longer than {RegexTimeLimit.TotalSeconds:0} s."; }
         catch (TimeoutException) { report.Error = $"Script stopped: it ran longer than {TimeLimit.TotalSeconds:0} s."; }
         catch (MemoryLimitExceededException) { report.Error = $"Script stopped: it used more than {MemoryLimitBytes / 1_000_000} MB."; }
         catch (RecursionDepthOverflowException) { report.Error = $"Script stopped: calls nested deeper than {DepthLimit}."; }

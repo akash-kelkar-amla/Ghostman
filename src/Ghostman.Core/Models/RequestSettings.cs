@@ -44,4 +44,9 @@ public class RequestSettings
     /// the engine cannot use a manual proxy or a client certificate.
     /// </summary>
     public bool NeedsDirectSend(string host) => Proxy.Mode == ProxyMode.Manual || CertificateFor(host) != null;
+    /// <summary>
+    /// Full paths of the files the user chose with a file picker on this machine; a request uploads no other file
+    /// (ADR 0084). Local only: settings are never synced, so a pulled or imported path is never on this list.
+    /// </summary>
+    public List<string> ChosenFiles { get; set; } = [];
 }

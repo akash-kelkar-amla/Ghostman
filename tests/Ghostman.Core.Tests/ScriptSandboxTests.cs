@@ -25,6 +25,18 @@ public class ScriptSandboxTests
     }
 
     [Fact]
+    public void Catastrophic_regex_backtracking_is_stopped_and_reported()
+    {
+        Run("1;");   // engine and Chai set up once, so only the regex is timed
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        var report = Run("/(a+)+$/.test('a'.repeat(40) + 'b');");
+
+        Assert.Contains("regular expression", report.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(sw.Elapsed < ScriptRunner.TimeLimit, $"took {sw.Elapsed}");   // stopped by the regex limit, not the 5 s one
+    }
+
+    [Fact]
     public void A_limit_hit_inside_gm_test_is_not_swallowed_as_a_failed_test()
     {
         var report = Run("gm.test('spin', function () { while (true) {} });");
