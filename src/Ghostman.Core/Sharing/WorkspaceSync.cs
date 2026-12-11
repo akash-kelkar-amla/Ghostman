@@ -122,6 +122,7 @@ public static class WorkspaceSync
                     folder = new Folder { Id = item.Id };
                     targetCol.Folders.Add(folder);
                 }
+                else SyncSecrets.KeepLocal(fDef, folder);
                 folder.CopyFrom(fDef);
                 stored = folder;
             }
@@ -137,6 +138,7 @@ public static class WorkspaceSync
                     req = new RequestDef { Id = item.Id };
                     targetCol.Requests.Add(req);
                 }
+                else SyncSecrets.KeepLocal(rDef, req);
                 req.CopyFrom(rDef);
                 stored = req;
             }
@@ -163,8 +165,6 @@ public static class WorkspaceSync
     }
 
     public static bool IsDirty(ISyncItem i) => SyncEngine.IsDirty(i);
-
-    static RequestDef WithId(this RequestDef r, string id) { r.Id = id; return r; }
 
     public static string ContentHash(this CollectionDef c) =>
         HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = NonSecretVars(c.Variables) });
@@ -329,14 +329,14 @@ public static class WorkspaceSync
                 {
                     f.CollectionId = c.Id;
                     sent[f.Id] = (f, f.ContentHash());
-                    changes.Add(new ItemChange(f.Id, f.Revision, null, f.Snapshot(), null));
+                    changes.Add(new ItemChange(f.Id, f.Revision, null, SyncSecrets.ForUpload(f), null));
                 }
 
                 foreach (var r in c.Requests.Where(IsDirty).ToList())
                 {
                     r.CollectionId = c.Id;
                     sent[r.Id] = (r, r.ContentHash());
-                    changes.Add(new ItemChange(r.Id, r.Revision, r.Duplicate().WithId(r.Id), null, null));
+                    changes.Add(new ItemChange(r.Id, r.Revision, SyncSecrets.ForUpload(r), null, null));
                 }
             }
 

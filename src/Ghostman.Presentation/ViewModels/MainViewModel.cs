@@ -33,8 +33,8 @@ public partial class MainViewModel : ObservableObject
         Environments = new(data.Envs, data.ActiveEnvId);
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
-            () => AskFilePaths?.Invoke(),
-            () => AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null),
+            () => Chosen(AskFilePaths?.Invoke()),
+            async () => Chosen(await (AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
             (tab, name) => VariableScope.IsKnown(ScopeOf(tab), name),
             () => Settings.BeautifyIndent,
             CollectionOf,
@@ -49,6 +49,7 @@ public partial class MainViewModel : ObservableObject
         }
         Cookies = new(executor.Cookies);
         Updates = new(data.Settings, updateChecker);
+        Network = new(data.Settings);
         Gemini = new(data.Settings, () => Tabs.Selected, geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
@@ -57,7 +58,7 @@ public partial class MainViewModel : ObservableObject
         CodeCommand = new(() =>
         {
             var tab = Tabs.Selected;
-            CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab)));
+            CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab), data.Settings));
         });
         RestoreUi();
 
@@ -102,6 +103,7 @@ public partial class MainViewModel : ObservableObject
         AskSaveTarget = prompts.AskSaveTargetAsync;
         AskDataFilePathAsync = prompts.AskDataFilePathAsync;
         AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
+        Network.AskCertificateFile = prompts.AskCertificateFilePathAsync;
         AskFilePaths = prompts.AskFormFilePaths;
         SetClipboardText = prompts.SetClipboardText;
         AskExportPath = prompts.AskExportResponsePathAsync;
@@ -156,6 +158,8 @@ public partial class MainViewModel : ObservableObject
     public AccountViewModel? Account { get; }
     public CookiesViewModel Cookies { get; }
     public UpdatesViewModel Updates { get; }
+    /// <summary>Proxy and certificate settings (ADR 0076).</summary>
+    public NetworkSettingsViewModel Network { get; }
     public GeminiViewModel Gemini { get; }
     public static IReadOnlyList<string> GeminiModels => GeminiClient.SupportedModels;
 
@@ -303,6 +307,15 @@ public partial class MainViewModel : ObservableObject
     public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
     /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
     public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
+
+    /// <summary>
+    /// Records files the user picked so requests may upload them (ADR 0084). The view calls it for pickers it opens
+    /// itself, such as the form-data grid's.
+    /// </summary>
+    public void AllowChosenFiles(IEnumerable<string> paths) => ChosenFiles.Allow(Settings, paths);
+
+    IReadOnlyList<string>? Chosen(IReadOnlyList<string>? paths) { if (paths != null) AllowChosenFiles(paths); return paths; }
+    string? Chosen(string? path) { if (path != null) AllowChosenFiles([path]); return path; }
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
     public Action<string>? SetClipboardText { get; set; }

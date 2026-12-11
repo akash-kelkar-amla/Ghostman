@@ -83,10 +83,11 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
     [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 
     // A folder without auth, scripts or unknown fields hashes as it did before it could have them, so shared folders do not look edited.
+    // The auth is hashed without its secrets: what sync sends (ADR 0082).
     public string ContentHash() => Convert.ToHexString(SHA256.HashData(
-        Extra is { Count: > 0 } ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth, PreRequestScript, PostResponseScript, Extra })
+        Extra is { Count: > 0 } ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth = SyncSecrets.Blank(Auth), PreRequestScript, PostResponseScript, Extra })
         : Auth == null && PreRequestScript == null && PostResponseScript == null ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId })
-        : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth, PreRequestScript, PostResponseScript })));
+        : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth = SyncSecrets.Blank(Auth), PreRequestScript, PostResponseScript })));
 
     /// <summary>What is sent to the server: the shared fields only.</summary>
     public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, CollectionId = CollectionId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript, Extra = Extra == null ? null : new(Extra) };

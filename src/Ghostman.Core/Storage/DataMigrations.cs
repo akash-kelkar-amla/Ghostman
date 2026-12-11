@@ -31,10 +31,13 @@ public static class DataMigrations
         _ => { }, // 15 -> 16: BodyType.GraphQL, GraphQLQuery, and GraphQLVariables (ADR 0067); older files have none
         _ => { }, // 16 -> 17: AuthType.OAuth1/OAuth2/Digest/Aws/Ntlm/Hawk and their AuthDef fields; older files have none
         _ => { }, // 17 -> 18: BodyType.Binary and BinaryFilePath; older files have none
+        _ => { }, // 18 -> 19: Settings.Proxy, ClientCertificates and CaCertificatePaths (ADR 0076); older files have none and get the system proxy, no certificates
+        _ => { }, // 19 -> 20: credential header values are encrypted when saved (ADR 0083); an older file's are plain text and load as they are
+        _ => { }, // 20 -> 21: Settings.ChosenFiles (ADR 0084); an older file has none, so its file paths must be chosen again before they upload
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 18;
+    public const int Current = 21;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

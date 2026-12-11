@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Ghostman.Server;
@@ -9,6 +10,22 @@ public class StoreBackupData
     public List<UserBackup> Users { get; set; } = new();
     public List<ScopeBackup> Scopes { get; set; } = new();
     public List<AuditBackup> Audit { get; set; } = new();
+
+    /// <summary>
+    /// Writes the backup as indented JSON. It holds every user's address and synced data, so on Linux and macOS the file
+    /// is readable and writable by its owner only (0600), also when it already existed (issue #232).
+    /// </summary>
+    public async Task WriteTo(string filePath, CancellationToken ct = default)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = ownerOnly;
+        await using (var fs = new FileStream(filePath, options))
+            await JsonSerializer.SerializeAsync(fs, this, new JsonSerializerOptions { WriteIndented = true }, ct);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(filePath, ownerOnly);
+    }
 }
 
 public class UserBackup

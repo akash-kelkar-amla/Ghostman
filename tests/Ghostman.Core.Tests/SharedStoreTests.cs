@@ -438,6 +438,124 @@ public abstract class SharedStoreContract : IDisposable
         Assert.Single((await tight.Push(Alice, id, new[] { new ItemChange("a", 1, null) })).Accepted); // a delete always goes through
     }
 
+    // ---- field lengths and per-user caps (#230) ----
+
+    static StoreLimits Counts(int owned = 50, int seats = 50, int openPerAddress = 20, long ownerBytes = 200_000_000) =>
+        new(MaxRequestBytes: 10_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000, ownerBytes, owned, seats, openPerAddress);
+
+    [Fact]
+    public async Task Create_rejects_a_name_over_200_characters_and_stores_nothing()
+    {
+        var s = Open();
+
+        var e = await Assert.ThrowsAsync<InvalidInputException>(() => s.Create(Alice, new string('n', 201)));
+
+        Assert.Contains("200", e.Message);
+        Assert.Empty(await s.List(Alice));
+        Assert.NotEmpty(await s.Create(Alice, new string('n', 200)));
+    }
+
+    [Fact]
+    public async Task Invite_rejects_an_address_over_254_characters()
+    {
+        var (s, id) = await Shared();
+
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Invite(Alice, id, new string('a', 250) + "@x.com"));
+
+        Assert.Single(await s.Members(Alice, id));
+    }
+
+    [Fact]
+    public async Task Push_rejects_an_item_id_over_64_characters_and_changes_nothing()
+    {
+        var (s, id) = await Shared();
+        var longId = new string('i', 65);
+
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Push(Alice, id, new[] { Put("ok", 0), Put(longId, 0) }));
+
+        Assert.Empty((await s.Pull(Alice, id, 0)).Items);
+    }
+
+    [Fact]
+    public async Task Push_and_receipt_reject_an_idempotency_key_over_128_characters()
+    {
+        var (s, id) = await Shared();
+        var key = new string('k', 129);
+
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Push(Alice, id, new[] { Put("a", 0) }, key));
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Receipt(Alice, id, key));
+
+        Assert.Empty((await s.Pull(Alice, id, 0)).Items);
+        Assert.Single((await s.Push(Alice, id, new[] { Put("a", 0) }, new string('k', 128))).Accepted);
+    }
+
+    [Fact]
+    public async Task Create_over_the_owned_collections_cap_is_refused_and_deleting_one_makes_room()
+    {
+        var s = Open(Counts(owned: 2));
+        var first = await s.Create(Alice, "One");
+        await s.Create(Alice, "Two");
+        await s.EnsurePersonalScope(Alice); // the personal workspace does not count
+
+        var e = await Assert.ThrowsAsync<InvalidInputException>(() => s.Create(Alice, "Three"));
+
+        Assert.Contains("2 shared collections", e.Message);
+        Assert.Equal(2, (await s.List(Alice)).Count);
+        await s.Create(Bob, "Bob's"); // the cap is per owner
+        await s.Delete(Alice, first);
+        await s.Create(Alice, "Three");
+    }
+
+    [Fact]
+    public async Task Invite_over_the_seats_cap_is_refused_but_inviting_a_present_address_again_is_not()
+    {
+        var s = Open(Counts(seats: 2));
+        var id = await s.Create(Alice, "API");
+        await s.Invite(Alice, id, Bob.Email); // owner + bob = 2 seats
+
+        var e = await Assert.ThrowsAsync<InvalidInputException>(() => s.Invite(Alice, id, Eve.Email));
+
+        Assert.Contains("2 members and invites", e.Message);
+        await s.Invite(Alice, id, Bob.Email); // already there: nothing to refuse
+        Assert.Equal(2, (await s.Members(Alice, id)).Count);
+        await s.RemoveMember(Alice, id, Bob.Email);
+        await s.Invite(Alice, id, Eve.Email);
+    }
+
+    [Fact]
+    public async Task Invite_over_the_open_invites_per_address_cap_is_refused_and_answering_one_makes_room()
+    {
+        var s = Open(Counts(openPerAddress: 2));
+        var one = await s.Create(Alice, "One");
+        await s.Invite(Alice, one, Bob.Email);
+        await s.Invite(Alice, await s.Create(Alice, "Two"), Bob.Email);
+        var three = await s.Create(Alice, "Three");
+
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.Invite(Alice, three, Bob.Email));
+
+        Assert.Equal(2, (await s.Invitations(Bob)).Count);
+        await s.Invite(Alice, three, Eve.Email); // other addresses are not affected
+        await s.Accept(Bob, one);
+        await s.Invite(Alice, three, Bob.Email);
+        Assert.Equal(2, (await s.Invitations(Bob)).Count);
+    }
+
+    [Fact]
+    public async Task A_push_over_the_owner_cap_is_refused_and_other_owners_are_unaffected()
+    {
+        var s = Open(Counts(ownerBytes: 6_000));
+        var one = await s.Create(Alice, "One");
+        var two = await s.Create(Alice, "Two");
+        await s.Push(Alice, one, new[] { Sized("a", 3_000) });
+
+        var e = await Assert.ThrowsAsync<TooLargeException>(() => s.Push(Alice, two, new[] { Sized("b", 3_000) }));
+
+        Assert.Contains("per owner", e.Message);
+        Assert.Empty((await s.Pull(Alice, two, 0)).Items);
+        Assert.Single((await s.Push(Alice, one, new[] { new ItemChange("a", 1, null) })).Accepted); // shrinking always goes through
+        Assert.Single((await s.Push(Bob, await s.Create(Bob, "Bob's"), new[] { Sized("c", 3_000) })).Accepted);
+    }
+
     [Fact]
     public async Task Backup_and_restore_preserves_collections_items_and_receipts()
     {
@@ -625,6 +743,36 @@ public abstract class SharedStoreContract : IDisposable
 
         // Alice has no pending invitations
         Assert.Empty(await s.Invitations(Alice));
+    }
+
+    [Fact]
+    public async Task DeleteAccount_owner_with_only_an_open_invite_deletes_the_collection_and_never_makes_the_invitee_owner()
+    {
+        var s = Open();
+        var id = await s.Create(Alice, "Invited");
+        await s.Invite(Alice, id, Bob.Email); // Bob has not accepted: the seat is unbound
+
+        await s.DeleteAccount(Alice);
+
+        Assert.Empty(await s.Invitations(Bob));
+        await Assert.ThrowsAsync<AccessDeniedException>(() => s.Accept(Bob, id));
+        Assert.Empty(await s.List(Bob));
+    }
+
+    [Fact]
+    public async Task DeleteAccount_passes_ownership_to_a_bound_editor_and_an_earlier_open_invite_stays_an_editor_invite()
+    {
+        var s = Open();
+        var id = await s.Create(Alice, "Team");
+        await s.Invite(Alice, id, Eve.Email); // open invite, added first
+        await s.Invite(Alice, id, Bob.Email);
+        await s.Accept(Bob, id);
+
+        await s.DeleteAccount(Alice);
+
+        Assert.Equal("owner", Assert.Single(await s.List(Bob)).Role);
+        await s.Accept(Eve, id);
+        Assert.Equal("editor", Assert.Single(await s.List(Eve)).Role);
     }
 
     [Fact]
@@ -977,6 +1125,37 @@ public class SharedStoreTests : SharedStoreContract
         Assert.Single(retry.Accepted);
         Assert.Empty(retry.Conflicts);
         Assert.Single((await new SharedStore(File_).Pull(Alice, id, 0)).Items); // and it really reached the disk
+    }
+
+    [Fact]
+    public async Task DeleteAccount_failed_write_leaves_ownership_and_membership_unchanged()
+    {
+        var s = new SharedStore(File_);
+        var id = await s.Create(Alice, "API");
+        await s.Invite(Alice, id, Bob.Email);
+        await s.Accept(Bob, id);
+        Directory.CreateDirectory(File_ + ".tmp"); // the write can no longer create its temp file
+
+        await Assert.ThrowsAnyAsync<Exception>(() => s.DeleteAccount(Alice));
+
+        Assert.Equal("owner", Assert.Single(await s.List(Alice)).Role);
+        Assert.Equal("editor", Assert.Single(await s.List(Bob)).Role);
+    }
+
+    [Fact]
+    public async Task CompactTombstones_failed_write_keeps_the_tombstones_in_memory()
+    {
+        var s = new SharedStore(File_);
+        var id = await s.Create(Alice, "API");
+        await s.Push(Alice, id, [Put("r-1", 0)]);
+        await s.Push(Alice, id, [new ItemChange("r-1", 1, null)]); // tombstone at rev 2
+        Directory.CreateDirectory(File_ + ".tmp");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => s.CompactTombstones(TimeSpan.Zero));
+
+        var pull = await s.Pull(Alice, id, 1);
+        Assert.False(pull.FullResyncRequired);
+        Assert.Equal("r-1", Assert.Single(pull.Items).Id);
     }
 
     [Fact]

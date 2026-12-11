@@ -154,6 +154,41 @@ public class AsyncFlowsAndSyncCoordinatorTests
     }
 
     [Fact]
+    public async Task SharingViewModel_token_leak_check_fails_closed_when_no_prompt_is_wired()
+    {
+        var col = new Collection { Name = "Shared", SharedId = "s-1" };
+        col.Requests.Add(new RequestDef
+        {
+            Name = "Auth",
+            Url = "https://api.example.com",
+            Headers = [new KeyValue { Key = "Authorization", Value = "Bearer ghp_1234567890abcdefghijklmnopqrstuvwxyz", Enabled = true }],
+        });
+        using var vm = new SharingViewModel(new ObservableCollection<Collection>([col]), null, null);
+
+        Assert.Null(vm.AskTokenLeakWarning);
+        Assert.True(await vm.ShouldAbortForTokenLeaksAsync(null)); // #228: nobody to ask, so nothing is uploaded
+        Assert.False(await NullWorkspacePrompts.Instance.AskTokenLeakWarningAsync([]));
+    }
+
+    [Fact]
+    public async Task SharingViewModel_token_leak_check_ignores_auth_secrets_that_sync_does_not_send()
+    {
+        var col = new Collection { Name = "Shared", SharedId = "s-1" };
+        col.Requests.Add(new RequestDef
+        {
+            Name = "Auth",
+            Url = "https://api.example.com",
+            Auth = new AuthDef { Type = AuthType.Bearer, Token = "ghp_1234567890abcdefghijklmnopqrstuvwxyz" },
+        });
+        using var vm = new SharingViewModel(new ObservableCollection<Collection>([col]), null, null);
+        var asked = false;
+        vm.AskTokenLeakWarning = _ => { asked = true; return Task.FromResult(false); };
+
+        Assert.False(await vm.ShouldAbortForTokenLeaksAsync(null));
+        Assert.False(asked);
+    }
+
+    [Fact]
     public async Task SharingViewModel_token_leak_check_aborts_when_declined_and_skips_repeat_prompt()
     {
         var col = new Collection { Name = "Shared", SharedId = "s-1" };

@@ -77,6 +77,34 @@ public class GeminiClientTests
     }
 
     [Fact]
+    public async Task ExplainResponseAsync_redacts_tokens_in_url_bodies_and_other_headers()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(InteractionJson("ok"), Encoding.UTF8, "application/json"),
+        });
+        var client = new GeminiClient(new HttpClient(handler));
+        var req = new RequestDef
+        {
+            Method = "POST",
+            Url = "https://api.example.com/login?api_key=query-secret-123",
+            Headers = [new KeyValue { Key = "X-Custom", Value = "Bearer custom-header-secret", Enabled = true }],
+            Body = "{\"username\":\"ada\",\"password\":\"body-password-123\"}",
+        };
+        var res = new ResponseResult(200, "OK", 42, 25,
+            "Content-Type: application/json\nX-Session: sid=response-header-secret",
+            "{\"access_token\":\"response-token-123\",\"user\":\"ada\"}", null);
+
+        await client.ExplainResponseAsync(req, res, null, "test-key");
+        await client.GenerateTestsAsync(req, res, "test-key");
+
+        foreach (var secret in new[] { "query-secret-123", "custom-header-secret", "body-password-123", "response-header-secret", "response-token-123" })
+            Assert.DoesNotContain(secret, handler.LastBody);
+        Assert.Contains("api.example.com/login", handler.LastBody);
+        Assert.Contains("ada", handler.LastBody);
+    }
+
+    [Fact]
     public async Task GenerateTestsAsync_strips_markdown_fences()
     {
         var fenced = "```javascript\ngm.test('status 200', function () {\n  gm.expect(gm.response.status).to.equal(200);\n});\n```";
