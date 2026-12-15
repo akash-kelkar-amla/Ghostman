@@ -156,15 +156,15 @@ public class EnvironmentsTests
         var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
         var row = Named<ListBox>(view, "EnvironmentList").ContainerFromIndex(0)!;
         var menu = row.ContextMenu!.Items.OfType<MenuItem>().ToArray();
-        Assert.Equal(["Rename...", "Export...", "Delete"], menu.Select(m => (string)m.Header!));
+        Assert.Equal(["Set as default", "Rename...", "Export...", "Delete"], menu.Select(m => (string)m.Header!));
 
-        menu[0].Command!.Execute(menu[0].CommandParameter);
+        menu[1].Command!.Execute(menu[1].CommandParameter);
         await Answer(window, "Dev");
         Assert.Equal("Dev", dev.Name);
 
         foreach (var (answer, kept) in new[] { ("NoButton", true), ("YesButton", false) })
         {
-            menu[2].Command!.Execute(menu[2].CommandParameter);
+            menu[3].Command!.Execute(menu[3].CommandParameter);
             var question = Dialog<MessageDialog>(window);
             Assert.Contains("Delete the environment \"Dev\"", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
             Click(Named<Button>(question, answer));
@@ -211,6 +211,40 @@ public class EnvironmentsTests
 
         Click(window.FindControl<Button>("NoEnvironmentButton")!);
         Assert.Equal("Active environment: its variables fill {{name}} placeholders in the requests you send", ToolTip.GetTip(picker));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Set_default_button_and_context_menu_mark_and_clear_default_environment()
+    {
+        var (window, vm) = Shown();
+        var dev = vm.Environments.Selected!;
+        vm.Environments.EditCommand.Execute(dev);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
+        var setDefaultButton = Named<Button>(view, "SetDefaultEnvButton");
+        var row = Named<ListBox>(view, "EnvironmentList").ContainerFromIndex(0)!;
+        var badge = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Default");
+
+        Assert.Equal("Set as default", setDefaultButton.Content);
+        Assert.False(badge.IsVisible);
+
+        Click(setDefaultButton);
+        Assert.Same(dev, vm.Environments.DefaultEnvironment);
+        Assert.Equal("Clear default", setDefaultButton.Content);
+        Assert.True(badge.IsVisible);
+
+        Click(setDefaultButton);
+        Assert.Null(vm.Environments.DefaultEnvironment);
+        Assert.Equal("Set as default", setDefaultButton.Content);
+        Assert.False(badge.IsVisible);
+
+        var setDefaultMenu = row.ContextMenu!.Items.OfType<MenuItem>().First();
+        setDefaultMenu.Command!.Execute(setDefaultMenu.CommandParameter);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(dev, vm.Environments.DefaultEnvironment);
+        Assert.True(badge.IsVisible);
         window.Close();
     }
 }

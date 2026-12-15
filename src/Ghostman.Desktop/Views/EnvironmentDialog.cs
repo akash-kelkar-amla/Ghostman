@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
@@ -13,8 +12,8 @@ using Ghostman.ViewModels;
 namespace Ghostman.Desktop.Views;
 
 /// <summary>
-/// Manages environments (charter area 8), as the WPF EnvironmentDialog: the list on the left (right-click: Rename,
-/// Export, Delete), Import and Globals below it, the picked environment's variables on the right. Esc closes it (#55).
+/// Manages environments (charter area 8), as the WPF EnvironmentDialog: the list on the left (right-click: Set as
+/// default, Rename, Export, Delete), Import and Globals below it, the picked environment's variables on the right. Esc closes it (#55).
 /// </summary>
 public sealed class EnvironmentDialog : Window
 {
@@ -31,14 +30,13 @@ public sealed class EnvironmentDialog : Window
         {
             Name = "EnvironmentList",
             ItemsSource = vm.Items,
-            ItemTemplate = new FuncDataTemplate<EnvironmentSet>((env, _) =>
-                new TextBlock { [!TextBlock.TextProperty] = new Binding(nameof(EnvironmentSet.Name)), TextTrimming = TextTrimming.CharacterEllipsis }),
+            ItemTemplate = EnvironmentsView.RowTemplate,
         };
         AutomationProperties.SetName(list, "Environments");
         list[!ListBox.SelectedItemProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Mode = BindingMode.TwoWay };
         list.ContainerPrepared += (_, e) =>
         {
-            e.Container.ContextMenu = ItemMenu(vm, e.Container);
+            e.Container.ContextMenu = EnvironmentsView.ItemMenu(vm, e.Container);
             // As in WPF, a right-click picks the row first, so the menu and the grid show the same environment.
             e.Container.ContextRequested += (_, _) => list.SelectedItem = e.Container.DataContext;
         };
@@ -64,7 +62,11 @@ public sealed class EnvironmentDialog : Window
 
         var grid = new VariablesGrid { Name = "EnvironmentVariables" };
         grid[!VariablesGrid.ItemsSourceProperty] = new Binding("Editing.Vars");
-        grid[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNotNull };
+
+        var editorHeader = EnvironmentsView.EditorHeader();
+
+        var editor = new DockPanel { Children = { editorHeader, grid } };
+        editor[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNotNull };
 
         var emptyState = new StackPanel
         {
@@ -82,7 +84,7 @@ public sealed class EnvironmentDialog : Window
         emptyState[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNull };
 
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Margin = new Thickness(12) };
-        var right = new Panel { Children = { grid, emptyState } };
+        var right = new Panel { Children = { editor, emptyState } };
         Grid.SetColumn(right, 1);
         layout.Children.AddRange([left, right]);
         Content = layout;
@@ -95,17 +97,6 @@ public sealed class EnvironmentDialog : Window
         var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
         block[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
         return block;
-    }
-
-    /// <summary>Rename / Export / Delete for the environment of one list row (WPF: the item's context menu).</summary>
-    static ContextMenu ItemMenu(EnvironmentsViewModel vm, Control row)
-    {
-        MenuItem Item(string header, System.Windows.Input.ICommand command) =>
-            new() { Header = header, Command = command, [!MenuItem.CommandParameterProperty] = new Binding(nameof(DataContext)) { Source = row } };
-        return new ContextMenu
-        {
-            Items = { Item("Rename...", vm.RenameCommand), Item("Export...", vm.ExportCommand), new Separator(), Item("Delete", vm.DeleteCommand) },
-        };
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
