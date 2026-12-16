@@ -1,3 +1,4 @@
+using Avalonia.Headless;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -69,6 +70,28 @@ public class BodyEditorUndoAndLongLineTests
 
         var line = editor.TextArea.TextView.GetOrConstructVisualLine(editor.Document.GetLineByNumber(1));
         Assert.Single(line.TextLines);
+        window.Close();
+    }
+
+    [AvaloniaFact]   // QA-069: "{{" offers the stored names, "$" then the dynamic ones, each keystroke narrowing the list
+    public void Typing_in_the_body_offers_dynamic_names_after_the_dollar()
+    {
+        var box = ShownBodyBox(out var window, out _);
+        box.TextArea.Focus();
+        Dispatcher.UIThread.RunJobs();
+
+        foreach (var key in "{\"id\":\"{{") window.KeyTextInput(key.ToString());
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("host", box.OfferedVariables);
+        Assert.DoesNotContain("$guid", box.OfferedVariables);
+
+        foreach (var key in "$") window.KeyTextInput(key.ToString());
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("$guid", box.OfferedVariables);
+
+        foreach (var key in "ti") window.KeyTextInput(key.ToString());
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["$timestamp"], box.OfferedVariables);
         window.Close();
     }
 }

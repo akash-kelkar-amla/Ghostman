@@ -255,6 +255,41 @@ public class CollectionsTreeTests
         window.Close();
     }
 
+    [AvaloniaFact]   // QA-070: the tree's own items carry their node's menu at every depth, not only the collections
+    public void Right_click_menu_of_each_tree_item_is_its_own_nodes()
+    {
+        var (window, vm) = Shown();
+        var col = new Collection { Name = "Shop", IsExpanded = true };
+        var folder = col.AddFolder("Cart");
+        folder.IsExpanded = true;
+        var top = new RequestDef { Name = "List", Method = "GET" };
+        var nested = new RequestDef { Name = "Add Item", Method = "POST" };
+        nested.SavedResponses.Add(new SavedResponse { Name = "Success" });
+        col.Requests.Add(top);
+        col.Requests.Add(nested);
+        col.MoveRequest(nested, folder);
+        vm.Collections.Items.Add(col);
+        Dispatcher.UIThread.RunJobs();
+
+        var tree = window.FindControl<TreeView>("CollectionsTree")!;
+        TreeViewItem Item(object node) => tree.GetVisualDescendants().OfType<TreeViewItem>().Single(i => i.DataContext == node);
+        string[] Menu(object node) => Item(node).ContextMenu!.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
+        Item(nested).IsExpanded = true;   // shows its saved example
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Contains("Share...", Menu(col));
+        Assert.Contains("Move to", Menu(folder));
+        Assert.DoesNotContain("Share...", Menu(folder));
+        foreach (var request in new[] { top, nested })
+        {
+            Assert.Contains("Move to", Menu(request));
+            Assert.DoesNotContain("Share...", Menu(request));
+        }
+        Assert.DoesNotContain("Move to", Menu(nested.SavedResponses[0]));
+
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void Delete_collection_dialog_requires_typing_exact_name_to_confirm()
     {
