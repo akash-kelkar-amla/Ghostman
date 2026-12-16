@@ -606,7 +606,7 @@
                                             ToolTip.Tip="Delete all cookies in the jar"
                                             AutomationProperties.Name="Delete all cookies"/>
                                 </StackPanel>
-                                <TextBlock Text="Kept from responses and sent with later requests to the same site. Cleared when Ghostman closes."
+                                <TextBlock Name="CookiesLifetimeText" Text="{Binding Cookies.Lifetime}"
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                             </DockPanel>
 

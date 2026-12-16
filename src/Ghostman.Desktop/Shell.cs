@@ -85,7 +85,8 @@ public sealed class Shell : IDisposable
 
         var geminiHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var executor = NewExecutor(dataPath);
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account, geminiClient: new GeminiClient(geminiHttp));
+        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account, geminiClient: new GeminiClient(geminiHttp),
+            cookieJar: new CookieJarStore(CookieJarStore.PathFor(dataPath), keys));
         vm.Sharing.Membership.TermsUrl = config.TermsUrl;
         vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
         vm.Sharing.Membership.OpenUrl = browser;

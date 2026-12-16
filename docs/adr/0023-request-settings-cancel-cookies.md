@@ -1,6 +1,6 @@
 # ADR 0023: Request settings, cancel and the cookie jar
 
-Status: accepted; per-request overrides added by ADR 0086 (2026-12-16)
+Status: accepted; per-request overrides added by ADR 0086, a jar kept between runs by ADR 0077 (2026-12-16)
 
 ## Context
 `App.xaml.cs` built one `HttpClient` (60 s timeout, automatic decompression) for every request. A user could not

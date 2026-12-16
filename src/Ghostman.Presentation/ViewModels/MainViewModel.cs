@@ -19,13 +19,16 @@ public partial class MainViewModel : ObservableObject
     readonly AppData data;
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
+    readonly CookieJarStore? cookieJar;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
+        CookieJarStore? cookieJar = null)
     {
         Account = account;
         this.store = store;
         this.executor = executor;
+        this.cookieJar = cookieJar;
         data = store.Load();
 
         Collections = new(data.Collections);
@@ -47,8 +50,11 @@ public partial class MainViewModel : ObservableObject
         {
             Sharing.Membership.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
+            account.ForgetSession = () => Cookies?.ClearCommand.Execute(null);   // the close that follows saves the empty jar: the file goes
         }
-        Cookies = new(executor.Cookies);
+        Cookies = new(executor.Cookies, () => cookieJar != null && data.Settings.PersistCookies);
+        if (cookieJar != null && data.Settings.PersistCookies) cookieJar.Load(executor.Cookies);   // the jar of the last run (ADR 0077)
+        Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
         Gemini = new(data.Settings, () => Tabs.Selected, geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
@@ -388,7 +394,12 @@ public partial class MainViewModel : ObservableObject
         data.ActiveEnvId = Environments.Selected?.Id;
         data.DefaultEnvId = Environments.DefaultEnvironment?.Id;
         CaptureUi();
-        try { store.Save(data); return null; }
+        try
+        {
+            store.Save(data);
+            cookieJar?.Save(executor.Cookies, data.Settings.PersistCookies);   // skipped when the jar has not changed
+            return null;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return $"Could not save your data: {e.Message}";
@@ -487,6 +498,7 @@ public partial class MainViewModel : ObservableObject
     {
         Variables.Collection = CollectionOf(Tabs.Selected);
         Tabs.Selected?.Editor.RefreshParentAuthSummary();
+        Cookies?.Refresh();   // its caption follows Settings' "Keep cookies between runs"
         OnPropertyChanged(nameof(Breadcrumb));
     }
 

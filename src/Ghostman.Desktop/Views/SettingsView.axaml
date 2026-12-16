@@ -72,6 +72,16 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
+                    <Border Classes="row">
+                        <DockPanel>
+                            <ToggleSwitch Name="PersistCookiesCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
+                                          IsChecked="{Binding Settings.PersistCookies}" AutomationProperties.Name="Keep cookies between runs"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Keep cookies between runs"/>
+                                <TextBlock Classes="help" Text="Cookies from responses are saved encrypted on this device, so a login survives a restart. They are never synced or exported. Off clears them when Ghostman closes."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
                     <TextBlock Classes="section" Text="Editor"/>
                     <Border Classes="row">

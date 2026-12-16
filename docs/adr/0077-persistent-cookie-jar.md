@@ -1,6 +1,6 @@
 # ADR 0077: Cookies that persist between runs
 
-Status: proposed (2026-12-09; product gaps #60; amends ADR 0023)
+Status: accepted (2026-12-16; #244; amends ADR 0023). Proposed 2026-12-09; see "As built" for where the build differs.
 
 ## Context
 ADR 0023 keeps the cookie jar (`RequestExecutor.Cookies`, a `CookieContainer`) in memory only, so a login cookie is
@@ -37,6 +37,18 @@ Postman keeps its jar across runs. Since ADR 0023 the app has a device key and e
 1. Cookies are never written in clear text and never leave the device.
 2. A bad cookie file never blocks start-up or loses other data.
 3. With `PersistCookies = false`, behaviour is exactly ADR 0023's.
+
+## As built (2026-12-16)
+- The file is encrypted as a whole with the device key (`SecretCipher`, AES-GCM), not through `Secrets.Transform`, which
+  walks the shape of a data.json. Without a device key nothing is written.
+- No `CookiesChanged` event: `MainViewModel.Persist()`, which the autosave timer and the close already call, saves the
+  jar too; the store skips the write when the jar has not changed (a fresh nonce would otherwise rewrite it every tick).
+- Every profile or account switch restarts the app (ADR 0034), so the jar is loaded once at start-up. Sign-out and
+  account deletion clear the jar (`AccountViewModel.ForgetSession`) before the restart, and the close then deletes the file.
+- Each saved cookie records whether it is host-only (set without a `Domain` attribute). `Cookie.Domain` shows both
+  kinds alike, so the store asks the jar whether it would also send the cookie to a subdomain; a host-only cookie is
+  added back for its host and never reaches subdomains.
+- Adding and editing cookies by hand (#244's second half) is not part of this ADR.
 
 ## Consequences
 - Login sessions survive a restart, as in Postman.

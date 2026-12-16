@@ -9,6 +9,8 @@ public class RequestSettings
     public bool FollowRedirects { get; set; } = true;
     /// <summary>False accepts any server certificate (self-signed development servers).</summary>
     public bool VerifyTls { get; set; } = true;
+    /// <summary>Keep the cookie jar between runs, encrypted beside the data (ADR 0077); off clears it when Ghostman closes.</summary>
+    public bool PersistCookies { get; set; } = true;
     /// <summary>Spaces per indent level when Beautify formats a request body and in the response's Pretty view.</summary>
     public int BeautifyIndent { get; set; } = 2;
     /// <summary>Font of the code editors (bodies, responses, scripts); Consolas stands in when it is not installed.</summary>
