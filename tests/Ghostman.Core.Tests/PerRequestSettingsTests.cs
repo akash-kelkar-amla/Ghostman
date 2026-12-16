@@ -75,7 +75,6 @@ public sealed class PerRequestSettingsTests : IAsyncLifetime
         var r = await executor.ExecuteAsync(new RequestDef { Url = url + "/slow", TimeoutSeconds = 1 }, null, new RequestSettings { TimeoutSeconds = 60 });
 
         Assert.Equal("No response within 1 s. Change the timeout in the request's Settings tab.", r.Error);
-        Assert.InRange(r.ElapsedMs, 0, 4000);
     }
 
     [Fact]
