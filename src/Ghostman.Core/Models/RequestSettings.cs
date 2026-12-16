@@ -36,6 +36,20 @@ public class RequestSettings
     /// <summary>PEM files of extra certificate authorities trusted alongside the system's (ADR 0076).</summary>
     public List<string> CaCertificatePaths { get; set; } = [];
 
+    /// <summary>
+    /// The settings <paramref name="request"/> is sent with (ADR 0086): this instance when it overrides nothing, else a
+    /// shallow copy with its values on top. Shallow on purpose: <see cref="BrowserHosts"/> stays the global list.
+    /// </summary>
+    public RequestSettings For(RequestDef request)
+    {
+        if (request.TimeoutSeconds == null && request.FollowRedirects == null && request.VerifyTls == null) return this;
+        var s = (RequestSettings)MemberwiseClone();
+        s.TimeoutSeconds = request.TimeoutSeconds ?? TimeoutSeconds;
+        s.FollowRedirects = request.FollowRedirects ?? FollowRedirects;
+        s.VerifyTls = request.VerifyTls ?? VerifyTls;
+        return s;
+    }
+
     /// <summary>The certificate for <paramref name="host"/>, the first that matches; null when none does.</summary>
     public ClientCertificate? CertificateFor(string host) => ClientCertificates.FirstOrDefault(c => c.Matches(host));
 

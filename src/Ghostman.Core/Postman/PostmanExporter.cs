@@ -87,6 +87,15 @@ public static class PostmanExporter
         w.WriteEndArray();
         WriteScripts(w, r.PreRequestScript, r.PostResponseScript);
 
+        // The request's Settings tab (ADR 0086). Postman has no per-request timeout, so TimeoutSeconds stays behind.
+        if (r.FollowRedirects != null || r.VerifyTls != null)
+        {
+            w.WriteStartObject("protocolProfileBehavior");
+            if (r.FollowRedirects is { } follow) w.WriteBoolean("followRedirects", follow);
+            if (r.VerifyTls is { } verify) w.WriteBoolean("strictSSL", verify);
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
     }
 
