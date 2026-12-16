@@ -88,6 +88,15 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Classes="muted" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
                                                Text="{Binding Vars.Count, StringFormat='{}{0} vars'}"/>
+                                    <TextBlock DockPanel.Dock="Right" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource AccentBrush}" Text="Default">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static views:EnvironmentsView.IsDefaultEnvironmentConverter}">
+                                                <Binding/>
+                                                <ReflectionBinding Path="$parent[ComboBox].DataContext.Environments.DefaultEnvironment"/>
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                 </DockPanel>
                             </DataTemplate>

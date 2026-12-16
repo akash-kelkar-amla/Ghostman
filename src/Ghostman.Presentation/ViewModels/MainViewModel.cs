@@ -30,7 +30,7 @@ public partial class MainViewModel : ObservableObject
 
         Collections = new(data.Collections);
         History = new(data.History);
-        Environments = new(data.Envs, data.ActiveEnvId);
+        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId);
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
             () => Chosen(AskFilePaths?.Invoke()),
@@ -139,7 +139,7 @@ public partial class MainViewModel : ObservableObject
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             data.Collections, data.Envs, data.Globals, data.History, data.Settings, data.Theme,
-            ActiveEnvId = Environments.Selected?.Id, data.Ui.Tabs, data.Ui.SelectedTab,
+            ActiveEnvId = Environments.Selected?.Id, DefaultEnvId = Environments.DefaultEnvironment?.Id, data.Ui.Tabs, data.Ui.SelectedTab,
         });
     }
 
@@ -385,6 +385,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (readOnlyStart != null) return Fingerprint() == readOnlyStart ? null : ReadOnlyChangesLost;
         data.ActiveEnvId = Environments.Selected?.Id;
+        data.DefaultEnvId = Environments.DefaultEnvironment?.Id;
         CaptureUi();
         try { store.Save(data); return null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

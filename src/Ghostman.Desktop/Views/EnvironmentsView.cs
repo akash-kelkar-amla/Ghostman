@@ -12,12 +12,71 @@ using Ghostman.ViewModels;
 namespace Ghostman.Desktop.Views;
 
 /// <summary>
-/// Manages environments (charter area 8): the list on the left (right-click: Rename, Export, Delete),
+/// Manages environments (charter area 8): the list on the left (right-click: Set as default, Rename, Export, Delete),
 /// Import and Globals below it, and the picked environment's variables on the right.
 /// </summary>
 public sealed class EnvironmentsView : UserControl
 {
     readonly ListBox list;
+
+    public static readonly IMultiValueConverter IsDefaultEnvironmentConverter =
+        new FuncMultiValueConverter<object?, bool>(vals =>
+        {
+            var arr = vals.ToArray();
+            return arr.Length == 2 && arr[0] is EnvironmentSet item && ReferenceEquals(item, arr[1]);
+        });
+
+    /// <summary>A list row: the environment's name, with a "Default" badge when it is the default (shared with <see cref="EnvironmentDialog"/>).</summary>
+    internal static readonly IDataTemplate RowTemplate = new FuncDataTemplate<EnvironmentSet>((_, _) =>
+    {
+        var badge = new TextBlock
+        {
+            Text = "Default",
+            FontSize = 11,
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        badge[!TextBlock.ForegroundProperty] = badge.GetResourceObservable("AccentBrush").ToBinding();
+        badge[!IsVisibleProperty] = new MultiBinding
+        {
+            Bindings =
+            {
+                new Binding(),
+                new Binding("DataContext.DefaultEnvironment")
+                {
+                    RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor) { AncestorType = typeof(ListBox) },
+                },
+            },
+            Converter = IsDefaultEnvironmentConverter,
+        };
+        DockPanel.SetDock(badge, Dock.Right);
+        var name = new TextBlock
+        {
+            [!TextBlock.TextProperty] = new Binding(nameof(EnvironmentSet.Name)),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        return new DockPanel { Children = { badge, name } };
+    });
+
+    /// <summary>The picked environment's name with the Set as default / Clear default button, above its variables.</summary>
+    internal static DockPanel EditorHeader()
+    {
+        var envTitle = new TextBlock { FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        envTitle[!TextBlock.TextProperty] = new Binding("Editing.Name");
+        var defaultButton = new Button { Name = "SetDefaultEnvButton", Margin = new Thickness(8, 0, 0, 0) };
+        defaultButton[!Button.CommandProperty] = new Binding(nameof(EnvironmentsViewModel.SetDefaultCommand));
+        defaultButton[!Button.CommandParameterProperty] = new Binding(nameof(EnvironmentsViewModel.Editing));
+        defaultButton[!ContentControl.ContentProperty] = new Binding(nameof(EnvironmentsViewModel.IsEditingDefault))
+        {
+            Converter = new FuncValueConverter<bool, string>(isDefault => isDefault ? "Clear default" : "Set as default"),
+        };
+        ToolTip.SetTip(defaultButton, "Pre-select this environment when Ghostman starts");
+        DockPanel.SetDock(defaultButton, Dock.Right);
+        var editorHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 6), Children = { defaultButton, envTitle } };
+        DockPanel.SetDock(editorHeader, Dock.Top);
+        return editorHeader;
+    }
 
     public EnvironmentsView() : this(null) { }
 
@@ -26,8 +85,7 @@ public sealed class EnvironmentsView : UserControl
         list = new ListBox
         {
             Name = "EnvironmentList",
-            ItemTemplate = new FuncDataTemplate<EnvironmentSet>((env, _) =>
-                new TextBlock { [!TextBlock.TextProperty] = new Binding(nameof(EnvironmentSet.Name)), TextTrimming = TextTrimming.CharacterEllipsis }),
+            ItemTemplate = RowTemplate,
         };
         list[!ItemsControl.ItemsSourceProperty] = new Binding(nameof(EnvironmentsViewModel.Items));
         list[!ListBox.SelectedItemProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Mode = BindingMode.TwoWay };
@@ -64,7 +122,11 @@ public sealed class EnvironmentsView : UserControl
 
         var grid = new VariablesGrid { Name = "EnvironmentVariables" };
         grid[!VariablesGrid.ItemsSourceProperty] = new Binding("Editing.Vars");
-        grid[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNotNull };
+
+        var editorHeader = EditorHeader();
+
+        var editor = new DockPanel { Children = { editorHeader, grid } };
+        editor[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNotNull };
 
         var emptyState = new StackPanel
         {
@@ -82,7 +144,7 @@ public sealed class EnvironmentsView : UserControl
         emptyState[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNull };
 
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Margin = new Thickness(4) };
-        var right = new Panel { Children = { grid, emptyState } };
+        var right = new Panel { Children = { editor, emptyState } };
         Grid.SetColumn(right, 1);
         layout.Children.AddRange([left, right]);
         Content = layout;
@@ -102,14 +164,17 @@ public sealed class EnvironmentsView : UserControl
         return block;
     }
 
-    /// <summary>Rename / Export / Delete for the environment of one list row (WPF: the item's context menu).</summary>
-    static ContextMenu ItemMenu(EnvironmentsViewModel vm, Control row)
+    /// <summary>Set default / Rename / Export / Delete for the environment of one list row (WPF: the item's context menu).</summary>
+    internal static ContextMenu ItemMenu(EnvironmentsViewModel vm, Control row)
     {
         MenuItem Item(string header, System.Windows.Input.ICommand command) =>
             new() { Header = header, Command = command, [!MenuItem.CommandParameterProperty] = new Binding(nameof(DataContext)) { Source = row } };
-        return new ContextMenu
+        var setDefault = Item("Set as default", vm.SetDefaultCommand);
+        var menu = new ContextMenu
         {
-            Items = { Item("Rename...", vm.RenameCommand), Item("Export...", vm.ExportCommand), new Separator(), Item("Delete", vm.DeleteCommand) },
+            Items = { setDefault, new Separator(), Item("Rename...", vm.RenameCommand), Item("Export...", vm.ExportCommand), new Separator(), Item("Delete", vm.DeleteCommand) },
         };
+        menu.Opening += (_, _) => setDefault.Header = ReferenceEquals(row.DataContext, vm.DefaultEnvironment) ? "Clear default" : "Set as default";
+        return menu;
     }
 }

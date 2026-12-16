@@ -289,4 +289,57 @@ public class EnvironmentsViewModelTests
         Assert.Equal("Active environment: its variables fill {{name}} placeholders in the requests you send", vm.PickerToolTip);
         Assert.Contains(nameof(EnvironmentsViewModel.PickerToolTip), changed);
     }
+
+    [Fact]
+    public void Preselects_default_environment_over_active_environment_on_startup()
+    {
+        var dev = new EnvironmentSet { Id = "dev-id", Name = "dev" };
+        var prod = new EnvironmentSet { Id = "prod-id", Name = "prod" };
+        var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { dev, prod }, activeId: "dev-id", defaultId: "prod-id");
+
+        Assert.Same(prod, vm.DefaultEnvironment);
+        Assert.Same(prod, vm.Selected);
+    }
+
+    [Fact]
+    public void Falls_back_to_active_environment_when_default_id_is_missing()
+    {
+        var dev = new EnvironmentSet { Id = "dev-id", Name = "dev" };
+        var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { dev }, activeId: "dev-id", defaultId: "deleted-id");
+
+        Assert.Null(vm.DefaultEnvironment);
+        Assert.Same(dev, vm.Selected);
+    }
+
+    [Fact]
+    public void SetDefaultCommand_sets_switches_and_toggles_default_environment()
+    {
+        var dev = new EnvironmentSet { Id = "dev-id", Name = "dev" };
+        var prod = new EnvironmentSet { Id = "prod-id", Name = "prod" };
+        var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { dev, prod }, null);
+        vm.Editing = dev;
+
+        vm.SetDefaultCommand.Execute(null);
+        Assert.Same(dev, vm.DefaultEnvironment);
+        Assert.True(vm.IsEditingDefault);
+
+        vm.SetDefaultCommand.Execute(prod);
+        Assert.Same(prod, vm.DefaultEnvironment);
+        Assert.False(vm.IsEditingDefault);
+
+        vm.SetDefaultCommand.Execute(prod);
+        Assert.Null(vm.DefaultEnvironment);
+    }
+
+    [Fact]
+    public void Removing_default_environment_clears_default()
+    {
+        var dev = new EnvironmentSet { Id = "dev-id", Name = "dev" };
+        var vm = new EnvironmentsViewModel(new ObservableCollection<EnvironmentSet> { dev }, "dev-id", "dev-id");
+
+        vm.DeleteCommand.Execute(dev);
+
+        Assert.Null(vm.DefaultEnvironment);
+        Assert.Null(vm.Selected);
+    }
 }

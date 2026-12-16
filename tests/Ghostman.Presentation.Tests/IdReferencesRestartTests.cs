@@ -148,4 +148,40 @@ public class IdReferencesRestartTests : IDisposable
 
         Assert.Null(Start().Environments.Selected);
     }
+
+    [Fact]
+    public void Restart_WithDefaultEnvironment_PreselectsDefaultOverLastActive()
+    {
+        var vm = Seeded();
+        var dev = vm.Environments.Items[0];
+        var prod = vm.Environments.Items[1];
+        vm.Environments.SetDefaultCommand.Execute(dev);
+        vm.Environments.Selected = prod;
+        vm.Persist();
+
+        var again = Start();
+
+        Assert.Equal("dev", again.Environments.Selected!.Name);
+        Assert.Equal("dev", again.Environments.DefaultEnvironment!.Name);
+    }
+
+    [Fact]
+    public void Restart_AfterDefaultEnvironmentCleared_RestoresLastActive()
+    {
+        var vm = Seeded();
+        var dev = vm.Environments.Items[0];
+        var prod = vm.Environments.Items[1];
+        vm.Environments.SetDefaultCommand.Execute(dev);
+        vm.Persist();
+
+        var mid = Start();
+        mid.Environments.SetDefaultCommand.Execute(mid.Environments.Items[0]);
+        mid.Environments.Selected = mid.Environments.Items[1];
+        mid.Persist();
+
+        var again = Start();
+
+        Assert.Null(again.Environments.DefaultEnvironment);
+        Assert.Equal(prod.Id, again.Environments.Selected!.Id);
+    }
 }

@@ -120,7 +120,7 @@ The user-facing list is in [`README.md`](README.md); the QA view, with Postman's
 body types incl. multipart files and GraphQL, beautify), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
 inheritance, variable scopes with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
 alias, Chai assertions, CryptoJS), Gemini AI assistant (explain response, generate tests, draft request), response viewer (pretty / raw / tree, find, saved responses), cookies (session),
-code generation, cURL paste, Postman collection and environment import / export, folders with drag and drop,
+code generation, cURL paste, Postman collection and environment import / export, a default environment picked at every start, folders with drag and drop,
 history, settings (persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing,
 accounts and personal sync (server-side feature flag, ADR 0068).
 
@@ -205,7 +205,7 @@ stacked / side-by-side layout, placement and split remembered, and a real reques
 (ADR 0061): Status line coloured by HTTP status class and 'via Edge' notice, Body with Pretty/Raw/Tree views, syntax colouring, Copy, Export, Find in body with wrap/count/next/prev, collapsible JSON tree (capped at 5,000 nodes), Headers tab, Cookies tab (session jar with count badge, delete selected, delete all), Test results tab (PASS/FAIL badges, script error notice), Console tab (warn/error log colouring), saved responses (save, rename via modal prompt, delete), virtualized 5 MB rendering in sub-second, and screen-reader live announcements (#142). **5.3 collections tree and history is done**
 (ADR 0062): Sidebar Collections tab with real-time case-insensitive filtering, auto-expanding matches, count summary, Esc to clear; Collections TreeView with heterogeneous DataTemplates for collections (shared badge), nested folders, requests with HTTP method colour (MethodBrush), and saved responses (e.g. badge); full context menus for every node type (new folder, rename, duplicate, sort requests, settings, share, export, delete with confirmation #47); DeleteCollectionDialog requiring exact name typing; native drag-and-drop (TreeDragDrop) reordering and moving requests/folders; "+ New" drop-down menu with Request, Folder in... (per collection), Collection, Environment; Postman v2.0/v2.1 import/export; History tab listing newest first (cap 100) and opening requests in tabs; ParentSettingsDialog and VariablesGrid for collection/folder auth, scripts, and variables (ADR 0036); and empty states for collections, filtered collections, and history.
 **5.3 environments and variables is done**: the sidebar picker (x goes back to "No environment", #55), Quick Look
-(three scopes, secrets masked, copy), the Environments dialog (Rename / Export / Delete, Import, Globals, Esc closes) and a
+(three scopes, secrets masked, copy), the Environments dialog (Set as default, Rename / Export / Delete, Import, Globals, Esc closes; the default environment, `AppData.DefaultEnvId` from data version 22, wins over the last active one at start) and a
 variables dialog for globals and collection variables (`MainWindow.Environments.cs`, `EnvironmentDialog`, `VariablesDialog`).
 **5.3 settings is done**: `SettingsDialog` (General and Appearance, as WPF) from the ⚙ beside the theme picker; editor
 font, size and wrap are app resources that every Desktop code editor reads (style in `App.axaml`).
