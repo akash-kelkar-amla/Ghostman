@@ -35,10 +35,11 @@ public static class DataMigrations
         _ => { }, // 19 -> 20: credential header values are encrypted when saved (ADR 0083); an older file's are plain text and load as they are
         _ => { }, // 20 -> 21: Settings.ChosenFiles (ADR 0084); an older file has none, so its file paths must be chosen again before they upload
         _ => { }, // 21 -> 22: AppData.DefaultEnvId; an older file has none and gets null
+        _ => { }, // 22 -> 23: RequestDef.TimeoutSeconds, FollowRedirects and VerifyTls (ADR 0086); an older file has none and uses the global settings
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 22;
+    public const int Current = 23;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

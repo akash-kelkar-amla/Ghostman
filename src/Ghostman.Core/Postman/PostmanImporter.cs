@@ -61,6 +61,9 @@ public static class PostmanImporter
                 var def = ReadRequest(itemName, request, item, skipped);
                 def.FolderId = parent?.Id;
                 (def.PreRequestScript, def.PostResponseScript) = (pre, post);
+                var behavior = Prop(item, "protocolProfileBehavior");   // the request's Settings tab (ADR 0086)
+                def.FollowRedirects = OptionalBool(behavior, "followRedirects");
+                def.VerifyTls = OptionalBool(behavior, "strictSSL");
                 into.Requests.Add(def);
             }
         }
@@ -432,6 +435,12 @@ public static class PostmanImporter
     }
 
     static bool Bool(JsonElement? e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.True };
+    static bool? OptionalBool(JsonElement? e, string name) => Prop(e, name)?.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null,
+    };
 
     class Skipped
     {

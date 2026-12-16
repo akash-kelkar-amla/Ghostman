@@ -169,7 +169,7 @@ public class RequestExecutor : IDisposable
 
     public async Task<ResponseResult> ExecuteAsync(RequestDef request, EnvironmentSet? env, RequestSettings? settings = null, CancellationToken ct = default)
     {
-        settings ??= new();
+        settings = (settings ?? new()).For(request);   // the request's own Settings tab wins (ADR 0086)
         var sw = Stopwatch.StartNew();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (settings.TimeoutSeconds > 0) limit.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
@@ -214,7 +214,7 @@ public class RequestExecutor : IDisposable
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
-            var error = ct.IsCancellationRequested ? "Request cancelled." : $"No response within {settings.TimeoutSeconds} s. Change the timeout in Settings.";
+            var error = ct.IsCancellationRequested ? "Request cancelled." : $"No response within {settings.TimeoutSeconds} s. Change the timeout in {(request.TimeoutSeconds != null ? "the request's Settings tab" : "Settings")}.";
             return new(0, "", sw.ElapsedMilliseconds, 0, "", "", error);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException

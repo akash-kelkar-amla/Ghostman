@@ -40,7 +40,8 @@ public partial class MainViewModel : ObservableObject
             CollectionOf,
             text => SetClipboardText?.Invoke(text),
             tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); },
-            html => OpenHtmlInBrowser?.Invoke(html)));
+            html => OpenHtmlInBrowser?.Invoke(html),
+            () => Settings));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {

@@ -17,7 +17,8 @@ public sealed record TabHost(
     Func<RequestTabViewModel, Collection?> GetCollection,
     Action<string> CopyToClipboard,
     Action<RequestTabViewModel>? OnOriginChanged = null,
-    Action<string>? OpenHtmlInBrowser = null);
+    Action<string>? OpenHtmlInBrowser = null,
+    Func<RequestSettings>? GlobalSettings = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -47,6 +48,7 @@ public partial class RequestTabViewModel : ObservableObject
             Editor.AskBinaryFilePathAsync = host.AskBinaryFilePathAsync;
             Editor.IsKnownVariable = name => host.IsKnownVariable(this, name);
             Editor.BeautifyIndent = host.BeautifyIndent;
+            Editor.GlobalSettings = host.GlobalSettings;
             Editor.GetCollection = () => host.GetCollection(this);
         }
         if (request != null) Editor.Load(request);

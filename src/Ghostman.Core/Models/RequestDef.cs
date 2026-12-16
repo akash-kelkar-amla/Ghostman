@@ -120,6 +120,18 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
 
+    /// <summary>Overrides the global <see cref="RequestSettings.TimeoutSeconds"/> for this request; null uses it (ADR 0086). Not stored while null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TimeoutSeconds { get; set; }
+
+    /// <summary>Overrides the global <see cref="RequestSettings.FollowRedirects"/>; null uses it (ADR 0086).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FollowRedirects { get; set; }
+
+    /// <summary>Overrides the global <see cref="RequestSettings.VerifyTls"/>; null uses it (ADR 0086).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? VerifyTls { get; set; }
+
     /// <summary>Responses kept with a stored request. Not part of the editable working copy (see <see cref="Clone"/>).</summary>
     public ObservableCollection<SavedResponse> SavedResponses { get; set; } = new();
 
@@ -148,6 +160,9 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             PreRequestScript = PreRequestScript,
             PostResponseScript = PostResponseScript,
             Auth = Auth?.Clone() ?? new() { Type = AuthType.Inherit },
+            TimeoutSeconds = TimeoutSeconds,
+            FollowRedirects = FollowRedirects,
+            VerifyTls = VerifyTls,
             SavedResponses = new(),
             Extra = Extra == null ? null : new(Extra),
         };
@@ -223,6 +238,9 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Auth = o.Auth;
         PreRequestScript = o.PreRequestScript;
         PostResponseScript = o.PostResponseScript;
+        TimeoutSeconds = o.TimeoutSeconds;
+        FollowRedirects = o.FollowRedirects;
+        VerifyTls = o.VerifyTls;
         SavedResponses = o.SavedResponses;
         Extra = o.Extra;
         PropertyChanged?.Invoke(this, new(string.Empty)); // the tree shows Method too

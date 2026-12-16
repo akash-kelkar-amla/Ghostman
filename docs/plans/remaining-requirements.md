@@ -251,7 +251,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 | `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
 | `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | Currently session-only and read/delete-only. |
 | `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | Visual rendering for HTML errors, images, and custom response views. |
-| `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | Currently global only in Settings > General. |
+| `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | **Done (#241, ADR 0086):** timeout, redirects and SSL verification per request, Postman `protocolProfileBehavior` round trip; HTTP version not included. |
 | `BL-14` | Common script modules (`require`) | Built-in `uuid`, `lodash`, `moment`, `cheerio`, etc. | M | Currently `require` throws `"not supported by Ghostman yet"`. |
 | `BL-15` | WebSocket / SSE client | Real-time WS and Server-Sent Events request tabs | L | Split from gRPC to keep scope manageable. |
 | `BL-16` | Collection-level auth & scripts sync | Share collection auth/scripts with teammates (like folders) | M | Currently folder auth/scripts sync while collection-level ones stay local. |

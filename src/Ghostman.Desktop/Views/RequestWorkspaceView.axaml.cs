@@ -29,6 +29,8 @@ public partial class RequestWorkspaceView : UserControl
     {
         vm = viewModel;
         UrlBox.ImportCurl = text => viewModel.Editor.ImportCurl(text);
+        // The global values beside the request's overrides change in the Settings dialog: re-read them on showing the tab.
+        RequestTabs.SelectionChanged += (_, _) => { if (RequestTabs.SelectedItem == RequestSettingsTab) viewModel.Editor.RefreshGlobals(); };
         // Enter sends, as in Postman (#212). Enter that picks a {{variable}} suggestion is handled by the box first.
         UrlBox.KeyDown += (_, e) =>
         {

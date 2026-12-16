@@ -325,6 +325,81 @@
                             </TabItem>
                         </TabControl>
                     </TabItem>
+
+                    <!-- Settings Tab: this request's own timeout, redirects and TLS (ADR 0086) -->
+                    <TabItem Name="RequestSettingsTab" AutomationProperties.Name="Settings">
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="Settings"/>
+                                <Ellipse Name="SettingsDot" Width="6" Height="6" VerticalAlignment="Center"
+                                         Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasSettings}"/>
+                            </StackPanel>
+                        </TabItem.Header>
+                        <ScrollViewer>
+                            <StackPanel Margin="0,4,0,0" MaxWidth="760" HorizontalAlignment="Left"
+                                        DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
+                                <StackPanel.Styles>
+                                    <Style Selector="Border.row">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+                                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                                        <Setter Property="Padding" Value="0,12"/>
+                                    </Style>
+                                    <Style Selector="TextBlock.name"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                                    <Style Selector="TextBlock.help">
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                                        <Setter Property="TextWrapping" Value="Wrap"/>
+                                        <Setter Property="Margin" Value="0,2,24,0"/>
+                                    </Style>
+                                </StackPanel.Styles>
+                                <TextBlock Classes="help" Margin="0,0,0,4"
+                                           Text="Change how this request is sent. Anything left on the global value follows Settings."/>
+                                <Border Classes="row">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <NumericUpDown Name="RequestTimeoutBox" Width="150" Minimum="0" Increment="1" FormatString="0"
+                                                           Value="{Binding TimeoutSeconds}" Watermark="{Binding TimeoutWatermark}"
+                                                           AutomationProperties.Name="This request's timeout in seconds"/>
+                                            <TextBlock Text="s" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Classes="name" Text="Request timeout"/>
+                                            <TextBlock Classes="help" Text="How long this request waits for a response. Leave empty for the global value; 0 never times out."/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Classes="row">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FollowRedirectsGlobal}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                            <ComboBox Name="RequestFollowRedirectsPicker" Width="150"
+                                                      ItemsSource="{x:Static vm:RequestEditorViewModel.OverrideChoices}"
+                                                      SelectedIndex="{Binding FollowRedirectsChoice}"
+                                                      AutomationProperties.Name="Follow redirects for this request"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Classes="name" Text="Automatically follow redirects"/>
+                                            <TextBlock Classes="help" Text="Off shows a 3xx response with its Location header instead of following it."/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Classes="row">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding VerifyTlsGlobal}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                                            <ComboBox Name="RequestVerifyTlsPicker" Width="150"
+                                                      ItemsSource="{x:Static vm:RequestEditorViewModel.OverrideChoices}"
+                                                      SelectedIndex="{Binding VerifyTlsChoice}"
+                                                      AutomationProperties.Name="SSL certificate verification for this request"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Classes="name" Text="SSL certificate verification"/>
+                                            <TextBlock Classes="help" Text="Off accepts any server certificate (self-signed development servers). Leave it on for anything else."/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
                 </TabControl>
             </DockPanel>
         </Border>

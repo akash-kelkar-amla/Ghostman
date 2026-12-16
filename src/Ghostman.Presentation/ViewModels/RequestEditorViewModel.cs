@@ -65,6 +65,55 @@ public partial class RequestEditorViewModel : ObservableObject
     /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
     public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
 
+    /// <summary>The app's global send settings, to show what "Use global" means; set by the app. Until set, the defaults.</summary>
+    public Func<RequestSettings>? GlobalSettings { get; set; }
+    RequestSettings Global => GlobalSettings?.Invoke() ?? new();
+
+    /// <summary>
+    /// The request's own timeout in seconds (ADR 0086); null (an empty box) uses the global one, 0 waits forever.
+    /// Decimal because that is what a number box holds.
+    /// </summary>
+    public decimal? TimeoutSeconds
+    {
+        get => Request.TimeoutSeconds;
+        set { Request.TimeoutSeconds = value is { } v ? (int)Math.Clamp(v, 0, int.MaxValue) : null; OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
+
+    /// <summary>What an empty timeout box means, e.g. "Global: 60 s".</summary>
+    public string TimeoutWatermark => Global.TimeoutSeconds > 0 ? $"Global: {Global.TimeoutSeconds} s" : "Global: no limit";
+
+    /// <summary>
+    /// The choices for an on/off setting: 0 uses the global value, 1 is on, 2 is off. Fixed, so a change of the global
+    /// value never resets a picker's selection; what "global" is shows beside it.
+    /// </summary>
+    public static IReadOnlyList<string> OverrideChoices { get; } = ["Use global", "On", "Off"];
+    public string FollowRedirectsGlobal => "Global: " + (Global.FollowRedirects ? "on" : "off");
+    public string VerifyTlsGlobal => "Global: " + (Global.VerifyTls ? "on" : "off");
+
+    /// <summary>Re-reads the global values shown beside the overrides (they change in the Settings dialog).</summary>
+    public void RefreshGlobals()
+    {
+        OnPropertyChanged(nameof(TimeoutWatermark)); OnPropertyChanged(nameof(FollowRedirectsGlobal)); OnPropertyChanged(nameof(VerifyTlsGlobal));
+    }
+
+    public int FollowRedirectsChoice
+    {
+        get => ChoiceOf(Request.FollowRedirects);
+        set { Request.FollowRedirects = ValueOf(value); OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
+
+    public int VerifyTlsChoice
+    {
+        get => ChoiceOf(Request.VerifyTls);
+        set { Request.VerifyTls = ValueOf(value); OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
+
+    static int ChoiceOf(bool? value) => value switch { null => 0, true => 1, false => 2 };
+    static bool? ValueOf(int choice) => choice switch { 1 => true, 2 => false, _ => null };
+
+    /// <summary>True when the request overrides any global setting; the Settings tab marks itself, so an override (TLS off) is seen.</summary>
+    public bool HasSettings => Request.TimeoutSeconds != null || Request.FollowRedirects != null || Request.VerifyTls != null;
+
     // The other request tabs mark themselves the same way when they hold something.
     public bool HasParams => Params.Any(HasKey) || PathVariables.Count > 0;
     public bool HasHeaders => Headers.Any(HasKey);
