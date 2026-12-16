@@ -243,7 +243,7 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
 Product gaps vs Postman: #60 is closed and split into issues #240–#252 (proxy #240 / PR #239, per-request settings
-#241, dynamic variables #242, initial vs current values #243, persistent cookies #244, visualizer #245, `require` #246,
+#241, dynamic variables #242 (core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), initial vs current values #243, persistent cookies #244, visualizer #245, `require` #246,
 SSE #247, WebSocket #248, gRPC #249, mock server #250, collection-level auth sync #251, Markdown descriptions #252);
 ADRs 0076–0081 cover the bigger ones. Shipped: HTML Preview (#237, ADR 0075), binary bodies, the collection runner and
 `gm.sendRequest`. Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #253–#261).

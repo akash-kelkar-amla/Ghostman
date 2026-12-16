@@ -17,13 +17,18 @@ public static class VariableScope
         return all.Count == 0 && environment == null ? null : new EnvironmentSet { Name = environment?.Name ?? "", Vars = new ObservableCollection<Variable>(all) };
     }
 
-    public static bool IsKnown(EnvironmentSet? scope, string name) => scope?.Vars.Any(v => v.Enabled && v.Key == name) == true;
+    public static bool IsKnown(EnvironmentSet? scope, string name) =>
+        DynamicVariables.IsDynamic(name) || scope?.Vars.Any(v => v.Enabled && v.Key == name) == true;
 
-    /// <summary>Enabled names starting with <paramref name="prefix"/> (any case), each once, sorted.</summary>
+    /// <summary>Enabled names, then the dynamic {{$name}}s, starting with <paramref name="prefix"/> (any case), each once, sorted.</summary>
     public static IReadOnlyList<string> Names(EnvironmentSet? scope, string prefix)
     {
-        if (scope == null || scope.Vars.Count == 0) return [];
         var set = new SortedSet<string>();
+        if (prefix.StartsWith('$'))
+            foreach (var name in DynamicVariables.Names)
+                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    set.Add(name);
+        if (scope == null || scope.Vars.Count == 0) return set.Count == 0 ? [] : [.. set];
         var vars = scope.Vars;
         for (var i = 0; i < vars.Count; i++)
         {
