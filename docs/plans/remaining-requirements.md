@@ -243,7 +243,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 | `BL-06` | Collection Runner + `setNextRequest` | Sequential/data-driven (CSV/JSON) runs with iterations, delay, and chaining | L | Core Postman feature for regression/smoke suites and multi-step flows. |
 | `BL-07` | Binary file body (`BodyType.Binary`) | Raw binary file upload without multipart wrapping | S | Common for presigned `PUT`s and media endpoints; skipped on Postman import today. |
 | `BL-08` | URL ↔ Query Params two-way sync | Editing `?a=1` in URL updates Params grid and vice versa | S | Currently kept separate and both sent (`qa/CHARTER.md` §1 deviation). |
-| `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | `VariableResolver` currently resolves static scope keys only. |
+| `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | **Done (#242):** seven core generators in `DynamicVariables`, resolved by `VariableResolver`; Postman's faker names (`$randomFirstName`, …) not included. |
 
 ### P2 — Medium-Value Postman Parity (Power-User & Team Ergonomics)
 | Id | Item | Postman Baseline / Gap | Effort | Notes |
