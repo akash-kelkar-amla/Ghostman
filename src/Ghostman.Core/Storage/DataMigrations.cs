@@ -36,10 +36,11 @@ public static class DataMigrations
         _ => { }, // 20 -> 21: Settings.ChosenFiles (ADR 0084); an older file has none, so its file paths must be chosen again before they upload
         _ => { }, // 21 -> 22: AppData.DefaultEnvId; an older file has none and gets null
         _ => { }, // 22 -> 23: RequestDef.TimeoutSeconds, FollowRedirects and VerifyTls (ADR 0086); an older file has none and uses the global settings
+        _ => { }, // 23 -> 24: RequestSettings.PersistCookies (ADR 0077); an older file has none and keeps cookies (the default)
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 23;
+    public const int Current = 24;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

@@ -67,6 +67,9 @@ public class AccountViewModel
     /// <summary>Closes the window and starts the app again on the profile <c>accounts.json</c> names. Set by the front end.</summary>
     public Action Restart { get; set; } = () => { };
 
+    /// <summary>Forgets what the session left on this device (the cookie jar, ADR 0077) before signing out. Set by <see cref="MainViewModel"/>.</summary>
+    public Action ForgetSession { get; set; } = () => { };
+
     public bool IsAccount => current != null;
 
     /// <summary>The open profile as the account menu shows it.</summary>
@@ -150,6 +153,7 @@ public class AccountViewModel
         if (!keep && CountUnsynced() is var unsynced and > 0 && !await ConfirmRemove(unsynced)) return;
         await signIn.SignOutAsync();
         profiles.Leave(current!, remove: !keep);
+        ForgetSession();
         Restart();
     }
 
@@ -179,6 +183,7 @@ public class AccountViewModel
             if (client != null) await client.DeleteAccountAsync();
             await signIn.SignOutAsync();
             profiles.Leave(current, remove: true);
+            ForgetSession();
             Restart();
         }
         catch (Exception e)

@@ -200,7 +200,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 - Plan §12: R1 secret sync (end-to-end encrypted), R2 push notifications instead of polling, R3 field-level
   merge, R4 viewer role / version history / theme sync, R5 SQLite local store, R6 per-device sign-out.
 - Product gaps vs Postman (charter known gaps): binary bodies; collection runner, `setNextRequest`, `gm.sendRequest`;
-  mock server; WebSocket / gRPC / SSE; persistent and hand-added cookies; initial-vs-current variable values;
+  mock server; WebSocket / gRPC / SSE; hand-added cookies; initial-vs-current variable values;
   response Preview / Visualize; proxy and per-request settings. *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were
   implemented in `adcd973`; GraphQL bodies were implemented in `5a9007a`, ADR 0067.)*
 - Out of scope: web client, mobile, billing, real-time co-editing.
@@ -249,7 +249,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 | Id | Item | Postman Baseline / Gap | Effort | Notes |
 |---|---|---|---|---|
 | `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
-| `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | Currently session-only and read/delete-only. |
+| `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | **Persistence done (#244, ADR 0077):** encrypted `cookies.json` per profile, Settings > Keep cookies between runs. Adding/editing by hand still open. |
 | `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | Visual rendering for HTML errors, images, and custom response views. |
 | `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | **Done (#241, ADR 0086):** timeout, redirects and SSL verification per request, Postman `protocolProfileBehavior` round trip; HTTP version not included. |
 | `BL-14` | Common script modules (`require`) | Built-in `uuid`, `lodash`, `moment`, `cheerio`, etc. | M | Currently `require` throws `"not supported by Ghostman yet"`. |
