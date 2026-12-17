@@ -85,6 +85,28 @@ public interface ISharedStore
 
     /// <summary>Retrieves the user's personal scope (kind = 'personal'), or creates it on first sign-in with user as owner (ADR 0054).</summary>
     Task<ScopeInfo> EnsurePersonalScope(User user, CancellationToken ct = default);
+
+    // ---- Teams (ADRs 0071-0074) ----
+
+    Task<TeamInfo> CreateTeam(User user, string name, CancellationToken ct = default);
+    Task<IReadOnlyList<TeamInfo>> ListTeams(User user, CancellationToken ct = default);
+    Task RenameTeam(User user, string teamId, string name, CancellationToken ct = default);
+    Task DeleteTeam(User user, string teamId, CancellationToken ct = default);
+    Task<IReadOnlyList<TeamMember>> TeamMembers(User user, string teamId, CancellationToken ct = default);
+    Task InviteTeamMember(User user, string teamId, string email, CancellationToken ct = default);
+    Task UpdateTeamMemberRole(User user, string teamId, string email, string role, CancellationToken ct = default);
+    Task RemoveTeamMember(User user, string teamId, string? email, CancellationToken ct = default);
+    Task<IReadOnlyList<TeamInvitation>> TeamInvitations(User user, CancellationToken ct = default);
+    Task AcceptTeamInvitation(User user, string teamId, CancellationToken ct = default);
+    Task DeclineTeamInvitation(User user, string teamId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<CollectionTeamShare>> CollectionTeams(User user, string collectionId, CancellationToken ct = default);
+    Task ShareCollectionWithTeam(User user, string collectionId, string teamId, string role = "editor", CancellationToken ct = default);
+    Task UnshareCollectionWithTeam(User user, string collectionId, string teamId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<TeamRoleInfo>> TeamRoles(User user, string teamId, CancellationToken ct = default);
+    Task UpsertTeamRole(User user, string teamId, string roleName, IReadOnlyList<string> permissions, CancellationToken ct = default);
+    Task DeleteTeamRole(User user, string teamId, string roleName, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -117,7 +139,9 @@ public record StoreLimits(
     long MaxOwnerBytes = 200_000_000,
     int MaxOwnedCollections = 50,
     int MaxSeatsPerCollection = 50,
-    int MaxOpenInvitesPerAddress = 20)
+    int MaxOpenInvitesPerAddress = 20,
+    int MaxTeamsPerUser = 20,
+    int MaxMembersPerTeam = 50)
 {
     public static readonly StoreLimits Default = new(5_000_000, 50_000_000, 1_000_000_000);
 }

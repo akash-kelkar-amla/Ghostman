@@ -38,7 +38,13 @@ public static class CollectionSync
 
     public static bool IsDirty(ISyncItem i) => SyncEngine.IsDirty(i);
 
-    static IEnumerable<ISyncItem> Items(Collection c) => c.Requests.Cast<ISyncItem>().Concat(c.Folders);
+    static IEnumerable<ISyncItem> Items(Collection c)
+    {
+        IEnumerable<ISyncItem> items = c.Requests.Cast<ISyncItem>().Concat(c.Folders);
+        if (c.Variables.Count > 0 || c.Revision > 0)
+            items = items.Append(c);
+        return items;
+    }
 
     static ISyncItem? Find(Collection c, string id) => Items(c).FirstOrDefault(i => i.Id == id);
 
@@ -47,6 +53,7 @@ public static class CollectionSync
     {
         RequestDef r => new(r.Id, r.Revision, SyncSecrets.ForUpload(r)),
         Folder f => new(f.Id, f.Revision, null, SyncSecrets.ForUpload(f)),
+        Collection col => new(col.Id, col.Revision, null, null, col.Snapshot()),
         _ => throw new NotSupportedException(item.GetType().Name),
     };
 
@@ -56,7 +63,7 @@ public static class CollectionSync
     /// </summary>
     static void Apply(Collection c, RemoteItem item, ISyncItem? local, bool mark = false)
     {
-        if (item.Request == null && item.Folder == null)
+        if (item.Request == null && item.Folder == null && item.Collection == null)
         {
             Remove(c, local);
             return;
@@ -68,11 +75,15 @@ public static class CollectionSync
             if (local is RequestDef r) { SyncSecrets.KeepLocal(request, r); r.CopyFrom(request); stored = r; } // in place: open tabs keep their link
             else { Remove(c, local); c.Requests.Add(request); stored = request; }
         }
-        else
+        else if (item.Folder is { } folder)
         {
-            var folder = item.Folder!;
             if (local is Folder f) { SyncSecrets.KeepLocal(folder, f); f.CopyFrom(folder); stored = f; }
             else { Remove(c, local); c.Folders.Add(folder); stored = folder; }
+        }
+        else
+        {
+            c.CopyFrom(item.Collection!);
+            stored = c;
         }
         SyncEngine.ApplySyncMetadata(stored, item, local, mark);
     }

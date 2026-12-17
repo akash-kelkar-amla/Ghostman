@@ -10,6 +10,7 @@ public class StoreBackupData
     public List<UserBackup> Users { get; set; } = new();
     public List<ScopeBackup> Scopes { get; set; } = new();
     public List<AuditBackup> Audit { get; set; } = new();
+    public List<TeamBackup> Teams { get; set; } = new();
 
     /// <summary>
     /// Writes the backup as indented JSON. It holds every user's address and synced data, so on Linux and macOS the file
@@ -88,4 +89,46 @@ public class AuditBackup
     public Guid? ScopeId { get; set; }
     public string Action { get; set; } = "";
     public string? Detail { get; set; }
+}
+
+public class TeamBackup
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public List<TeamMemberBackup> Members { get; set; } = new();
+    public List<TeamInvitationBackup> Invitations { get; set; } = new();
+    public List<CollectionTeamShareBackup> CollectionShares { get; set; } = new();
+    public List<TeamRoleBackup> CustomRoles { get; set; } = new();
+}
+
+public class TeamMemberBackup
+{
+    public Guid UserId { get; set; }
+    public string UserKey { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Role { get; set; } = "member";
+    public DateTime JoinedAt { get; set; }
+}
+
+public class TeamInvitationBackup
+{
+    public string Email { get; set; } = "";
+    public string InvitedBy { get; set; } = "";
+    public DateTime InvitedAt { get; set; }
+}
+
+public class CollectionTeamShareBackup
+{
+    public Guid CollectionId { get; set; }
+    public string Role { get; set; } = "editor";
+    public string SharedBy { get; set; } = "";
+    public DateTime SharedAt { get; set; }
+}
+
+public class TeamRoleBackup
+{
+    public string RoleName { get; set; } = "";
+    public List<string> Permissions { get; set; } = new();
 }

@@ -100,6 +100,63 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
         catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return null; }
     }
 
+    public async Task<ServerStatusInfo> GetStatusAsync() =>
+        await Read<ServerStatusInfo>(await Send(HttpMethod.Get, "v1/status"));
+
+    public async Task<IReadOnlyList<TeamInfo>> ListTeamsAsync() =>
+        await Read<List<TeamInfo>>(await Send(HttpMethod.Get, "v1/teams"));
+
+    public async Task<TeamInfo> CreateTeamAsync(string name) =>
+        await Read<TeamInfo>(await Send(HttpMethod.Post, "v1/teams", new { name }));
+
+    public async Task RenameTeamAsync(string teamId, string name) =>
+        await Send(HttpMethod.Patch, $"v1/teams/{Uri.EscapeDataString(teamId)}", new { name });
+
+    public async Task DeleteTeamAsync(string teamId) =>
+        await Send(HttpMethod.Delete, $"v1/teams/{Uri.EscapeDataString(teamId)}");
+
+    public async Task<IReadOnlyList<TeamMember>> TeamMembersAsync(string teamId) =>
+        await Read<List<TeamMember>>(await Send(HttpMethod.Get, $"v1/teams/{Uri.EscapeDataString(teamId)}/members"));
+
+    public async Task InviteTeamMemberAsync(string teamId, string email) =>
+        await Send(HttpMethod.Post, $"v1/teams/{Uri.EscapeDataString(teamId)}/invites", new { email });
+
+    public async Task ResendTeamInviteAsync(string teamId, string email) =>
+        await Send(HttpMethod.Post, $"v1/teams/{Uri.EscapeDataString(teamId)}/invites/resend", new { email });
+
+    public async Task UpdateTeamMemberRoleAsync(string teamId, string email, string role) =>
+        await Send(HttpMethod.Patch, $"v1/teams/{Uri.EscapeDataString(teamId)}/members/{Uri.EscapeDataString(email)}", new { role });
+
+    public async Task RemoveTeamMemberAsync(string teamId, string email) =>
+        await Send(HttpMethod.Delete, $"v1/teams/{Uri.EscapeDataString(teamId)}/members/{Uri.EscapeDataString(email)}");
+
+    public async Task<IReadOnlyList<TeamInvitation>> TeamInvitationsAsync() =>
+        await Read<List<TeamInvitation>>(await Send(HttpMethod.Get, "v1/team-invitations"));
+
+    public async Task AcceptTeamInvitationAsync(string teamId) =>
+        await Send(HttpMethod.Post, $"v1/teams/{Uri.EscapeDataString(teamId)}/invites/accept");
+
+    public async Task DeclineTeamInvitationAsync(string teamId) =>
+        await Send(HttpMethod.Post, $"v1/teams/{Uri.EscapeDataString(teamId)}/invites/decline");
+
+    public async Task<IReadOnlyList<CollectionTeamShare>> CollectionTeamsAsync(string collectionId) =>
+        await Read<List<CollectionTeamShare>>(await Send(HttpMethod.Get, $"v1/collections/{Uri.EscapeDataString(collectionId)}/teams"));
+
+    public async Task ShareCollectionWithTeamAsync(string collectionId, string teamId, string role = "editor") =>
+        await Send(HttpMethod.Post, $"v1/collections/{Uri.EscapeDataString(collectionId)}/teams", new { teamId, role });
+
+    public async Task UnshareCollectionWithTeamAsync(string collectionId, string teamId) =>
+        await Send(HttpMethod.Delete, $"v1/collections/{Uri.EscapeDataString(collectionId)}/teams/{Uri.EscapeDataString(teamId)}");
+
+    public async Task<IReadOnlyList<TeamRoleInfo>> TeamRolesAsync(string teamId) =>
+        await Read<List<TeamRoleInfo>>(await Send(HttpMethod.Get, $"v1/teams/{Uri.EscapeDataString(teamId)}/roles"));
+
+    public async Task UpsertTeamRoleAsync(string teamId, string roleName, IReadOnlyList<string> permissions) =>
+        await Send(HttpMethod.Put, $"v1/teams/{Uri.EscapeDataString(teamId)}/roles/{Uri.EscapeDataString(roleName)}", new { permissions });
+
+    public async Task DeleteTeamRoleAsync(string teamId, string roleName) =>
+        await Send(HttpMethod.Delete, $"v1/teams/{Uri.EscapeDataString(teamId)}/roles/{Uri.EscapeDataString(roleName)}");
+
     record Created(string Id);
 
     async Task<HttpResponseMessage> Send(HttpMethod method, string url, object? body = null, string? key = null)

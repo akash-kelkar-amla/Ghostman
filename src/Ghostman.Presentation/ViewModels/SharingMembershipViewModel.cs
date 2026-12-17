@@ -18,6 +18,8 @@ public partial class SharingMembershipViewModel : ObservableObject
     readonly Func<Exception, string> describeError;
     readonly Action<Collection?> onDetach;
     readonly Dictionary<string, string> roles = new();
+    readonly Dictionary<string, IReadOnlyList<string>> sharedViaTeams = new();
+    readonly Dictionary<string, IReadOnlyList<string>> permissions = new();
     readonly HashSet<string> lostAccess = new();
     bool moving;
 
@@ -30,6 +32,16 @@ public partial class SharingMembershipViewModel : ObservableObject
 
     [ObservableProperty]
     Collection? target;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ShareWithTeamCommand))]
+    TeamInfo? selectedTeamToShare;
+
+    [ObservableProperty]
+    string selectedTeamShareRole = "editor";
+
+    [ObservableProperty]
+    bool teamsEnabled;
 
     public SharingMembershipViewModel(
         ISharingClient? client,
@@ -45,6 +57,7 @@ public partial class SharingMembershipViewModel : ObservableObject
         this.describeError = describeError;
         this.onDetach = onDetach;
         this.onStatusError = onStatusError;
+        teamsEnabled = client != null;
 
         SignInCommand = new(SignInAsync, () => IsConfigured && !IsSignedIn);
         ShareCommand = new(() => RunAsync(ShareTargetAsync), () => IsConfigured && Target is { IsShared: false });
@@ -55,6 +68,8 @@ public partial class SharingMembershipViewModel : ObservableObject
         DisconnectCommand = new(Disconnect, () => HasLostAccess);
         AcceptCommand = new(o => o is Invitation i ? AnswerAsync(i, accept: true) : Task.CompletedTask, o => o is Invitation);
         DeclineCommand = new(o => o is Invitation i ? AnswerAsync(i, accept: false) : Task.CompletedTask, o => o is Invitation);
+        ShareWithTeamCommand = new(() => RunAsync(ShareWithTeamAsync), () => Target is { IsShared: true } && CanShareWithTeam && SelectedTeamToShare != null);
+        UnshareTeamCommand = new(o => { if (o is CollectionTeamShare s) _ = RunAsync(() => UnshareTeamAsync(s)); }, o => o is CollectionTeamShare && CanShareWithTeam);
         OpenTermsCommand = new(() => OpenUrl(TermsUrl), () => IsConfigured);
         OpenPrivacyCommand = new(() => OpenUrl(PrivacyUrl), () => IsConfigured);
     }
@@ -70,6 +85,9 @@ public partial class SharingMembershipViewModel : ObservableObject
     public ObservableCollection<Member> Members { get; } = new();
     /// <summary>Collections someone invited this account to; nothing of them syncs until accepted (ADR 0033, point 9).</summary>
     public ObservableCollection<Invitation> Invitations { get; } = new();
+    public ObservableCollection<CollectionTeamShare> CollectionTeams { get; } = new();
+    public ObservableCollection<TeamInfo> AvailableTeams { get; } = new();
+    public IReadOnlyList<string> TeamShareRoles { get; } = ["editor", "viewer"];
 
     /// <summary>Opens a URL in the system browser (for Terms of Service / Privacy Policy, RQ-L5). Set by the front end.</summary>
     public Action<string> OpenUrl { get; set; } = _ => { };
@@ -88,10 +106,15 @@ public partial class SharingMembershipViewModel : ObservableObject
     public RelayCommand DisconnectCommand { get; }
     public AsyncRelayCommand<object?> AcceptCommand { get; }
     public AsyncRelayCommand<object?> DeclineCommand { get; }
+    public AsyncRelayCommand ShareWithTeamCommand { get; }
+    public RelayCommand<object?> UnshareTeamCommand { get; }
     public RelayCommand OpenTermsCommand { get; }
     public RelayCommand OpenPrivacyCommand { get; }
 
     public bool IsOwner => Target?.SharedId is { } id && roles.GetValueOrDefault(id) == "owner";
+    public bool CanShareWithTeam => Target?.SharedId is { } id && (roles.GetValueOrDefault(id) == "owner" || (permissions.TryGetValue(id, out var p) && p.Contains("collection:share", StringComparer.OrdinalIgnoreCase)));
+    public string SharedViaSummary => Target?.SharedId is { } id && sharedViaTeams.TryGetValue(id, out var t) && t.Count > 0 ? $"Shared via teams: {string.Join(", ", t)}" : "";
+    public bool HasSharedViaTeams => !string.IsNullOrEmpty(SharedViaSummary);
     /// <summary>A member who is not the owner (the role is only known once signed in), so Leave applies.</summary>
     public bool CanLeave => Target?.SharedId is { } id && roles.TryGetValue(id, out var role) && role != "owner";
     /// <summary>The collection is still linked to the server but this account cannot see it (removed, owner stopped sharing, or the wrong account is signed in).</summary>
@@ -116,7 +139,14 @@ public partial class SharingMembershipViewModel : ObservableObject
     {
         Invitations.Clear();
         foreach (var i in invited) Invitations.Add(i);
-        foreach (var i in visible) roles[i.Id] = i.Role;
+        sharedViaTeams.Clear();
+        permissions.Clear();
+        foreach (var i in visible)
+        {
+            roles[i.Id] = i.Role;
+            if (i.SharedViaTeams is { Count: > 0 } via) sharedViaTeams[i.Id] = via;
+            if (i.Permissions != null) permissions[i.Id] = i.Permissions;
+        }
         foreach (var i in visible.Where(i => items.All(c => c.SharedId != i.Id)))
             items.Add(new Collection { Name = CollectionsViewModel.UniqueName(i.Name, items.Select(c => c.Name)), SharedId = i.Id });
 
@@ -137,10 +167,14 @@ public partial class SharingMembershipViewModel : ObservableObject
     public void RaiseTarget()
     {
         OnPropertyChanged(nameof(IsOwner));
+        OnPropertyChanged(nameof(CanShareWithTeam));
+        OnPropertyChanged(nameof(SharedViaSummary));
+        OnPropertyChanged(nameof(HasSharedViaTeams));
         OnPropertyChanged(nameof(CanLeave));
         OnPropertyChanged(nameof(HasLostAccess));
         DisconnectCommand.NotifyCanExecuteChanged();
-        foreach (var c in new[] { ShareCommand, InviteCommand, StopSharingCommand, LeaveCommand }) c.NotifyCanExecuteChanged();
+        foreach (var c in new[] { ShareCommand, InviteCommand, StopSharingCommand, LeaveCommand, ShareWithTeamCommand }) c.NotifyCanExecuteChanged();
+        UnshareTeamCommand.NotifyCanExecuteChanged();
     }
 
     async Task AnswerAsync(Invitation invite, bool accept)
@@ -226,6 +260,35 @@ public partial class SharingMembershipViewModel : ObservableObject
         var list = await client!.MembersAsync(Target!.SharedId!);
         Members.Clear();
         foreach (var m in list) Members.Add(m);
+
+        CollectionTeams.Clear();
+        AvailableTeams.Clear();
+        if (TeamsEnabled)
+        {
+            try
+            {
+                foreach (var ct in await client.CollectionTeamsAsync(Target.SharedId!))
+                    CollectionTeams.Add(ct);
+                foreach (var t in await client.ListTeamsAsync())
+                    AvailableTeams.Add(t);
+                SelectedTeamToShare = AvailableTeams.FirstOrDefault();
+            }
+            catch (NotSupportedException) { }
+        }
+    }
+
+    async Task ShareWithTeamAsync()
+    {
+        if (Target?.SharedId is not { } id || SelectedTeamToShare == null) return;
+        await client!.ShareCollectionWithTeamAsync(id, SelectedTeamToShare.Id, SelectedTeamShareRole);
+        await RefreshMembersAsync();
+    }
+
+    async Task UnshareTeamAsync(CollectionTeamShare share)
+    {
+        if (Target?.SharedId is not { } id) return;
+        await client!.UnshareCollectionWithTeamAsync(id, share.TeamId);
+        await RefreshMembersAsync();
     }
 
     async Task<bool> EnsureSignedInAsync()

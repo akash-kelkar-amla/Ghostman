@@ -16,6 +16,7 @@ public partial class MainWindow
     {
         var sharing = vm.Sharing;
         sharing.DialogRequested += () => _ = new ShareDialog(sharing.Membership).ShowDialog(TopWindow());
+        sharing.Teams.ConfirmAsync = async message => await new MessageDialog(message, yesNo: true).ShowDialog<bool?>(TopWindow()) == true;
 
         if (vm.Account is { } account) WireAccount(account, sharing);
 
@@ -62,6 +63,14 @@ public partial class MainWindow
             menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Header = "Sign out...", Command = account.SignOutCommand });
         if (sharing is { IsConfigured: true })
         {
+            var teamsItem = new MenuItem { Name = "TeamsMenuItem", Header = "Teams..." };
+            teamsItem.Click += (_, _) =>
+            {
+                var owner = TopLevel.GetTopLevel(menu.Target) as Window
+                    ?? (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+                if (owner != null) _ = new TeamsDialog(sharing.Teams).ShowDialog(owner);
+            };
+            menu.Items.Add(teamsItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.Membership.OpenTermsCommand });
             menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.Membership.OpenPrivacyCommand });
