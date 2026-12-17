@@ -127,17 +127,21 @@ public partial class SidebarView : UserControl
             }
         }, RoutingStrategies.Tunnel);
 
-        CollectionsTree.ContainerPrepared += (_, e) =>
+        // The tree raises ContainerPrepared for collections only; each item raises it for its own children, so the
+        // handler follows down. Without that, a folder or request had no menu of its own and a right-click opened
+        // its collection's (QA-070), and a nested folder's expanded state was not kept.
+        void Prepared(object? sender, ContainerPreparedEventArgs e)
         {
-            if (e.Container is TreeViewItem tvi && tvi.DataContext != null)
-            {
-                tvi.ContextMenu ??= NodeContextMenu(tvi.DataContext);
-                if (tvi.DataContext is Collection c)
-                    tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Collection.IsExpanded)) { Source = c, Mode = BindingMode.TwoWay });
-                else if (tvi.DataContext is Folder f)
-                    tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Folder.IsExpanded)) { Source = f, Mode = BindingMode.TwoWay });
-            }
-        };
+            if (e.Container is not TreeViewItem tvi || tvi.DataContext == null) return;
+            tvi.ContextMenu ??= NodeContextMenu(tvi.DataContext);
+            if (tvi.DataContext is Collection c)
+                tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Collection.IsExpanded)) { Source = c, Mode = BindingMode.TwoWay });
+            else if (tvi.DataContext is Folder f)
+                tvi.Bind(TreeViewItem.IsExpandedProperty, new Binding(nameof(Folder.IsExpanded)) { Source = f, Mode = BindingMode.TwoWay });
+            tvi.ContainerPrepared -= Prepared;   // once per item, also when a container is prepared again
+            tvi.ContainerPrepared += Prepared;
+        }
+        CollectionsTree.ContainerPrepared += Prepared;
 
         FilterBox.KeyDown += (_, e) =>
         {
