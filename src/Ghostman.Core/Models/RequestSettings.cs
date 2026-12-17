@@ -9,6 +9,8 @@ public class RequestSettings
     public bool FollowRedirects { get; set; } = true;
     /// <summary>False accepts any server certificate (self-signed development servers).</summary>
     public bool VerifyTls { get; set; } = true;
+    /// <summary>Keep the cookie jar between runs, encrypted beside the data (ADR 0077); off clears it when Ghostman closes.</summary>
+    public bool PersistCookies { get; set; } = true;
     /// <summary>Spaces per indent level when Beautify formats a request body and in the response's Pretty view.</summary>
     public int BeautifyIndent { get; set; } = 2;
     /// <summary>Font of the code editors (bodies, responses, scripts); Consolas stands in when it is not installed.</summary>
@@ -35,6 +37,20 @@ public class RequestSettings
     public List<ClientCertificate> ClientCertificates { get; set; } = [];
     /// <summary>PEM files of extra certificate authorities trusted alongside the system's (ADR 0076).</summary>
     public List<string> CaCertificatePaths { get; set; } = [];
+
+    /// <summary>
+    /// The settings <paramref name="request"/> is sent with (ADR 0086): this instance when it overrides nothing, else a
+    /// shallow copy with its values on top. Shallow on purpose: <see cref="BrowserHosts"/> stays the global list.
+    /// </summary>
+    public RequestSettings For(RequestDef request)
+    {
+        if (request.TimeoutSeconds == null && request.FollowRedirects == null && request.VerifyTls == null) return this;
+        var s = (RequestSettings)MemberwiseClone();
+        s.TimeoutSeconds = request.TimeoutSeconds ?? TimeoutSeconds;
+        s.FollowRedirects = request.FollowRedirects ?? FollowRedirects;
+        s.VerifyTls = request.VerifyTls ?? VerifyTls;
+        return s;
+    }
 
     /// <summary>The certificate for <paramref name="host"/>, the first that matches; null when none does.</summary>
     public ClientCertificate? CertificateFor(string host) => ClientCertificates.FirstOrDefault(c => c.Matches(host));

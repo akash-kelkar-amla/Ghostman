@@ -631,4 +631,34 @@ public class UrlBoxEnterTests
         Assert.False(await SentWithin(vm, 500));
         window.Close();
     }
+
+    // QA-069: suggestions follow what was typed, read after the caret moves, and {{$ offers the dynamic names
+    [AvaloniaFact]
+    public void Typing_a_variable_suggests_from_what_was_just_typed()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        vm.Variables.Globals.Add(new Variable { Key = "host", Value = "h" });
+        window.Show();
+        var url = window.FindControl<VariableTextBox>("UrlBox")!;
+        url.Focus();
+        Dispatcher.UIThread.RunJobs();
+
+        string[] TypeAndList(string keys)
+        {
+            foreach (var key in keys) window.KeyTextInput(key.ToString());   // one key at a time, as typed
+            Dispatcher.UIThread.RunJobs();
+            return url.SuggestionsOpen ? url.Suggestions.Items.Cast<string>().ToArray() : [];
+        }
+
+        Assert.Contains("host", TypeAndList("x{{"));
+        Assert.Equal(["host"], TypeAndList("h"));
+        url.Text = "";
+        Assert.Contains("$guid", TypeAndList("{{$"));
+        Assert.Equal(["$timestamp"], TypeAndList("t"));
+
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("{{$timestamp}}", url.Text);
+        window.Close();
+    }
 }

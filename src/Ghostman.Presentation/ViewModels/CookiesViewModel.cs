@@ -7,15 +7,17 @@ namespace Ghostman.ViewModels;
 
 /// <summary>
 /// Shows and deletes the cookies the executor keeps between requests (ADR 0023), in the response's Cookies tab (ADR 0026).
-/// The jar is in memory only; the list is refreshed after every send.
+/// The jar is kept between runs when Settings says so (ADR 0077); the list is refreshed after every send.
 /// </summary>
 public partial class CookiesViewModel : ObservableObject
 {
     readonly CookieContainer jar;
+    readonly Func<bool> kept;
 
-    public CookiesViewModel(CookieContainer jar)
+    public CookiesViewModel(CookieContainer jar, Func<bool>? kept = null)
     {
         this.jar = jar;
+        this.kept = kept ?? (() => false);
         DeleteCommand = new(o => { if (o is CookieRow row) { Expire(row.Cookie); Refresh(); } }, o => o is CookieRow);
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(Header));
     }
@@ -33,8 +35,13 @@ public partial class CookiesViewModel : ObservableObject
     /// <summary>The tab's header: "Cookies", with the count once there are any.</summary>
     public string Header => Items.Count == 0 ? "Cookies" : $"Cookies ({Items.Count})";
 
+    /// <summary>What happens to the jar when Ghostman closes, for the tab's caption.</summary>
+    public string Lifetime => "Kept from responses and sent with later requests to the same site. "
+        + (kept() ? "Kept between runs." : "Cleared when Ghostman closes.");
+
     public void Refresh()
     {
+        OnPropertyChanged(nameof(Lifetime));
         Items.Clear();
         foreach (var c in jar.GetAllCookies().Where(c => !c.Expired).OrderBy(c => c.Domain).ThenBy(c => c.Name)) Items.Add(new(c));
     }

@@ -22,14 +22,18 @@ public partial class EnvironmentsViewModel : ObservableObject
     [ObservableProperty]
     EnvironmentSet? selected;
 
+    [ObservableProperty]
+    EnvironmentSet? defaultEnvironment;
+
     const string PickerHelpText = "Active environment: its variables fill {{name}} placeholders in the requests you send";
 
     readonly VariableListWatcher watcher;
 
-    public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId)
+    public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId, string? defaultId = null)
     {
         Items = items;
-        selected = activeId == null ? null : items.FirstOrDefault(e => e.Id == activeId);
+        defaultEnvironment = defaultId == null ? null : items.FirstOrDefault(e => e.Id == defaultId);
+        selected = defaultEnvironment ?? (activeId == null ? null : items.FirstOrDefault(e => e.Id == activeId));
         if (selected != null) selected.PropertyChanged += OnSelectedPropertyChanged;
         watcher = new(() => VariablesChanged?.Invoke());
         watcher.Watch(selected?.Vars);
@@ -42,10 +46,12 @@ public partial class EnvironmentsViewModel : ObservableObject
         GlobalsCommand = new(() => GlobalsRequested?.Invoke());
         ImportCommand = new(ImportAsync);
         ExportCommand = new(o => ExportAsync(o as EnvironmentSet));
+        SetDefaultCommand = new(o => ToggleDefault(o as EnvironmentSet));
         Items.CollectionChanged += (_, _) =>
         {
             if (Selected != null && !Items.Contains(Selected)) Selected = null;
             if (Editing != null && !Items.Contains(Editing)) Editing = null;
+            if (DefaultEnvironment != null && !Items.Contains(DefaultEnvironment)) DefaultEnvironment = null;
         };
     }
 
@@ -54,6 +60,12 @@ public partial class EnvironmentsViewModel : ObservableObject
     public string PickerToolTip => Selected is { Name: { Length: > 0 } name }
         ? $"{name}\n{PickerHelpText}"
         : PickerHelpText;
+
+    public bool IsEditingDefault => Editing != null && ReferenceEquals(Editing, DefaultEnvironment);
+
+    partial void OnEditingChanged(EnvironmentSet? value) => OnPropertyChanged(nameof(IsEditingDefault));
+
+    partial void OnDefaultEnvironmentChanged(EnvironmentSet? value) => OnPropertyChanged(nameof(IsEditingDefault));
 
     partial void OnSelectedChanged(EnvironmentSet? oldValue, EnvironmentSet? newValue)
     {
@@ -86,6 +98,7 @@ public partial class EnvironmentsViewModel : ObservableObject
     public RelayCommand<object?> EditCommand { get; }
     public AsyncRelayCommand ImportCommand { get; }
     public AsyncRelayCommand<object?> ExportCommand { get; }
+    public RelayCommand<object?> SetDefaultCommand { get; }
 
     /// <summary>Set by the view to pick a Postman environment file; null when cancelled.</summary>
     public Func<Task<string?>>? AskImportPath { get; set; }
@@ -143,6 +156,13 @@ public partial class EnvironmentsViewModel : ObservableObject
     {
         var name = (AskRename != null ? await AskRename(current) : null)?.Trim();
         return string.IsNullOrEmpty(name) || name == current ? null : name;
+    }
+
+    void ToggleDefault(EnvironmentSet? target = null)
+    {
+        var env = target ?? Editing;
+        if (env == null || !Items.Contains(env)) return;
+        DefaultEnvironment = ReferenceEquals(DefaultEnvironment, env) ? null : env;
     }
 
     async Task DeleteAsync(EnvironmentSet? target = null)

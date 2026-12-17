@@ -90,7 +90,8 @@ public class VariableTextBox : TextBox
                 if (box.ImportCurl(txt)) return;
             }
             box.Paint();
-            box.Suggest();
+            // The text changes before the caret moves past what was typed: suggest from where the caret ends up (QA-069).
+            Avalonia.Threading.Dispatcher.UIThread.Post(box.Suggest);
         });
     }
 

@@ -13,6 +13,8 @@ public class AppData
     public ObservableCollection<RequestDef> History { get; set; } = new();
     /// <summary>Id of the environment in use; null when none is (ADR 0029).</summary>
     public string? ActiveEnvId { get; set; }
+    /// <summary>Id of the environment marked as default; pre-selected on startup when set (null when none).</summary>
+    public string? DefaultEnvId { get; set; }
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
     public UiState Ui { get; set; } = new();
     public RequestSettings Settings { get; set; } = new();

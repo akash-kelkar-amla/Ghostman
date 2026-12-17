@@ -31,6 +31,9 @@ public class CodeEditor : TextEditor
     readonly JsonXmlFoldingStrategy foldingStrategy;
     readonly SearchPanel searchPanel;
     CompletionWindow? variableCompletionWindow;
+
+    /// <summary>The variable names offered now; empty when no list is open (for tests).</summary>
+    internal string[] OfferedVariables => variableCompletionWindow?.CompletionList.CompletionData.Select(d => d.Text).ToArray() ?? [];
     string? hovered;
     bool updatingText;
     object? textContext; // the DataContext the text last came from
@@ -275,21 +278,20 @@ public class CodeEditor : TextEditor
 
     void OnTextEntered(object? sender, TextInputEventArgs e)
     {
-        if (!EnableVariableCompletion) return;
-
-        if (e.Text == "{" && CaretOffset >= 2 && Document != null && Document.GetCharAt(CaretOffset - 2) == '{')
-        {
-            SuggestVariables();
-        }
-        else if (variableCompletionWindow != null)
-        {
-            SuggestVariables();
-        }
+        // Every character: "{{" may offer nothing yet (no environment) and "{{$" the dynamic names (QA-069).
+        if (EnableVariableCompletion) SuggestVariables();
     }
 
     public void SuggestVariables()
     {
-        var completing = VariableScanner.Completing(Text, CaretOffset);
+        // A name never spans lines: only the caret's line up to the caret is read, so a large body costs nothing.
+        (int Start, string Prefix)? completing = null;
+        if (Document != null)
+        {
+            var lineStart = Document.GetLineByOffset(CaretOffset).Offset;
+            if (VariableScanner.Completing(Document.GetText(lineStart, CaretOffset - lineStart), CaretOffset - lineStart) is var (start, prefix))
+                completing = (lineStart + start, prefix);
+        }
         if (completing == null)
         {
             variableCompletionWindow?.Close();
@@ -309,6 +311,7 @@ public class CodeEditor : TextEditor
             variableCompletionWindow = new CompletionWindow(TextArea);
             variableCompletionWindow.Closed += (_, _) => variableCompletionWindow = null;
         }
+        variableCompletionWindow.StartOffset = completing.Value.Start;   // its filter reads the name typed so far
 
         var data = variableCompletionWindow.CompletionList.CompletionData;
         data.Clear();

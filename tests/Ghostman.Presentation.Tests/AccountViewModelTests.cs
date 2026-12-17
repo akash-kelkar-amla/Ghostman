@@ -54,6 +54,24 @@ public class AccountViewModelTests : IDisposable
 
     // ---- sign out (ADR 0034, point 9) ----
 
+    [Theory]   // ADR 0077: the account's cookies go with the sign-out, before the restart saves the jar
+    [InlineData(true, 1)]
+    [InlineData(null, 0)]
+    public async Task SignOut_ForgetsTheSession_OnlyWhenItGoesAhead(bool? answer, int expected)
+    {
+        var ann = SignedInAccount("auth0|1");
+        keep = answer;
+        var events = new List<string>();
+        var account = Account(current: ann);
+        account.ForgetSession = () => events.Add("forget");
+        account.Restart = () => events.Add("restart");
+
+        await account.SignOutCommand.ExecuteAsync(null);
+
+        Assert.Equal(expected, events.Count(e => e == "forget"));
+        if (expected > 0) Assert.Equal(["forget", "restart"], events);
+    }
+
     [Fact]
     public async Task SignOut_Keep_RevokesAndRestartsOnLocalWithTheFolderKept()
     {

@@ -17,7 +17,7 @@ each remaining item must do and *how we know it is done*.
 | Milestone | Means | Needs | Status |
 |---|---|---|---|
 | M1 Desktop parity on Windows | Avalonia app does everything the WPF app does on Windows | §3 (5.3), RQ-G* | **Done** |
-| M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Dogfood started 2026-12-09** (RQ-4.6 done; RQ-4.5 open, allow-list = owner only until #228) |
+| M2 Personal sync rollout | Phase 4 usable and on behind a flag for dogfood | §4 | **Dogfood started 2026-12-09** (RQ-4.6 done; RQ-4.5 open, allow-list = owner only; #228 and #230–#233 fixed on `main`, redeploy before widening) |
 | M3 Hosted service takes real users | Launch gates passed | §5, §6, M2 | Launch gates done; `main` deployed 2026-12-09 with `/legal/*` live (RQ-4.5 dogfood open) |
 | M4 macOS / Linux release | Packages per OS, charter pass per OS | M1, §3.10, §7 (5.4, 5.5) | **Done** (`RQ-5.7` automated cross-platform QA & packaging passed on Windows, macOS, and Ubuntu in run `47630025063`; `RQ-5.8` done) |
 | M5 WPF retired | One UI codebase | M1, M4, 5.6 | **Done** (`Ghostman.App` & `Ghostman.Tests` removed, PR #206) |
@@ -200,7 +200,7 @@ Recorded so they are not mistaken for open requirements. Each needs an owner dec
 - Plan §12: R1 secret sync (end-to-end encrypted), R2 push notifications instead of polling, R3 field-level
   merge, R4 viewer role / version history / theme sync, R5 SQLite local store, R6 per-device sign-out.
 - Product gaps vs Postman (charter known gaps): binary bodies; collection runner, `setNextRequest`, `gm.sendRequest`;
-  mock server; WebSocket / gRPC / SSE; persistent and hand-added cookies; initial-vs-current variable values;
+  mock server; WebSocket / gRPC / SSE; hand-added cookies; initial-vs-current variable values;
   response Preview / Visualize; proxy and per-request settings. *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were
   implemented in `adcd973`; GraphQL bodies were implemented in `5a9007a`, ADR 0067.)*
 - Out of scope: web client, mobile, billing, real-time co-editing.
@@ -232,7 +232,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 | Id | Item | Source | Effort | Notes |
 |---|---|---|---|---|
 | `BL-01` | macOS 13+ & Ubuntu LTS QA and accessibility passes (`RQ-5.7`) | §7, ADR 0063 | M | Verifies Keychain / `secret-tool` key stores and packaging on real OSes. |
-| `BL-02` | Personal sync dogfood & opt-in beta (`RQ-4.5`) | §4, ADR 0068 | S | Started 2026-12-09 for the owner (`Sync__PersonalSyncUsers`); widen after #228 is fixed. |
+| `BL-02` | Personal sync dogfood & opt-in beta (`RQ-4.5`) | §4, ADR 0068 | S | Started 2026-12-09 for the owner (`Sync__PersonalSyncUsers`); #228 is fixed (PR #258); widen after redeploying current `main`. |
 | `BL-03` | GitHub issue housekeeping (`#204`, `#60`) | §8 | XS | **Done 2026-12-09:** `#60` split into #240–#252 and closed. |
 
 ### P1 — High-Value Postman Core Parity
@@ -243,15 +243,15 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 | `BL-06` | Collection Runner + `setNextRequest` | Sequential/data-driven (CSV/JSON) runs with iterations, delay, and chaining | L | Core Postman feature for regression/smoke suites and multi-step flows. |
 | `BL-07` | Binary file body (`BodyType.Binary`) | Raw binary file upload without multipart wrapping | S | Common for presigned `PUT`s and media endpoints; skipped on Postman import today. |
 | `BL-08` | URL ↔ Query Params two-way sync | Editing `?a=1` in URL updates Params grid and vice versa | S | Currently kept separate and both sent (`qa/CHARTER.md` §1 deviation). |
-| `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | `VariableResolver` currently resolves static scope keys only. |
+| `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | **Done (#242):** seven core generators in `DynamicVariables`, resolved by `VariableResolver`; Postman's faker names (`$randomFirstName`, …) not included. |
 
 ### P2 — Medium-Value Postman Parity (Power-User & Team Ergonomics)
 | Id | Item | Postman Baseline / Gap | Effort | Notes |
 |---|---|---|---|---|
 | `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
-| `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | Currently session-only and read/delete-only. |
+| `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | **Persistence done (#244, ADR 0077):** encrypted `cookies.json` per profile, Settings > Keep cookies between runs. Adding/editing by hand still open. |
 | `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | Visual rendering for HTML errors, images, and custom response views. |
-| `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | Currently global only in Settings > General. |
+| `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | **Done (#241, ADR 0086):** timeout, redirects and SSL verification per request, Postman `protocolProfileBehavior` round trip; HTTP version not included. |
 | `BL-14` | Common script modules (`require`) | Built-in `uuid`, `lodash`, `moment`, `cheerio`, etc. | M | Currently `require` throws `"not supported by Ghostman yet"`. |
 | `BL-15` | WebSocket / SSE client | Real-time WS and Server-Sent Events request tabs | L | Split from gRPC to keep scope manageable. |
 | `BL-16` | Collection-level auth & scripts sync | Share collection auth/scripts with teammates (like folders) | M | Currently folder auth/scripts sync while collection-level ones stay local. |

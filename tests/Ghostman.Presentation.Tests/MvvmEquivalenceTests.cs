@@ -409,7 +409,10 @@ public class MvvmEquivalenceTests
             capturedToken = ct;
             sendStarted.TrySetResult(true);
 
-            using var reg = ct.Register(() => cancellationObserved.TrySetResult(true));
+            // Not disposed here: Cancel runs Task.Delay's callback first, and when the await resumes inline on that
+            // stack, leaving this scope would drop the registration before its turn (the Ubuntu flake). The command
+            // disposes the token source once the send has finished.
+            ct.Register(() => cancellationObserved.TrySetResult(true));
             try
             {
                 await Task.Delay(Timeout.Infinite, ct);
