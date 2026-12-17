@@ -36,6 +36,8 @@ public partial class RequestEditorViewModel : ObservableObject
         CancelGenerateDocumentationCommand = new(() => docsCts?.Cancel());
         ToggleDocsPreviewCommand = new(() => IsDocsPreview = !IsDocsPreview);
         CopyDocumentationCommand = new(() => CopyToClipboard?.Invoke(ComposedDocumentation));
+        GenerateTestsCommand = new(GenerateTestsInternalAsync);
+        CancelGenerateTestsCommand = new(() => testsCts?.Cancel());
         Watch();
         RefreshParentAuthSummary();
     }
@@ -637,6 +639,61 @@ public partial class RequestEditorViewModel : ObservableObject
         {
             docsCts = null;
             IsGeneratingDocs = false;
+        }
+    }
+
+    CancellationTokenSource? testsCts;
+
+    /// <summary>Set by the host: generates Ghostman post-response tests for the current request.</summary>
+    public Func<string?, CancellationToken, Task<string>>? GenerateTestsAsync { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotGeneratingTests))]
+    bool isGeneratingTests;
+
+    public bool IsNotGeneratingTests => !IsGeneratingTests;
+
+    [ObservableProperty]
+    string testInstructions = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestsError))]
+    string testsErrorMessage = "";
+
+    public bool HasTestsError => !string.IsNullOrWhiteSpace(TestsErrorMessage);
+
+    public AsyncRelayCommand GenerateTestsCommand { get; }
+    public RelayCommand CancelGenerateTestsCommand { get; }
+
+    async Task GenerateTestsInternalAsync()
+    {
+        if (IsGeneratingTests || GenerateTestsAsync == null) return;
+        TestsErrorMessage = "";
+        IsGeneratingTests = true;
+        using var cts = new CancellationTokenSource();
+        testsCts = cts;
+        try
+        {
+            var generated = await GenerateTestsAsync(TestInstructions, cts.Token);
+            if (!string.IsNullOrWhiteSpace(generated))
+            {
+                PostResponseScript = string.IsNullOrWhiteSpace(PostResponseScript)
+                    ? generated.Trim()
+                    : $"{PostResponseScript.TrimEnd()}\n\n{generated.Trim()}";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TestsErrorMessage = "Test generation cancelled.";
+        }
+        catch (Exception ex)
+        {
+            TestsErrorMessage = ex.Message;
+        }
+        finally
+        {
+            testsCts = null;
+            IsGeneratingTests = false;
         }
     }
 

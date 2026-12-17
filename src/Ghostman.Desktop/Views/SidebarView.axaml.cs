@@ -283,6 +283,7 @@ public partial class SidebarView : UserControl
                     Items =
                     {
                         Item("Run...", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
+                        Item("Test generator & runner...", () => { vm.Collections.Selected = col; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
                         Item("View documentation", () => { vm.Collections.Selected = col; vm.Collections.ViewDocumentationCommand.Execute(null); }),
                         Item("Generate documentation...", () => { vm.Collections.Selected = col; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         new Separator(),
@@ -303,6 +304,7 @@ public partial class SidebarView : UserControl
                     Items =
                     {
                         Item("Run...", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
+                        Item("Test generator & runner...", () => { vm.Collections.Selected = folder; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
                         Item("View documentation", () => { vm.Collections.Selected = folder; vm.Collections.ViewDocumentationCommand.Execute(null); }),
                         Item("Generate documentation...", () => { vm.Collections.Selected = folder; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         new Separator(),
@@ -321,6 +323,7 @@ public partial class SidebarView : UserControl
                     Items =
                     {
                         Item("Generate documentation", () => { vm.Collections.Selected = req; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
+                        Item("Generate tests", () => { vm.Collections.Selected = req; vm.Collections.GenerateAiTestsCommand.Execute(null); }),
                         new Separator(),
                         Item("Rename...", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = req; vm.Collections.DuplicateCommand.Execute(null); }),

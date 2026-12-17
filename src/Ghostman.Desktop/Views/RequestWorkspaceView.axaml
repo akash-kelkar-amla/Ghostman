@@ -309,19 +309,52 @@
                                                       DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
                                                       TextBinding="{Binding PreRequestScript}"
                                                       ColouredText="{Binding PreRequestScriptColoured}"
-                                                      EnableVariableCompletion="True"/>
+                                                      EnableVariableCompletion="True"
+                                                      EnableScriptCompletion="True"/>
                                 </Border>
                             </TabItem>
                             <TabItem Header="Post-response" Name="PostResponseScriptTab"
                                      ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
-                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                                    <views:CodeEditor Name="PostResponseScriptBox"
-                                                      AutomationProperties.Name="Post-response script"
-                                                      DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                      TextBinding="{Binding PostResponseScript}"
-                                                      ColouredText="{Binding PostResponseScriptColoured}"
-                                                      EnableVariableCompletion="True"/>
-                                </Border>
+                                <DockPanel Margin="0,8,0,0">
+                                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8"
+                                                DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBox Grid.Column="0" Name="TestInstructionsBox"
+                                                     Watermark="Optional instructions for this request's tests..."
+                                                     Text="{Binding TestInstructions}" Margin="0,0,8,0"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                <Button Name="GenerateRequestTestsButton" Classes="accent"
+                                                        Command="{Binding GenerateTestsCommand}"
+                                                        AutomationProperties.Name="Generate tests"
+                                                        IsVisible="{Binding IsNotGeneratingTests}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
+                                                        <TextBlock Text="Generate" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Name="CancelGenerateRequestTestsButton" Content="Cancel"
+                                                        Command="{Binding CancelGenerateTestsCommand}"
+                                                        IsVisible="{Binding IsGeneratingTests}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel Name="RequestTestsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingTests}">
+                                            <ProgressBar IsIndeterminate="True" Height="4"/>
+                                            <TextBlock Text="Generating tests..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                                        </StackPanel>
+                                        <TextBlock Name="TestsErrorText" Text="{Binding TestsErrorMessage}"
+                                                   Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasTestsError}"/>
+                                    </StackPanel>
+                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                                        <views:CodeEditor Name="PostResponseScriptBox"
+                                                          AutomationProperties.Name="Post-response script"
+                                                          DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                          TextBinding="{Binding PostResponseScript}"
+                                                          ColouredText="{Binding PostResponseScriptColoured}"
+                                                          EnableVariableCompletion="True"
+                                                          EnableScriptCompletion="True"/>
+                                    </Border>
+                                </DockPanel>
                             </TabItem>
                         </TabControl>
                     </TabItem>
@@ -495,15 +528,28 @@
                     </StackPanel>
 
                     <!-- Status line on the left -->
-                    <TextBlock Name="StatusText" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}" ToolTip.Tip="{Binding Response.StatusToolTip}"
-                               Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"
-                               AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.Name="{Binding Response.Status}"/>
-                    <TextBlock Name="ResponseNotice" Margin="12,0" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"
-                               IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                               AutomationProperties.Name="Response notice"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Name="StatusText" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}" ToolTip.Tip="{Binding Response.StatusToolTip}"
+                                   Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.Name="{Binding Response.Status}"/>
+                        <Button Name="TestSummaryBadgeButton" Classes="quiet" Padding="6,2"
+                                IsVisible="{Binding Response.HasTests}"
+                                ToolTip.Tip="View test results"
+                                AutomationProperties.Name="{Binding Response.TestSummaryText}">
+                            <Panel>
+                                <TextBlock Text="{Binding Response.TestSummaryText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding Response.AllTestsPassed}"/>
+                                <TextBlock Text="{Binding Response.TestSummaryText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource FailBrush}" IsVisible="{Binding Response.HasFailedTests}"/>
+                            </Panel>
+                        </Button>
+                        <TextBlock Name="ResponseNotice" Margin="4,0" Foreground="{DynamicResource MutedBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"
+                                   IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   AutomationProperties.Name="Response notice"/>
+                    </StackPanel>
                 </DockPanel>
 
                 <!-- Response Tabs: Body, Headers, Cookies, Test results, Console -->

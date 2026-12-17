@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, ParentSettings, Runner, Documentation }
+public enum TabKind { Request, Environments, Settings, ParentSettings, Runner, Documentation, AiTestRunner }
 
 /// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
 public sealed record TabHost(
@@ -19,7 +19,8 @@ public sealed record TabHost(
     Action<RequestTabViewModel>? OnOriginChanged = null,
     Action<string>? OpenHtmlInBrowser = null,
     Func<RequestSettings>? GlobalSettings = null,
-    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateDocumentationAsync = null);
+    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateDocumentationAsync = null,
+    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateTestsAsync = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -35,15 +36,17 @@ public partial class RequestTabViewModel : ObservableObject
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Func<RequestTabViewModel, Task> close,
         RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
-        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, TabHost? host = null)
+        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, AiTestRunnerViewModel? aiTestRunner = null, TabHost? host = null)
     {
         this.host = host;
         Kind = kind;
         ParentSettings = parentSettings;
         Runner = runner;
         Documentation = documentation;
+        AiTestRunner = aiTestRunner;
         if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
         if (documentation != null) documentation.PropertyChanged += OnDocumentationPropertyChanged;
+        if (aiTestRunner != null) aiTestRunner.PropertyChanged += OnAiTestRunnerPropertyChanged;
         Editor = new();
         if (host != null)
         {
@@ -56,6 +59,8 @@ public partial class RequestTabViewModel : ObservableObject
             Editor.CopyToClipboard = host.CopyToClipboard;
             if (host.GenerateDocumentationAsync != null)
                 Editor.GenerateDocumentationAsync = (instructions, ct) => host.GenerateDocumentationAsync(this, instructions, ct);
+            if (host.GenerateTestsAsync != null)
+                Editor.GenerateTestsAsync = (instructions, ct) => host.GenerateTestsAsync(this, instructions, ct);
         }
         if (request != null) Editor.Load(request);
         Response = new();
@@ -91,12 +96,14 @@ public partial class RequestTabViewModel : ObservableObject
     public ParentSettingsViewModel? ParentSettings { get; }
     public CollectionRunnerViewModel? Runner { get; }
     public DocumentationViewModel? Documentation { get; }
+    public AiTestRunnerViewModel? AiTestRunner { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
     public bool IsParentSettings => Kind == TabKind.ParentSettings;
     public bool IsRunner => Kind == TabKind.Runner;
     public bool IsDocumentation => Kind == TabKind.Documentation;
+    public bool IsAiTestRunner => Kind == TabKind.AiTestRunner;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -153,6 +160,11 @@ public partial class RequestTabViewModel : ObservableObject
         if (e.PropertyName is nameof(DocumentationViewModel.TargetName) or "" or null) RaiseTitle();
     }
 
+    void OnAiTestRunnerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AiTestRunnerViewModel.TargetName) or "" or null) RaiseTitle();
+    }
+
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
     public void Unhook()
     {
@@ -168,6 +180,11 @@ public partial class RequestTabViewModel : ObservableObject
         {
             Documentation.PropertyChanged -= OnDocumentationPropertyChanged;
             Documentation.Unhook();
+        }
+        if (AiTestRunner != null)
+        {
+            AiTestRunner.PropertyChanged -= OnAiTestRunnerPropertyChanged;
+            AiTestRunner.Unhook();
         }
         Runner?.Unhook();
     }
@@ -252,6 +269,7 @@ public partial class RequestTabViewModel : ObservableObject
         TabKind.ParentSettings => ParentSettings?.Name ?? "Folder",
         TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
         TabKind.Documentation => $"Docs: {Documentation?.TargetName ?? "Collection"}",
+        TabKind.AiTestRunner => $"Tests: {AiTestRunner?.TargetName ?? "Collection"}",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 

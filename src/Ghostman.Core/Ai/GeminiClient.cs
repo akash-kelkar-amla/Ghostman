@@ -51,7 +51,7 @@ public sealed class GeminiClient : IDisposable
     {
     }
 
-    internal GeminiClient(HttpClient? httpClient, string endpoint, Func<TimeSpan, CancellationToken, Task> delayAsync)
+    public GeminiClient(HttpClient? httpClient, string endpoint, Func<TimeSpan, CancellationToken, Task> delayAsync)
     {
         ownsHttp = httpClient == null;
         http = httpClient ?? new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
@@ -110,27 +110,76 @@ public sealed class GeminiClient : IDisposable
     }
 
     /// <summary>Generates Ghostman Post-response JavaScript tests (gm.test / gm.expect) for the given response.</summary>
-    public async Task<string> GenerateTestsAsync(
+    public Task<string> GenerateTestsAsync(
         RequestDef request,
         ResponseResult response,
         string apiKey,
         string model = DefaultModel,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(response);
+        return GenerateRequestTestsAsync(request, response, instructions: null, apiKey, model, cancellationToken);
+    }
+
+    /// <summary>
+    /// Generates Ghostman Post-response JavaScript tests (gm.test / gm.expect) for a request
+    /// and an optional sample response, with optional user instructions.
+    /// </summary>
+    public async Task<string> GenerateRequestTestsAsync(
+        RequestDef request,
+        ResponseResult? response,
+        string? instructions,
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default,
+        bool includeExistingTestsToAvoid = true)
+    {
+        ArgumentNullException.ThrowIfNull(request);
 
         var systemInstruction =
             "You are an API test generator for Ghostman. Generate concise, practical JavaScript post-response tests. " +
-            "Use ONLY Ghostman's script API: gm.test(name, function () { ... }), gm.expect(actual).to.equal(expected), " +
-            "gm.expect(actual).to.be.below(n), gm.expect(actual).to.include(sub), gm.expect(actual).to.have.property(key), " +
-            "gm.response.status, gm.response.timeMs, gm.response.headers, gm.response.text(), gm.response.json(). " +
+            "Use ONLY Ghostman's exact script API: " +
+            "gm.test(name, function () { ... }), " +
+            "gm.response.code (numeric HTTP status code, e.g. 200), " +
+            "gm.response.status (status text string, e.g. \"OK\" — NEVER compare gm.response.status to a number, use gm.response.code or gm.response.to.have.status(200)), " +
+            "gm.response.responseTime (elapsed ms — NEVER use timeMs), " +
+            "gm.response.headers.get(name) (case-insensitive header lookup — NEVER use headers[\"...\"]), " +
+            "gm.response.text(), gm.response.json(), " +
+            "gm.response.to.have.status(code), gm.response.to.be.ok, gm.response.to.have.header(name), gm.response.to.have.jsonBody, " +
+            "gm.expect(actual).to.equal(expected), gm.expect(actual).to.be.below(n), gm.expect(actual).to.include(sub), gm.expect(actual).to.have.property(key). " +
             "Output ONLY raw JavaScript code with no markdown fences and no surrounding prose.";
 
-        var prompt = FormatContext(request, response) +
-            "\n\nGenerate 3 to 5 meaningful gm.test(...) assertions covering status code, key response headers/structure, and important payload fields.";
+        var prompt = new StringBuilder();
+        prompt.AppendLine(response != null
+            ? FormatContext(request, response)
+            : FormatRequestForDocumentation(request, response: null));
 
-        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, prompt, responseFormat: null, cancellationToken);
+        if (includeExistingTestsToAvoid && !string.IsNullOrWhiteSpace(request.PostResponseScript))
+        {
+            prompt.AppendLine();
+            prompt.AppendLine("=== EXISTING POST-RESPONSE TESTS (DO NOT DUPLICATE OR REPEAT) ===");
+            prompt.AppendLine(TokenScanner.Redact(request.PostResponseScript.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(instructions))
+        {
+            prompt.AppendLine();
+            prompt.Append("Additional instructions: ").AppendLine(TokenScanner.Redact(instructions.Trim()));
+        }
+
+        prompt.AppendLine();
+        if (includeExistingTestsToAvoid && !string.IsNullOrWhiteSpace(request.PostResponseScript))
+        {
+            prompt.AppendLine("Generate 2 to 4 NEW, distinct gm.test(...) assertions covering scenarios not already tested above. Do NOT repeat or copy existing tests.");
+        }
+        else
+        {
+            prompt.AppendLine(response != null
+                ? "Generate 3 to 5 meaningful gm.test(...) assertions covering status code, key response headers/structure, and important payload fields."
+                : "Generate 3 to 5 meaningful gm.test(...) assertions appropriate for this request (expected status code, response time, headers/content-type, and expected JSON/body structure).");
+        }
+
+        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, prompt.ToString(), responseFormat: null, cancellationToken);
         return StripCodeFences(raw);
     }
 

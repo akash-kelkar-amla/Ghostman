@@ -47,7 +47,8 @@ public partial class MainViewModel : ObservableObject
             tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); },
             html => OpenHtmlInBrowser?.Invoke(html),
             () => Settings,
-            (tab, instructions, ct) => GenerateRequestDocAsync(tab, instructions, ct)));
+            (tab, instructions, ct) => GenerateRequestDocAsync(tab, instructions, ct),
+            (tab, instructions, ct) => GenerateRequestTestsAsync(tab, instructions, ct)));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -79,6 +80,7 @@ public partial class MainViewModel : ObservableObject
         Collections.SettingsRequested += EditParent;
         Collections.RunRequested += OpenRunner;
         Collections.DocumentationRequested += OpenDocumentation;
+        Collections.AiTestsRequested += OpenAiTestRunner;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
@@ -553,13 +555,62 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
+    (string ApiKey, string Model) ResolveGeminiConfig()
     {
         var apiKey = Core.Ai.GeminiClient.ResolveApiKey(data.Settings);
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("Gemini API key is not configured. Add it in Settings > Gemini AI or set GEMINI_API_KEY.");
         var model = string.IsNullOrWhiteSpace(data.Settings.GeminiModel) ? Core.Ai.GeminiClient.DefaultModel : data.Settings.GeminiModel;
+        return (apiKey, model);
+    }
+
+    async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
+    {
+        var (apiKey, model) = ResolveGeminiConfig();
         return await geminiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
+    }
+
+    async Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
+    {
+        var (apiKey, model) = ResolveGeminiConfig();
+        return await geminiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
+    }
+
+    async Task<Core.Scripting.CollectionRunResult> ExecuteCollectionRunAsync(
+        Collection col,
+        IReadOnlyList<RequestDef> reqs,
+        Core.Scripting.CollectionRunOptions opts,
+        IProgress<Core.Scripting.RunStepResult> progress,
+        CancellationToken ct)
+    {
+        var summary = await Core.Scripting.CollectionRunner.RunAsync(
+            executor, col, reqs, Variables.ScriptScopesFor(col), opts, data.Settings, progress, ct);
+        Cookies.Refresh();
+        return summary;
+    }
+
+    void OpenAiTestRunner(Collection owner, object target, bool autoGenerate)
+    {
+        if (target is RequestDef req)
+        {
+            var tab = Tabs.Open(req, req);
+            if (autoGenerate)
+                _ = tab.Editor.GenerateTestsCommand.ExecuteAsync(null);
+            return;
+        }
+
+        if (target is IRequestParent parent)
+        {
+            var tab = Tabs.OpenAiTestRunner(parent, () => new AiTestRunnerViewModel(
+                owner,
+                parent as Folder,
+                data.Settings,
+                geminiClient,
+                ExecuteCollectionRunAsync,
+                () => Sharing.SyncSoon()));
+            if (autoGenerate)
+                _ = tab.AiTestRunner?.GenerateTestsCommand.ExecuteAsync(null);
+        }
     }
 
     void OpenDocumentation(Collection owner, object target, bool autoGenerate)
@@ -599,13 +650,7 @@ public partial class MainViewModel : ObservableObject
     {
         Tabs.OpenRunner(parent, () =>
         {
-            var runner = new CollectionRunnerViewModel(owner, parent as Folder, async (col, reqs, opts, progress, ct) =>
-            {
-                var summary = await Core.Scripting.CollectionRunner.RunAsync(
-                    executor, col, reqs, Variables.ScriptScopesFor(col), opts, data.Settings, progress, ct);
-                Cookies.Refresh();
-                return summary;
-            });
+            var runner = new CollectionRunnerViewModel(owner, parent as Folder, ExecuteCollectionRunAsync);
             runner.AskDataFilePathAsync = () => AskDataFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null);
             return runner;
         });

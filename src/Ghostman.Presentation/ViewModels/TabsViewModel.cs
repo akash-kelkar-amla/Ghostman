@@ -130,6 +130,27 @@ public partial class TabsViewModel : ObservableObject
             CloseImmediate(tab);
     }
 
+    /// <summary>Opens an AI Test Generator &amp; Runner tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
+    public RequestTabViewModel OpenAiTestRunner(IRequestParent target, Func<AiTestRunnerViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target);
+        if (existing != null)
+        {
+            existing.AiTestRunner?.RefreshRequests();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.AiTestRunner, aiTestRunner: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open AI Test Generator &amp; Runner tab for <paramref name="target"/> (e.g. when deleted).</summary>
+    public void CloseAiTestRunner(IRequestParent target)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target).ToList())
+            CloseImmediate(tab);
+    }
+
     RequestTabViewModel AddSpecial(TabKind kind)
     {
         var tab = new RequestTabViewModel(send, CloseAsync, kind: kind);

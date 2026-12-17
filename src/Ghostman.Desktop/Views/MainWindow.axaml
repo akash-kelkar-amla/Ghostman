@@ -199,6 +199,9 @@
             <Panel IsVisible="{Binding Tabs.Selected.IsDocumentation}">
                 <views:DocumentationView Name="DocumentationTabView" DataContext="{Binding Tabs.Selected.Documentation}"/>
             </Panel>
+            <Panel IsVisible="{Binding Tabs.Selected.IsAiTestRunner}">
+                <views:AiTestRunnerView Name="AiTestRunnerTabView" DataContext="{Binding Tabs.Selected.AiTestRunner}"/>
+            </Panel>
             </Panel>
         </DockPanel>
     </Grid>

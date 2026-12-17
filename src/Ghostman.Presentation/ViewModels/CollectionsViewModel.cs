@@ -71,6 +71,8 @@ public partial class CollectionsViewModel : ObservableObject
         RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
         ViewDocumentationCommand = new(() => RequestDocumentation(autoGenerate: false));
         GenerateDocumentationCommand = new(() => RequestDocumentation(autoGenerate: true));
+        OpenAiTestRunnerCommand = new(() => RequestAiTests(autoGenerate: false));
+        GenerateAiTestsCommand = new(() => RequestAiTests(autoGenerate: true));
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MoveTargets));
     }
@@ -131,6 +133,19 @@ public partial class CollectionsViewModel : ObservableObject
             DocumentationRequested?.Invoke(owner, parent, autoGenerate);
         else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
             DocumentationRequested?.Invoke(reqOwner, req, autoGenerate);
+    }
+
+    /// <summary>Opens the AI Test Generator &amp; Runner or generates AI tests for the selected collection, folder, or request.</summary>
+    public RelayCommand OpenAiTestRunnerCommand { get; }
+    public RelayCommand GenerateAiTestsCommand { get; }
+    public event Action<Collection, object, bool>? AiTestsRequested;
+
+    void RequestAiTests(bool autoGenerate)
+    {
+        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
+            AiTestsRequested?.Invoke(owner, parent, autoGenerate);
+        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
+            AiTestsRequested?.Invoke(reqOwner, req, autoGenerate);
     }
 
     public bool IsFiltering => treeFilter.IsFiltering;

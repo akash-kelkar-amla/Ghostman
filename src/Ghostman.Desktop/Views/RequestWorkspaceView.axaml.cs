@@ -59,6 +59,7 @@ public partial class RequestWorkspaceView : UserControl
                 e.Handled = true;
             }
         };
+        TestSummaryBadgeButton.Click += (_, _) => ResponseTabs.SelectedItem = TestResultsTab;
         ResponseSplitter.DragCompleted += (_, _) => RecordSplitRatio();
         viewModel.PropertyChanged += OnViewModelChanged;
         WatchResponse();
