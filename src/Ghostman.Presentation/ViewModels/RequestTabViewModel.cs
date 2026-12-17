@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, ParentSettings, Runner }
+public enum TabKind { Request, Environments, Settings, ParentSettings, Runner, Documentation }
 
 /// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
 public sealed record TabHost(
@@ -18,7 +18,8 @@ public sealed record TabHost(
     Action<string> CopyToClipboard,
     Action<RequestTabViewModel>? OnOriginChanged = null,
     Action<string>? OpenHtmlInBrowser = null,
-    Func<RequestSettings>? GlobalSettings = null);
+    Func<RequestSettings>? GlobalSettings = null,
+    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateDocumentationAsync = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -34,13 +35,15 @@ public partial class RequestTabViewModel : ObservableObject
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Func<RequestTabViewModel, Task> close,
         RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
-        CollectionRunnerViewModel? runner = null, TabHost? host = null)
+        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, TabHost? host = null)
     {
         this.host = host;
         Kind = kind;
         ParentSettings = parentSettings;
         Runner = runner;
+        Documentation = documentation;
         if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
+        if (documentation != null) documentation.PropertyChanged += OnDocumentationPropertyChanged;
         Editor = new();
         if (host != null)
         {
@@ -50,6 +53,9 @@ public partial class RequestTabViewModel : ObservableObject
             Editor.BeautifyIndent = host.BeautifyIndent;
             Editor.GlobalSettings = host.GlobalSettings;
             Editor.GetCollection = () => host.GetCollection(this);
+            Editor.CopyToClipboard = host.CopyToClipboard;
+            if (host.GenerateDocumentationAsync != null)
+                Editor.GenerateDocumentationAsync = (instructions, ct) => host.GenerateDocumentationAsync(this, instructions, ct);
         }
         if (request != null) Editor.Load(request);
         Response = new();
@@ -84,11 +90,13 @@ public partial class RequestTabViewModel : ObservableObject
     public TabKind Kind { get; }
     public ParentSettingsViewModel? ParentSettings { get; }
     public CollectionRunnerViewModel? Runner { get; }
+    public DocumentationViewModel? Documentation { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
     public bool IsParentSettings => Kind == TabKind.ParentSettings;
     public bool IsRunner => Kind == TabKind.Runner;
+    public bool IsDocumentation => Kind == TabKind.Documentation;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -140,6 +148,11 @@ public partial class RequestTabViewModel : ObservableObject
         if (e.PropertyName is nameof(ParentSettingsViewModel.Name) or "" or null) RaiseTitle();
     }
 
+    void OnDocumentationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DocumentationViewModel.TargetName) or "" or null) RaiseTitle();
+    }
+
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
     public void Unhook()
     {
@@ -150,6 +163,11 @@ public partial class RequestTabViewModel : ObservableObject
         {
             ParentSettings.PropertyChanged -= OnParentSettingsPropertyChanged;
             ParentSettings.Unhook();
+        }
+        if (Documentation != null)
+        {
+            Documentation.PropertyChanged -= OnDocumentationPropertyChanged;
+            Documentation.Unhook();
         }
         Runner?.Unhook();
     }
@@ -233,6 +251,7 @@ public partial class RequestTabViewModel : ObservableObject
         TabKind.Settings => "Settings",
         TabKind.ParentSettings => ParentSettings?.Name ?? "Folder",
         TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
+        TabKind.Documentation => $"Docs: {Documentation?.TargetName ?? "Collection"}",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 

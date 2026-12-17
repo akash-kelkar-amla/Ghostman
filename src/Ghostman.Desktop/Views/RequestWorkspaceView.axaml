@@ -400,6 +400,65 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+
+                    <!-- Docs Tab (ADR 0087) -->
+                    <TabItem Name="RequestDocsTab" AutomationProperties.Name="Docs">
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="Docs"/>
+                                <Ellipse Name="DocsDot" Width="6" Height="6" VerticalAlignment="Center"
+                                         Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasDocumentation}"/>
+                            </StackPanel>
+                        </TabItem.Header>
+                        <DockPanel Margin="0,8,0,0" DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
+                            <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                    <TextBox Grid.Column="0" Name="RequestDocsInstructionsBox"
+                                             Watermark="Optional AI instructions for this request's docs..."
+                                             Text="{Binding DocsInstructions}"/>
+                                    <Button Grid.Column="1" Name="GenerateRequestDocsButton" Classes="accent"
+                                            Command="{Binding GenerateDocumentationCommand}"
+                                            AutomationProperties.Name="Generate documentation with AI"
+                                            IsVisible="{Binding IsNotGeneratingDocs}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
+                                            <TextBlock Text="Generate" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="1" Name="CancelRequestDocsButton"
+                                            Content="Cancel" Command="{Binding CancelGenerateDocumentationCommand}"
+                                            IsVisible="{Binding IsGeneratingDocs}"/>
+                                    <Button Grid.Column="2" Name="ToggleRequestDocsPreviewButton" Classes="quiet"
+                                            Content="Preview" Command="{Binding ToggleDocsPreviewCommand}"
+                                            IsVisible="{Binding !IsDocsPreview}"/>
+                                    <Button Grid.Column="2" Name="ToggleRequestDocsEditButton" Classes="quiet"
+                                            Content="Edit" Command="{Binding ToggleDocsPreviewCommand}"
+                                            IsVisible="{Binding IsDocsPreview}"/>
+                                    <Button Grid.Column="3" Name="CopyRequestDocsButton" Classes="quiet"
+                                            Content="Copy" Command="{Binding CopyDocumentationCommand}"/>
+                                </Grid>
+                                <StackPanel Name="RequestDocsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingDocs}">
+                                    <ProgressBar IsIndeterminate="True" Height="4"/>
+                                    <TextBlock Text="Generating documentation with AI..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding DocsErrorMessage}" Foreground="{DynamicResource DangerBrush}"
+                                           TextWrapping="Wrap" FontSize="12" IsVisible="{Binding HasDocsError}"/>
+                            </StackPanel>
+                            <Panel>
+                                <TextBox Name="RequestDocsEditorBox"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         FontFamily="Cascadia Code, Consolas, monospace" FontSize="12.5"
+                                         Watermark="Write or AI-generate Markdown documentation for this request..."
+                                         Text="{Binding Documentation}"
+                                         IsVisible="{Binding !IsDocsPreview}"/>
+                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="10"
+                                        IsVisible="{Binding IsDocsPreview}">
+                                    <views:MarkdownView Name="RequestDocsPreview"
+                                                        Markdown="{Binding ComposedDocumentation}"/>
+                                </Border>
+                            </Panel>
+                        </DockPanel>
+                    </TabItem>
                 </TabControl>
             </DockPanel>
         </Border>

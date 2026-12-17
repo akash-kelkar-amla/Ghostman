@@ -13,7 +13,7 @@ namespace Ghostman.Core.Models;
 /// </summary>
 public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
 {
-    string? preRequestScript, postResponseScript;
+    string? preRequestScript, postResponseScript, documentation;
 
     /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = this folder inherits too. Shared with the folder.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -25,6 +25,10 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Markdown overview documentation for this folder (ADR 0087). Null when empty so folders without docs hash as before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Documentation { get => documentation; set => documentation = string.IsNullOrEmpty(value) ? null : value; }
 
     string name = "";
     string? parentId;
@@ -82,15 +86,16 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
     /// <summary>What the tree shows inside this folder (subfolders, then requests). Derived, not saved.</summary>
     [JsonIgnore] public ObservableCollection<object> Children { get; } = new();
 
-    // A folder without auth, scripts or unknown fields hashes as it did before it could have them, so shared folders do not look edited.
+    // A folder without auth, scripts, documentation or unknown fields hashes as it did before it could have them, so shared folders do not look edited.
     // The auth is hashed without its secrets: what sync sends (ADR 0082).
     public string ContentHash() => Convert.ToHexString(SHA256.HashData(
-        Extra is { Count: > 0 } ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth = SyncSecrets.Blank(Auth), PreRequestScript, PostResponseScript, Extra })
+        Extra is { Count: > 0 } ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth = SyncSecrets.Blank(Auth), PreRequestScript, PostResponseScript, Documentation, Extra })
+        : Documentation != null ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth = SyncSecrets.Blank(Auth), PreRequestScript, PostResponseScript, Documentation })
         : Auth == null && PreRequestScript == null && PostResponseScript == null ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId })
         : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, ParentId, Auth = SyncSecrets.Blank(Auth), PreRequestScript, PostResponseScript })));
 
     /// <summary>What is sent to the server: the shared fields only.</summary>
-    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, CollectionId = CollectionId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript, Extra = Extra == null ? null : new(Extra) };
+    public Folder Snapshot() => new() { Id = Id, Name = Name, ParentId = ParentId, CollectionId = CollectionId, Auth = Auth?.Clone(), PreRequestScript = PreRequestScript, PostResponseScript = PostResponseScript, Documentation = Documentation, Extra = Extra == null ? null : new(Extra) };
 
     /// <summary>Takes over the shared content of <paramref name="o"/> in place (identity, sync fields and expansion stay).</summary>
     public void CopyFrom(Folder o)
@@ -101,6 +106,7 @@ public class Folder : INotifyPropertyChanged, ISyncItem, IRequestParent
         Auth = o.Auth?.Clone();
         PreRequestScript = o.PreRequestScript;
         PostResponseScript = o.PostResponseScript;
+        Documentation = o.Documentation;
         Extra = o.Extra;
     }
 

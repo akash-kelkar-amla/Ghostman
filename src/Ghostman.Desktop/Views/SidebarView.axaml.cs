@@ -283,6 +283,8 @@ public partial class SidebarView : UserControl
                     Items =
                     {
                         Item("Run...", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
+                        Item("View documentation", () => { vm.Collections.Selected = col; vm.Collections.ViewDocumentationCommand.Execute(null); }),
+                        Item("Generate documentation...", () => { vm.Collections.Selected = col; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         new Separator(),
                         Item("New folder...", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
                         Item("Rename...", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
@@ -301,6 +303,8 @@ public partial class SidebarView : UserControl
                     Items =
                     {
                         Item("Run...", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
+                        Item("View documentation", () => { vm.Collections.Selected = folder; vm.Collections.ViewDocumentationCommand.Execute(null); }),
+                        Item("Generate documentation...", () => { vm.Collections.Selected = folder; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         new Separator(),
                         Item("New folder...", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
                         Item("Rename...", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
@@ -316,6 +320,8 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
+                        Item("Generate documentation", () => { vm.Collections.Selected = req; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
+                        new Separator(),
                         Item("Rename...", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = req; vm.Collections.DuplicateCommand.Execute(null); }),
                         MoveToMenu(req),

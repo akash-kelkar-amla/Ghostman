@@ -16,6 +16,9 @@ public interface IRequestParent
 
     /// <summary>Run after the response of every request inside, in the same order.</summary>
     string? PostResponseScript { get; set; }
+
+    /// <summary>Markdown overview documentation for this collection or folder (ADR 0087). Null when empty.</summary>
+    string? Documentation { get; set; }
 }
 
 /// <summary>Works out what a request takes from the collection and folders it is stored in (ADR 0036, point 3).</summary>

@@ -109,6 +109,27 @@ public partial class TabsViewModel : ObservableObject
         return Selected = tab;
     }
 
+    /// <summary>Opens a Documentation tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
+    public RequestTabViewModel OpenDocumentation(IRequestParent target, Func<DocumentationViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Documentation && t.Documentation?.Target == target);
+        if (existing != null)
+        {
+            existing.Documentation?.Refresh();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.Documentation, documentation: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open Documentation tab for <paramref name="target"/> (e.g. when deleted).</summary>
+    public void CloseDocumentation(IRequestParent target)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.Documentation && t.Documentation?.Target == target).ToList())
+            CloseImmediate(tab);
+    }
+
     RequestTabViewModel AddSpecial(TabKind kind)
     {
         var tab = new RequestTabViewModel(send, CloseAsync, kind: kind);

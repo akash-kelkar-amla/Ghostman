@@ -20,6 +20,7 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
+    readonly GeminiClient geminiClient;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
         AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
@@ -29,6 +30,7 @@ public partial class MainViewModel : ObservableObject
         this.store = store;
         this.executor = executor;
         this.cookieJar = cookieJar;
+        this.geminiClient = geminiClient ?? new GeminiClient();
         data = store.Load();
 
         Collections = new(data.Collections);
@@ -44,7 +46,8 @@ public partial class MainViewModel : ObservableObject
             text => SetClipboardText?.Invoke(text),
             tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); },
             html => OpenHtmlInBrowser?.Invoke(html),
-            () => Settings));
+            () => Settings,
+            (tab, instructions, ct) => GenerateRequestDocAsync(tab, instructions, ct)));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -57,7 +60,7 @@ public partial class MainViewModel : ObservableObject
         Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
-        Gemini = new(data.Settings, () => Tabs.Selected, geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+        Gemini = new(data.Settings, () => Tabs.Selected, this.geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
@@ -75,6 +78,7 @@ public partial class MainViewModel : ObservableObject
         History.RequestOpened += r => Tabs.Open(r);
         Collections.SettingsRequested += EditParent;
         Collections.RunRequested += OpenRunner;
+        Collections.DocumentationRequested += OpenDocumentation;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
@@ -547,6 +551,48 @@ public partial class MainViewModel : ObservableObject
             settings.Auth.PropertyChanged += (_, _) => ApplyLive();
             return settings;
         });
+    }
+
+    async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
+    {
+        var apiKey = Core.Ai.GeminiClient.ResolveApiKey(data.Settings);
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new InvalidOperationException("Gemini API key is not configured. Add it in Settings > Gemini AI or set GEMINI_API_KEY.");
+        var model = string.IsNullOrWhiteSpace(data.Settings.GeminiModel) ? Core.Ai.GeminiClient.DefaultModel : data.Settings.GeminiModel;
+        return await geminiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
+    }
+
+    void OpenDocumentation(Collection owner, object target, bool autoGenerate)
+    {
+        if (target is RequestDef req)
+        {
+            var tab = Tabs.Open(req, req);
+            if (autoGenerate)
+                _ = tab.Editor.GenerateDocumentationCommand.ExecuteAsync(null);
+            return;
+        }
+
+        if (target is IRequestParent parent)
+        {
+            var tab = Tabs.OpenDocumentation(parent, () => new DocumentationViewModel(
+                owner,
+                parent as Folder,
+                data.Settings,
+                geminiClient,
+                () => Sharing.SyncSoon())
+            {
+                CopyToClipboard = text => SetClipboardText?.Invoke(text),
+                ExportMarkdownAsync = async (fileName, content) =>
+                {
+                    if (Prompts == null) return;
+                    var path = await Prompts.AskExportResponsePathAsync(fileName);
+                    if (!string.IsNullOrWhiteSpace(path))
+                        await File.WriteAllTextAsync(path, content);
+                },
+            });
+            if (autoGenerate)
+                _ = tab.Documentation?.GenerateCommand.ExecuteAsync(null);
+        }
     }
 
     void OpenRunner(Collection owner, IRequestParent parent)

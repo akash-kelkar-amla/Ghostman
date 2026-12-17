@@ -196,6 +196,9 @@
             <Panel IsVisible="{Binding Tabs.Selected.IsRunner}">
                 <views:CollectionRunnerView Name="RunnerTabView" DataContext="{Binding Tabs.Selected.Runner}"/>
             </Panel>
+            <Panel IsVisible="{Binding Tabs.Selected.IsDocumentation}">
+                <views:DocumentationView Name="DocumentationTabView" DataContext="{Binding Tabs.Selected.Documentation}"/>
+            </Panel>
             </Panel>
         </DockPanel>
     </Grid>

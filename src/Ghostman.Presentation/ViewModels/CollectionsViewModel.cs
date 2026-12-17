@@ -69,6 +69,8 @@ public partial class CollectionsViewModel : ObservableObject
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
         RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
+        ViewDocumentationCommand = new(() => RequestDocumentation(autoGenerate: false));
+        GenerateDocumentationCommand = new(() => RequestDocumentation(autoGenerate: true));
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MoveTargets));
     }
@@ -117,6 +119,19 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Opens the Collection Runner for the selected collection or folder.</summary>
     public RelayCommand RunCommand { get; }
     public event Action<Collection, IRequestParent>? RunRequested;
+
+    /// <summary>Opens or AI-generates documentation for the selected collection, folder, or request.</summary>
+    public RelayCommand ViewDocumentationCommand { get; }
+    public RelayCommand GenerateDocumentationCommand { get; }
+    public event Action<Collection, object, bool>? DocumentationRequested;
+
+    void RequestDocumentation(bool autoGenerate)
+    {
+        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
+            DocumentationRequested?.Invoke(owner, parent, autoGenerate);
+        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
+            DocumentationRequested?.Invoke(reqOwner, req, autoGenerate);
+    }
 
     public bool IsFiltering => treeFilter.IsFiltering;
 

@@ -11,7 +11,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
 {
     string name = "";
     string orderKey = "a0";
-    string? preRequestScript, postResponseScript;
+    string? preRequestScript, postResponseScript, documentation;
 
     /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = none. Local, not shared, like <see cref="Variables"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -23,6 +23,10 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Markdown overview documentation for this collection (ADR 0087). Null when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Documentation { get => documentation; set => documentation = string.IsNullOrEmpty(value) ? null : value; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -124,13 +128,9 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     public string ContentHash()
     {
         var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, v.Value, v.Enabled, v.Description }).ToList();
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            Id,
-            Name,
-            OrderKey,
-            Variables = vars
-        });
+        var payload = Documentation == null
+            ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars })
+            : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation });
         return Convert.ToHexString(SHA256.HashData(payload));
     }
 
@@ -139,7 +139,8 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         Id,
         Name,
         OrderKey,
-        Variables.Where(v => !v.Secret).Select(v => new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description }).ToList()
+        Variables.Where(v => !v.Secret).Select(v => new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description }).ToList(),
+        Documentation
     );
 
     /// <summary>Applies server definition to this collection, preserving local secrets (ADR 0054).</summary>
@@ -147,6 +148,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     {
         Name = def.Name;
         OrderKey = def.OrderKey;
+        Documentation = def.Documentation;
         if (def.Variables != null)
         {
             var serverKeys = def.Variables.Select(v => v.Key).ToHashSet();

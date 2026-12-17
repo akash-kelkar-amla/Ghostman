@@ -107,7 +107,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     public string? BinaryFilePath { get => binaryFilePath; set => binaryFilePath = string.IsNullOrEmpty(value) ? null : value; }
     /// <summary>A new request inherits from its folder or collection, as in Postman (ADR 0036); a stored one keeps the type it was saved with.</summary>
     public AuthDef Auth { get; set; } = new() { Type = AuthType.Inherit };
-    string? preRequestScript, postResponseScript;
+    string? preRequestScript, postResponseScript, documentation;
 
     /// <summary>
     /// JavaScript run before the request is sent (ADR 0035). Null when empty and then not stored, so requests without
@@ -119,6 +119,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>JavaScript run after the response arrives (Postman's Tests tab). Stored like <see cref="PreRequestScript"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PostResponseScript { get => postResponseScript; set => postResponseScript = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Markdown documentation for this request (ADR 0087). Null when empty so requests without docs hash identically.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Documentation { get => documentation; set => documentation = string.IsNullOrEmpty(value) ? null : value; }
 
     /// <summary>Overrides the global <see cref="RequestSettings.TimeoutSeconds"/> for this request; null uses it (ADR 0086). Not stored while null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -159,6 +163,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             BinaryFilePath = BinaryFilePath,
             PreRequestScript = PreRequestScript,
             PostResponseScript = PostResponseScript,
+            Documentation = Documentation,
             Auth = Auth?.Clone() ?? new() { Type = AuthType.Inherit },
             TimeoutSeconds = TimeoutSeconds,
             FollowRedirects = FollowRedirects,
@@ -238,6 +243,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Auth = o.Auth;
         PreRequestScript = o.PreRequestScript;
         PostResponseScript = o.PostResponseScript;
+        Documentation = o.Documentation;
         TimeoutSeconds = o.TimeoutSeconds;
         FollowRedirects = o.FollowRedirects;
         VerifyTls = o.VerifyTls;
