@@ -67,8 +67,10 @@ public class TeamsViewModelTests
         public Task<IReadOnlyList<TeamMember>> TeamMembersAsync(string teamId) =>
             Task.FromResult<IReadOnlyList<TeamMember>>(MembersByTeam.GetValueOrDefault(teamId)?.ToList() ?? []);
         public int ResentCount { get; set; }
+        public int InviteCount { get; set; }
         public Task InviteTeamMemberAsync(string teamId, string email)
         {
+            InviteCount++;
             MembersByTeam.TryAdd(teamId, []);
             MembersByTeam[teamId].Add(new(email, "invited"));
             return Task.CompletedTask;
@@ -216,5 +218,29 @@ public class TeamsViewModelTests
 
         Assert.Equal(0, teamChanges);
         Assert.Equal(0, memberChanges);
+    }
+
+    [Theory]
+    [InlineData("not-an-email")]
+    [InlineData("bob@")]
+    [InlineData("@x.com")]
+    [InlineData("bob@x")]
+    [InlineData("bob@.com")]
+    [InlineData("bob@x.")]
+    [InlineData("bob@x..com")]
+    [InlineData("Bob <bob@x.com>")]
+    public async Task Invite_member_rejects_invalid_email_without_calling_api(string invalidEmail)
+    {
+        var client = new FakeSharingClient();
+        await client.CreateTeamAsync("Platform");
+        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        await vm.RefreshStatusAndTeamsAsync();
+
+        vm.NewMemberEmail = invalidEmail;
+        await vm.InviteMemberCommand.ExecuteAsync(null);
+
+        Assert.Equal("Enter a valid email address.", vm.DialogMessage);
+        Assert.Equal(invalidEmail, vm.NewMemberEmail);
+        Assert.Equal(0, client.InviteCount);
     }
 }

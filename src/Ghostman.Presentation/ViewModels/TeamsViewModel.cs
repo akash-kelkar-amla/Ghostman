@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Net;
+using System.Net.Mail;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Sharing;
@@ -395,11 +396,28 @@ public partial class TeamsViewModel : ObservableObject
     async Task InviteMemberAsync()
     {
         if (SelectedTeam == null) return;
+        var email = NewMemberEmail.Trim();
+        if (!IsValidEmail(email))
+        {
+            DialogMessage = "Enter a valid email address.";
+            return;
+        }
         var role = CanChooseInviteRole && !string.IsNullOrWhiteSpace(NewMemberRole) ? NewMemberRole : null;
-        await client!.InviteTeamMemberAsync(SelectedTeam.Id, NewMemberEmail.Trim(), role);
+        await client!.InviteTeamMemberAsync(SelectedTeam.Id, email, role);
         NewMemberEmail = "";
         NewMemberRole = "member";
         await LoadSelectedTeamDetailsAsync(SelectedTeam.Id);
+    }
+
+    static bool IsValidEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length is < 3 or > 254)
+            return false;
+        if (!MailAddress.TryCreate(email, out var parsed) || !string.Equals(parsed.Address, email, StringComparison.Ordinal))
+            return false;
+        var at = email.IndexOf('@');
+        var domain = email[(at + 1)..];
+        return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.') && !domain.Contains("..");
     }
 
     async Task ResendInviteAsync(TeamMember? member)
