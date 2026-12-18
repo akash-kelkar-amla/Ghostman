@@ -61,7 +61,7 @@
                         <StackPanel Spacing="4">
                             <TextBlock Text="Data file (CSV / JSON)" FontWeight="SemiBold" FontSize="12"/>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button Name="SelectDataFileButton" Content="Select file..." Command="{Binding BrowseDataFileCommand}"/>
+                                <Button Name="SelectDataFileButton" Content="Select file" Command="{Binding BrowseDataFileCommand}"/>
                                 <Button Name="ClearDataFileButton" Classes="quiet" Content="Clear" Command="{Binding ClearDataFileCommand}"
                                         IsVisible="{Binding DataFilePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                             </StackPanel>

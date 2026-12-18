@@ -39,12 +39,18 @@ public partial class MainWindow
     void WireAccount(AccountViewModel account, SharingViewModel sharing)
     {
         var menu = (MenuFlyout)AccountButton.Flyout!;
-        menu.Opening += (_, _) => FillAccountMenu(menu, account, sharing);
-        FillAccountMenu(menu, account, sharing);
+        menu.Opening += (_, _) => FillAccountMenu(menu, account, sharing, OpenTeamsTab);
+        FillAccountMenu(menu, account, sharing, OpenTeamsTab);
     }
 
-    /// <summary>Account details and sync status, then Switch to, Add account, Sign out: rebuilt each time, as the profiles change.</summary>
-    internal static void FillAccountMenu(MenuFlyout menu, AccountViewModel account, SharingViewModel? sharing = null)
+    void OpenTeamsTab()
+    {
+        vm.Tabs.OpenTeams();
+        _ = vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+    }
+
+    /// <summary>Account details and sync status, then Switch to (with Add account at the bottom), Teams/legal links, and Sign out at the bottom: rebuilt each time, as the profiles change.</summary>
+    internal static void FillAccountMenu(MenuFlyout menu, AccountViewModel account, SharingViewModel? sharing = null, Action? openTeams = null)
     {
         menu.Items.Clear();
         var details = new StackPanel { Spacing = 2, MaxWidth = 220 };
@@ -56,24 +62,23 @@ public partial class MainWindow
         var switchTo = new MenuItem { Name = "SwitchAccountMenuItem", Header = "Switch to" };
         foreach (var choice in account.Choices)
             switchTo.Items.Add(new MenuItem { Header = choice.Label, Command = account.SwitchCommand, CommandParameter = choice });
-        switchTo.IsEnabled = switchTo.Items.Count > 0;
+        if (switchTo.Items.Count > 0)
+            switchTo.Items.Add(new Separator());
+        switchTo.Items.Add(new MenuItem { Name = "AddAccountMenuItem", Header = "Add account", Command = account.AddAccountCommand });
         menu.Items.Add(switchTo);
-        menu.Items.Add(new MenuItem { Name = "AddAccountMenuItem", Header = "Add account...", Command = account.AddAccountCommand });
-        if (account.IsAccount)
-            menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Header = "Sign out...", Command = account.SignOutCommand });
         if (sharing is { IsConfigured: true })
         {
-            var teamsItem = new MenuItem { Name = "TeamsMenuItem", Header = "Teams..." };
-            teamsItem.Click += (_, _) =>
-            {
-                var owner = TopLevel.GetTopLevel(menu.Target) as Window
-                    ?? (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-                if (owner != null) _ = new TeamsDialog(sharing.Teams).ShowDialog(owner);
-            };
+            var teamsItem = new MenuItem { Name = "TeamsMenuItem", Header = "Teams" };
+            teamsItem.Click += (_, _) => openTeams?.Invoke();
             menu.Items.Add(teamsItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.Membership.OpenTermsCommand });
             menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.Membership.OpenPrivacyCommand });
+        }
+        if (account.IsAccount)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Header = "Sign out", Command = account.SignOutCommand });
         }
     }
 }

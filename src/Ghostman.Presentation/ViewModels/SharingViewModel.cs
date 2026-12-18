@@ -202,7 +202,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         var notes = new List<string>(tooLarge.Select(m => $"Not synced: {m}"));
         if (ConflictResolution.Conflicts.Count > 0) notes.Add($"Conflict: {ConflictResolution.Conflicts.Count} conflict(s) to resolve.");
         if (Membership.LostAccessCount > 0)
-            notes.Add($"No access to {Membership.LostAccessCount} shared collection(s) as {Membership.Account}. Sign in with the invited account, or open Share... and Disconnect.");
+            notes.Add($"No access to {Membership.LostAccessCount} shared collection(s) as {Membership.Account}. Sign in with the invited account, or open Share and Disconnect.");
         return notes.Count > 0 ? string.Join(" ", notes) : $"Synced {DateTime.Now:t}.";
     }
 

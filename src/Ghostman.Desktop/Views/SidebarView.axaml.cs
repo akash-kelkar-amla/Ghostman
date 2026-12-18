@@ -282,17 +282,17 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
-                        Item("Run...", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
-                        Item("Test generator & runner...", () => { vm.Collections.Selected = col; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
+                        Item("Run", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
+                        Item("Test generator & runner", () => { vm.Collections.Selected = col; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
                         Item("View documentation", () => { vm.Collections.Selected = col; vm.Collections.ViewDocumentationCommand.Execute(null); }),
-                        Item("Generate documentation...", () => { vm.Collections.Selected = col; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
+                        Item("Generate documentation", () => { vm.Collections.Selected = col; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         new Separator(),
-                        Item("New folder...", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
-                        Item("Rename...", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("New folder", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
+                        Item("Rename", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
                         sortMenu,
-                        Item("Share...", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
-                        Item("Export...", () => { vm.Collections.Selected = col; vm.Collections.ExportCommand.Execute(col); }),
+                        Item("Share", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
+                        Item("Export", () => { vm.Collections.Selected = col; vm.Collections.ExportCommand.Execute(col); }),
                         new Separator(),
                         Item("Delete", () => { vm.Collections.Selected = col; vm.Collections.DeleteCommand.Execute(null); }),
                     },
@@ -303,13 +303,13 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
-                        Item("Run...", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
-                        Item("Test generator & runner...", () => { vm.Collections.Selected = folder; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
+                        Item("Run", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
+                        Item("Test generator & runner", () => { vm.Collections.Selected = folder; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
                         Item("View documentation", () => { vm.Collections.Selected = folder; vm.Collections.ViewDocumentationCommand.Execute(null); }),
-                        Item("Generate documentation...", () => { vm.Collections.Selected = folder; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
+                        Item("Generate documentation", () => { vm.Collections.Selected = folder; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         new Separator(),
-                        Item("New folder...", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
-                        Item("Rename...", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("New folder", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
+                        Item("Rename", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = folder; vm.Collections.DuplicateCommand.Execute(null); }),
                         MoveToMenu(folder),
                         new Separator(),
@@ -325,7 +325,7 @@ public partial class SidebarView : UserControl
                         Item("Generate documentation", () => { vm.Collections.Selected = req; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
                         Item("Generate tests", () => { vm.Collections.Selected = req; vm.Collections.GenerateAiTestsCommand.Execute(null); }),
                         new Separator(),
-                        Item("Rename...", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("Rename", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
                         Item("Duplicate", () => { vm.Collections.Selected = req; vm.Collections.DuplicateCommand.Execute(null); }),
                         MoveToMenu(req),
                         new Separator(),
@@ -338,7 +338,7 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
-                        Item("Rename...", () => { vm.Collections.Selected = resp; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("Rename", () => { vm.Collections.Selected = resp; vm.Collections.RenameCommand.Execute(null); }),
                         new Separator(),
                         Item("Delete", () => { vm.Collections.Selected = resp; vm.Collections.DeleteCommand.Execute(null); }),
                     },

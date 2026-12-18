@@ -78,6 +78,13 @@ public partial class TabsViewModel : ObservableObject
         return Selected = existing ?? AddSpecial(TabKind.Settings);
     }
 
+    /// <summary>Opens the single Teams tab, or selects it if already open.</summary>
+    public RequestTabViewModel OpenTeams()
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Teams);
+        return Selected = existing ?? AddSpecial(TabKind.Teams);
+    }
+
     /// <summary>Opens a tab for a collection or folder's auth, scripts and variables, or selects it if already open.</summary>
     public RequestTabViewModel OpenParentSettings(IRequestParent target, Func<ParentSettingsViewModel> create)
     {

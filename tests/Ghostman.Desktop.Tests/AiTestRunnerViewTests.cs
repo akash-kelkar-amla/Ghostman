@@ -28,10 +28,10 @@ public class AiTestRunnerViewTests
         window.Show();
 
         var colMenu = window.Sidebar.NodeContextMenu(col);
-        Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Test generator & runner...");
+        Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Test generator & runner");
 
         var folderMenu = window.Sidebar.NodeContextMenu(folder);
-        Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Test generator & runner...");
+        Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Test generator & runner");
 
         var reqMenu = window.Sidebar.NodeContextMenu(req);
         Assert.Contains(reqMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Generate tests");

@@ -454,7 +454,7 @@ public partial class CollectionsViewModel : ObservableObject
         {
             case Collection { IsShared: true }:
                 // Removing it here would only bring it back at the next sync; stopping or leaving is the Share dialog's job.
-                Notice = "This collection is shared. Right-click it, choose Share..., then stop sharing or leave first.";
+                Notice = "This collection is shared. Right-click it, choose Share, then stop sharing or leave first.";
                 return;
             case Collection c:
                 if (ConfirmDeleteCollection != null && await ConfirmDeleteCollection(c) != c.Name) return;

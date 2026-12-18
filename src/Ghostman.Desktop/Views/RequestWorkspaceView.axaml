@@ -49,7 +49,7 @@
                 <!-- Request Name, Breadcrumb and Save buttons -->
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" MinHeight="30">
                     <Button Name="SaveAsButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
-                            Command="{Binding SaveAsCommand}" ToolTip.Tip="Save as... (Ctrl+Shift+S)" AutomationProperties.Name="Save as"><views:Icon Data="{StaticResource SaveAsIcon}"/></Button>
+                            Command="{Binding SaveAsCommand}" ToolTip.Tip="Save as (Ctrl+Shift+S)" AutomationProperties.Name="Save as"><views:Icon Data="{StaticResource SaveAsIcon}"/></Button>
                     <Button Name="SaveButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
                             Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save request"><views:Icon Data="{StaticResource SaveIcon}"/></Button>
                     <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,8,0" VerticalAlignment="Center">

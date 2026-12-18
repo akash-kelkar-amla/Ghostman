@@ -190,6 +190,9 @@
             </Panel>
             <views:SettingsView Name="SettingsTabView"
                               IsVisible="{Binding Tabs.Selected.IsSettings}"/>
+            <Panel IsVisible="{Binding Tabs.Selected.IsTeams}">
+                <views:TeamsView Name="TeamsTabView" DataContext="{Binding Sharing.Teams}"/>
+            </Panel>
             <Panel IsVisible="{Binding Tabs.Selected.IsParentSettings}">
                 <views:ParentSettingsView Name="ParentSettingsTabView" DataContext="{Binding Tabs.Selected.ParentSettings}"/>
             </Panel>

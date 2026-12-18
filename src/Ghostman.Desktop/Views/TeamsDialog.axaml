@@ -58,13 +58,16 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,*">
         <!-- Top header bar + banners -->
         <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,0,1" Padding="18,12">
             <StackPanel Spacing="10">
                 <DockPanel>
-                    <Button Name="RefreshTeamsButton" DockPanel.Dock="Right" Content="Refresh"
-                            Classes="quiet" Command="{Binding RefreshCommand}"/>
+                    <Button Name="RefreshTeamsButton" DockPanel.Dock="Right" Classes="quiet" Padding="6"
+                            VerticalAlignment="Center" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh"
+                            Command="{Binding RefreshCommand}">
+                        <views:Icon Data="{StaticResource RefreshIcon}" Width="14" Height="14"/>
+                    </Button>
                     <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Teams" FontWeight="SemiBold" FontSize="17"/>
                         <TextBlock Text="Manage teams, invitations, members, and custom roles."
@@ -382,10 +385,5 @@
                 </TabControl>
             </DockPanel>
         </Grid>
-
-        <!-- Footer -->
-        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,1,0,0" Padding="18,10">
-            <Button Name="CloseButton" Content="Close" MinWidth="80" HorizontalAlignment="Right" IsCancel="True"/>
-        </Border>
     </Grid>
 </Window>

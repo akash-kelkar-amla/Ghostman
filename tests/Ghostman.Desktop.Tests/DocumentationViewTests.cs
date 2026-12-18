@@ -23,11 +23,11 @@ public class DocumentationViewTests
 
         var colMenu = window.Sidebar.NodeContextMenu(col);
         Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "View documentation");
-        Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Generate documentation...");
+        Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Generate documentation");
 
         var folderMenu = window.Sidebar.NodeContextMenu(folder);
         Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "View documentation");
-        Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Generate documentation...");
+        Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Generate documentation");
 
         var reqMenu = window.Sidebar.NodeContextMenu(req);
         Assert.Contains(reqMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Generate documentation");

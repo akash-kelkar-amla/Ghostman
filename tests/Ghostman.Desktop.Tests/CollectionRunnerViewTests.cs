@@ -24,10 +24,10 @@ public class CollectionRunnerViewTests
         window.Show();
 
         var colMenu = window.Sidebar.NodeContextMenu(col);
-        Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Run...");
+        Assert.Contains(colMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Run");
 
         var folderMenu = window.Sidebar.NodeContextMenu(folder);
-        Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Run...");
+        Assert.Contains(folderMenu.Items.OfType<MenuItem>(), m => (string?)m.Header == "Run");
 
         vm.Collections.Selected = col;
         vm.Collections.RunCommand.Execute(null);

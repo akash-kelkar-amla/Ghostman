@@ -219,20 +219,20 @@ public class CollectionsTreeTests
         var colMenu = window.Sidebar.NodeContextMenu(col);
         Assert.NotNull(colMenu);
         var colHeaders = colMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
-        Assert.Contains("New folder...", colHeaders);
-        Assert.Contains("Rename...", colHeaders);
+        Assert.Contains("New folder", colHeaders);
+        Assert.Contains("Rename", colHeaders);
         Assert.Contains("Duplicate", colHeaders);
         Assert.Contains("Sort requests", colHeaders);
         Assert.DoesNotContain("Auth, scripts, variables...", colHeaders);
-        Assert.Contains("Share...", colHeaders);
-        Assert.Contains("Export...", colHeaders);
+        Assert.Contains("Share", colHeaders);
+        Assert.Contains("Export", colHeaders);
         Assert.Contains("Delete", colHeaders);
 
         var folderMenu = window.Sidebar.NodeContextMenu(folder);
         Assert.NotNull(folderMenu);
         var folderHeaders = folderMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
-        Assert.Contains("New folder...", folderHeaders);
-        Assert.Contains("Rename...", folderHeaders);
+        Assert.Contains("New folder", folderHeaders);
+        Assert.Contains("Rename", folderHeaders);
         Assert.Contains("Duplicate", folderHeaders);
         Assert.Contains("Move to", folderHeaders);
         Assert.DoesNotContain("Auth and scripts...", folderHeaders);
@@ -241,7 +241,7 @@ public class CollectionsTreeTests
         var reqMenu = window.Sidebar.NodeContextMenu(req);
         Assert.NotNull(reqMenu);
         var reqHeaders = reqMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
-        Assert.Contains("Rename...", reqHeaders);
+        Assert.Contains("Rename", reqHeaders);
         Assert.Contains("Duplicate", reqHeaders);
         Assert.Contains("Move to", reqHeaders);
         Assert.Contains("Delete", reqHeaders);
@@ -249,7 +249,7 @@ public class CollectionsTreeTests
         var exampleMenu = window.Sidebar.NodeContextMenu(example);
         Assert.NotNull(exampleMenu);
         var exHeaders = exampleMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
-        Assert.Contains("Rename...", exHeaders);
+        Assert.Contains("Rename", exHeaders);
         Assert.Contains("Delete", exHeaders);
 
         window.Close();
@@ -277,13 +277,13 @@ public class CollectionsTreeTests
         Item(nested).IsExpanded = true;   // shows its saved example
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Contains("Share...", Menu(col));
+        Assert.Contains("Share", Menu(col));
         Assert.Contains("Move to", Menu(folder));
-        Assert.DoesNotContain("Share...", Menu(folder));
+        Assert.DoesNotContain("Share", Menu(folder));
         foreach (var request in new[] { top, nested })
         {
             Assert.Contains("Move to", Menu(request));
-            Assert.DoesNotContain("Share...", Menu(request));
+            Assert.DoesNotContain("Share", Menu(request));
         }
         Assert.DoesNotContain("Move to", Menu(nested.SavedResponses[0]));
 
@@ -481,7 +481,7 @@ public class CollectionsTreeTests
         var subHeaders = folderItem.Items.OfType<MenuItem>().Select(i => (string)i.Header!).ToArray();
         Assert.Equal(["Frontend API", "Backend API"], subHeaders);
         Assert.IsType<Separator>(flyout.Items[^2]);
-        Assert.Equal("Import...", ((MenuItem)flyout.Items[^1]!).Header);
+        Assert.Equal("Import", ((MenuItem)flyout.Items[^1]!).Header);
 
         window.Close();
     }

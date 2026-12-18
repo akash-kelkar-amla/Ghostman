@@ -14,7 +14,6 @@ public partial class TeamsDialog : Window
     {
         DataContext = vm;
         InitializeComponent();
-        CloseButton.Click += (_, _) => Close();
         TeamInvitationList.AddHandler(Button.ClickEvent, (_, e) =>
         {
             if (e.Source is Button { Name: "AcceptTeamInviteButton", DataContext: TeamInvitation accept })

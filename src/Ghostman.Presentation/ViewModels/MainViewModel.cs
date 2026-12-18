@@ -445,8 +445,9 @@ public partial class MainViewModel : ObservableObject
     async Task SaveAsync()
     {
         var tab = Tabs.Selected;
-        if (tab.IsEnvironments || tab.IsSettings)
+        if (tab.IsEnvironments || tab.IsSettings || tab.IsTeams)
         {
+            if (tab.IsTeams) return;
             if (Persist() is { } error) ShowSaveError?.Invoke(error);
             if (tab.IsEnvironments) Sharing.SyncSoon();
             return;
@@ -473,7 +474,7 @@ public partial class MainViewModel : ObservableObject
     async Task<bool> SaveAsAsync()
     {
         var tab = Tabs.Selected;
-        if (tab.IsEnvironments || tab.IsSettings) return false;
+        if (tab.IsEnvironments || tab.IsSettings || tab.IsTeams) return false;
         var editor = tab.Editor;
         var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
         if (AskSaveTarget == null || !await AskSaveTarget(dialog)) return false;

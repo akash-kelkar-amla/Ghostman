@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, ParentSettings, Runner, Documentation, AiTestRunner }
+public enum TabKind { Request, Environments, Settings, Teams, ParentSettings, Runner, Documentation, AiTestRunner }
 
 /// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
 public sealed record TabHost(
@@ -100,6 +100,7 @@ public partial class RequestTabViewModel : ObservableObject
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
+    public bool IsTeams => Kind == TabKind.Teams;
     public bool IsParentSettings => Kind == TabKind.ParentSettings;
     public bool IsRunner => Kind == TabKind.Runner;
     public bool IsDocumentation => Kind == TabKind.Documentation;
@@ -266,6 +267,7 @@ public partial class RequestTabViewModel : ObservableObject
     {
         TabKind.Environments => "Environments",
         TabKind.Settings => "Settings",
+        TabKind.Teams => "Teams",
         TabKind.ParentSettings => ParentSettings?.Name ?? "Folder",
         TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
         TabKind.Documentation => $"Docs: {Documentation?.TargetName ?? "Collection"}",

@@ -60,65 +60,75 @@ public class TeamsDialogTests
     }
 
     [AvaloniaFact]
-    public async Task TeamsDialog_renders_teams_and_invitations()
+    public async Task TeamsView_renders_teams_invitations_and_create_team_flow()
     {
         var vm = new TeamsViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
-        var dlg = new TeamsDialog(vm);
-        dlg.Show();
+        await vm.RefreshStatusAndTeamsAsync();
+        var view = new TeamsView { DataContext = vm };
+        var host = new Window { Width = 900, Height = 640, Content = view };
+        host.Show();
         await Task.Delay(50);
         Dispatcher.UIThread.RunJobs();
 
         try
         {
-            Assert.Contains(dlg.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Platform");
-            Assert.Contains(dlg.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Mobile");
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Platform");
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Mobile");
 
-            var box = dlg.FindControl<TextBox>("NewTeamNameBox")!;
-            var btn = dlg.FindControl<Button>("CreateTeamButton")!;
+            var newBtn = view.FindControl<Button>("NewTeamButton")!;
+            newBtn.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsCreatingTeam);
+
+            var box = view.FindControl<TextBox>("NewTeamNameBox")!;
+            var btn = view.FindControl<Button>("CreateTeamButton")!;
             box.Text = "QA Squad";
             Dispatcher.UIThread.RunJobs();
             Assert.True(btn.Command!.CanExecute(null));
             btn.Command.Execute(null);
             await Task.Delay(50);
             Dispatcher.UIThread.RunJobs();
-            Assert.Contains(dlg.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "QA Squad");
+            Assert.False(vm.IsCreatingTeam);
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "QA Squad");
         }
         finally
         {
-            dlg.Close();
+            host.Close();
         }
     }
 
     [AvaloniaFact]
-    public async Task TeamsDialog_organizes_details_into_members_roles_and_settings_tabs()
+    public async Task TeamsView_organizes_details_into_members_roles_and_settings_tabs()
     {
         var vm = new TeamsViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
-        var dlg = new TeamsDialog(vm);
-        dlg.Show();
+        await vm.RefreshStatusAndTeamsAsync();
+        var view = new TeamsView { DataContext = vm };
+        var host = new Window { Width = 900, Height = 640, Content = view };
+        host.Show();
         await Task.Delay(50);
         Dispatcher.UIThread.RunJobs();
 
         try
         {
-            var tabs = dlg.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
+            var tabs = view.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
             Assert.NotNull(tabs);
             var headers = tabs!.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).ToList();
             Assert.Equal(["Members", "Roles", "Settings"], headers);
 
-            Assert.Contains(dlg.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "alice@x.com");
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "alice@x.com");
 
             tabs.SelectedIndex = 1;
             Dispatcher.UIThread.RunJobs();
-            Assert.NotNull(dlg.FindControl<ListBox>("TeamRoleList"));
+            Assert.NotNull(view.FindControl<ListBox>("TeamRoleList"));
 
             tabs.SelectedIndex = 2;
             Dispatcher.UIThread.RunJobs();
-            Assert.NotNull(dlg.FindControl<TextBox>("RenameTeamBox"));
-            Assert.NotNull(dlg.FindControl<Button>("DeleteTeamButton"));
+            Assert.NotNull(view.FindControl<TextBox>("RenameTeamBox"));
+            Assert.NotNull(view.FindControl<Button>("DeleteTeamButton"));
         }
         finally
         {
-            dlg.Close();
+            host.Close();
         }
     }
 

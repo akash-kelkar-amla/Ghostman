@@ -9,6 +9,13 @@ public interface IInviteEmailSender
     Task SendTeamInviteAsync(string toEmail, string teamName, string invitedByEmail, CancellationToken ct = default);
 }
 
+/// <summary>Raised when an invite email could not be sent (SMTP unconfigured or delivery failed).</summary>
+public sealed class EmailDeliveryException(string message, int statusCode, Exception? innerException = null)
+    : Exception(message, innerException)
+{
+    public int StatusCode { get; } = statusCode;
+}
+
 public record EmailSettings(
     string SmtpHost = "",
     int SmtpPort = 587,
@@ -44,7 +51,7 @@ internal sealed class SmtpInviteEmailSender(EmailSettings settings, ILogger<Smtp
                 To accept this invitation:
                 1. Open Ghostman Desktop.
                 2. Sign in with your verified email address ({toEmail}).
-                3. Open Account -> Teams... and click Accept under Pending team invitations.
+                3. Open Account -> Teams and click Accept under Pending team invitations.
                 """,
             IsBodyHtml = false,
         };
@@ -64,9 +71,10 @@ internal sealed class SmtpInviteEmailSender(EmailSettings settings, ILogger<Smtp
             await smtp.SendMailAsync(message, ct);
             logger.LogInformation("Sent team invite email to {ToEmail} for team {TeamName}.", toEmail, teamName);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Failed to send team invite email via SMTP host {SmtpHost}:{SmtpPort}", settings.SmtpHost, settings.SmtpPort);
+            throw new EmailDeliveryException("Failed to send invitation email. Please try again later.", StatusCodes.Status502BadGateway, ex);
         }
     }
 }
@@ -76,6 +84,6 @@ internal sealed class NoOpInviteEmailSender(ILogger<NoOpInviteEmailSender> logge
     public Task SendTeamInviteAsync(string toEmail, string teamName, string invitedByEmail, CancellationToken ct = default)
     {
         logger.LogInformation("SMTP is not configured (Email:SmtpHost / Email:FromAddress); skipping invite email for team {TeamName}.", teamName);
-        return Task.CompletedTask;
+        throw new EmailDeliveryException("Email delivery is not configured on this server.", StatusCodes.Status503ServiceUnavailable);
     }
 }

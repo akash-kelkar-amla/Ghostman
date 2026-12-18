@@ -59,6 +59,11 @@ public partial class TeamsViewModel : ObservableObject
     [ObservableProperty]
     bool isBusy;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTeamDetail))]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyTeamDetail))]
+    bool isCreatingTeam;
+
     public TeamsViewModel(
         ISharingClient? client,
         ISignIn? signIn,
@@ -73,6 +78,16 @@ public partial class TeamsViewModel : ObservableObject
 
         SignInCommand = new(() => RunAsync(SignInHereAsync), () => ShowSignIn);
         RefreshCommand = new(() => RunAsync(RefreshCoreAsync));
+        BeginCreateTeamCommand = new(() =>
+        {
+            NewTeamName = "";
+            IsCreatingTeam = true;
+        }, () => IsSignedIn);
+        CancelCreateTeamCommand = new(() =>
+        {
+            IsCreatingTeam = false;
+            NewTeamName = "";
+        });
         CreateTeamCommand = new(() => RunAsync(CreateTeamAsync), () => IsSignedIn && !string.IsNullOrWhiteSpace(NewTeamName));
         RenameTeamCommand = new(() => RunAsync(RenameTeamAsync), () => CanRenameTeam && !string.IsNullOrWhiteSpace(RenameTeamName));
         DeleteTeamCommand = new(() => RunAsync(DeleteTeamAsync), () => CanDeleteTeam);
@@ -130,8 +145,13 @@ public partial class TeamsViewModel : ObservableObject
         && !string.Equals(SelectedMember.Role, "invited", StringComparison.OrdinalIgnoreCase);
     public bool CanLeaveTeam => SelectedTeam != null && !string.Equals(SelectedTeam.Role, "owner", StringComparison.OrdinalIgnoreCase);
 
+    public bool ShowTeamDetail => !IsCreatingTeam && SelectedTeam != null;
+    public bool ShowEmptyTeamDetail => !IsCreatingTeam && SelectedTeam == null;
+
     public AsyncRelayCommand SignInCommand { get; }
     public AsyncRelayCommand RefreshCommand { get; }
+    public RelayCommand BeginCreateTeamCommand { get; }
+    public RelayCommand CancelCreateTeamCommand { get; }
     public AsyncRelayCommand CreateTeamCommand { get; }
     public AsyncRelayCommand RenameTeamCommand { get; }
     public AsyncRelayCommand DeleteTeamCommand { get; }
@@ -151,6 +171,9 @@ public partial class TeamsViewModel : ObservableObject
 
     partial void OnSelectedTeamChanged(TeamInfo? value)
     {
+        if (value != null) IsCreatingTeam = false;
+        OnPropertyChanged(nameof(ShowTeamDetail));
+        OnPropertyChanged(nameof(ShowEmptyTeamDetail));
         RenameTeamName = value?.Name ?? "";
         RaiseCapabilities();
         if (value != null)
@@ -177,6 +200,7 @@ public partial class TeamsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(ShowSignIn));
         SignInCommand.NotifyCanExecuteChanged();
+        BeginCreateTeamCommand.NotifyCanExecuteChanged();
         CreateTeamCommand.NotifyCanExecuteChanged();
     }
 
@@ -339,6 +363,7 @@ public partial class TeamsViewModel : ObservableObject
     {
         var created = await client!.CreateTeamAsync(NewTeamName.Trim());
         NewTeamName = "";
+        IsCreatingTeam = false;
         await RefreshCoreAsync();
         SelectedTeam = Teams.FirstOrDefault(t => t.Id == created.Id) ?? created;
     }
