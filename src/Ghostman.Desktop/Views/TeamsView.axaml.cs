@@ -26,11 +26,5 @@ public partial class TeamsView : UserControl
             else if (e.Source is Button { Name: "ResendTeamInviteButton", DataContext: TeamMember invite })
                 vm.ResendInviteCommand.Execute(invite);
         });
-        TeamRoleList.AddHandler(Button.ClickEvent, (_, e) =>
-        {
-            if (DataContext is not TeamsViewModel vm) return;
-            if (e.Source is Button { Name: "DeleteTeamRoleButton", DataContext: TeamRoleInfo role })
-                vm.DeleteRoleCommand.Execute(role);
-        });
     }
 }

@@ -41,6 +41,9 @@ public partial class TeamsViewModel : ObservableObject
     string newMemberEmail = "";
 
     [ObservableProperty]
+    string newMemberRole = "member";
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(UpsertRoleCommand))]
     string newRoleName = "";
 
@@ -132,6 +135,7 @@ public partial class TeamsViewModel : ObservableObject
     public bool CanRenameTeam => HasPermission("team:share");
     public bool CanDeleteTeam => HasPermission("team:delete");
     public bool CanInviteMember => HasPermission("member:invite");
+    public bool CanChooseInviteRole => CanInviteMember && (CanTransferOwnership || CanManageRoles);
     public bool CanRemoveMember => HasPermission("member:remove_member");
     public bool CanManageRoles => HasPermission("role:manage_roles");
     public bool CanTransferOwnership => string.Equals(SelectedTeam?.Role, "owner", StringComparison.OrdinalIgnoreCase);
@@ -297,6 +301,8 @@ public partial class TeamsViewModel : ObservableObject
                 nextAssignable.Add(r.Name);
         }
         SyncCollection(AssignableMemberRoles, nextAssignable, (a, b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase));
+        if (!AssignableMemberRoles.Contains(NewMemberRole, StringComparer.OrdinalIgnoreCase))
+            NewMemberRole = "member";
     }
 
     static bool SameTeam(TeamInfo? a, TeamInfo? b) =>
@@ -389,8 +395,10 @@ public partial class TeamsViewModel : ObservableObject
     async Task InviteMemberAsync()
     {
         if (SelectedTeam == null) return;
-        await client!.InviteTeamMemberAsync(SelectedTeam.Id, NewMemberEmail.Trim());
+        var role = CanChooseInviteRole && !string.IsNullOrWhiteSpace(NewMemberRole) ? NewMemberRole : null;
+        await client!.InviteTeamMemberAsync(SelectedTeam.Id, NewMemberEmail.Trim(), role);
         NewMemberEmail = "";
+        NewMemberRole = "member";
         await LoadSelectedTeamDetailsAsync(SelectedTeam.Id);
     }
 
@@ -471,6 +479,7 @@ public partial class TeamsViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRenameTeam));
         OnPropertyChanged(nameof(CanDeleteTeam));
         OnPropertyChanged(nameof(CanInviteMember));
+        OnPropertyChanged(nameof(CanChooseInviteRole));
         OnPropertyChanged(nameof(CanRemoveMember));
         OnPropertyChanged(nameof(CanManageRoles));
         OnPropertyChanged(nameof(CanTransferOwnership));

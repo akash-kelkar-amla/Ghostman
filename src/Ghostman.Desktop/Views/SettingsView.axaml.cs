@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Ghostman.Core.Sharing;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Desktop.Views;
@@ -10,6 +11,19 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => WirePaneLayout();
+        TeamRoleList.AddHandler(Button.ClickEvent, (_, e) =>
+        {
+            if (DataContext is not MainViewModel vm) return;
+            if (e.Source is Button { Name: "DeleteTeamRoleButton", DataContext: TeamRoleInfo role })
+                vm.Sharing.Teams.DeleteRoleCommand.Execute(role);
+        });
+        Categories.SelectionChanged += (_, _) =>
+        {
+            if (Categories.SelectedItem == RolesCategory
+                && DataContext is MainViewModel vm
+                && vm.Sharing.Teams is { IsConfigured: true, IsSignedIn: true, Teams.Count: 0 } teams)
+                _ = teams.RefreshStatusAndTeamsAsync();
+        };
     }
 
     void WirePaneLayout()

@@ -115,6 +115,7 @@ public class TeamMemberBackup
 public class TeamInvitationBackup
 {
     public string Email { get; set; } = "";
+    public string Role { get; set; } = "member";
     public string InvitedBy { get; set; } = "";
     public DateTime InvitedAt { get; set; }
 }

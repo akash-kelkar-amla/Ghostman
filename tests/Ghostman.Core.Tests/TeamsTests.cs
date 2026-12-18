@@ -321,6 +321,89 @@ public class TeamsHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResendTeamInviteAsync_returns_503_when_smtp_not_configured_while_invite_still_succeeds()
+    {
+        var localSync = new SyncState { TeamsEnabled = false };
+        localSync.TeamsUsers.Add("alice@x.com");
+        await using var noSmtpApp = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: localSync);
+        await noSmtpApp.StartAsync();
+
+        var alice = new HttpSharingClient(
+            new HttpClient { BaseAddress = new Uri(noSmtpApp.Urls.First()) },
+            () => Task.FromResult("a|alice@x.com"));
+
+        var team = await alice.CreateTeamAsync("No SMTP Squad");
+        await alice.InviteTeamMemberAsync(team.Id, "bob@x.com");
+
+        var ex = await Assert.ThrowsAsync<SharingException>(() => alice.ResendTeamInviteAsync(team.Id, "bob@x.com"));
+        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, ex.Status);
+        Assert.Equal("Email delivery is not configured on this server.", ex.Message);
+        Assert.False(ex.IsKillSwitchActive);
+    }
+
+    [Fact]
+    public async Task ResendTeamInviteAsync_returns_502_when_smtp_send_fails_while_invite_still_succeeds()
+    {
+        var localSync = new SyncState { TeamsEnabled = false };
+        localSync.TeamsUsers.Add("alice@x.com");
+        await using var failingApp = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: localSync,
+            emailSender: new FailingEmailSender());
+        await failingApp.StartAsync();
+
+        var alice = new HttpSharingClient(
+            new HttpClient { BaseAddress = new Uri(failingApp.Urls.First()) },
+            () => Task.FromResult("a|alice@x.com"));
+
+        var team = await alice.CreateTeamAsync("Failing SMTP Squad");
+        await alice.InviteTeamMemberAsync(team.Id, "bob@x.com");
+
+        var ex = await Assert.ThrowsAsync<SharingException>(() => alice.ResendTeamInviteAsync(team.Id, "bob@x.com"));
+        Assert.Equal(System.Net.HttpStatusCode.BadGateway, ex.Status);
+        Assert.Equal("Failed to send invitation email. Please try again later.", ex.Message);
+    }
+
+    sealed class FailingEmailSender : IInviteEmailSender
+    {
+        public Task SendTeamInviteAsync(string toEmail, string teamName, string invitedByEmail, CancellationToken ct = default) =>
+            throw new EmailDeliveryException("Failed to send invitation email. Please try again later.", 502);
+    }
+
+    [Fact]
+    public async Task InviteTeamMemberAsync_assigns_role_on_accept_for_builtin_and_custom_roles()
+    {
+        var localSync = new SyncState { TeamsEnabled = false };
+        localSync.TeamsUsers.Add("alice@x.com");
+        localSync.TeamsUsers.Add("bob@x.com");
+        localSync.TeamsUsers.Add("carol@x.com");
+        await using var app = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
+            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
+            syncState: localSync);
+        await app.StartAsync();
+
+        var baseUri = new Uri(app.Urls.First());
+        var alice = new HttpSharingClient(new HttpClient { BaseAddress = baseUri }, () => Task.FromResult("a|alice@x.com"));
+        var bob = new HttpSharingClient(new HttpClient { BaseAddress = baseUri }, () => Task.FromResult("b|bob@x.com"));
+        var carol = new HttpSharingClient(new HttpClient { BaseAddress = baseUri }, () => Task.FromResult("c|carol@x.com"));
+
+        var team = await alice.CreateTeamAsync("Role On Invite");
+        await alice.UpsertTeamRoleAsync(team.Id, "reviewer", ["team:read"]);
+
+        await alice.InviteTeamMemberAsync(team.Id, "bob@x.com", "admin");
+        await alice.InviteTeamMemberAsync(team.Id, "carol@x.com", "reviewer");
+
+        await bob.AcceptTeamInvitationAsync(team.Id);
+        await carol.AcceptTeamInvitationAsync(team.Id);
+
+        var members = await alice.TeamMembersAsync(team.Id);
+        Assert.Equal("admin", members.Single(m => m.Email == "bob@x.com").Role);
+        Assert.Equal("reviewer", members.Single(m => m.Email == "carol@x.com").Role);
+    }
+
+    [Fact]
     public void SharingConfig_reads_Sharing_section_from_appsettings_and_environment_override()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ghostman-appsettings-" + Guid.NewGuid().ToString("N"));

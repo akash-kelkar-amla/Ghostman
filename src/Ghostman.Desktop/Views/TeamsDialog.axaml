@@ -70,7 +70,7 @@
                     </Button>
                     <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Teams" FontWeight="SemiBold" FontSize="17"/>
-                        <TextBlock Text="Manage teams, invitations, members, and custom roles."
+                        <TextBlock Text="Manage teams, invitations, and members."
                                    Classes="mutedHelp"/>
                     </StackPanel>
                 </DockPanel>
@@ -171,7 +171,7 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="24"
                         IsVisible="{Binding SelectedTeam, Converter={x:Static ObjectConverters.IsNull}}">
                 <TextBlock Text="No team selected" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                <TextBlock Text="Choose a team on the left or create a new one to manage members, roles, and settings."
+                <TextBlock Text="Choose a team on the left or create a new one to manage members and settings."
                            Classes="mutedHelp" TextAlignment="Center" MaxWidth="340"/>
             </StackPanel>
 
@@ -189,7 +189,7 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Tabbed sections for Members, Roles, and Settings -->
+                <!-- Tabbed sections for Members and Settings -->
                 <TabControl Padding="18,12,18,16">
                     <!-- Members Tab -->
                     <TabItem Header="Members">
@@ -205,6 +205,10 @@
                                         <DockPanel>
                                             <Button Name="InviteTeamMemberButton" DockPanel.Dock="Right" Content="Invite"
                                                     Classes="accent" Margin="8,0,0,0" Command="{Binding InviteMemberCommand}"/>
+                                            <ComboBox Name="InviteMemberRoleBox" DockPanel.Dock="Right" Width="130" Margin="8,0,0,0"
+                                                      ItemsSource="{Binding AssignableMemberRoles}" SelectedItem="{Binding NewMemberRole}"
+                                                      IsVisible="{Binding CanChooseInviteRole}"
+                                                      AutomationProperties.Name="Role for invited member"/>
                                             <TextBox Name="InviteTeamMemberBox" Text="{Binding NewMemberEmail}" Watermark="Work email address"
                                                      AutomationProperties.Name="Email address to invite to team"/>
                                         </DockPanel>
@@ -260,74 +264,6 @@
                                                               HorizontalAlignment="Stretch" AutomationProperties.Name="Member role"/>
                                                 </DockPanel>
                                             </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </TabItem>
-
-                    <!-- Roles Tab (ADR 0074) -->
-                    <TabItem Header="Roles" IsVisible="{Binding CanManageRoles}">
-                        <ScrollViewer>
-                            <StackPanel Spacing="14" Margin="0,4,4,0">
-                                <!-- Existing roles card -->
-                                <Border Classes="card">
-                                    <StackPanel Spacing="8">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="Team roles" Classes="sectionTitle"/>
-                                            <TextBlock Text="Built-in and custom roles available to assign to members." Classes="mutedHelp"/>
-                                        </StackPanel>
-                                        <Border Classes="listFrame">
-                                            <ListBox Name="TeamRoleList" Classes="demarcated" ItemsSource="{Binding Roles}" MaxHeight="150"
-                                                     AutomationProperties.Name="Team roles">
-                                                <ListBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="sharing:TeamRoleInfo">
-                                                        <DockPanel>
-                                                            <Button Name="DeleteTeamRoleButton" DockPanel.Dock="Right" Classes="quiet" Padding="6"
-                                                                    IsVisible="{Binding !IsBuiltIn}" ToolTip.Tip="Delete custom role" AutomationProperties.Name="Delete custom role">
-                                                                <views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/>
-                                                            </Button>
-                                                            <Border DockPanel.Dock="Right" Classes="pill" Margin="8,0,4,0" IsVisible="{Binding IsBuiltIn}">
-                                                                <TextBlock Text="Built-in" Classes="pillText"/>
-                                                            </Border>
-                                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                                        </DockPanel>
-                                                    </DataTemplate>
-                                                </ListBox.ItemTemplate>
-                                            </ListBox>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Create / update custom role card -->
-                                <Border Classes="card">
-                                    <StackPanel Spacing="10">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="Create or update custom role" Classes="sectionTitle"/>
-                                            <TextBlock Text="Choose a role name and select the permissions it grants." Classes="mutedHelp"/>
-                                        </StackPanel>
-                                        <DockPanel>
-                                            <Button Name="SaveTeamRoleButton" DockPanel.Dock="Right" Content="Save role"
-                                                    Classes="accent" Margin="8,0,0,0" Command="{Binding UpsertRoleCommand}"/>
-                                            <TextBox Name="NewRoleNameBox" Text="{Binding NewRoleName}" Watermark="Custom role name"
-                                                     AutomationProperties.Name="Custom role name"/>
-                                        </DockPanel>
-                                        <Border Background="{DynamicResource SidebarBackground}"
-                                                BorderBrush="{DynamicResource BorderBrushX}"
-                                                BorderThickness="1" CornerRadius="6" Padding="10,8">
-                                            <ItemsControl ItemsSource="{Binding RolePermissionChoices}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <UniformGrid Columns="2"/>
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:PermissionChoice">
-                                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Margin="0,3,12,3"/>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
                                         </Border>
                                     </StackPanel>
                                 </Border>

@@ -28,6 +28,15 @@ public class TeamsDialogTests
     {
         public Task<string> CreateAsync(string name) => Task.FromResult("c1");
         public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => Task.FromResult<IReadOnlyList<SharedCollectionInfo>>([]);
+        public string? LastInvitedEmail { get; private set; }
+        public string? LastInvitedRole { get; private set; }
+        public Task InviteTeamMemberAsync(string teamId, string email) => InviteTeamMemberAsync(teamId, email, null);
+        public Task InviteTeamMemberAsync(string teamId, string email, string? role)
+        {
+            LastInvitedEmail = email;
+            LastInvitedRole = role;
+            return Task.CompletedTask;
+        }
         public Task InviteAsync(string collectionId, string email) => Task.CompletedTask;
         public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => Task.FromResult<IReadOnlyList<Member>>([]);
         public Task RemoveMemberAsync(string collectionId, string email) => Task.CompletedTask;
@@ -53,8 +62,15 @@ public class TeamsDialogTests
             Task.FromResult<IReadOnlyList<TeamMember>>([new("alice@x.com", "owner", DateTime.UtcNow)]);
         public Task<IReadOnlyList<TeamInvitation>> TeamInvitationsAsync() =>
             Task.FromResult<IReadOnlyList<TeamInvitation>>([new("t2", "Mobile", "bob@x.com", DateTime.UtcNow)]);
+        readonly List<TeamRoleInfo> createdRoles = [new("owner", ["team:read"], true)];
         public Task<IReadOnlyList<TeamRoleInfo>> TeamRolesAsync(string teamId) =>
-            Task.FromResult<IReadOnlyList<TeamRoleInfo>>([new("owner", ["team:read"], true)]);
+            Task.FromResult<IReadOnlyList<TeamRoleInfo>>(createdRoles.ToList());
+        public Task UpsertTeamRoleAsync(string teamId, string roleName, IReadOnlyList<string> permissions)
+        {
+            createdRoles.RemoveAll(r => r.Name == roleName);
+            createdRoles.Add(new TeamRoleInfo(roleName, permissions.ToList(), false));
+            return Task.CompletedTask;
+        }
         public Task<IReadOnlyList<CollectionTeamShare>> CollectionTeamsAsync(string collectionId) =>
             Task.FromResult<IReadOnlyList<CollectionTeamShare>>([new(collectionId, "t1", "Platform", "editor", "alice@x.com", DateTime.UtcNow)]);
     }
@@ -98,7 +114,7 @@ public class TeamsDialogTests
     }
 
     [AvaloniaFact]
-    public async Task TeamsView_organizes_details_into_members_roles_and_settings_tabs()
+    public async Task TeamsView_organizes_details_into_members_and_settings_tabs()
     {
         var vm = new TeamsViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
         await vm.RefreshStatusAndTeamsAsync();
@@ -113,15 +129,13 @@ public class TeamsDialogTests
             var tabs = view.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
             Assert.NotNull(tabs);
             var headers = tabs!.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).ToList();
-            Assert.Equal(["Members", "Roles", "Settings"], headers);
+            Assert.Equal(["Members", "Settings"], headers);
 
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "alice@x.com");
+            Assert.NotNull(view.FindControl<ComboBox>("MemberRoleBox"));
+            Assert.Null(view.FindControl<ListBox>("TeamRoleList"));
 
             tabs.SelectedIndex = 1;
-            Dispatcher.UIThread.RunJobs();
-            Assert.NotNull(view.FindControl<ListBox>("TeamRoleList"));
-
-            tabs.SelectedIndex = 2;
             Dispatcher.UIThread.RunJobs();
             Assert.NotNull(view.FindControl<TextBox>("RenameTeamBox"));
             Assert.NotNull(view.FindControl<Button>("DeleteTeamButton"));
@@ -158,6 +172,91 @@ public class TeamsDialogTests
         finally
         {
             dlg.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SettingsView_manages_per_team_roles_and_keeps_assignment_in_teams()
+    {
+        var server = new FakeServer();
+        var signIn = new FakeSignIn();
+        var vm = new MainViewModel(
+            new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key),
+            new Ghostman.Core.Http.RequestExecutor(),
+            sharingClient: server,
+            signIn: signIn,
+            updateChecker: TestShell.NoUpdates.Instance);
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        var settingsView = new SettingsView { DataContext = vm };
+        var host = new Window { Width = 900, Height = 640, Content = settingsView };
+        host.Show();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var categories = settingsView.FindControl<TabControl>("Categories")!;
+            var rolesTab = settingsView.FindControl<TabItem>("RolesCategory")!;
+            categories.SelectedItem = rolesTab;
+            Dispatcher.UIThread.RunJobs();
+
+            var teamPicker = settingsView.FindControl<ComboBox>("RoleTeamPicker")!;
+            Assert.Same(vm.Sharing.Teams.Teams[0], teamPicker.SelectedItem);
+            Assert.NotNull(settingsView.FindControl<ListBox>("TeamRoleList"));
+
+            var roleNameBox = settingsView.FindControl<TextBox>("NewRoleNameBox")!;
+            var saveRoleButton = settingsView.FindControl<Button>("SaveTeamRoleButton")!;
+            roleNameBox.Text = "reviewer";
+            vm.Sharing.Teams.RolePermissionChoices[0].IsSelected = true;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(saveRoleButton.Command!.CanExecute(null));
+            saveRoleButton.Command.Execute(null);
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains(vm.Sharing.Teams.Roles, r => r.Name == "reviewer");
+            Assert.Contains("reviewer", vm.Sharing.Teams.AssignableMemberRoles);
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TeamsView_allows_choosing_role_when_inviting_member()
+    {
+        var server = new FakeServer();
+        var vm = new TeamsViewModel(server, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        await vm.RefreshStatusAndTeamsAsync();
+        var view = new TeamsView { DataContext = vm };
+        var host = new Window { Width = 900, Height = 640, Content = view };
+        host.Show();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var roleBox = view.FindControl<ComboBox>("InviteMemberRoleBox")!;
+            Assert.True(roleBox.IsVisible);
+            roleBox.SelectedItem = "admin";
+            view.FindControl<TextBox>("InviteTeamMemberBox")!.Text = "newuser@x.com";
+            Dispatcher.UIThread.RunJobs();
+
+            var inviteBtn = view.FindControl<Button>("InviteTeamMemberButton")!;
+            Assert.True(inviteBtn.Command!.CanExecute(null));
+            inviteBtn.Command.Execute(null);
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("newuser@x.com", server.LastInvitedEmail);
+            Assert.Equal("admin", server.LastInvitedRole);
+        }
+        finally
+        {
+            host.Close();
         }
     }
 }

@@ -317,6 +317,7 @@ public static class ServerApp
             catch (AccessDeniedException e) { await Fail(ctx, e.Message.StartsWith("No such") ? 404 : 403, e.Message); }
             catch (InvalidInputException e) { await Fail(ctx, 400, e.Message); }
             catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
+            catch (EmailDeliveryException e) { await Fail(ctx, e.StatusCode, e.Message); }
             catch (Exception ex)
             {
                 app.Logger.LogError(ex, "Unhandled exception processing {Method} {Path}", ctx.Request.Method, ctx.Request.Path.Value);
@@ -443,17 +444,18 @@ public static class ServerApp
         teams.MapPatch("/{teamId}", async (ClaimsPrincipal p, string teamId, NameBody b, CancellationToken ct) => { await store.RenameTeam(Who(p), teamId, b.Name, ct); return Results.NoContent(); });
         teams.MapDelete("/{teamId}", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.DeleteTeam(Who(p), teamId, ct); return Results.NoContent(); });
         teams.MapGet("/{teamId}/members", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => Results.Ok(await store.TeamMembers(Who(p), teamId, ct)));
-        teams.MapPost("/{teamId}/invites", async (ClaimsPrincipal p, string teamId, EmailBody b, IInviteEmailSender mailer, CancellationToken ct) =>
+        teams.MapPost("/{teamId}/invites", async (ClaimsPrincipal p, string teamId, InviteBody b, IInviteEmailSender mailer, CancellationToken ct) =>
         {
             var user = Who(p);
             var existing = await store.TeamMembers(user, teamId, ct);
             var normEmail = StoreRules.Norm(b.Email);
             var alreadyPresent = existing.Any(m => string.Equals(m.Email, normEmail, StringComparison.OrdinalIgnoreCase));
-            await store.InviteTeamMember(user, teamId, b.Email, ct);
+            await store.InviteTeamMember(user, teamId, b.Email, b.Role, ct);
             if (!alreadyPresent)
             {
                 var teamName = (await store.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
-                await mailer.SendTeamInviteAsync(normEmail, teamName, StoreRules.Norm(user.Email), ct);
+                try { await mailer.SendTeamInviteAsync(normEmail, teamName, StoreRules.Norm(user.Email), ct); }
+                catch (EmailDeliveryException) { } // Invite is already stored and claimable in-app.
             }
             return Results.NoContent();
         });
@@ -461,7 +463,7 @@ public static class ServerApp
         {
             var user = Who(p);
             var normEmail = StoreRules.Norm(b.Email);
-            await store.InviteTeamMember(user, teamId, normEmail, ct); // enforces member:invite & team existence
+            await store.InviteTeamMember(user, teamId, normEmail, ct: ct); // enforces member:invite & team existence
             var members = await store.TeamMembers(user, teamId, ct);
             if (!members.Any(m => string.Equals(m.Email, normEmail, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Role, "invited", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidInputException("No pending invite for that email.");
@@ -513,6 +515,7 @@ public static class ServerApp
 
     record NameBody(string Name);
     record EmailBody(string Email);
+    record InviteBody(string Email, string? Role = null);
     record RoleBody(string Role);
     record TeamShareBody(string TeamId, string? Role);
     record PermissionsBody(IReadOnlyList<string> Permissions);

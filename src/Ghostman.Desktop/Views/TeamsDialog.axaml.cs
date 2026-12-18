@@ -28,11 +28,6 @@ public partial class TeamsDialog : Window
             else if (e.Source is Button { Name: "ResendTeamInviteButton", DataContext: TeamMember invite })
                 vm.ResendInviteCommand.Execute(invite);
         });
-        TeamRoleList.AddHandler(Button.ClickEvent, (_, e) =>
-        {
-            if (e.Source is Button { Name: "DeleteTeamRoleButton", DataContext: TeamRoleInfo role })
-                vm.DeleteRoleCommand.Execute(role);
-        });
         if (vm != null)
             _ = vm.RefreshStatusAndTeamsAsync();
     }

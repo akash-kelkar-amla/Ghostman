@@ -93,7 +93,7 @@ public interface ISharedStore
     Task RenameTeam(User user, string teamId, string name, CancellationToken ct = default);
     Task DeleteTeam(User user, string teamId, CancellationToken ct = default);
     Task<IReadOnlyList<TeamMember>> TeamMembers(User user, string teamId, CancellationToken ct = default);
-    Task InviteTeamMember(User user, string teamId, string email, CancellationToken ct = default);
+    Task InviteTeamMember(User user, string teamId, string email, string? role = null, CancellationToken ct = default);
     Task UpdateTeamMemberRole(User user, string teamId, string email, string role, CancellationToken ct = default);
     Task RemoveTeamMember(User user, string teamId, string? email, CancellationToken ct = default);
     Task<IReadOnlyList<TeamInvitation>> TeamInvitations(User user, CancellationToken ct = default);

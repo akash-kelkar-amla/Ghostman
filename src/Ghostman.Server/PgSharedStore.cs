@@ -578,8 +578,8 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 }, ct);
             var teamMembers = await Rows(c, tx, "select team_id, user_id, user_key, email, role, joined_at from team_members order by joined_at",
                 r => (TeamId: r.GetGuid(0), Member: new TeamMemberBackup { UserId = r.GetGuid(1), UserKey = r.GetString(2), Email = r.GetString(3), Role = r.GetString(4), JoinedAt = r.GetDateTime(5) }), ct);
-            var teamInvites = await Rows(c, tx, "select team_id, email, invited_by, invited_at from team_invitations order by invited_at",
-                r => (TeamId: r.GetGuid(0), Invite: new TeamInvitationBackup { Email = r.GetString(1), InvitedBy = r.GetString(2), InvitedAt = r.GetDateTime(3) }), ct);
+            var teamInvites = await Rows(c, tx, "select team_id, email, role, invited_by, invited_at from team_invitations order by invited_at",
+                r => (TeamId: r.GetGuid(0), Invite: new TeamInvitationBackup { Email = r.GetString(1), Role = r.GetString(2), InvitedBy = r.GetString(3), InvitedAt = r.GetDateTime(4) }), ct);
             var teamShares = await Rows(c, tx, "select team_id, collection_id, role, shared_by, shared_at from collection_team_shares order by shared_at",
                 r => (TeamId: r.GetGuid(0), Share: new CollectionTeamShareBackup { CollectionId = r.GetGuid(1), Role = r.GetString(2), SharedBy = r.GetString(3), SharedAt = r.GetDateTime(4) }), ct);
             var teamRoles = await Rows(c, tx, "select team_id, role_name, permissions::text from team_roles order by role_name",
@@ -698,8 +698,8 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 }
                 foreach (var inv in t.Invitations)
                 {
-                    await Exec(c, tx, "insert into team_invitations (team_id, email, invited_by, invited_at) values (@tid, @email, @by, @at)", ct,
-                        ("tid", t.Id), ("email", inv.Email), ("by", inv.InvitedBy), ("at", AsUtc(inv.InvitedAt)));
+                    await Exec(c, tx, "insert into team_invitations (team_id, email, role, invited_by, invited_at) values (@tid, @email, @role, @by, @at)", ct,
+                        ("tid", t.Id), ("email", inv.Email), ("role", string.IsNullOrWhiteSpace(inv.Role) ? "member" : inv.Role), ("by", inv.InvitedBy), ("at", AsUtc(inv.InvitedAt)));
                 }
                 foreach (var cs in t.CollectionShares)
                 {
@@ -951,14 +951,27 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         return members;
     }, ct: ct);
 
-    public Task InviteTeamMember(User user, string teamId, string email, CancellationToken ct = default)
+    public Task InviteTeamMember(User user, string teamId, string email, string? role = null, CancellationToken ct = default)
     {
         email = StoreRules.Norm(email);
         StoreRules.CheckInvite(email);
+        var normalizedRole = string.IsNullOrWhiteSpace(role) ? "member" : role.Trim().ToLowerInvariant();
         return Tx(async (c, tx) =>
         {
             var (tid, me) = await GetTeam(c, tx, user, teamId, "member", "invite", ct);
             await Exec(c, tx, "select 1 from teams where id = @tid for update", ct, ("tid", tid));
+            if (normalizedRole == "owner")
+                throw new InvalidInputException("Cannot invite a member as owner.");
+            var custom = await LoadCustomRoles(c, tx, tid, ct);
+            if (normalizedRole is not ("admin" or "member") && !custom.ContainsKey(normalizedRole))
+                throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
+            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles"))
+                throw new AccessDeniedException("Only the team owner can invite admins.");
+            if (normalizedRole != "member"
+                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles")
+                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "role", "manage_roles"))
+                throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+
             if (await Count(c, tx, "select count(*) from team_members where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0
                 || await Count(c, tx, "select count(*) from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0)
                 return;
@@ -967,10 +980,10 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 + await Count(c, tx, "select count(*) from team_invitations where team_id = @tid", ct, ("tid", tid));
             StoreRules.CheckTeamMemberCap(total, caps);
 
-            await Exec(c, tx, "insert into team_invitations (team_id, email, invited_by) values (@tid, @email, @by) on conflict do nothing", ct,
-                ("tid", tid), ("email", email), ("by", me.Email));
+            await Exec(c, tx, "insert into team_invitations (team_id, email, role, invited_by) values (@tid, @email, @role, @by) on conflict do nothing", ct,
+                ("tid", tid), ("email", email), ("role", normalizedRole), ("by", me.Email));
             var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, null, "invite_team_member", ct, new { team_id = teamId, email });
+            await Audit(c, tx, uid, null, "invite_team_member", ct, new { team_id = teamId, email, role = normalizedRole });
         }, ct: ct);
     }
 
@@ -1076,16 +1089,19 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         if (!user.EmailVerified) throw new AccessDeniedException("No such invite.");
 
         var email = StoreRules.Norm(user.Email);
-        if (await Count(c, tx, "select count(*) from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) == 0)
+        var inviteRoles = await Rows(c, tx, "select role from team_invitations where team_id = @tid and email = @email",
+            r => r.GetString(0), ct, ("tid", tid), ("email", email));
+        if (inviteRoles.Count == 0)
             throw new AccessDeniedException("No such invite.");
+        var inviteRole = string.IsNullOrWhiteSpace(inviteRoles[0]) ? "member" : inviteRoles[0];
 
         var uid = await UserId(c, tx, user, ct);
         var count = await Count(c, tx, "select count(*) from team_members where user_id = @uid", ct, ("uid", uid));
         StoreRules.CheckUserTeamCount(count, caps);
 
         await Exec(c, tx, "delete from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email));
-        await Exec(c, tx, "insert into team_members (team_id, user_id, user_key, email, role) values (@tid, @uid, @ukey, @email, 'member')", ct,
-            ("tid", tid), ("uid", uid), ("ukey", TeamRbac.UserKey(user)), ("email", email));
+        await Exec(c, tx, "insert into team_members (team_id, user_id, user_key, email, role) values (@tid, @uid, @ukey, @email, @role)", ct,
+            ("tid", tid), ("uid", uid), ("ukey", TeamRbac.UserKey(user)), ("email", email), ("role", inviteRole));
         await Audit(c, tx, uid, null, "accept_team_invite", ct, new { team_id = teamId });
     }, ct: ct);
 

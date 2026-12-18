@@ -72,12 +72,13 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     class TeamInvitationRecord
     {
         public string Email { get; set; } = "";
+        public string Role { get; set; } = "member";
         public string InvitedBy { get; set; } = "";
         public DateTime InvitedAt { get; set; } = DateTime.UtcNow;
 
         public TeamInvitationRecord Copy() => new()
         {
-            Email = Email, InvitedBy = InvitedBy, InvitedAt = InvitedAt
+            Email = Email, Role = Role, InvitedBy = InvitedBy, InvitedAt = InvitedAt
         };
     }
 
@@ -581,7 +582,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     });
                 }
                 foreach (var inv in t.Invitations)
-                    tb.Invitations.Add(new TeamInvitationBackup { Email = inv.Email, InvitedBy = inv.InvitedBy, InvitedAt = inv.InvitedAt });
+                    tb.Invitations.Add(new TeamInvitationBackup { Email = inv.Email, Role = inv.Role, InvitedBy = inv.InvitedBy, InvitedAt = inv.InvitedAt });
                 foreach (var cs in t.CollectionShares)
                 {
                     var colId = Guid.TryParse(cs.CollectionId, out var cg) ? cg : Guid.Empty;
@@ -672,7 +673,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 });
             }
             foreach (var inv in tb.Invitations)
-                tr.Invitations.Add(new TeamInvitationRecord { Email = StoreRules.Norm(inv.Email), InvitedBy = inv.InvitedBy, InvitedAt = inv.InvitedAt });
+                tr.Invitations.Add(new TeamInvitationRecord { Email = StoreRules.Norm(inv.Email), Role = string.IsNullOrWhiteSpace(inv.Role) ? "member" : inv.Role, InvitedBy = inv.InvitedBy, InvitedAt = inv.InvitedAt });
             foreach (var cs in tb.CollectionShares)
                 tr.CollectionShares.Add(new CollectionTeamShareRecord { CollectionId = cs.CollectionId.ToString("N"), Role = cs.Role, SharedBy = cs.SharedBy, SharedAt = cs.SharedAt });
             foreach (var cr in tb.CustomRoles)
@@ -917,14 +918,26 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         }
     }
 
-    public Task InviteTeamMember(User user, string teamId, string email, CancellationToken ct = default)
+    public Task InviteTeamMember(User user, string teamId, string email, string? role = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         email = StoreRules.Norm(email);
         StoreRules.CheckInvite(email);
+        var normalizedRole = string.IsNullOrWhiteSpace(role) ? "member" : role.Trim().ToLowerInvariant();
         lock (gate)
         {
             var (t, me) = GetTeam(user, teamId, "member", "invite");
+            if (normalizedRole == "owner")
+                throw new InvalidInputException("Cannot invite a member as owner.");
+            if (normalizedRole is not ("admin" or "member") && !t.CustomRoles.ContainsKey(normalizedRole))
+                throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
+            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles"))
+                throw new AccessDeniedException("Only the team owner can invite admins.");
+            if (normalizedRole != "member"
+                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles")
+                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "role", "manage_roles"))
+                throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+
             if (t.Members.Any(m => m.Email == email) || t.Invitations.Any(i => i.Email == email))
                 return Task.CompletedTask;
             StoreRules.CheckTeamMemberCap(t.Members.Count + t.Invitations.Count, caps);
@@ -932,6 +945,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             copy.Invitations.Add(new TeamInvitationRecord
             {
                 Email = email,
+                Role = normalizedRole,
                 InvitedBy = me.Email,
                 InvitedAt = DateTime.UtcNow
             });
@@ -1069,7 +1083,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 Issuer = user.Issuer,
                 Subject = user.Subject,
                 Email = StoreRules.Norm(user.Email),
-                Role = "member",
+                Role = string.IsNullOrWhiteSpace(inv.Role) ? "member" : inv.Role,
                 JoinedAt = DateTime.UtcNow
             });
             CommitTeams(next => next[teamId] = copy);
