@@ -90,6 +90,39 @@ public class TeamsDialogTests
     }
 
     [AvaloniaFact]
+    public async Task TeamsDialog_organizes_details_into_members_roles_and_settings_tabs()
+    {
+        var vm = new TeamsViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var dlg = new TeamsDialog(vm);
+        dlg.Show();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var tabs = dlg.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
+            Assert.NotNull(tabs);
+            var headers = tabs!.Items.OfType<TabItem>().Select(t => t.Header?.ToString()).ToList();
+            Assert.Equal(["Members", "Roles", "Settings"], headers);
+
+            Assert.Contains(dlg.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "alice@x.com");
+
+            tabs.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(dlg.FindControl<ListBox>("TeamRoleList"));
+
+            tabs.SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(dlg.FindControl<TextBox>("RenameTeamBox"));
+            Assert.NotNull(dlg.FindControl<Button>("DeleteTeamButton"));
+        }
+        finally
+        {
+            dlg.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ShareDialog_renders_teams_section_when_enabled()
     {
         var col = new Collection { Name = "Orders", SharedId = "col-1" };
