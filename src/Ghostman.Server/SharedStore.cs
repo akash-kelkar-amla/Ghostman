@@ -973,26 +973,14 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         ct.ThrowIfCancellationRequested();
         email = StoreRules.Norm(email);
         role = (role ?? "").Trim().ToLowerInvariant();
+        if (role == "owner")
+            return TransferTeamOwnership(user, teamId, email, ct);
+
         lock (gate)
         {
             var (t, me) = GetTeam(user, teamId, "team", "read");
             var target = t.Members.FirstOrDefault(m => m.Email == email)
                 ?? throw new InvalidInputException("No such member.");
-
-            if (role == "owner")
-            {
-                if (!string.Equals(me.Role, "owner", StringComparison.OrdinalIgnoreCase))
-                    throw new AccessDeniedException("Only the team owner can transfer ownership.");
-                if (target.UserKey == me.UserKey) return Task.CompletedTask;
-
-                var copy = t.Copy();
-                var copyMe = copy.Members.First(m => m.UserKey == me.UserKey);
-                var copyTarget = copy.Members.First(m => m.UserKey == target.UserKey);
-                copyMe.Role = "admin";
-                copyTarget.Role = "owner";
-                CommitTeams(next => next[teamId] = copy);
-                return Task.CompletedTask;
-            }
 
             if (string.Equals(target.Role, "owner", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidInputException("Transfer ownership before changing the owner's role.");
@@ -1012,6 +1000,36 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var updated = t.Copy();
             updated.Members.First(m => m.UserKey == target.UserKey).Role = role;
             CommitTeams(next => next[teamId] = updated);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task TransferTeamOwnership(User user, string teamId, string newOwnerEmail, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var email = StoreRules.Norm(newOwnerEmail ?? "");
+        if (string.IsNullOrWhiteSpace(email))
+            throw new InvalidInputException("New owner email is required.");
+
+        lock (gate)
+        {
+            var (t, me) = GetTeam(user, teamId, "team", "read");
+            if (!string.Equals(me.Role, "owner", StringComparison.OrdinalIgnoreCase))
+                throw new AccessDeniedException("Only the team owner can transfer ownership.");
+
+            var target = t.Members.FirstOrDefault(m => m.Email == email);
+            if (target == null)
+            {
+                if (t.Invitations.Any(i => i.Email == email))
+                    throw new InvalidInputException("Cannot transfer ownership to a pending invitation. Wait until the member accepts.");
+                throw new InvalidInputException("No such member.");
+            }
+            if (target.UserKey == me.UserKey) return Task.CompletedTask;
+
+            var copy = t.Copy();
+            copy.Members.First(m => m.UserKey == me.UserKey).Role = "admin";
+            copy.Members.First(m => m.UserKey == target.UserKey).Role = "owner";
+            CommitTeams(next => next[teamId] = copy);
         }
         return Task.CompletedTask;
     }

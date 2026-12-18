@@ -95,6 +95,7 @@ public interface ISharedStore
     Task<IReadOnlyList<TeamMember>> TeamMembers(User user, string teamId, CancellationToken ct = default);
     Task InviteTeamMember(User user, string teamId, string email, string? role = null, CancellationToken ct = default);
     Task UpdateTeamMemberRole(User user, string teamId, string email, string role, CancellationToken ct = default);
+    Task TransferTeamOwnership(User user, string teamId, string newOwnerEmail, CancellationToken ct = default);
     Task RemoveTeamMember(User user, string teamId, string? email, CancellationToken ct = default);
     Task<IReadOnlyList<TeamInvitation>> TeamInvitations(User user, CancellationToken ct = default);
     Task AcceptTeamInvitation(User user, string teamId, CancellationToken ct = default);

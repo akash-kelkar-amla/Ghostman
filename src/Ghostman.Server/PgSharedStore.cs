@@ -998,6 +998,9 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
     {
         email = StoreRules.Norm(email);
         role = (role ?? "").Trim().ToLowerInvariant();
+        if (role == "owner")
+            return TransferTeamOwnership(user, teamId, email, ct);
+
         return Tx(async (c, tx) =>
         {
             var (tid, me) = await GetTeam(c, tx, user, teamId, "team", "read", ct);
@@ -1006,16 +1009,6 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             if (target.UserId == Guid.Empty) throw new InvalidInputException("No such member.");
 
             var uid = await UserId(c, tx, user, ct);
-            if (role == "owner")
-            {
-                if (!string.Equals(me.Role, "owner", StringComparison.OrdinalIgnoreCase))
-                    throw new AccessDeniedException("Only the team owner can transfer ownership.");
-                if (target.UserId == uid) return;
-                await Exec(c, tx, "update team_members set role = 'admin' where team_id = @tid and user_id = @uid", ct, ("tid", tid), ("uid", uid));
-                await Exec(c, tx, "update team_members set role = 'owner' where team_id = @tid and user_id = @tuid", ct, ("tid", tid), ("tuid", target.UserId));
-                await Audit(c, tx, uid, null, "transfer_team_ownership", ct, new { team_id = teamId, new_owner = target.Email });
-                return;
-            }
 
             if (string.Equals(target.Role, "owner", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidInputException("Transfer ownership before changing the owner's role.");
@@ -1036,6 +1029,37 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             await Exec(c, tx, "update team_members set role = @role where team_id = @tid and user_id = @tuid", ct,
                 ("role", role), ("tid", tid), ("tuid", target.UserId));
             await Audit(c, tx, uid, null, "update_team_member_role", ct, new { team_id = teamId, email, role });
+        }, ct: ct);
+    }
+
+    public Task TransferTeamOwnership(User user, string teamId, string newOwnerEmail, CancellationToken ct = default)
+    {
+        var email = StoreRules.Norm(newOwnerEmail ?? "");
+        if (string.IsNullOrWhiteSpace(email))
+            throw new InvalidInputException("New owner email is required.");
+
+        return Tx(async (c, tx) =>
+        {
+            var (tid, me) = await GetTeam(c, tx, user, teamId, "team", "read", ct);
+            if (!string.Equals(me.Role, "owner", StringComparison.OrdinalIgnoreCase))
+                throw new AccessDeniedException("Only the team owner can transfer ownership.");
+
+            var target = (await Rows(c, tx, "select user_id, email from team_members where team_id = @tid and email = @email",
+                r => (UserId: r.GetGuid(0), Email: r.GetString(1)), ct, ("tid", tid), ("email", email))).FirstOrDefault();
+            if (target.UserId == Guid.Empty)
+            {
+                var hasInvite = await Count(c, tx, "select count(*) from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0;
+                if (hasInvite)
+                    throw new InvalidInputException("Cannot transfer ownership to a pending invitation. Wait until the member accepts.");
+                throw new InvalidInputException("No such member.");
+            }
+
+            var uid = await UserId(c, tx, user, ct);
+            if (target.UserId == uid) return;
+
+            await Exec(c, tx, "update team_members set role = 'admin' where team_id = @tid and user_id = @uid", ct, ("tid", tid), ("uid", uid));
+            await Exec(c, tx, "update team_members set role = 'owner' where team_id = @tid and user_id = @tuid", ct, ("tid", tid), ("tuid", target.UserId));
+            await Audit(c, tx, uid, null, "transfer_team_ownership", ct, new { team_id = teamId, new_owner = target.Email });
         }, ct: ct);
     }
 

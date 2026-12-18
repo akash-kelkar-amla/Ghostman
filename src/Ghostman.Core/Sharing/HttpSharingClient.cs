@@ -130,6 +130,9 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     public async Task UpdateTeamMemberRoleAsync(string teamId, string email, string role) =>
         await Send(HttpMethod.Patch, $"v1/teams/{Uri.EscapeDataString(teamId)}/members/{Uri.EscapeDataString(email)}", new { role });
 
+    public async Task TransferTeamOwnershipAsync(string teamId, string newOwnerEmail) =>
+        await Send(HttpMethod.Post, $"v1/teams/{Uri.EscapeDataString(teamId)}/transfer-ownership", new { newOwnerEmail });
+
     public async Task RemoveTeamMemberAsync(string teamId, string email) =>
         await Send(HttpMethod.Delete, $"v1/teams/{Uri.EscapeDataString(teamId)}/members/{Uri.EscapeDataString(email)}");
 

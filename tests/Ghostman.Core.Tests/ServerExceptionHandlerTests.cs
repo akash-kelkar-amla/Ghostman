@@ -93,6 +93,7 @@ public class ServerExceptionHandlerTests
         public Task<IReadOnlyList<TeamMember>> TeamMembers(User user, string teamId, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamMember>>(toThrow);
         public Task InviteTeamMember(User user, string teamId, string email, string? role = null, CancellationToken ct = default) => Task.FromException(toThrow);
         public Task UpdateTeamMemberRole(User user, string teamId, string email, string role, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task TransferTeamOwnership(User user, string teamId, string newOwnerEmail, CancellationToken ct = default) => Task.FromException(toThrow);
         public Task RemoveTeamMember(User user, string teamId, string? email, CancellationToken ct = default) => Task.FromException(toThrow);
         public Task<IReadOnlyList<TeamInvitation>> TeamInvitations(User user, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamInvitation>>(toThrow);
         public Task AcceptTeamInvitation(User user, string teamId, CancellationToken ct = default) => Task.FromException(toThrow);

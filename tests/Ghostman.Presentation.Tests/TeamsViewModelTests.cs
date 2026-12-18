@@ -98,7 +98,39 @@ public class TeamsViewModelTests
             ResentCount++;
             return Task.CompletedTask;
         }
-        public Task UpdateTeamMemberRoleAsync(string teamId, string email, string role) => Task.CompletedTask;
+        public int TransferCount { get; private set; }
+        public string? LastTransferredTo { get; private set; }
+        public Task UpdateTeamMemberRoleAsync(string teamId, string email, string role)
+        {
+            if (string.Equals(role, "owner", StringComparison.OrdinalIgnoreCase))
+                return TransferTeamOwnershipAsync(teamId, email);
+            return Task.CompletedTask;
+        }
+        public Task TransferTeamOwnershipAsync(string teamId, string newOwnerEmail)
+        {
+            TransferCount++;
+            LastTransferredTo = newOwnerEmail;
+            var idx = Teams.FindIndex(t => t.Id == teamId);
+            if (idx >= 0)
+            {
+                Teams[idx] = Teams[idx] with
+                {
+                    Role = "admin",
+                    Permissions = ["team:read", "team:share", "member:invite"]
+                };
+            }
+            if (MembersByTeam.TryGetValue(teamId, out var members))
+            {
+                for (var i = 0; i < members.Count; i++)
+                {
+                    if (string.Equals(members[i].Role, "owner", StringComparison.OrdinalIgnoreCase))
+                        members[i] = members[i] with { Role = "admin" };
+                    else if (string.Equals(members[i].Email, newOwnerEmail, StringComparison.OrdinalIgnoreCase))
+                        members[i] = members[i] with { Role = "owner" };
+                }
+            }
+            return Task.CompletedTask;
+        }
         public Task RemoveTeamMemberAsync(string teamId, string email)
         {
             MembersByTeam.GetValueOrDefault(teamId)?.RemoveAll(m => m.Email == email);
@@ -382,5 +414,42 @@ public class TeamsViewModelTests
         Assert.True(created.IsShared);
         Assert.Contains(created, vm.Collections.VisibleItems);
         Assert.Contains(client.ColTeams.Values.SelectMany(x => x), s => s.TeamId == t1.Id);
+    }
+
+    [Fact]
+    public async Task TransferOwnershipToTarget_excludes_owner_and_invited_and_updates_capabilities()
+    {
+        var client = new FakeSharingClient();
+        var team = await client.CreateTeamAsync("Platform");
+        client.MembersByTeam[team.Id].Add(new("bob@x.com", "member", DateTime.UtcNow));
+        client.MembersByTeam[team.Id].Add(new("pending@x.com", "invited"));
+
+        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        await vm.RefreshStatusAndTeamsAsync();
+        await Task.Delay(50);
+
+        // Only accepted non-owner member is transferable
+        var target = Assert.Single(vm.TransferableMembers);
+        Assert.Equal("bob@x.com", target.Email);
+        Assert.True(vm.HasTransferableMembers);
+        Assert.True(vm.CanTransferOwnership);
+        Assert.True(vm.CanTransferToTarget);
+        Assert.False(vm.CanLeaveTeam);
+
+        // Cancelling confirmation aborts transfer
+        vm.ConfirmAsync = _ => Task.FromResult(false);
+        await vm.TransferOwnershipToTargetCommand.ExecuteAsync(null);
+        Assert.Equal(0, client.TransferCount);
+        Assert.True(vm.CanTransferOwnership);
+
+        // Confirming transfers ownership and demotes caller to admin
+        vm.ConfirmAsync = _ => Task.FromResult(true);
+        await vm.TransferOwnershipToTargetCommand.ExecuteAsync(null);
+        Assert.Equal(1, client.TransferCount);
+        Assert.Equal("bob@x.com", client.LastTransferredTo);
+        Assert.Equal("admin", vm.SelectedTeam!.Role);
+        Assert.False(vm.CanTransferOwnership);
+        Assert.False(vm.CanDeleteTeam);
+        Assert.True(vm.CanLeaveTeam);
     }
 }

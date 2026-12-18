@@ -254,6 +254,41 @@ public class TeamsStoreTests
         Assert.Equal(["Platform"], item.SharedViaTeams);
         Assert.Equal([team.Id], item.SharedViaTeamIds);
     }
+
+    [Fact]
+    public async Task TransferTeamOwnership_validates_target_and_swaps_roles_atomically()
+    {
+        var s = Open();
+        var team = await s.CreateTeam(Alice, "Ownership");
+        await s.InviteTeamMember(Alice, team.Id, "bob@x.com");
+        await s.InviteTeamMember(Alice, team.Id, "carol@x.com");
+        await s.AcceptTeamInvitation(Bob, team.Id);
+
+        // Non-member receives 404 (no enumeration)
+        var nonMember = await Assert.ThrowsAsync<AccessDeniedException>(() => s.TransferTeamOwnership(Carol, team.Id, "bob@x.com"));
+        Assert.StartsWith("No such", nonMember.Message);
+
+        // Non-owner member cannot transfer ownership
+        await Assert.ThrowsAsync<AccessDeniedException>(() => s.TransferTeamOwnership(Bob, team.Id, "bob@x.com"));
+
+        // Pending invitation cannot receive ownership
+        var pendingEx = await Assert.ThrowsAsync<InvalidInputException>(() => s.TransferTeamOwnership(Alice, team.Id, "carol@x.com"));
+        Assert.Contains("pending invitation", pendingEx.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Unknown email rejected
+        await Assert.ThrowsAsync<InvalidInputException>(() => s.TransferTeamOwnership(Alice, team.Id, "nobody@x.com"));
+
+        // Self-transfer is an idempotent no-op
+        await s.TransferTeamOwnership(Alice, team.Id, "alice@x.com");
+        Assert.Equal("owner", (await s.ListTeams(Alice)).Single().Role);
+
+        // Transfer to Bob: Bob becomes owner, Alice becomes admin and can leave
+        await s.TransferTeamOwnership(Alice, team.Id, "bob@x.com");
+        Assert.Equal("admin", (await s.ListTeams(Alice)).Single().Role);
+        Assert.Equal("owner", (await s.ListTeams(Bob)).Single().Role);
+        await s.RemoveTeamMember(Alice, team.Id, null);
+        Assert.Empty(await s.ListTeams(Alice));
+    }
 }
 
 public class TeamsHttpTests : IAsyncLifetime
@@ -445,7 +480,7 @@ public class TeamsHttpTests : IAsyncLifetime
             Assert.Equal("https://prod.example.com", prod!.Server);
             Assert.Equal(SharingConfig.Hosted.ClientId, prod.ClientId);
 
-            var dev = SharingConfig.LoadFromAppSettings(dir, "Development");
+        var dev = SharingConfig.LoadFromAppSettings(dir, "Development");
             Assert.NotNull(dev);
             Assert.Equal("http://localhost:5042", dev!.Server);
         }
@@ -453,5 +488,22 @@ public class TeamsHttpTests : IAsyncLifetime
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task Http_transfer_ownership_endpoint_transfers_team_ownership()
+    {
+        syncState.TeamsEnabled = true;
+        var alice = As("a", "alice@x.com");
+        var bob = As("b", "bob@x.com");
+
+        var team = await alice.CreateTeamAsync("Handover");
+        await alice.InviteTeamMemberAsync(team.Id, "bob@x.com");
+        await bob.AcceptTeamInvitationAsync(team.Id);
+
+        await alice.TransferTeamOwnershipAsync(team.Id, "bob@x.com");
+
+        Assert.Equal("admin", (await alice.ListTeamsAsync()).Single().Role);
+        Assert.Equal("owner", (await bob.ListTeamsAsync()).Single().Role);
     }
 }

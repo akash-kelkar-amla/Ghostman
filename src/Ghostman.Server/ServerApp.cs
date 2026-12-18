@@ -472,6 +472,7 @@ public static class ServerApp
             return Results.NoContent();
         });
         teams.MapPatch("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, RoleBody b, CancellationToken ct) => { await store.UpdateTeamMemberRole(Who(p), teamId, email, b.Role, ct); return Results.NoContent(); });
+        teams.MapPost("/{teamId}/transfer-ownership", async (ClaimsPrincipal p, string teamId, TransferOwnershipBody b, CancellationToken ct) => { await store.TransferTeamOwnership(Who(p), teamId, b.NewOwnerEmail, ct); return Results.NoContent(); });
         teams.MapDelete("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, CancellationToken ct) =>
         {
             await store.RemoveTeamMember(Who(p), teamId, email == "me" ? null : email, ct);
@@ -517,6 +518,7 @@ public static class ServerApp
     record EmailBody(string Email);
     record InviteBody(string Email, string? Role = null);
     record RoleBody(string Role);
+    record TransferOwnershipBody(string NewOwnerEmail);
     record TeamShareBody(string TeamId, string? Role);
     record PermissionsBody(IReadOnlyList<string> Permissions);
 

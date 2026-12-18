@@ -59,8 +59,23 @@ public class TeamsDialogTests
             createdTeams.Add(t);
             return Task.FromResult(t);
         }
+        public List<TeamMember> Members { get; } = [new("alice@x.com", "owner", DateTime.UtcNow)];
         public Task<IReadOnlyList<TeamMember>> TeamMembersAsync(string teamId) =>
-            Task.FromResult<IReadOnlyList<TeamMember>>([new("alice@x.com", "owner", DateTime.UtcNow)]);
+            Task.FromResult<IReadOnlyList<TeamMember>>(Members.ToList());
+        public string? LastTransferredTo { get; private set; }
+        public Task TransferTeamOwnershipAsync(string teamId, string newOwnerEmail)
+        {
+            LastTransferredTo = newOwnerEmail;
+            var idx = createdTeams.FindIndex(t => t.Id == teamId);
+            if (idx >= 0)
+                createdTeams[idx] = createdTeams[idx] with { Role = "admin", Permissions = ["team:read", "team:share"] };
+            for (var i = 0; i < Members.Count; i++)
+            {
+                if (Members[i].Role == "owner") Members[i] = Members[i] with { Role = "admin" };
+                else if (Members[i].Email == newOwnerEmail) Members[i] = Members[i] with { Role = "owner" };
+            }
+            return Task.CompletedTask;
+        }
         public Task<IReadOnlyList<TeamInvitation>> TeamInvitationsAsync() =>
             Task.FromResult<IReadOnlyList<TeamInvitation>>([new("t2", "Mobile", "bob@x.com", DateTime.UtcNow)]);
         readonly List<TeamRoleInfo> createdRoles = [new("owner", ["team:read"], true)];
@@ -327,6 +342,56 @@ public class TeamsDialogTests
         finally
         {
             win.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TeamsView_settings_shows_transfer_ownership_in_danger_zone()
+    {
+        var server = new FakeServer();
+        var vm = new TeamsViewModel(server, new FakeSignIn(), () => Task.CompletedTask, e => e.Message)
+        {
+            ConfirmAsync = _ => Task.FromResult(true)
+        };
+        await vm.RefreshStatusAndTeamsAsync();
+        var view = new TeamsView { DataContext = vm };
+        var host = new Window { Width = 900, Height = 640, Content = view };
+        host.Show();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var tabs = view.GetVisualDescendants().OfType<TabControl>().First();
+            tabs.SelectedIndex = 1; // Settings
+            Dispatcher.UIThread.RunJobs();
+
+            // Sole owner sees hint when no other accepted members exist
+            var hint = view.FindControl<TextBlock>("NoTransferableMembersHint")!;
+            Assert.True(hint.IsVisible);
+
+            // Add accepted member and refresh
+            server.Members.Add(new("bob@x.com", "member", DateTime.UtcNow));
+            await vm.RefreshCommand.ExecuteAsync(null);
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(hint.IsVisible);
+            var transferBtn = view.FindControl<Button>("TransferOwnershipSettingsButton")!;
+            Assert.True(transferBtn.IsVisible);
+            Assert.True(transferBtn.Command!.CanExecute(null));
+
+            transferBtn.Command.Execute(null);
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("bob@x.com", server.LastTransferredTo);
+            Assert.False(vm.CanTransferOwnership);
+            Assert.True(vm.CanLeaveTeam);
+        }
+        finally
+        {
+            host.Close();
         }
     }
 

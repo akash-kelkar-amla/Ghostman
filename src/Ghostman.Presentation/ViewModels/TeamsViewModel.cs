@@ -62,6 +62,11 @@ public partial class TeamsViewModel : ObservableObject
     TeamMember? selectedMember;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTransferToTarget))]
+    [NotifyCanExecuteChangedFor(nameof(TransferOwnershipToTargetCommand))]
+    TeamMember? transferTargetMember;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ApplyMemberRoleCommand))]
     string selectedMemberRole = "member";
 
@@ -107,7 +112,8 @@ public partial class TeamsViewModel : ObservableObject
         ResendInviteCommand = new(m => RunAsync(() => ResendInviteAsync(m)), m => m is { IsInvited: true } && CanInviteMember);
         RemoveMemberCommand = new(m => RunAsync(() => RemoveMemberAsync(m)), m => m != null && CanRemoveMember);
         ApplyMemberRoleCommand = new(() => RunAsync(ApplyMemberRoleAsync), () => CanEditSelectedMemberRole);
-        TransferOwnershipCommand = new(() => RunAsync(TransferOwnershipAsync), () => CanTransferSelectedMember);
+        TransferOwnershipCommand = new(() => RunAsync(() => TransferOwnershipToAsync(SelectedMember)), () => CanTransferSelectedMember);
+        TransferOwnershipToTargetCommand = new(() => RunAsync(() => TransferOwnershipToAsync(TransferTargetMember)), () => CanTransferToTarget);
         LeaveTeamCommand = new(() => RunAsync(LeaveTeamAsync), () => CanLeaveTeam);
         AcceptInvitationCommand = new(i => RunAsync(() => AnswerInvitationAsync(i, accept: true)), i => i != null);
         DeclineInvitationCommand = new(i => RunAsync(() => AnswerInvitationAsync(i, accept: false)), i => i != null);
@@ -145,6 +151,7 @@ public partial class TeamsViewModel : ObservableObject
 
     public ObservableCollection<TeamInfo> Teams { get; } = new();
     public ObservableCollection<TeamMember> Members { get; } = new();
+    public ObservableCollection<TeamMember> TransferableMembers { get; } = new();
     public ObservableCollection<TeamInvitation> Invitations { get; } = new();
     public ObservableCollection<TeamRoleInfo> Roles { get; } = new();
     public ObservableCollection<string> AssignableMemberRoles { get; } = new(["admin", "member"]);
@@ -167,6 +174,10 @@ public partial class TeamsViewModel : ObservableObject
     public bool CanTransferSelectedMember => CanTransferOwnership && SelectedMember != null
         && !string.Equals(SelectedMember.Role, "owner", StringComparison.OrdinalIgnoreCase)
         && !string.Equals(SelectedMember.Role, "invited", StringComparison.OrdinalIgnoreCase);
+    public bool HasTransferableMembers => TransferableMembers.Count > 0;
+    public bool CanTransferToTarget => CanTransferOwnership && TransferTargetMember != null
+        && !string.Equals(TransferTargetMember.Role, "owner", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(TransferTargetMember.Role, "invited", StringComparison.OrdinalIgnoreCase);
     public bool CanLeaveTeam => SelectedTeam != null && !string.Equals(SelectedTeam.Role, "owner", StringComparison.OrdinalIgnoreCase);
 
     public bool ShowTeamDetail => !IsCreatingTeam && SelectedTeam != null;
@@ -184,6 +195,7 @@ public partial class TeamsViewModel : ObservableObject
     public AsyncRelayCommand<TeamMember?> RemoveMemberCommand { get; }
     public AsyncRelayCommand ApplyMemberRoleCommand { get; }
     public AsyncRelayCommand TransferOwnershipCommand { get; }
+    public AsyncRelayCommand TransferOwnershipToTargetCommand { get; }
     public AsyncRelayCommand LeaveTeamCommand { get; }
     public AsyncRelayCommand<TeamInvitation?> AcceptInvitationCommand { get; }
     public AsyncRelayCommand<TeamInvitation?> DeclineInvitationCommand { get; }
@@ -206,6 +218,8 @@ public partial class TeamsViewModel : ObservableObject
         else
         {
             Members.Clear();
+            TransferableMembers.Clear();
+            TransferTargetMember = null;
             Roles.Clear();
         }
     }
@@ -249,6 +263,8 @@ public partial class TeamsViewModel : ObservableObject
             Teams.Clear();
             Invitations.Clear();
             Members.Clear();
+            TransferableMembers.Clear();
+            TransferTargetMember = null;
             Roles.Clear();
             ActiveTeamId = null;
             return;
@@ -321,6 +337,18 @@ public partial class TeamsViewModel : ObservableObject
             if (match != SelectedMember) SelectedMember = match;
         }
 
+        var transferable = members
+            .Where(m => !m.IsInvited && !string.Equals(m.Role, "owner", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var prevTargetEmail = TransferTargetMember?.Email;
+        SyncCollection(TransferableMembers, transferable, (a, b) => a == b);
+        TransferTargetMember = (prevTargetEmail != null
+            ? TransferableMembers.FirstOrDefault(m => string.Equals(m.Email, prevTargetEmail, StringComparison.OrdinalIgnoreCase))
+            : null) ?? TransferableMembers.FirstOrDefault();
+        OnPropertyChanged(nameof(HasTransferableMembers));
+        OnPropertyChanged(nameof(CanTransferToTarget));
+        TransferOwnershipToTargetCommand.NotifyCanExecuteChanged();
+
         SyncCollection(Roles, roles, SameRole);
 
         var nextAssignable = new List<string>();
@@ -387,12 +415,12 @@ public partial class TeamsViewModel : ObservableObject
         await RefreshCoreAsync();
     }
 
-    async Task TransferOwnershipAsync()
+    async Task TransferOwnershipToAsync(TeamMember? target)
     {
-        if (SelectedTeam == null || SelectedMember == null || client == null) return;
-        if (ConfirmAsync != null && !await ConfirmAsync($"Transfer ownership of \"{SelectedTeam.Name}\" to {SelectedMember.Email}?"))
+        if (SelectedTeam == null || target == null || client == null) return;
+        if (ConfirmAsync != null && !await ConfirmAsync($"Transfer ownership of \"{SelectedTeam.Name}\" to {target.Email}? You will become an admin."))
             return;
-        await client.UpdateTeamMemberRoleAsync(SelectedTeam.Id, SelectedMember.Email, "owner");
+        await client.TransferTeamOwnershipAsync(SelectedTeam.Id, target.Email);
         await RefreshCoreAsync();
     }
 
@@ -533,6 +561,8 @@ public partial class TeamsViewModel : ObservableObject
         OnPropertyChanged(nameof(CanTransferOwnership));
         OnPropertyChanged(nameof(CanEditSelectedMemberRole));
         OnPropertyChanged(nameof(CanTransferSelectedMember));
+        OnPropertyChanged(nameof(HasTransferableMembers));
+        OnPropertyChanged(nameof(CanTransferToTarget));
         OnPropertyChanged(nameof(CanLeaveTeam));
         RenameTeamCommand.NotifyCanExecuteChanged();
         DeleteTeamCommand.NotifyCanExecuteChanged();
@@ -541,6 +571,7 @@ public partial class TeamsViewModel : ObservableObject
         RemoveMemberCommand.NotifyCanExecuteChanged();
         ApplyMemberRoleCommand.NotifyCanExecuteChanged();
         TransferOwnershipCommand.NotifyCanExecuteChanged();
+        TransferOwnershipToTargetCommand.NotifyCanExecuteChanged();
         LeaveTeamCommand.NotifyCanExecuteChanged();
         UpsertRoleCommand.NotifyCanExecuteChanged();
         DeleteRoleCommand.NotifyCanExecuteChanged();
