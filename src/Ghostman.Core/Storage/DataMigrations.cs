@@ -37,10 +37,11 @@ public static class DataMigrations
         _ => { }, // 21 -> 22: AppData.DefaultEnvId; an older file has none and gets null
         _ => { }, // 22 -> 23: RequestDef.TimeoutSeconds, FollowRedirects and VerifyTls (ADR 0086); an older file has none and uses the global settings
         _ => { }, // 23 -> 24: RequestSettings.PersistCookies (ADR 0077); an older file has none and keeps cookies (the default)
+        _ => { }, // 24 -> 25: UiState.ActiveTeamId (ADR 0089); an older file has none and gets null (All workspaces)
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 24;
+    public const int Current = 25;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

@@ -27,7 +27,13 @@ public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Fold
 public record PushResult(long Revision, IReadOnlyList<RemoteItem> Accepted, IReadOnlyList<RemoteItem> Conflicts);
 
 /// <summary>A shared collection the signed-in user can see; <see cref="Role"/> is "owner", "editor", or "viewer".</summary>
-public record SharedCollectionInfo(string Id, string Name, string Role, IReadOnlyList<string>? SharedViaTeams = null, IReadOnlyList<string>? Permissions = null)
+public record SharedCollectionInfo(
+    string Id,
+    string Name,
+    string Role,
+    IReadOnlyList<string>? SharedViaTeams = null,
+    IReadOnlyList<string>? Permissions = null,
+    IReadOnlyList<string>? SharedViaTeamIds = null)
 {
     public virtual bool Equals(SharedCollectionInfo? other) =>
         other is not null &&
@@ -35,7 +41,8 @@ public record SharedCollectionInfo(string Id, string Name, string Role, IReadOnl
         Name == other.Name &&
         Role == other.Role &&
         SeqEqual(SharedViaTeams, other.SharedViaTeams) &&
-        SeqEqual(Permissions, other.Permissions);
+        SeqEqual(Permissions, other.Permissions) &&
+        SeqEqual(SharedViaTeamIds, other.SharedViaTeamIds);
 
     public override int GetHashCode()
     {
@@ -45,6 +52,7 @@ public record SharedCollectionInfo(string Id, string Name, string Role, IReadOnl
         h.Add(Role);
         if (SharedViaTeams != null) foreach (var t in SharedViaTeams) h.Add(t);
         if (Permissions != null) foreach (var p in Permissions) h.Add(p);
+        if (SharedViaTeamIds != null) foreach (var tid in SharedViaTeamIds) h.Add(tid);
         return h.ToHashCode();
     }
 

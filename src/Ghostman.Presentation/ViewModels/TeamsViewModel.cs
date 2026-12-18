@@ -13,13 +13,21 @@ namespace Ghostman.ViewModels;
 /// </summary>
 public partial class TeamsViewModel : ObservableObject
 {
+    public const string PersonalScopeId = "personal";
+
     readonly ISharingClient? client;
     readonly ISignIn? signIn;
     readonly Func<Task> syncAsync;
     readonly Func<Exception, string> describeError;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTeamSwitcher))]
     bool teamsEnabled;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveTeam))]
+    [NotifyPropertyChangedFor(nameof(ActiveTeamLabel))]
+    string? activeTeamId;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RenameTeamCommand))]
@@ -105,6 +113,7 @@ public partial class TeamsViewModel : ObservableObject
         DeclineInvitationCommand = new(i => RunAsync(() => AnswerInvitationAsync(i, accept: false)), i => i != null);
         UpsertRoleCommand = new(() => RunAsync(UpsertRoleAsync), () => CanManageRoles && !string.IsNullOrWhiteSpace(NewRoleName));
         DeleteRoleCommand = new(r => RunAsync(() => DeleteRoleAsync(r)), r => r is { IsBuiltIn: false } && CanManageRoles);
+        SwitchTeamCommand = new(id => ActiveTeamId = string.IsNullOrWhiteSpace(id) ? null : id);
 
         foreach (var p in AssignablePermissions)
             RolePermissionChoices.Add(new PermissionChoice(p));
@@ -123,6 +132,16 @@ public partial class TeamsViewModel : ObservableObject
     public bool IsConfigured => client != null;
     public bool IsSignedIn => signIn?.Account != null;
     public bool ShowSignIn => IsConfigured && !IsSignedIn;
+    public bool ShowTeamSwitcher => IsConfigured && TeamsEnabled && IsSignedIn;
+    public TeamInfo? ActiveTeam => string.IsNullOrEmpty(ActiveTeamId) || ActiveTeamId == PersonalScopeId
+        ? null
+        : Teams.FirstOrDefault(t => t.Id == ActiveTeamId);
+    public string ActiveTeamLabel => ActiveTeamId switch
+    {
+        null or "" => "All workspaces",
+        PersonalScopeId => "Personal",
+        var id => Teams.FirstOrDefault(t => t.Id == id)?.Name ?? "All workspaces"
+    };
 
     public ObservableCollection<TeamInfo> Teams { get; } = new();
     public ObservableCollection<TeamMember> Members { get; } = new();
@@ -170,6 +189,7 @@ public partial class TeamsViewModel : ObservableObject
     public AsyncRelayCommand<TeamInvitation?> DeclineInvitationCommand { get; }
     public AsyncRelayCommand UpsertRoleCommand { get; }
     public AsyncRelayCommand<TeamRoleInfo?> DeleteRoleCommand { get; }
+    public RelayCommand<string?> SwitchTeamCommand { get; }
 
     bool HasPermission(string perm) =>
         SelectedTeam?.Permissions?.Contains(perm, StringComparer.OrdinalIgnoreCase) == true;
@@ -204,6 +224,9 @@ public partial class TeamsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(ShowSignIn));
+        OnPropertyChanged(nameof(ShowTeamSwitcher));
+        OnPropertyChanged(nameof(ActiveTeam));
+        OnPropertyChanged(nameof(ActiveTeamLabel));
         SignInCommand.NotifyCanExecuteChanged();
         BeginCreateTeamCommand.NotifyCanExecuteChanged();
         CreateTeamCommand.NotifyCanExecuteChanged();
@@ -227,6 +250,7 @@ public partial class TeamsViewModel : ObservableObject
             Invitations.Clear();
             Members.Clear();
             Roles.Clear();
+            ActiveTeamId = null;
             return;
         }
 
@@ -238,6 +262,7 @@ public partial class TeamsViewModel : ObservableObject
             {
                 Teams.Clear();
                 Invitations.Clear();
+                ActiveTeamId = null;
                 return;
             }
             await RefreshCoreAsync();
@@ -267,6 +292,11 @@ public partial class TeamsViewModel : ObservableObject
 
         SyncCollection(Teams, list, SameTeam);
         SyncCollection(Invitations, invites, (a, b) => a == b);
+
+        if (!string.IsNullOrEmpty(ActiveTeamId) && ActiveTeamId != PersonalScopeId && Teams.All(t => t.Id != ActiveTeamId))
+            ActiveTeamId = null;
+        OnPropertyChanged(nameof(ActiveTeam));
+        OnPropertyChanged(nameof(ActiveTeamLabel));
 
         var nextSelected = selectedId != null ? Teams.FirstOrDefault(t => t.Id == selectedId) : Teams.FirstOrDefault();
         nextSelected ??= Teams.FirstOrDefault();

@@ -240,6 +240,20 @@ public class TeamsStoreTests
             if (File.Exists(tmp)) File.Delete(tmp);
         }
     }
+
+    [Fact]
+    public async Task List_populates_SharedViaTeamIds_for_team_shared_collections()
+    {
+        var s = Open();
+        var team = await s.CreateTeam(Alice, "Platform");
+        var colId = await s.Create(Alice, "Platform API");
+        await s.ShareCollectionWithTeam(Alice, colId, team.Id, "editor");
+
+        var list = await s.List(Alice);
+        var item = Assert.Single(list);
+        Assert.Equal(["Platform"], item.SharedViaTeams);
+        Assert.Equal([team.Id], item.SharedViaTeamIds);
+    }
 }
 
 public class TeamsHttpTests : IAsyncLifetime

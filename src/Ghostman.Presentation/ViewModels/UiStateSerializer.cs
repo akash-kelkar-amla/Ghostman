@@ -8,10 +8,11 @@ namespace Ghostman.ViewModels;
 /// </summary>
 internal static class UiStateSerializer
 {
-    public static void Restore(AppData data, TabsViewModel tabs, CollectionsViewModel collections, Action<string> setPaneLayout)
+    public static void Restore(AppData data, TabsViewModel tabs, CollectionsViewModel collections, Action<string> setPaneLayout, Action<string?>? setActiveTeamId = null)
     {
         var ui = data.Ui;
         setPaneLayout(ui.PaneLayout);
+        setActiveTeamId?.Invoke(ui.ActiveTeamId);
         collections.Filter = ui.Filter;
         var stored = data.Collections.SelectMany(c => c.Requests).ToList();
         var restored = ui.Tabs.Select(t => (t.Request, Origin: t.RequestId == null ? null : stored.FirstOrDefault(r => r.Id == t.RequestId))).ToList();
@@ -25,7 +26,7 @@ internal static class UiStateSerializer
         }
     }
 
-    public static void Capture(AppData data, TabsViewModel tabs, CollectionsViewModel collections, string paneLayout)
+    public static void Capture(AppData data, TabsViewModel tabs, CollectionsViewModel collections, string paneLayout, string? activeTeamId = null)
     {
         var requestTabs = tabs.Items.Where(t => t.IsRequest).ToList();
         var selectedIndex = tabs.Selected.IsRequest ? requestTabs.IndexOf(tabs.Selected) : 0;
@@ -35,6 +36,7 @@ internal static class UiStateSerializer
             StackedSplitRatio = data.Ui.StackedSplitRatio,
             SideBySideSplitRatio = data.Ui.SideBySideSplitRatio,
             Filter = collections.Filter,
+            ActiveTeamId = activeTeamId,
             SelectedTab = Math.Max(0, selectedIndex),
             Window = data.Ui.Window,
             Tabs = requestTabs.Select(t =>

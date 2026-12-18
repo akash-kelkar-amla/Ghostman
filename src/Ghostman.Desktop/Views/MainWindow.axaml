@@ -164,6 +164,18 @@
                                 <views:Icon Data="{StaticResource StackedIcon}" IsVisible="{Binding IsSideBySide}"/>
                             </Panel>
                         </Button>
+                        <!-- In-app team switcher (ADR 0089): switches active team workspace live without restarting. -->
+                        <Button Name="TeamSwitcherButton" Classes="quiet" Padding="6,2"
+                                IsVisible="{Binding Sharing.Teams.ShowTeamSwitcher}"
+                                AutomationProperties.Name="{Binding Sharing.Teams.ActiveTeamLabel, StringFormat='Switch team: {0}'}"
+                                ToolTip.Tip="Switch active team workspace">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Name="TeamSwitcherLabel" Text="{Binding Sharing.Teams.ActiveTeamLabel}"
+                                           FontSize="12" MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <views:Icon Data="{StaticResource ChevronDownIcon}" Width="10" Height="10" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button.Flyout><MenuFlyout/></Button.Flyout>
+                        </Button>
                         <!-- The open profile; switching, adding an account and signing out restart the app. Absent with GHOSTMAN_DATA. -->
                         <Button Name="AccountButton" Classes="quiet"
                                 IsVisible="{Binding Account, Converter={x:Static ObjectConverters.IsNotNull}}"

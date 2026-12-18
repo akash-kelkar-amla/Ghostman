@@ -19,6 +19,7 @@ public partial class SharingMembershipViewModel : ObservableObject
     readonly Action<Collection?> onDetach;
     readonly Dictionary<string, string> roles = new();
     readonly Dictionary<string, IReadOnlyList<string>> sharedViaTeams = new();
+    readonly Dictionary<string, IReadOnlyList<string>> sharedViaTeamIds = new();
     readonly Dictionary<string, IReadOnlyList<string>> permissions = new();
     readonly HashSet<string> lostAccess = new();
     bool moving;
@@ -135,16 +136,55 @@ public partial class SharingMembershipViewModel : ObservableObject
         _ = collection.IsShared && !HasLostAccess ? RunAsync(RefreshMembersAsync) : Task.CompletedTask;
     }
 
+    public bool IsSharedWithAnyTeam(Collection collection) =>
+        collection.SharedId is { } id &&
+        ((sharedViaTeamIds.TryGetValue(id, out var ids) && ids.Count > 0) ||
+         (sharedViaTeams.TryGetValue(id, out var names) && names.Count > 0));
+
+    public bool SharesWithTeam(Collection collection, string teamId, string? teamName = null)
+    {
+        if (collection.SharedId is not { } id) return false;
+        if (sharedViaTeamIds.TryGetValue(id, out var ids))
+            return ids.Contains(teamId, StringComparer.Ordinal);
+        return !string.IsNullOrEmpty(teamName) &&
+               sharedViaTeams.TryGetValue(id, out var names) &&
+               names.Contains(teamName, StringComparer.Ordinal);
+    }
+
+    public async Task<bool> ShareNewCollectionWithTeamAsync(Collection collection, string teamId, string role = "editor")
+    {
+        if (client == null || signIn?.Account == null) return false;
+        try
+        {
+            var id = await client.CreateAsync(collection.Name);
+            collection.SharedId = id;
+            roles[id] = "owner";
+            await client.ShareCollectionWithTeamAsync(id, teamId, role);
+            sharedViaTeamIds[id] = [teamId];
+            await syncAsync();
+            return true;
+        }
+        catch (Exception e)
+        {
+            onStatusError?.Invoke(describeError(e));
+            return false;
+        }
+    }
+
+    public event Action? VisibleStateUpdated;
+
     public void UpdateVisibleState(IReadOnlyList<SharedCollectionInfo> visible, IReadOnlyList<Invitation> invited, ObservableCollection<Collection> items)
     {
         Invitations.Clear();
         foreach (var i in invited) Invitations.Add(i);
         sharedViaTeams.Clear();
+        sharedViaTeamIds.Clear();
         permissions.Clear();
         foreach (var i in visible)
         {
             roles[i.Id] = i.Role;
             if (i.SharedViaTeams is { Count: > 0 } via) sharedViaTeams[i.Id] = via;
+            if (i.SharedViaTeamIds is { Count: > 0 } viaIds) sharedViaTeamIds[i.Id] = viaIds;
             if (i.Permissions != null) permissions[i.Id] = i.Permissions;
         }
         foreach (var i in visible.Where(i => items.All(c => c.SharedId != i.Id)))
@@ -153,6 +193,7 @@ public partial class SharingMembershipViewModel : ObservableObject
         lostAccess.Clear();
         foreach (var c in items.Where(c => c.IsShared && visible.All(i => i.Id != c.SharedId)))
             lostAccess.Add(c.SharedId!);
+        VisibleStateUpdated?.Invoke();
     }
 
     public void NotifyAuthAndTargetChanged()

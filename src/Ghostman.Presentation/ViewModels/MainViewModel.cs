@@ -84,6 +84,14 @@ public partial class MainViewModel : ObservableObject
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
+        Collections.CollectionCreated += c => _ = HandleNewCollectionInActiveTeamAsync(c);
+        Collections.ScopeFilter = IsCollectionInActiveTeam;
+        Sharing.Membership.VisibleStateUpdated += Collections.RefreshScope;
+        Sharing.Teams.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TeamsViewModel.ActiveTeamId) or nameof(TeamsViewModel.TeamsEnabled))
+                Collections.RefreshScope();
+        };
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
@@ -362,13 +370,38 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Window position from the last session; the view applies it on start and updates it on close.</summary>
     public WindowPlacement? Window { get => data.Ui.Window; set => data.Ui.Window = value; }
 
-    public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout);
+    public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout, id => Sharing.Teams.ActiveTeamId = id);
 
     void RestoreUi() => RestoreUiState();
 
-    public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout);
+    public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout, Sharing.Teams.ActiveTeamId);
 
     void CaptureUi() => CaptureUiState();
+
+    bool IsCollectionInActiveTeam(Collection collection)
+    {
+        if (!Sharing.Teams.TeamsEnabled) return true;
+        var active = Sharing.Teams.ActiveTeamId;
+        if (string.IsNullOrEmpty(active)) return true;
+        if (active == TeamsViewModel.PersonalScopeId)
+            return !Sharing.Membership.IsSharedWithAnyTeam(collection);
+        var teamName = Sharing.Teams.Teams.FirstOrDefault(t => t.Id == active)?.Name;
+        return Sharing.Membership.SharesWithTeam(collection, active, teamName);
+    }
+
+    async Task HandleNewCollectionInActiveTeamAsync(Collection created)
+    {
+        var active = Sharing.Teams.ActiveTeamId;
+        if (string.IsNullOrEmpty(active) || active == TeamsViewModel.PersonalScopeId) return;
+        var shared = await Sharing.Membership.ShareNewCollectionWithTeamAsync(created, active);
+        if (shared)
+        {
+            Collections.RefreshScope();
+            return;
+        }
+        Sharing.Teams.ActiveTeamId = null;
+        Collections.Notice = "Created locally; switched to All workspaces because it could not be shared with the team.";
+    }
 
     public static ThemeChoice[] Themes { get; } = Enum.GetValues<ThemeChoice>();
 

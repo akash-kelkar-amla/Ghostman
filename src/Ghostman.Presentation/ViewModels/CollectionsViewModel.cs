@@ -85,6 +85,19 @@ public partial class CollectionsViewModel : ObservableObject
     /// else that lists collections (move targets, the save dialog) binds to <see cref="Items"/> and shows them all.
     /// </summary>
     public ObservableCollection<Collection> VisibleItems => treeFilter.VisibleItems;
+
+    /// <summary>Optional collection-level scope filter (e.g. active team context, ADR 0089).</summary>
+    public Func<Collection, bool>? ScopeFilter
+    {
+        get => treeFilter.ScopeFilter;
+        set => treeFilter.ScopeFilter = value;
+    }
+
+    /// <summary>Re-evaluates <see cref="VisibleItems"/> against the current <see cref="ScopeFilter"/> and <see cref="Filter"/>.</summary>
+    public void RefreshScope() => treeFilter.Refresh();
+
+    /// <summary>Raised after the user creates a new collection via <see cref="NewCollectionCommand"/>.</summary>
+    public event Action<Collection>? CollectionCreated;
     public RelayCommand AddCommand { get; }
     public AsyncRelayCommand DeleteCommand { get; }
     public AsyncRelayCommand ImportCommand { get; }
@@ -105,7 +118,9 @@ public partial class CollectionsViewModel : ObservableObject
     {
         var name = (AskCollectionName != null ? await AskCollectionName() : null)?.Trim();
         if (string.IsNullOrEmpty(name)) return;
-        Create(UniqueName(name, Items.Select(c => c.Name))).IsExpanded = true;
+        var created = Create(UniqueName(name, Items.Select(c => c.Name)));
+        created.IsExpanded = true;
+        CollectionCreated?.Invoke(created);
     }
     public RelayCommand<object?> SortCommand { get; }
     public RelayCommand ClearFilterCommand { get; }

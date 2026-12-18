@@ -13,6 +13,7 @@ internal sealed class CollectionTreeFilter
     readonly ObservableCollection<Collection> items;
     readonly Dictionary<Collection, Action> untrackers = new();
     string filter = "";
+    Func<Collection, bool>? scopeFilter;
 
     public CollectionTreeFilter(ObservableCollection<Collection> items)
     {
@@ -35,12 +36,27 @@ internal sealed class CollectionTreeFilter
         }
     }
 
+    public Func<Collection, bool>? ScopeFilter
+    {
+        get => scopeFilter;
+        set
+        {
+            if (ReferenceEquals(scopeFilter, value)) return;
+            scopeFilter = value;
+            RefreshFilter();
+        }
+    }
+
+    public void Refresh() => RefreshFilter();
+
     public bool IsFiltering => filter.Trim() != "";
 
-    public int MatchCount => items.Sum(c => c.Requests.Count(Matches));
+    public int MatchCount => items.Where(InScope).Sum(c => c.Requests.Count(Matches));
 
     public event Action? TreeChanged;
     public event Action? FilterStateChanged;
+
+    bool InScope(Collection collection) => scopeFilter == null || scopeFilter(collection);
 
     bool Matches(RequestDef request) =>
         !IsFiltering || request.Name.Contains(filter.Trim(), StringComparison.CurrentCultureIgnoreCase);
@@ -117,6 +133,6 @@ internal sealed class CollectionTreeFilter
     {
         FilterStateChanged?.Invoke();
         foreach (var c in items) Rebuild(c);
-        FolderTree.SyncList(VisibleItems, items.Where(c => !IsFiltering || c.Requests.Any(Matches)).ToList());
+        FolderTree.SyncList(VisibleItems, items.Where(c => InScope(c) && (!IsFiltering || c.Requests.Any(Matches))).ToList());
     }
 }

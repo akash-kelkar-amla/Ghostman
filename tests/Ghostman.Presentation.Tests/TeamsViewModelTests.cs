@@ -29,8 +29,26 @@ public class TeamsViewModelTests
         public Dictionary<string, List<CollectionTeamShare>> ColTeams { get; } = new();
         public int SyncCount { get; set; }
 
-        public Task<string> CreateAsync(string name) => Task.FromResult("c1");
-        public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => Task.FromResult<IReadOnlyList<SharedCollectionInfo>>([]);
+        public List<(string Id, string Name)> CreatedCols { get; } = new();
+        public Task<string> CreateAsync(string name)
+        {
+            var id = "c" + (CreatedCols.Count + 1);
+            CreatedCols.Add((id, name));
+            return Task.FromResult(id);
+        }
+        public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() =>
+            Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(
+                CreatedCols.Select(c =>
+                {
+                    var shares = ColTeams.GetValueOrDefault(c.Id) ?? [];
+                    return new SharedCollectionInfo(
+                        c.Id,
+                        c.Name,
+                        "owner",
+                        shares.Select(s => s.TeamName).ToList(),
+                        null,
+                        shares.Select(s => s.TeamId).ToList());
+                }).ToList());
         public Task InviteAsync(string collectionId, string email) => Task.CompletedTask;
         public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => Task.FromResult<IReadOnlyList<Member>>([]);
         public Task RemoveMemberAsync(string collectionId, string email) => Task.CompletedTask;
@@ -242,5 +260,127 @@ public class TeamsViewModelTests
         Assert.Equal("Enter a valid email address.", vm.DialogMessage);
         Assert.Equal(invalidEmail, vm.NewMemberEmail);
         Assert.Equal(0, client.InviteCount);
+    }
+
+    [Fact]
+    public async Task SwitchTeam_updates_ActiveTeamLabel_and_resets_if_team_removed_or_disabled()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var t2 = await client.CreateTeamAsync("Mobile");
+        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        await vm.RefreshStatusAndTeamsAsync();
+
+        Assert.True(vm.ShowTeamSwitcher);
+        Assert.Equal("All workspaces", vm.ActiveTeamLabel);
+
+        vm.SwitchTeamCommand.Execute(t1.Id);
+        Assert.Equal(t1.Id, vm.ActiveTeamId);
+        Assert.Equal("Platform", vm.ActiveTeamLabel);
+        Assert.Equal(t1, vm.ActiveTeam);
+
+        vm.SwitchTeamCommand.Execute(TeamsViewModel.PersonalScopeId);
+        Assert.Equal("Personal", vm.ActiveTeamLabel);
+        Assert.Null(vm.ActiveTeam);
+
+        // Switching to t2, then removing t2 on server -> falls back to All workspaces
+        vm.SwitchTeamCommand.Execute(t2.Id);
+        Assert.Equal("Mobile", vm.ActiveTeamLabel);
+        client.Teams.RemoveAll(t => t.Id == t2.Id);
+        await vm.RefreshStatusAndTeamsAsync();
+        Assert.Null(vm.ActiveTeamId);
+        Assert.Equal("All workspaces", vm.ActiveTeamLabel);
+
+        // Disabling Teams resets active team and hides switcher
+        vm.SwitchTeamCommand.Execute(t1.Id);
+        client.TeamsEnabled = false;
+        await vm.RefreshStatusAndTeamsAsync();
+        Assert.False(vm.ShowTeamSwitcher);
+        Assert.Null(vm.ActiveTeamId);
+    }
+
+    sealed class InMemoryAppDataStore(AppData initial) : Ghostman.Core.Storage.IAppDataStore
+    {
+        public AppData Data { get; private set; } = initial;
+        public bool ReadOnly => false;
+        public AppData Load() => Data;
+        public void Save(AppData data) => Data = data;
+        public void Backup(string reason) { }
+    }
+
+    [Fact]
+    public async Task MainViewModel_scopes_collections_by_active_team_and_persists_ActiveTeamId()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var t2 = await client.CreateTeamAsync("Mobile");
+
+        var localCol = new Collection { Name = "Personal Col" };
+        var team1Col = new Collection { Name = "Platform API", SharedId = "s1" };
+        var team2Col = new Collection { Name = "Mobile App", SharedId = "s2" };
+        var data = new AppData();
+        data.Collections.Add(localCol);
+        data.Collections.Add(team1Col);
+        data.Collections.Add(team2Col);
+
+        var store = new InMemoryAppDataStore(data);
+        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        vm.Sharing.Membership.UpdateVisibleState(
+            [
+                new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id]),
+                new SharedCollectionInfo("s2", "Mobile App", "editor", ["Mobile"], null, [t2.Id]),
+            ],
+            [],
+            data.Collections);
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        // Default: All workspaces shows all 3
+        Assert.Equal(3, vm.Collections.VisibleItems.Count);
+
+        // Personal: shows only local/non-team collection
+        vm.Sharing.Teams.SwitchTeamCommand.Execute(TeamsViewModel.PersonalScopeId);
+        Assert.Equal([localCol], vm.Collections.VisibleItems);
+
+        // Team 1: shows only Platform API
+        vm.Sharing.Teams.SwitchTeamCommand.Execute(t1.Id);
+        Assert.Equal([team1Col], vm.Collections.VisibleItems);
+
+        // Round-trip via CaptureUiState / RestoreUiState
+        vm.CaptureUiState();
+        Assert.Equal(t1.Id, data.Ui.ActiveTeamId);
+
+        var vm2 = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        vm2.Sharing.Membership.UpdateVisibleState(
+            [
+                new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id]),
+                new SharedCollectionInfo("s2", "Mobile App", "editor", ["Mobile"], null, [t2.Id]),
+            ],
+            [],
+            data.Collections);
+        await vm2.Sharing.Teams.RefreshStatusAndTeamsAsync();
+        Assert.Equal(t1.Id, vm2.Sharing.Teams.ActiveTeamId);
+        Assert.Equal([team1Col], vm2.Collections.VisibleItems);
+    }
+
+    [Fact]
+    public async Task Creating_collection_while_scoped_to_team_auto_shares_with_that_team()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var data = new AppData();
+        var store = new InMemoryAppDataStore(data);
+        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        vm.Sharing.Teams.SwitchTeamCommand.Execute(t1.Id);
+        vm.Collections.AskCollectionName = () => Task.FromResult<string?>("New Team Service");
+        await vm.Collections.NewCollectionCommand.ExecuteAsync(null);
+        await Task.Delay(50);
+
+        var created = Assert.Single(vm.Collections.Items);
+        Assert.Equal("New Team Service", created.Name);
+        Assert.True(created.IsShared);
+        Assert.Contains(created, vm.Collections.VisibleItems);
+        Assert.Contains(client.ColTeams.Values.SelectMany(x => x), s => s.TeamId == t1.Id);
     }
 }

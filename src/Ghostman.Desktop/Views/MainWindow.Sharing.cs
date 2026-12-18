@@ -18,6 +18,12 @@ public partial class MainWindow
         sharing.DialogRequested += () => _ = new ShareDialog(sharing.Membership).ShowDialog(TopWindow());
         sharing.Teams.ConfirmAsync = async message => await new MessageDialog(message, yesNo: true).ShowDialog<bool?>(TopWindow()) == true;
 
+        if (TeamSwitcherButton.Flyout is MenuFlyout teamMenu)
+        {
+            teamMenu.Opening += (_, _) => FillTeamSwitcherMenu(teamMenu, sharing.Teams, OpenTeamsTab);
+            FillTeamSwitcherMenu(teamMenu, sharing.Teams, OpenTeamsTab);
+        }
+
         if (vm.Account is { } account) WireAccount(account, sharing);
 
         if (!sharing.IsConfigured) return; // without sharing.json nothing here makes a network call
@@ -39,8 +45,8 @@ public partial class MainWindow
     void WireAccount(AccountViewModel account, SharingViewModel sharing)
     {
         var menu = (MenuFlyout)AccountButton.Flyout!;
-        menu.Opening += (_, _) => FillAccountMenu(menu, account, sharing, OpenTeamsTab);
-        FillAccountMenu(menu, account, sharing, OpenTeamsTab);
+        menu.Opening += (_, _) => FillAccountMenu(menu, account, sharing);
+        FillAccountMenu(menu, account, sharing);
     }
 
     void OpenTeamsTab()
@@ -49,8 +55,8 @@ public partial class MainWindow
         _ = vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
     }
 
-    /// <summary>Account details and sync status, then Switch to (with Add account at the bottom), Teams/legal links, and Sign out at the bottom: rebuilt each time, as the profiles change.</summary>
-    internal static void FillAccountMenu(MenuFlyout menu, AccountViewModel account, SharingViewModel? sharing = null, Action? openTeams = null)
+    /// <summary>Account details and sync status, then Switch to (with Add account at the bottom), legal links, and Sign out at the bottom: rebuilt each time, as the profiles change.</summary>
+    internal static void FillAccountMenu(MenuFlyout menu, AccountViewModel account, SharingViewModel? sharing = null)
     {
         menu.Items.Clear();
         var details = new StackPanel { Spacing = 2, MaxWidth = 220 };
@@ -68,9 +74,6 @@ public partial class MainWindow
         menu.Items.Add(switchTo);
         if (sharing is { IsConfigured: true })
         {
-            var teamsItem = new MenuItem { Name = "TeamsMenuItem", Header = "Teams" };
-            teamsItem.Click += (_, _) => openTeams?.Invoke();
-            menu.Items.Add(teamsItem);
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.Membership.OpenTermsCommand });
             menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.Membership.OpenPrivacyCommand });
@@ -80,5 +83,41 @@ public partial class MainWindow
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Header = "Sign out", Command = account.SignOutCommand });
         }
+    }
+
+    /// <summary>Rebuilds the live in-app team switcher menu (ADR 0089).</summary>
+    internal static void FillTeamSwitcherMenu(MenuFlyout menu, TeamsViewModel teams, Action? openTeams = null)
+    {
+        menu.Items.Clear();
+        var active = teams.ActiveTeamId;
+        menu.Items.Add(TeamSwitchItem("AllTeamsMenuItem", "All workspaces", string.IsNullOrEmpty(active), null, teams));
+        menu.Items.Add(TeamSwitchItem("PersonalTeamMenuItem", "Personal", active == TeamsViewModel.PersonalScopeId, TeamsViewModel.PersonalScopeId, teams));
+
+        if (teams.Teams.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var team in teams.Teams)
+                menu.Items.Add(TeamSwitchItem(null, team.Name, active == team.Id, team.Id, teams));
+        }
+
+        if (openTeams != null)
+        {
+            menu.Items.Add(new Separator());
+            var manage = new MenuItem { Name = "ManageTeamsMenuItem", Header = "Manage teams" };
+            manage.Click += (_, _) => openTeams();
+            menu.Items.Add(manage);
+        }
+    }
+
+    static MenuItem TeamSwitchItem(string? name, string label, bool isActive, string? targetId, TeamsViewModel teams)
+    {
+        var item = new MenuItem
+        {
+            Header = isActive ? $"✓ {label}" : label,
+            Command = teams.SwitchTeamCommand,
+            CommandParameter = targetId,
+        };
+        if (name != null) item.Name = name;
+        return item;
     }
 }

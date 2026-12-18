@@ -167,10 +167,16 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var result = new List<SharedCollectionInfo>();
             foreach (var s in all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)))
             {
-                var (effectiveRole, viaTeams) = EffectiveAccess(s, user);
+                var (effectiveRole, viaTeams, viaTeamIds) = EffectiveAccessWithIds(s, user);
                 if (effectiveRole == null) continue;
                 var perms = TeamRbac.ResolveCollectionPermissions(user, s.Id, effectiveRole);
-                result.Add(new SharedCollectionInfo(s.Id, s.Name, effectiveRole, viaTeams.Count > 0 ? viaTeams : null, perms));
+                result.Add(new SharedCollectionInfo(
+                    s.Id,
+                    s.Name,
+                    effectiveRole,
+                    viaTeams.Count > 0 ? viaTeams : null,
+                    perms,
+                    viaTeamIds.Count > 0 ? viaTeamIds : null));
             }
             return Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(result);
         }
@@ -357,18 +363,26 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     (string? EffectiveRole, List<string> ViaTeams) EffectiveAccess(Shared s, User user)
     {
+        var (best, viaTeams, _) = EffectiveAccessWithIds(s, user);
+        return (best, viaTeams);
+    }
+
+    (string? EffectiveRole, List<string> ViaTeams, List<string> ViaTeamIds) EffectiveAccessWithIds(Shared s, User user)
+    {
         var direct = Find(s, user)?.Role;
         string? best = direct;
         var viaTeams = new List<string>();
+        var viaTeamIds = new List<string>();
         foreach (var t in teams.Values)
         {
             var share = t.CollectionShares.FirstOrDefault(c => c.CollectionId == s.Id);
             if (share == null) continue;
             if (FindTeamMember(t, user) == null) continue;
             viaTeams.Add(t.Name);
+            viaTeamIds.Add(t.Id);
             best = StoreRules.MaxCollectionRole(best, share.Role);
         }
-        return (best, viaTeams);
+        return (best, viaTeams, viaTeamIds);
     }
 
     static TeamMemberRecord? FindTeamMember(TeamRecord t, User user) =>

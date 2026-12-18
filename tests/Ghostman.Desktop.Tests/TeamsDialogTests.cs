@@ -26,8 +26,9 @@ public class TeamsDialogTests
 
     sealed class FakeServer : ISharingClient
     {
+        public List<SharedCollectionInfo> SharedCols { get; } = new();
         public Task<string> CreateAsync(string name) => Task.FromResult("c1");
-        public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => Task.FromResult<IReadOnlyList<SharedCollectionInfo>>([]);
+        public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(SharedCols);
         public string? LastInvitedEmail { get; private set; }
         public string? LastInvitedRole { get; private set; }
         public Task InviteTeamMemberAsync(string teamId, string email) => InviteTeamMemberAsync(teamId, email, null);
@@ -258,5 +259,82 @@ public class TeamsDialogTests
         {
             host.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public async Task MainWindow_TeamSwitcher_switches_active_team_live_and_updates_account_menu()
+    {
+        var server = new FakeServer();
+        server.SharedCols.Add(new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, ["t1"]));
+        await server.CreateTeamAsync("Mobile");
+        var data = new AppData();
+        var localCol = new Collection { Name = "Personal Col" };
+        var teamCol = new Collection { Name = "Platform API", SharedId = "s1" };
+        data.Collections.Add(localCol);
+        data.Collections.Add(teamCol);
+
+        var store = new TestStore(data);
+        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), server, new FakeSignIn());
+        vm.Sharing.Membership.UpdateVisibleState(
+            [new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, ["t1"])],
+            [],
+            data.Collections);
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        var win = new MainWindow(vm);
+        win.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var btn = win.FindControl<Button>("TeamSwitcherButton")!;
+            var label = win.FindControl<TextBlock>("TeamSwitcherLabel")!;
+            Assert.True(btn.IsVisible);
+            Assert.Equal("All workspaces", label.Text);
+
+            var teamFlyout = Assert.IsType<MenuFlyout>(btn.Flyout);
+            MainWindow.FillTeamSwitcherMenu(teamFlyout, vm.Sharing.Teams, () => vm.Tabs.OpenTeams());
+            var menuItems = teamFlyout.Items.OfType<MenuItem>().ToList();
+            Assert.Contains(menuItems, i => (string?)i.Header == "✓ All workspaces");
+            Assert.Contains(menuItems, i => (string?)i.Header == "Personal");
+            Assert.Contains(menuItems, i => (string?)i.Header == "Platform");
+            Assert.Contains(menuItems, i => (string?)i.Header == "Mobile");
+            Assert.Contains(menuItems, i => (string?)i.Header == "Manage teams");
+
+            // Switch to Platform live
+            var platformItem = menuItems.First(i => (string?)i.Header == "Platform");
+            platformItem.Command!.Execute(platformItem.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Platform", label.Text);
+            Assert.Equal([teamCol], vm.Collections.VisibleItems);
+
+            // Switch to Personal live
+            var personalItem = menuItems.First(i => (string?)i.Header == "Personal");
+            personalItem.Command!.Execute(personalItem.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("Personal", label.Text);
+            Assert.Equal([localCol], vm.Collections.VisibleItems);
+
+            // Account menu does not include Switch team or Teams
+            var acctMenu = new MenuFlyout();
+            var profiles = new Profiles(Path.Combine(Path.GetTempPath(), $"ghostman-test-prof-{Guid.NewGuid():N}.json"));
+            var accountVm = new AccountViewModel(profiles, null, new FakeSignIn(), () => new FakeSignIn(), _ => null!);
+            MainWindow.FillAccountMenu(acctMenu, accountVm, vm.Sharing);
+            Assert.DoesNotContain(acctMenu.Items.OfType<MenuItem>(), i => i.Name is "SwitchTeamMenuItem" or "TeamsMenuItem");
+        }
+        finally
+        {
+            win.Close();
+        }
+    }
+
+    sealed class TestStore(AppData data) : IAppDataStore
+    {
+        public bool ReadOnly => false;
+        public AppData Load() => data;
+        public void Save(AppData d) { }
+        public void Backup(string reason) { }
     }
 }

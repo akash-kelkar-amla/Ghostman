@@ -91,22 +91,23 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             """, r => (Id: r.GetGuid(0), Name: r.GetString(1), Role: r.GetString(2), CreatedAt: r.GetDateTime(3)), ct, Who(user));
 
         var viaTeams = await Rows(c, tx, """
-            select s.id, s.name, cts.role, t.name, s.created_at from scopes s
+            select s.id, s.name, cts.role, t.name, t.id, s.created_at from scopes s
             join collection_team_shares cts on cts.collection_id = s.id
             join teams t on t.id = cts.team_id
             join team_members tm on tm.team_id = t.id
             join users u on u.id = tm.user_id
             where u.issuer = @issuer and u.subject = @subject and s.kind = 'shared'
-            """, r => (Id: r.GetGuid(0), Name: r.GetString(1), Role: r.GetString(2), TeamName: r.GetString(3), CreatedAt: r.GetDateTime(4)), ct, Who(user));
+            """, r => (Id: r.GetGuid(0), Name: r.GetString(1), Role: r.GetString(2), TeamName: r.GetString(3), TeamId: Key(r.GetGuid(4)), CreatedAt: r.GetDateTime(5)), ct, Who(user));
 
-        var map = new Dictionary<Guid, (string Name, string? Role, List<string> Teams, DateTime CreatedAt)>();
+        var map = new Dictionary<Guid, (string Name, string? Role, List<string> Teams, List<string> TeamIds, DateTime CreatedAt)>();
         foreach (var d in direct)
-            map[d.Id] = (d.Name, d.Role, new List<string>(), d.CreatedAt);
+            map[d.Id] = (d.Name, d.Role, new List<string>(), new List<string>(), d.CreatedAt);
         foreach (var vt in viaTeams)
         {
             if (!map.TryGetValue(vt.Id, out var cur))
-                cur = (vt.Name, null, new List<string>(), vt.CreatedAt);
+                cur = (vt.Name, null, new List<string>(), new List<string>(), vt.CreatedAt);
             cur.Teams.Add(vt.TeamName);
+            cur.TeamIds.Add(vt.TeamId);
             cur.Role = StoreRules.MaxCollectionRole(cur.Role, vt.Role);
             map[vt.Id] = cur;
         }
@@ -117,7 +118,13 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 var key = Key(kv.Key);
                 var role = kv.Value.Role!;
                 var perms = TeamRbac.ResolveCollectionPermissions(user, key, role);
-                return new SharedCollectionInfo(key, kv.Value.Name, role, kv.Value.Teams.Count > 0 ? kv.Value.Teams : null, perms);
+                return new SharedCollectionInfo(
+                    key,
+                    kv.Value.Name,
+                    role,
+                    kv.Value.Teams.Count > 0 ? kv.Value.Teams : null,
+                    perms,
+                    kv.Value.TeamIds.Count > 0 ? kv.Value.TeamIds : null);
             }).ToList();
     }, ct: ct);
 
