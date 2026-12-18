@@ -1,6 +1,6 @@
 # Requirements: remaining work
 
-Status: updated 2026-12-06, against `dev` at `179c91e`. Covers every item still open in
+Status: updated 2026-12-18, against `feature/teams` at `5074b8a`. Covers every item still open in
 [`cloud-sync-accounts.md`](cloud-sync-accounts.md), [`handover.md`](../../handover.md) section 9, the QA charter's
 known gaps and the open GitHub issues. The plan stays the roadmap and the ADRs stay the law; this file says *what*
 each remaining item must do and *how we know it is done*.
@@ -199,10 +199,7 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 Recorded so they are not mistaken for open requirements. Each needs an owner decision and an ADR before work starts.
 - Plan §12: R1 secret sync (end-to-end encrypted), R2 push notifications instead of polling, R3 field-level
   merge, R4 viewer role / version history / theme sync, R5 SQLite local store, R6 per-device sign-out.
-- Product gaps vs Postman (charter known gaps): binary bodies; collection runner, `setNextRequest`, `gm.sendRequest`;
-  mock server; WebSocket / gRPC / SSE; hand-added cookies; initial-vs-current variable values;
-  response Preview / Visualize; proxy and per-request settings. *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were
-  implemented in `adcd973`; GraphQL bodies were implemented in `5a9007a`, ADR 0067.)*
+- Product gaps vs Postman (charter known gaps): mock server; WebSocket / gRPC / SSE; hand-added cookies; initial-vs-current variable values; response Visualizer (`gm.visualizer.set`); `require` script modules; collection-level auth/script sync. *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were implemented in `adcd973`; GraphQL bodies in `5a9007a`, ADR 0067; HTML Preview in `e01e2c1`, ADR 0075; Proxy & Certificates in `1d98ab6`, ADR 0076; Persistent cookies in `f0223c4`, ADR 0077; Dynamic variables in `ba8b86a`; Per-request settings in `d5bf4ff`, ADR 0086; URL↔Params two-way sync in `a8af6b3`; Binary bodies in `a6dc950`; Collection Runner in `4046d19`; `gm.sendRequest` in `c4de0a8`; AI Documentation in `470a2ad`, ADR 0087; AI Test Generator & Runner in `c2f6731`, ADR 0088; Teams, Casbin RBAC, SMTP invites & Live Team Switcher in `08fb7af`..`5074b8a`, ADRs 0071–0074, 0089.)*
 - Out of scope: web client, mobile, billing, real-time co-editing.
 
 ## 10. Suggested order
@@ -238,11 +235,11 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 ### P1 — High-Value Postman Core Parity
 | Id | Item | Postman Baseline / Gap | Effort | Notes |
 |---|---|---|---|---|
-| `BL-04` | `gm.sendRequest` (async HTTP in scripts) | `pm.sendRequest(req, cb)` for token fetching/seeding | M | Currently fails with `"not supported by Ghostman yet"` (`qa/CHARTER.md`). |
-| `BL-05` | Proxy settings (global & per-app) | HTTP/HTTPS/SOCKS proxy, auth, and bypass list | M | Essential for corporate networks and local interceptors (Charles/Fiddler/mitmproxy). |
-| `BL-06` | Collection Runner + `setNextRequest` | Sequential/data-driven (CSV/JSON) runs with iterations, delay, and chaining | L | Core Postman feature for regression/smoke suites and multi-step flows. |
-| `BL-07` | Binary file body (`BodyType.Binary`) | Raw binary file upload without multipart wrapping | S | Common for presigned `PUT`s and media endpoints; skipped on Postman import today. |
-| `BL-08` | URL ↔ Query Params two-way sync | Editing `?a=1` in URL updates Params grid and vice versa | S | Currently kept separate and both sent (`qa/CHARTER.md` §1 deviation). |
+| `BL-04` | `gm.sendRequest` (async HTTP in scripts) | `pm.sendRequest(req, cb)` for token fetching/seeding | M | **Done (`c4de0a8`):** supports string/object forms, callback and top-level `await`. |
+| `BL-05` | Proxy settings (global & per-app) | HTTP/HTTPS/SOCKS proxy, auth, and bypass list | M | **Done (`1d98ab6`, ADR 0076):** System / None / Manual proxy with auth, bypass list, client certs & custom CA. |
+| `BL-06` | Collection Runner + `setNextRequest` | Sequential/data-driven (CSV/JSON) runs with iterations, delay, and chaining | L | **Done (`4046d19`):** sequential runner with iterations, CSV/JSON data, delay, and `setNextRequest`. |
+| `BL-07` | Binary file body (`BodyType.Binary`) | Raw binary file upload without multipart wrapping | S | **Done (`a6dc950`):** raw binary upload, Postman `mode: file` round-trip, file picker. |
+| `BL-08` | URL ↔ Query Params two-way sync | Editing `?a=1` in URL updates Params grid and vice versa | S | **Done (`a8af6b3`):** live two-way sync preserving disabled rows and descriptions. |
 | `BL-09` | Dynamic variables (`{{$guid}}`, `{{$timestamp}}`, etc.) | Built-in `{{$...}}` generators resolved at send time | S | **Done (#242):** seven core generators in `DynamicVariables`, resolved by `VariableResolver`; Postman's faker names (`$randomFirstName`, …) not included. |
 
 ### P2 — Medium-Value Postman Parity (Power-User & Team Ergonomics)
@@ -250,7 +247,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 |---|---|---|---|---|
 | `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
 | `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | **Persistence done (#244, ADR 0077):** encrypted `cookies.json` per profile, Settings > Keep cookies between runs. Adding/editing by hand still open. |
-| `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | Visual rendering for HTML errors, images, and custom response views. |
+| `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | **HTML Preview done (`e01e2c1`, ADR 0075).** Visualizer (`gm.visualizer.set`) still open. |
 | `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | **Done (#241, ADR 0086):** timeout, redirects and SSL verification per request, Postman `protocolProfileBehavior` round trip; HTTP version not included. |
 | `BL-14` | Common script modules (`require`) | Built-in `uuid`, `lodash`, `moment`, `cheerio`, etc. | M | Currently `require` throws `"not supported by Ghostman yet"`. |
 | `BL-15` | WebSocket / SSE client | Real-time WS and Server-Sent Events request tabs | L | Split from gRPC to keep scope manageable. |
@@ -261,7 +258,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 |---|---|---|---|---|
 | `BL-17` | Local mock server | Serve Saved Responses (Examples) on a local HTTP port | L | Builds on existing Saved Responses data model. |
 | `BL-18` | gRPC client | Protobuf reflection / `.proto` import and unary/streaming calls | L | Separate protocol engine from HTTP/WS. |
-| `BL-19` | API docs / Markdown viewer | Render collection, folder, and request Markdown descriptions | S–M | Improves team onboarding on shared collections. |
+| `BL-19` | API docs / Markdown viewer | Render collection, folder, and request Markdown descriptions | S–M | **Done (`470a2ad`, ADR 0087):** Request **Docs** tab + Collection/Folder Documentation viewer & recursive AI generator. |
 | `BL-20` | "Sign out everywhere" (`RQ-2.2`) | Revoke all refresh tokens via Auth0 management API | M | Deferred post-launch (§5). |
-| `BL-21` | Desktop cosmetic polish | Title-bar icon, Settings Close button, "No response yet" placeholder, dark fold markers, collapsible sidebar | S | Recorded in `handover.md` §9. |
+| `BL-21` | Desktop cosmetic polish | Title-bar icon, Settings Close button, "No response yet" placeholder, dark fold markers, collapsible sidebar | S | **Done (PRs #222–#226).** |
 | `BL-22` | Deferred sync enhancements (`R1`–`R6`) | E2EE secret sync, push notifications, field-level merge, viewer role / version history, SQLite store, per-device sign-out | L | Revisit after personal sync dogfood (`RQ-4.5`). |

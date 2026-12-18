@@ -1,6 +1,6 @@
 # ADR 0071: Teams Domain Model and Membership
 
-Status: proposed (2026-12-07)
+Status: accepted (2026-12-18; proposed 2026-12-07)
 
 ## Context
 

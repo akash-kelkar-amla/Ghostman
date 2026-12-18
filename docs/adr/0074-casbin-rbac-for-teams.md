@@ -1,6 +1,6 @@
 # ADR 0074: Casbin.NET for Custom Roles and Team RBAC
 
-Status: proposed (2026-12-07)
+Status: accepted (2026-12-18; proposed 2026-12-07)
 
 ## Context
 

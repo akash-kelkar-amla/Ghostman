@@ -1,6 +1,6 @@
 # ADR 0089: In-App Team Switching
 
-Status: proposed (2026-12-18)
+Status: accepted (2026-12-18)
 
 ## Context
 

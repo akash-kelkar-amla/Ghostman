@@ -197,10 +197,13 @@
                                         <TreeDataTemplate DataType="core:Collection" ItemsSource="{Binding Children}">
                                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                                <TextBlock Text="shared" FontSize="11" Margin="2,2,0,0"
-                                                           Foreground="{DynamicResource AccentBrush}"
-                                                           ToolTip.Tip="Shared with other people"
-                                                           IsVisible="{Binding IsShared}"/>
+                                                <Border Background="Transparent" VerticalAlignment="Center" Margin="2,0,0,0" Padding="1"
+                                                        ToolTip.Tip="Shared with other people"
+                                                        AutomationProperties.Name="Shared"
+                                                        IsVisible="{Binding IsShared}">
+                                                    <views:Icon Name="SharedCollectionIcon" Data="{StaticResource UsersIcon}" Width="13" Height="13"
+                                                                TextElement.Foreground="{DynamicResource AccentBrush}"/>
+                                                </Border>
                                             </StackPanel>
                                         </TreeDataTemplate>
                                         <!-- Folder -->
