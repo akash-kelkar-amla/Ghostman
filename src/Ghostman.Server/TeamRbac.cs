@@ -120,9 +120,7 @@ internal static class TeamRbac
         if (string.IsNullOrWhiteSpace(effectiveRole) || string.Equals(effectiveRole, "invited", StringComparison.OrdinalIgnoreCase))
             return false;
 
-        var sub = UserKey(user);
-        var enforcer = CreateCollectionEnforcer(sub, collectionId, effectiveRole);
-        return enforcer.Enforce(sub, collectionId, obj, act);
+        return CollectionEnforcer.Value!.Enforce(effectiveRole.ToLowerInvariant(), obj, act);
     }
 
     public static IReadOnlyList<string> ResolveTeamPermissions(
@@ -205,6 +203,30 @@ internal static class TeamRbac
         }
         return e;
     }
+
+    const string CollectionModelText = """
+        [request_definition]
+        r = role, obj, act
+
+        [policy_definition]
+        p = role, obj, act
+
+        [policy_effect]
+        e = some(where (p.eft == allow))
+
+        [matchers]
+        m = r.role == p.role && r.obj == p.obj && r.act == p.act
+        """;
+
+    static readonly ThreadLocal<Enforcer> CollectionEnforcer = new(() =>
+    {
+        var model = DefaultModel.CreateFromText(CollectionModelText);
+        var e = new Enforcer(model);
+        foreach (var (role, perms) in BuiltInCollectionPermissions)
+            foreach (var (obj, act) in perms)
+                e.AddPolicy(role.ToLowerInvariant(), obj, act);
+        return e;
+    });
 
     static Enforcer CreateCollectionEnforcer(string sub, string collectionId, string effectiveRole)
     {
