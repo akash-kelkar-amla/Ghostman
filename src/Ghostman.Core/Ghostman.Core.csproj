@@ -13,6 +13,11 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Scripting\Vendor\chai.js" />
+    <EmbeddedResource Include="Scripting\Vendor\lodash.js" />
+    <EmbeddedResource Include="Scripting\Vendor\moment.js" />
+    <EmbeddedResource Include="Scripting\Vendor\crypto-js.js" />
+    <EmbeddedResource Include="Scripting\Vendor\uuid.js" />
+    <EmbeddedResource Include="Scripting\Vendor\cheerio.js" />
   </ItemGroup>
 
 </Project>
