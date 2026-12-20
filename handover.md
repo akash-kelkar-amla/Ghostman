@@ -1,11 +1,11 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-18 against `feature/teams`
-at `5074b8a` (Teams, Casbin RBAC, SMTP invites, live team switcher, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-20 against `dev`
+at `72b6404` (Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
-89 ADRs (91 files), 2,519 tests.
+90 ADRs (92 files), 2,519+ tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -49,7 +49,7 @@ src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` comp
                                     `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2 (ADRs 0058, 0059, 0064).
 packaging/                 Windows (Inno Setup), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
 tests/…                    see the table in section 1
-docs/adr/                  0001..0089 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/adr/                  0001..0090 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/deploy/               azure.md – Azure App Service & PostgreSQL deployment runbook (ADR 0070)
 docs/plans/                cloud-sync-accounts.md (roadmap) and remaining-requirements.md (requirements & milestones)
 docs/legal/                terms of service and privacy policy (ADR 0052, served at `/legal/terms` & `/legal/privacy`)
@@ -87,10 +87,10 @@ instance per data file.
 **Profiles and accounts (ADR 0030, 0033, 0034).** `Profiles` + `accounts.json`: the local profile at the root, one
 folder per account under `accounts\<key>\`. Sign-in is generic OIDC with PKCE on a loopback port (`OidcSignIn`,
 ports `OidcSignIn.DefaultPorts`); the refresh token lives encrypted in `session.json` beside the data file.
-The account menu in the sidebar switches profile, adds an account and signs out (keep or remove the folder).
+The account menu in the sidebar switches profile, removes added accounts inline, adds an account and signs out (keep or remove the folder).
 The hosted service configuration is built in (`SharingConfig.Hosted`, ADR 0033 / ADR 0070); `%APPDATA%\Ghostman\sharing.json` (or `GHOSTMAN_SHARING`) overrides it for self-hosting.
 
-**Sync & Teams (ADR 0020, 0049, 0053–0057, 0071–0074, 0089).** Two engines in Core, one protocol (`/v1`, idempotent pushes with receipts,
+**Sync & Teams (ADR 0020, 0049, 0053–0057, 0071–0074, 0089–0090).** Two engines in Core, one protocol (`/v1`, idempotent pushes with receipts,
 unknown fields kept):
 - `CollectionSync` – shared collections (requests, folders) between members and teams; invites with Accept / Decline,
   "changed by" marks, Keep mine / Take theirs.
