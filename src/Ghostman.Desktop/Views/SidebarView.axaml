@@ -294,7 +294,7 @@
                 </TabControl>
                 <!-- "+ New" button positioned top-right of sidebar tabs -->
                 <Button Name="SidebarNewButton" Classes="quiet" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="0,2,0,0" Padding="8,4" ToolTip.Tip="Create a request, folder, collection or environment"
+                        MinHeight="34" Margin="0" Padding="8,4" ToolTip.Tip="Create a request, folder, collection or environment"
                         AutomationProperties.Name="New">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <views:Icon Data="{StaticResource PlusIcon}" Width="14" Height="14" VerticalAlignment="Center"/>
