@@ -22,8 +22,9 @@ public static class PostmanImporter
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("item", out var items) || items.ValueKind != JsonValueKind.Array)
                 throw new PostmanFormatException("Not a valid Ghostman collection (no \"item\" list).");
 
-            var name = Str(Prop(root, "info"), "name");
-            var collection = new Collection { Name = name == "" ? "Imported collection" : name };
+            var info = Prop(root, "info");
+            var name = Str(info, "name");
+            var collection = new Collection { Name = name == "" ? "Imported collection" : name, Documentation = Description(info) };
             var skipped = new Skipped();
             if (Prop(root, "variable") is { ValueKind: JsonValueKind.Array } variables)
                 foreach (var v in variables.EnumerateArray())
@@ -52,6 +53,7 @@ public static class PostmanImporter
             if (Prop(item, "item") is { ValueKind: JsonValueKind.Array } children)
             {
                 var folder = into.AddFolder(itemName == "" ? "Folder" : itemName, parent);
+                folder.Documentation = Description(item);
                 folder.Auth = ReadAuth(Prop(item, "auth"), skipped);
                 (folder.PreRequestScript, folder.PostResponseScript) = (pre, post);
                 Walk(children, folder, into, skipped);
@@ -72,6 +74,8 @@ public static class PostmanImporter
     static RequestDef ReadRequest(string name, JsonElement request, JsonElement item, Skipped skipped)
     {
         var def = new RequestDef { Name = name };
+        var doc = Description(request);
+        def.Documentation = doc != "" ? doc : Description(item);
 
         if (request.ValueKind == JsonValueKind.String)   // v1-style: just a URL
         {

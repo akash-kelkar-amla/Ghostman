@@ -293,4 +293,50 @@ public class PostmanImporterTests
         Assert.Equal("Query D", req.Params[0].Description);
         Assert.Equal("Path D", req.PathVariables[0].Description);
     }
+
+    [Fact]
+    public void Import_reads_documentation_on_collection_folders_and_requests()
+    {
+        var json = """
+        {
+          "info": { "name": "Docs API", "description": "# Docs API\nOverview text." },
+          "item": [
+            {
+              "name": "Users",
+              "description": { "content": "User **endpoints**.", "type": "text/markdown" },
+              "item": [
+                {
+                  "name": "Get User",
+                  "request": {
+                    "method": "GET",
+                    "description": "Returns a single user.",
+                    "url": "http://x.test/users/1"
+                  }
+                },
+                {
+                  "name": "Fallback",
+                  "description": "Item-level fallback.",
+                  "request": {
+                    "method": "GET",
+                    "url": "http://x.test/fallback"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Undocumented",
+              "request": { "method": "GET", "url": "http://x.test/plain" }
+            }
+          ]
+        }
+        """;
+
+        var col = Import(json).Collection;
+
+        Assert.Equal("# Docs API\nOverview text.", col.Documentation);
+        Assert.Equal("User **endpoints**.", Assert.Single(col.Folders).Documentation);
+        Assert.Equal("Returns a single user.", Assert.Single(col.Requests, r => r.Name == "Get User").Documentation);
+        Assert.Equal("Item-level fallback.", Assert.Single(col.Requests, r => r.Name == "Fallback").Documentation);
+        Assert.Null(Assert.Single(col.Requests, r => r.Name == "Undocumented").Documentation);
+    }
 }

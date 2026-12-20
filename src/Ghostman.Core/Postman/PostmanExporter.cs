@@ -28,6 +28,7 @@ public static class PostmanExporter
         w.WriteStartObject();
         w.WriteStartObject("info");
         w.WriteString("name", collection.Name);
+        if (!string.IsNullOrEmpty(collection.Documentation)) w.WriteString("description", collection.Documentation);
         w.WriteString("schema", SchemaUrl);
         w.WriteEndObject();
 
@@ -59,6 +60,7 @@ public static class PostmanExporter
         {
             w.WriteStartObject();
             w.WriteString("name", folder.Name);
+            if (!string.IsNullOrEmpty(folder.Documentation)) w.WriteString("description", folder.Documentation);
             w.WriteStartArray("item");
             WriteLevel(w, layout, folder.Id);
             w.WriteEndArray();
@@ -76,6 +78,7 @@ public static class PostmanExporter
 
         w.WriteStartObject("request");
         w.WriteString("method", r.Method);
+        if (!string.IsNullOrEmpty(r.Documentation)) w.WriteString("description", r.Documentation);
         WriteHeaders(w, r.Headers);
         WriteBody(w, r);
         WriteAuth(w, r.Auth);
