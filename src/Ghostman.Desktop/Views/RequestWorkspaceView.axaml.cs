@@ -82,7 +82,29 @@ public partial class RequestWorkspaceView : UserControl
         if (watchedResponse != null) watchedResponse.PropertyChanged -= OnResponseChanged;
         watchedResponse = vm.Response;
         watchedResponse.PropertyChanged += OnResponseChanged;
+        ApplyStatusClass();
         ApplyPaneLayout();
+    }
+
+    void ApplyStatusClass()
+    {
+        if (vm == null) return;
+        var text = vm.Response.Status;
+        var statusClass = text is { Length: > 0 }
+            ? text.StartsWith("Error:", StringComparison.OrdinalIgnoreCase) ? "serverError"
+            : text[0] switch
+            {
+                '2' => "ok",
+                '3' => "redirect",
+                '4' => "clientError",
+                '5' => "serverError",
+                _ => null,
+            }
+            : null;
+        StatusText.Classes.Set("ok", statusClass == "ok");
+        StatusText.Classes.Set("redirect", statusClass == "redirect");
+        StatusText.Classes.Set("clientError", statusClass == "clientError");
+        StatusText.Classes.Set("serverError", statusClass == "serverError");
     }
 
     void OnResponseChanged(object? sender, PropertyChangedEventArgs e)
@@ -93,6 +115,7 @@ public partial class RequestWorkspaceView : UserControl
             Dispatcher.UIThread.Post(() => ResponseTree.ScrollIntoView(match));   // after the list has the expanded lines
         if (e.PropertyName is nameof(ResponseViewModel.Status) or null or "")
         {
+            ApplyStatusClass();
             Dispatcher.UIThread.Post(() => AutomationProperties.SetName(StatusText, vm.Response.Status));
         }
     }

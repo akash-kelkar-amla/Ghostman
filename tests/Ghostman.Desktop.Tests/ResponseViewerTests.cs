@@ -53,6 +53,43 @@ public class ResponseViewerTests
     }
 
     [AvaloniaFact]
+    public void Status_line_follows_text_colour_across_all_themes()
+    {
+        var (window, vm) = Shown();
+        var statusText = window.FindControl<TextBlock>("StatusText")!;
+
+        foreach (var choice in new[]
+                 {
+                     ThemeChoice.Light, ThemeChoice.Dark, ThemeChoice.Midnight,
+                     ThemeChoice.Mocha, ThemeChoice.Sakura, ThemeChoice.Paper,
+                 })
+        {
+            vm.Theme = choice;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            window.TryFindResource("TextBrush", window.ActualThemeVariant, out var res);
+            var expected = ((ISolidColorBrush)res!).Color;
+            var actual = ((ISolidColorBrush)statusText.Foreground!).Color;
+            Assert.Equal(expected, actual);
+
+            // Transition from HTTP 200 to a fresh tab ("No response yet")
+            vm.Response.Show(new ResponseResult(200, "OK", 10, 2, "", "{}", null));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Color.FromRgb(0x2E, 0xA0, 0x43), ((ISolidColorBrush)statusText.Foreground!).Color);
+
+            vm.Tabs.NewCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Equal("No response yet", statusText.Text);
+            Assert.Equal(expected, ((ISolidColorBrush)statusText.Foreground!).Color);
+        }
+
+        vm.Theme = ThemeChoice.Light;
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Status_line_formats_and_colours_by_class_and_shows_via_edge()
     {
         var (window, vm) = Shown();
