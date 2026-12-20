@@ -9,7 +9,7 @@ namespace Ghostman.ViewModels;
 /// <summary>ViewModel for a collection's local mock server tab (ADR 0081).</summary>
 public partial class MockServerViewModel : ObservableObject, IDisposable
 {
-    readonly MockServer server;
+    readonly IMockServer server;
     readonly Action<Action> postToUi;
     readonly Action<Collection>? onStateChanged;
 
@@ -22,12 +22,13 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
     public MockServerViewModel(
         Collection collection,
         Action<Action>? postToUi = null,
-        Action<Collection>? onStateChanged = null)
+        Action<Collection>? onStateChanged = null,
+        Func<Collection, IMockServer>? serverFactory = null)
     {
         Collection = collection;
         this.postToUi = postToUi ?? (action => action());
         this.onStateChanged = onStateChanged;
-        server = new MockServer(collection);
+        server = (serverFactory ?? (c => new MockServer(c)))(collection);
         server.HitRecorded += OnHitRecorded;
 
         port = collection.Mock?.Port ?? MockConfig.DefaultPort;

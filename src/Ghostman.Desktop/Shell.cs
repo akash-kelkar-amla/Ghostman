@@ -1,39 +1,60 @@
 using System.Diagnostics;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
+using Ghostman.Core.Mock;
+using Ghostman.Core.Models;
 using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
+using Ghostman.Core.Updates;
 using Ghostman.Desktop.Storage;
 using Ghostman.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Ghostman.Desktop;
 
 /// <summary>
-/// The composition root (ADR 0059), mirroring Ghostman.App's: the same profiles, data lock, data file, sign-in and
-/// sharing as the WPF app, so the two front ends read the same data (never at the same time). Sharing stays off
-/// without a sharing.json, as in WPF.
+/// The composition root (ADR 0059, ADR 0092): wires the application graph with
+/// <see cref="Microsoft.Extensions.DependencyInjection"/> while keeping Core and Presentation free of container packages.
 /// </summary>
 public sealed class Shell : IDisposable
 {
     readonly DataLock dataLock; // held while the app runs: one Ghostman per data file (ADR 0030)
-    readonly RequestExecutor executor;
-    readonly HttpClient issuerHttp;
-    readonly HttpClient http;
-    readonly HttpClient geminiHttp;
-    readonly PreviewFiles previews;
+    readonly ServiceProvider services;
 
     public MainViewModel ViewModel { get; }
+    public IServiceProvider Services => services;
     public string DataPath { get; }
 
     /// <summary>The profile's temp folder: preview files and the preview engine's profile (ADR 0075).</summary>
     public string TempFolder => TempFolderFor(DataPath);
 
-    Shell(DataLock dataLock, string dataPath, MainViewModel vm, RequestExecutor executor, HttpClient issuerHttp, HttpClient http, HttpClient geminiHttp, PreviewFiles previews) =>
-        (this.dataLock, DataPath, ViewModel, this.executor, this.issuerHttp, this.http, this.geminiHttp, this.previews) =
-            (dataLock, dataPath, vm, executor, issuerHttp, http, geminiHttp, previews);
+    Shell(DataLock dataLock, string dataPath, ServiceProvider services)
+    {
+        this.dataLock = dataLock;
+        DataPath = dataPath;
+        this.services = services;
+        ViewModel = services.GetRequiredService<MainViewModel>();
+    }
 
     static string TempFolderFor(string dataPath) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "Temp");
+
+    internal sealed record HttpClientSet(HttpClient Issuer, HttpClient Sharing, HttpClient Gemini, HttpClient Updates, HttpClient OAuth2) : IDisposable
+    {
+        public void Dispose()
+        {
+            OAuth2.Dispose();
+            Updates.Dispose();
+            Gemini.Dispose();
+            Sharing.Dispose();
+            Issuer.Dispose();
+        }
+    }
+
+    sealed class BrowserHandlerLease(RequestExecutor executor) : IDisposable
+    {
+        public void Dispose() => (executor.Browser as IDisposable)?.Dispose();
+    }
 
     /// <summary>
     /// Opens the data file: <paramref name="dataPath"/> when given, else GHOSTMAN_DATA (one file, profiles off), else
@@ -73,26 +94,76 @@ public sealed class Shell : IDisposable
 
         // Hosted service config is built in; sharing.json remains an override for self-hosting (ADR 0033 point 5).
         var config = SharingConfig.LoadOrDefault(sharingConfig);
-        var issuerHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         Action<string> browser = url => { if (WebLinks.Web(url) is { } web) OpenWithShell(web.AbsoluteUri); };   // http(s) only (#235)
-        var oidc = new OidcSignIn(config, issuerHttp, browser, session, keys);
-        ISignIn signIn = oidc;
-        var http = new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-        ISharingClient sharing = new HttpSharingClient(http, oidc.TokenAsync, oidc.Rejected);
-        AccountViewModel? account = profiles != null
-            ? new AccountViewModel(profiles, profile, oidc, () => new OidcSignIn(config, issuerHttp, browser, null, keys), KeysFor, sharing)
-            : null;
 
-        var geminiHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-        var executor = NewExecutor(dataPath);
-        var vm = new MainViewModel(new JsonAppDataStore(dataPath, keys), executor, sharing, signIn, account, geminiClient: new GeminiClient(geminiHttp),
-            cookieJar: new CookieJarStore(CookieJarStore.PathFor(dataPath), keys));
-        vm.Sharing.Membership.TermsUrl = config.TermsUrl;
-        vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
-        vm.Sharing.Membership.OpenUrl = browser;
-        var previews = new PreviewFiles(TempFolderFor(dataPath));
-        vm.OpenHtmlInBrowser = html => OpenWithShell(previews.Write(html));   // our own temp file; its CSP blocks scripts (#235)
-        return new Shell(held, dataPath, vm, executor, issuerHttp, http, geminiHttp, previews);
+        var collection = new ServiceCollection();
+        collection.AddSingleton(config);
+        collection.AddSingleton(keys);
+        collection.AddSingleton<IFileSystem>(PhysicalFileSystem.Instance);
+        collection.AddSingleton(_ => new HttpClientSet(
+            Issuer: new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            Sharing: new HttpClient { BaseAddress = new Uri(config.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) },
+            Gemini: new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            Updates: new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+            OAuth2: new HttpClient { Timeout = TimeSpan.FromSeconds(30) }));
+        collection.AddSingleton<OidcSignIn>(sp => new OidcSignIn(
+            config,
+            sp.GetRequiredService<HttpClientSet>().Issuer,
+            browser,
+            session,
+            keys));
+        collection.AddSingleton<ISignIn>(sp => sp.GetRequiredService<OidcSignIn>());
+        collection.AddSingleton<ISharingClient>(sp =>
+        {
+            var oidc = sp.GetRequiredService<OidcSignIn>();
+            return new HttpSharingClient(sp.GetRequiredService<HttpClientSet>().Sharing, oidc.TokenAsync, oidc.Rejected);
+        });
+        collection.AddSingleton<IGeminiClient>(sp => new GeminiClient(sp.GetRequiredService<HttpClientSet>().Gemini));
+        collection.AddSingleton<IUpdateChecker>(sp => new UpdateChecker(sp.GetRequiredService<HttpClientSet>().Updates));
+        collection.AddSingleton<IOAuth2TokenClient>(sp => new OAuth2TokenClientService(sp.GetRequiredService<HttpClientSet>().OAuth2));
+        collection.AddSingleton<Func<Collection, IMockServer>>(_ => c => new MockServer(c));
+        collection.AddSingleton<IAppDataStore>(_ => new JsonAppDataStore(dataPath, keys));
+        collection.AddSingleton(_ => new CookieJarStore(CookieJarStore.PathFor(dataPath), keys));
+        collection.AddSingleton(_ => NewExecutor(dataPath));
+        collection.AddSingleton(sp => new BrowserHandlerLease(sp.GetRequiredService<RequestExecutor>()));
+        collection.AddSingleton(_ => new PreviewFiles(TempFolderFor(dataPath)));
+        if (profiles != null)
+        {
+            collection.AddSingleton(sp => new AccountViewModel(
+                profiles,
+                profile,
+                sp.GetRequiredService<OidcSignIn>(),
+                () => new OidcSignIn(config, sp.GetRequiredService<HttpClientSet>().Issuer, browser, null, keys),
+                KeysFor,
+                sp.GetRequiredService<ISharingClient>(),
+                sp.GetRequiredService<IFileSystem>()));
+        }
+        collection.AddSingleton(sp =>
+        {
+            var vm = new MainViewModel(
+                sp.GetRequiredService<IAppDataStore>(),
+                sp.GetRequiredService<RequestExecutor>(),
+                sp.GetRequiredService<ISharingClient>(),
+                sp.GetRequiredService<ISignIn>(),
+                account: profiles != null ? sp.GetRequiredService<AccountViewModel>() : null,
+                updateChecker: sp.GetRequiredService<IUpdateChecker>(),
+                geminiClient: sp.GetRequiredService<IGeminiClient>(),
+                cookieJar: sp.GetRequiredService<CookieJarStore>(),
+                fileSystem: sp.GetRequiredService<IFileSystem>(),
+                oauth2TokenClient: sp.GetRequiredService<IOAuth2TokenClient>(),
+                mockServerFactory: sp.GetRequiredService<Func<Collection, IMockServer>>());
+            vm.Sharing.Membership.TermsUrl = config.TermsUrl;
+            vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
+            vm.Sharing.Membership.OpenUrl = browser;
+            var previews = sp.GetRequiredService<PreviewFiles>();
+            vm.OpenHtmlInBrowser = html => OpenWithShell(previews.Write(html));   // our own temp file; its CSP blocks scripts (#235)
+            return vm;
+        });
+
+        var provider = collection.BuildServiceProvider();
+        // Ensure BrowserHandlerLease is created so WebView2's Browser handler is disposed when the ServiceProvider shuts down.
+        _ = provider.GetRequiredService<BrowserHandlerLease>();
+        return new Shell(held, dataPath, provider);
     }
 
     /// <summary>Opens a target with the OS (open / xdg-open elsewhere); callers pass only checked web URLs or our own files.</summary>
@@ -130,12 +201,7 @@ public sealed class Shell : IDisposable
     {
         try
         {
-            (executor.Browser as IDisposable)?.Dispose();
-            executor.Dispose();
-            geminiHttp.Dispose();
-            http.Dispose();
-            issuerHttp.Dispose();
-            previews.Dispose();
+            services.Dispose();
         }
         finally
         {

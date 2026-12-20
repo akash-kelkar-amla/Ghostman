@@ -12,6 +12,29 @@ namespace Ghostman.Core.Http;
 /// </summary>
 public record OAuth2TokenResult(bool Success, string AccessToken, string TokenType, string RefreshToken, int? ExpiresIn, string Error);
 
+/// <summary>Abstraction for OAuth 2.0 token acquisition so Views/ViewModels reuse a managed <see cref="HttpClient"/> (ADR 0092).</summary>
+public interface IOAuth2TokenClient
+{
+    Task<OAuth2TokenResult> RequestTokenAsync(
+        AuthDef auth,
+        EnvironmentSet? env,
+        string? authorizationCode = null,
+        string? codeVerifier = null,
+        CancellationToken ct = default);
+}
+
+/// <summary>DI-friendly <see cref="IOAuth2TokenClient"/> backed by a shared <see cref="HttpClient"/>.</summary>
+public sealed class OAuth2TokenClientService(HttpClient http) : IOAuth2TokenClient
+{
+    public Task<OAuth2TokenResult> RequestTokenAsync(
+        AuthDef auth,
+        EnvironmentSet? env,
+        string? authorizationCode = null,
+        string? codeVerifier = null,
+        CancellationToken ct = default) =>
+        OAuth2TokenClient.RequestTokenAsync(auth, env, authorizationCode, codeVerifier, http, ct);
+}
+
 /// <summary>
 /// Acquires OAuth 2.0 access tokens for Client Credentials, Password Credentials,
 /// Authorization Code (with or without PKCE), and Refresh Token flows.

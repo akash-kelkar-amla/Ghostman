@@ -18,6 +18,16 @@ namespace Ghostman.Desktop.Views;
 /// </summary>
 public class AuthEditor : UserControl
 {
+    public static readonly AttachedProperty<Func<AuthDef, Task<Ghostman.Core.Http.OAuth2TokenResult>>?> OAuth2TokenHandlerProperty =
+        AvaloniaProperty.RegisterAttached<AuthEditor, Control, Func<AuthDef, Task<Ghostman.Core.Http.OAuth2TokenResult>>?>(
+            "OAuth2TokenHandler", inherits: true);
+
+    public static void SetOAuth2TokenHandler(Control control, Func<AuthDef, Task<Ghostman.Core.Http.OAuth2TokenResult>>? handler) =>
+        control.SetValue(OAuth2TokenHandlerProperty, handler);
+
+    public static Func<AuthDef, Task<Ghostman.Core.Http.OAuth2TokenResult>>? GetOAuth2TokenHandler(Control control) =>
+        control.GetValue(OAuth2TokenHandlerProperty);
+
     public static readonly StyledProperty<string?> ParentAuthSummaryProperty =
         AvaloniaProperty.Register<AuthEditor, string?>(nameof(ParentAuthSummary));
 
@@ -335,7 +345,10 @@ public class AuthEditor : UserControl
         {
             if (currentAuth == null) return;
             status.Text = "Requesting token...";
-            var res = await Ghostman.Core.Http.OAuth2TokenClient.RequestTokenAsync(currentAuth, null);
+            var handler = GetOAuth2TokenHandler(this);
+            var res = handler != null
+                ? await handler(currentAuth)
+                : await Ghostman.Core.Http.OAuth2TokenClient.RequestTokenAsync(currentAuth, null);
             if (res.Success)
             {
                 currentAuth.OAuth2AccessToken = res.AccessToken;

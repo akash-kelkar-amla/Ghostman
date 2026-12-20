@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
 using Ghostman.Core.Postman;
+using Ghostman.Core.Storage;
 
 namespace Ghostman.ViewModels;
 
@@ -11,6 +12,7 @@ public partial class CollectionsViewModel : ObservableObject
 {
     readonly CollectionTreeFilter treeFilter;
     readonly CollectionOrganizer organizer;
+    readonly IFileSystem fileSystem;
     Collection? current;         // collection that Save writes into
     Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
 
@@ -37,9 +39,10 @@ public partial class CollectionsViewModel : ObservableObject
         treeFilter.Filter = value;
     }
 
-    public CollectionsViewModel(ObservableCollection<Collection> items)
+    public CollectionsViewModel(ObservableCollection<Collection> items, IFileSystem? fileSystem = null)
     {
         Items = items;
+        this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
         treeFilter = new CollectionTreeFilter(items);
         treeFilter.TreeChanged += () => TreeChanged?.Invoke();
         treeFilter.FilterStateChanged += () =>
@@ -317,7 +320,7 @@ public partial class CollectionsViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            var result = PostmanImporter.Import(File.ReadAllText(path));
+            var result = PostmanImporter.Import(fileSystem.ReadAllText(path));
             result.Collection.Name = UniqueName(result.Collection.Name);
             Items.Add(result.Collection);
             current = result.Collection;
@@ -339,7 +342,7 @@ public partial class CollectionsViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            using var file = File.Create(path);
+            using var file = fileSystem.Create(path);
             PostmanExporter.Export(collection, file);
             Notice = $"Exported \"{collection.Name}\" to {path}";
         }

@@ -29,9 +29,9 @@ public sealed record TestGenerationResult(
 /// </summary>
 public sealed class TestSuiteGenerator
 {
-    readonly GeminiClient client;
+    readonly IGeminiClient client;
 
-    public TestSuiteGenerator(GeminiClient client)
+    public TestSuiteGenerator(IGeminiClient client)
     {
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }

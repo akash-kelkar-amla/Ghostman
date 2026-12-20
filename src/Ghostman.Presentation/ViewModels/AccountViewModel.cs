@@ -22,15 +22,18 @@ public class AccountViewModel
     readonly Func<ISignIn> freshSignIn;
     readonly Func<string, IDeviceKeyStore> keysFor;
     readonly ISharingClient? client;
+    readonly IFileSystem fileSystem;
 
     /// <param name="current">The open account's folder key; null for the local profile.</param>
     /// <param name="signIn">This profile's sign-in.</param>
     /// <param name="freshSignIn">A new sign-in remembered nowhere, for adding or switching to another account without touching this profile's session.</param>
     /// <param name="keysFor">The device key store for a key file path.</param>
     /// <param name="client">The sync client for account-level actions (export, delete).</param>
-    public AccountViewModel(Profiles profiles, string? current, ISignIn signIn, Func<ISignIn> freshSignIn, Func<string, IDeviceKeyStore> keysFor, ISharingClient? client = null)
+    /// <param name="fileSystem">Filesystem boundary for writing exported account data.</param>
+    public AccountViewModel(Profiles profiles, string? current, ISignIn signIn, Func<ISignIn> freshSignIn, Func<string, IDeviceKeyStore> keysFor, ISharingClient? client = null, IFileSystem? fileSystem = null)
     {
         (this.profiles, this.current, this.signIn, this.freshSignIn, this.keysFor, this.client) = (profiles, current, signIn, freshSignIn, keysFor, client);
+        this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
         // A remembered sign-in that is not this profile's account (a crash while moving) is not used here.
         if (signIn.Subject is { } subject && Profiles.Key(signIn.Issuer, subject) != current) signIn.SignOut();
         SwitchCommand = new(o => o is AccountChoice c ? Switch(c) : Task.CompletedTask, o => o is AccountChoice);
@@ -179,7 +182,7 @@ public class AccountViewModel
         try
         {
             var json = await client.ExportAccountAsync();
-            await File.WriteAllTextAsync(path, json);
+            await fileSystem.WriteAllTextAsync(path, json);
             ShowMessage("Account data exported successfully.");
         }
         catch (Exception e)
