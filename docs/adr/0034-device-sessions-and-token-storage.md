@@ -167,3 +167,6 @@ Settled while slicing step 2.3; points 1 to 11 are unchanged.
      signed in again before that happens gets its old folder deleted first, then starts as new.
    - While "copy or start empty" is being asked, the window does not sync: the sign-in it holds then belongs to
      another profile.
+   - Sign-in buttons in **Teams** and **Settings → Roles** (`TeamsViewModel.SignInCommand`) route through the same
+     `AccountViewModel.SignedIn()` profile-switching flow and `IsMoving` sync guard, so signing in as a new account
+     from those views never leaves the current profile's local collections open or syncs them into the new account.
