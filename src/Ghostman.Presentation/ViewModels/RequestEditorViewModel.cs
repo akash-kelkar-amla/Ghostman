@@ -63,10 +63,10 @@ public partial class RequestEditorViewModel : ObservableObject
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; OnPropertyChanged(); RaiseBodyColoured(); } }
 
     /// <summary>JavaScript run before the request is sent (ADR 0035). The empty text means no script.</summary>
-    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PreRequestScriptColoured)); } }
+    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasPreRequestScript)); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PreRequestScriptColoured)); } }
 
     /// <summary>JavaScript run after the response arrives (Postman's Tests).</summary>
-    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PostResponseScriptColoured)); } }
+    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasPostResponseScript)); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PostResponseScriptColoured)); } }
 
     /// <summary>Markdown documentation for this request (ADR 0087). Empty text means no documentation.</summary>
     public string Documentation
@@ -83,8 +83,14 @@ public partial class RequestEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
-    public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
+    /// <summary>True when the pre-request script has non-whitespace content; the Pre-request tab marks itself.</summary>
+    public bool HasPreRequestScript => !string.IsNullOrWhiteSpace(Request.PreRequestScript);
+
+    /// <summary>True when the post-response script has non-whitespace content; the Post-response tab marks itself.</summary>
+    public bool HasPostResponseScript => !string.IsNullOrWhiteSpace(Request.PostResponseScript);
+
+    /// <summary>True when either script has content; the Scripts tab marks itself so a script is not forgotten.</summary>
+    public bool HasScripts => HasPreRequestScript || HasPostResponseScript;
 
     /// <summary>True when the request has documentation; the Docs tab marks itself.</summary>
     public bool HasDocumentation => !string.IsNullOrWhiteSpace(Request.Documentation);

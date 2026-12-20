@@ -1,6 +1,7 @@
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 
@@ -53,18 +54,70 @@ public class AiTestRunnerViewTests
     }
 
     [AvaloniaFact]
-    public void Request_workspace_exposes_AI_test_generator_in_Post_response_tab()
+    public void Request_workspace_exposes_compact_AI_test_trigger_and_flyout_in_Post_response_tab()
     {
         var window = TestShell.NewWindow(out var vm);
         vm.Tabs.Selected.Editor.Load(new RequestDef { Name = "Ping", Method = "GET", Url = "http://x.test/ping" });
         window.Show();
 
+        var scriptTabs = window.FindControl<TabControl>("ScriptKindTabs")!;
+        var preTab = window.FindControl<TabItem>("PreRequestScriptTab")!;
         var postTab = window.FindControl<TabItem>("PostResponseScriptTab")!;
+        var triggerButton = window.FindControl<Button>("GenerateTestsFlyoutButton")!;
+        var progressPanel = window.FindControl<StackPanel>("RequestTestsProgressPanel")!;
+        var cancelButton = window.FindControl<Button>("CancelGenerateRequestTestsButton")!;
+
+        Assert.NotNull(preTab);
         Assert.NotNull(postTab);
-        var genButton = window.FindControl<Button>("GenerateRequestTestsButton");
-        Assert.NotNull(genButton);
-        var instructionsBox = window.FindControl<TextBox>("TestInstructionsBox");
-        Assert.NotNull(instructionsBox);
+        Assert.NotNull(triggerButton);
+        Assert.NotNull(progressPanel);
+        Assert.NotNull(cancelButton);
+        Assert.False(progressPanel.IsVisible);
+
+        scriptTabs.SelectedItem = preTab;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(triggerButton.IsVisible);
+
+        scriptTabs.SelectedItem = postTab;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(triggerButton.IsVisible);
+
+        var flyout = Assert.IsType<Flyout>(triggerButton.Flyout);
+        var flyoutRoot = Assert.IsAssignableFrom<Control>(flyout.Content);
+        var flyoutControls = flyoutRoot.GetLogicalDescendants().OfType<Control>().ToList();
+        Assert.Contains(flyoutControls, c => c is TextBox { Name: "TestInstructionsBox" });
+        Assert.Contains(flyoutControls, c => c is Button { Name: "GenerateRequestTestsButton" });
+        Assert.DoesNotContain(flyoutControls, c => c is Button { Name: "CancelGenerateFlyoutButton" });
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Script_subtab_dots_reflect_pre_and_post_script_content()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        vm.Tabs.Selected.Editor.Load(new RequestDef { Name = "Ping", Method = "GET", Url = "http://x.test/ping" });
+        window.Show();
+
+        var preDot = window.FindControl<Avalonia.Controls.Shapes.Ellipse>("PreRequestScriptDot")!;
+        var postDot = window.FindControl<Avalonia.Controls.Shapes.Ellipse>("PostResponseScriptDot")!;
+        Assert.False(preDot.IsVisible);
+        Assert.False(postDot.IsVisible);
+
+        vm.Tabs.Selected.Editor.PreRequestScript = "console.log('pre');";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(preDot.IsVisible);
+        Assert.False(postDot.IsVisible);
+
+        vm.Tabs.Selected.Editor.PostResponseScript = "gm.test('ok', function () {});";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(preDot.IsVisible);
+        Assert.True(postDot.IsVisible);
+
+        vm.Tabs.Selected.Editor.PreRequestScript = "   ";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(preDot.IsVisible);
+        Assert.True(postDot.IsVisible);
 
         window.Close();
     }

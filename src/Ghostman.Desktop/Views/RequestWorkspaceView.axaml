@@ -315,63 +315,122 @@
                                          Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasScripts}"/>
                             </StackPanel>
                         </TabItem.Header>
-                        <TabControl Name="ScriptKindTabs" Margin="0,4,0,0">
-                            <TabItem Header="Pre-request" Name="PreRequestScriptTab"
-                                     ToolTip.Tip="Runs before the request is sent; variables it sets are used by this request.">
-                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                                    <views:CodeEditor Name="PreRequestScriptBox"
-                                                      AutomationProperties.Name="Pre-request script"
-                                                      DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                      TextBinding="{Binding PreRequestScript}"
-                                                      ColouredText="{Binding PreRequestScriptColoured}"
-                                                      EnableVariableCompletion="True"
-                                                      EnableScriptCompletion="True"/>
-                                </Border>
-                            </TabItem>
-                            <TabItem Header="Post-response" Name="PostResponseScriptTab"
-                                     ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
-                                <DockPanel Margin="0,8,0,0">
-                                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8"
-                                                DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBox Grid.Column="0" Name="TestInstructionsBox"
-                                                     Watermark="Optional instructions for this request's tests..."
-                                                     Text="{Binding TestInstructions}" Margin="0,0,8,0"/>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                                                <Button Name="GenerateRequestTestsButton" Classes="accent"
-                                                        Command="{Binding GenerateTestsCommand}"
-                                                        AutomationProperties.Name="Generate tests"
-                                                        IsVisible="{Binding IsNotGeneratingTests}">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                        <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
-                                                        <TextBlock Text="Generate" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Name="CancelGenerateRequestTestsButton" Content="Cancel"
-                                                        Command="{Binding CancelGenerateTestsCommand}"
-                                                        IsVisible="{Binding IsGeneratingTests}"/>
-                                            </StackPanel>
-                                        </Grid>
-                                        <StackPanel Name="RequestTestsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingTests}">
-                                            <ProgressBar IsIndeterminate="True" Height="4"/>
-                                            <TextBlock Text="Generating tests..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                        <Panel Margin="0,4,0,0">
+                            <TabControl Name="ScriptKindTabs">
+                                <TabItem Name="PreRequestScriptTab"
+                                         ToolTip.Tip="Runs before the request is sent; variables it sets are used by this request.">
+                                    <TabItem.Header>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Pre-request" VerticalAlignment="Center"/>
+                                            <Ellipse Name="PreRequestScriptDot" Width="6" Height="6" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasPreRequestScript}"/>
                                         </StackPanel>
-                                        <TextBlock Name="TestsErrorText" Text="{Binding TestsErrorMessage}"
-                                                   Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap"
-                                                   IsVisible="{Binding HasTestsError}"/>
-                                    </StackPanel>
-                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
-                                        <views:CodeEditor Name="PostResponseScriptBox"
-                                                          AutomationProperties.Name="Post-response script"
+                                    </TabItem.Header>
+                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                                        <views:CodeEditor Name="PreRequestScriptBox"
+                                                          AutomationProperties.Name="Pre-request script"
                                                           DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                          TextBinding="{Binding PostResponseScript}"
-                                                          ColouredText="{Binding PostResponseScriptColoured}"
+                                                          TextBinding="{Binding PreRequestScript}"
+                                                          ColouredText="{Binding PreRequestScriptColoured}"
                                                           EnableVariableCompletion="True"
                                                           EnableScriptCompletion="True"/>
                                     </Border>
-                                </DockPanel>
-                            </TabItem>
-                        </TabControl>
+                                </TabItem>
+                                <TabItem Name="PostResponseScriptTab"
+                                         ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
+                                    <TabItem.Header>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Post-response" VerticalAlignment="Center"/>
+                                            <Ellipse Name="PostResponseScriptDot" Width="6" Height="6" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasPostResponseScript}"/>
+                                        </StackPanel>
+                                    </TabItem.Header>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <StackPanel Name="RequestTestsProgressPanel" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6"
+                                                    DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                    IsVisible="{Binding IsGeneratingTests}">
+                                            <DockPanel>
+                                                <Button Name="CancelGenerateRequestTestsButton" DockPanel.Dock="Right"
+                                                        Classes="quiet" Content="Cancel" Padding="6,2"
+                                                        Command="{Binding CancelGenerateTestsCommand}"
+                                                        AutomationProperties.Name="Cancel test generation"/>
+                                                <TextBlock Text="Generating tests..." FontSize="11"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <ProgressBar IsIndeterminate="True" Height="3"/>
+                                        </StackPanel>
+                                        <Border DockPanel.Dock="Top" Margin="0,0,0,6" Padding="8,4" CornerRadius="4"
+                                                BorderThickness="1" BorderBrush="{DynamicResource MissingVariableBrush}"
+                                                DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                IsVisible="{Binding HasTestsError}">
+                                            <TextBlock Name="TestsErrorText" Text="{Binding TestsErrorMessage}"
+                                                       Foreground="{DynamicResource MissingVariableBrush}" FontSize="12" TextWrapping="Wrap"/>
+                                        </Border>
+                                        <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                                            <views:CodeEditor Name="PostResponseScriptBox"
+                                                              AutomationProperties.Name="Post-response script"
+                                                              DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                              TextBinding="{Binding PostResponseScript}"
+                                                              ColouredText="{Binding PostResponseScriptColoured}"
+                                                              EnableVariableCompletion="True"
+                                                              EnableScriptCompletion="True"/>
+                                        </Border>
+                                    </DockPanel>
+                                </TabItem>
+                            </TabControl>
+
+                            <!-- Quiet AI test generator trigger overlaid right-aligned on the script tab strip -->
+                            <Button Name="GenerateTestsFlyoutButton"
+                                    Classes="quiet"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    VerticalContentAlignment="Center"
+                                    Margin="0,6,0,0"
+                                    Padding="12,0"
+                                    MinHeight="34"
+                                    Height="34"
+                                    DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                    IsVisible="False"
+                                    IsEnabled="{Binding IsNotGeneratingTests}"
+                                    ToolTip.Tip="Generate post-response tests with AI"
+                                    AutomationProperties.Name="Generate tests">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Generate tests" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <StackPanel Width="320" Spacing="10"
+                                                    DataContext="{Binding}" x:DataType="vm:RequestEditorViewModel">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"
+                                                            TextElement.Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Generate post-response tests"
+                                                           FontWeight="SemiBold" FontSize="13"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBox Name="TestInstructionsBox"
+                                                     Watermark="Optional instructions (e.g. check 200 &amp; schema)..."
+                                                     Text="{Binding TestInstructions}"
+                                                     KeyDown="TestInstructionsBox_KeyDown"
+                                                     AutomationProperties.Name="Test generation instructions"/>
+                                            <DockPanel>
+                                                <Button Name="GenerateRequestTestsButton" DockPanel.Dock="Right"
+                                                        Classes="accent"
+                                                        Content="Generate"
+                                                        Command="{Binding GenerateTestsCommand}"
+                                                        Click="CloseGenerateTestsFlyout_Click"
+                                                        IsVisible="{Binding IsNotGeneratingTests}"
+                                                        AutomationProperties.Name="Generate"/>
+                                                <TextBlock Text="Appends to script" FontSize="11"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Panel>
                     </TabItem>
 
                     <!-- Settings Tab: this request's own timeout, redirects and TLS (ADR 0086) -->
