@@ -179,6 +179,8 @@ public partial class MainViewModel : ObservableObject
     public SharingViewModel Sharing { get; }
     /// <summary>Profiles and moving between them (ADR 0034); null when GHOSTMAN_DATA names the data file.</summary>
     public AccountViewModel? Account { get; }
+    /// <summary>Shows the account menu button whenever profiles are enabled or sharing is configured.</summary>
+    public bool ShowAccountButton => Account != null || Sharing.IsConfigured;
     public CookiesViewModel Cookies { get; }
     public UpdatesViewModel Updates { get; }
     /// <summary>Proxy and certificate settings (ADR 0076).</summary>
