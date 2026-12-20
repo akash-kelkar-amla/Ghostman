@@ -113,7 +113,12 @@ public class SchemaVersionTests : IDisposable
         var data = store.Load();
 
         Assert.Empty(data.Collections);
+        Assert.True(store.IsNewerVersion);
         Assert.Contains("newer version of Ghostman", store.Warning);
+        Assert.Contains("Your data is safe", store.Warning);
+        Assert.DoesNotContain(path, store.Warning);
+        Assert.Contains(path, store.WarningDetails);
+        Assert.Contains($"data version", store.WarningDetails, StringComparison.OrdinalIgnoreCase);
         Assert.Throws<IOException>(() => store.Save(data));
         Assert.Throws<IOException>(() => store.Save(new AppData { ActiveEnvId = "x" }));
         Assert.Equal(newer, File.ReadAllText(path));
@@ -131,7 +136,30 @@ public class SchemaVersionTests : IDisposable
 
         store.Load();
 
-        Assert.Contains("data.json.v0.20261110-090000.bak", store.Warning);
+        Assert.True(store.IsNewerVersion);
+        Assert.Equal(Path.Combine(dir, "data.json.v0.20261110-090000.bak"), store.BackupToRestore);
+        Assert.Contains("data.json.v0.20261110-090000.bak", store.WarningDetails);
+        Assert.DoesNotContain("data.json.v0.20261110-090000.bak", store.Warning);
+    }
+
+    [Fact]
+    public void RestoreBackup_RestoresPreviousBackupAndKeepsNewerFile()
+    {
+        File.WriteAllText(path, Old);
+        var upgrade = Store();
+        upgrade.Save(upgrade.Load());
+        var newer = $$"""{"SchemaVersion":{{DataMigrations.Current + 1}},"Collections":[]}""";
+        File.WriteAllText(path, newer);
+        var store = Store();
+        store.Load();
+
+        store.RestoreBackup();
+
+        Assert.False(store.ReadOnly);
+        Assert.Equal(Old, File.ReadAllText(path));
+        var keptNewer = Directory.GetFiles(dir, "data.json.newer.*.bak");
+        Assert.Single(keptNewer);
+        Assert.Equal(newer, File.ReadAllText(keptNewer[0]));
     }
 
     [Fact]

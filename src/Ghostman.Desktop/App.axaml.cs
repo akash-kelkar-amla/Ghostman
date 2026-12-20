@@ -31,14 +31,16 @@ public partial class App : Application
                 var restarting = false;
                 // Switching, adding an account and signing out restart on the profile accounts.json names (ADR 0034).
                 // The normal close saves first; the restart happens only if the close went ahead (amendment point 2).
+                Action restart = () =>
+                {
+                    foreach (var owned in window.OwnedWindows.ToList()) owned.Close();
+                    restarting = true;
+                    window.Close();
+                    restarting = !window.IsVisible;
+                };
+                shell.ViewModel.RestartRequested = restart;
                 if (shell.ViewModel.Account is { } account)
-                    account.Restart = () =>
-                    {
-                        foreach (var owned in window.OwnedWindows.ToList()) owned.Close();
-                        restarting = true;
-                        window.Close();
-                        restarting = !window.IsVisible;
-                    };
+                    account.Restart = restart;
                 desktop.Exit += (_, _) =>
                 {
                     shell.Dispose(); // the lock goes before the new process starts, so it never meets its predecessor's

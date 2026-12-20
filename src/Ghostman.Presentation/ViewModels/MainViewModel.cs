@@ -463,6 +463,21 @@ public partial class MainViewModel : ObservableObject
         var (warning, notice) => warning ?? notice,
     };
 
+    /// <summary>Technical details for <see cref="StartupWarning"/> (paths, schema versions, backup path), shown only when expanded.</summary>
+    public string? StartupWarningDetails => store.WarningDetails;
+
+    /// <summary>True when the data file was written by a newer version of Ghostman.</summary>
+    public bool IsNewerDataVersion => store.IsNewerVersion;
+
+    /// <summary>True when a compatible backup exists to restore for a newer data file.</summary>
+    public bool CanRestoreBackup => store.BackupToRestore != null;
+
+    /// <summary>Restores the compatible backup over the data file, keeping a copy of the newer file first.</summary>
+    public void RestoreBackup() => store.RestoreBackup();
+
+    /// <summary>Set by the desktop shell: restarts Ghostman (e.g. after restoring a backup).</summary>
+    public Action? RestartRequested { get; set; }
+
     /// <summary>Set by the view: shows a save problem to the user.</summary>
     public Action<string>? ShowSaveError { get; set; }
 
