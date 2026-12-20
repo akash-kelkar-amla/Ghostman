@@ -87,6 +87,7 @@ public partial class MainViewModel : ObservableObject
         Collections.CollectionCreated += c => _ = HandleNewCollectionInActiveTeamAsync(c);
         Collections.ScopeFilter = IsCollectionInActiveTeam;
         Sharing.Membership.VisibleStateUpdated += Collections.RefreshScope;
+        Sharing.Teams.BeforeSwitchTeamAsync = ConfirmAndCloseTabsForTeamSwitchAsync;
         Sharing.Teams.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(TeamsViewModel.ActiveTeamId) or nameof(TeamsViewModel.TeamsEnabled))
@@ -379,15 +380,56 @@ public partial class MainViewModel : ObservableObject
 
     void CaptureUi() => CaptureUiState();
 
-    bool IsCollectionInActiveTeam(Collection collection)
+    bool IsCollectionInActiveTeam(Collection collection) =>
+        IsCollectionInTeamScope(collection, Sharing.Teams.ActiveTeamId);
+
+    bool IsCollectionInTeamScope(Collection collection, string? teamId)
     {
         if (!Sharing.Teams.TeamsEnabled) return true;
-        var active = Sharing.Teams.ActiveTeamId;
-        if (string.IsNullOrEmpty(active)) return true;
-        if (active == TeamsViewModel.PersonalScopeId)
+        if (string.IsNullOrEmpty(teamId)) return true;
+        if (teamId == TeamsViewModel.PersonalScopeId)
             return !Sharing.Membership.IsSharedWithAnyTeam(collection);
-        var teamName = Sharing.Teams.Teams.FirstOrDefault(t => t.Id == active)?.Name;
-        return Sharing.Membership.SharesWithTeam(collection, active, teamName);
+        var teamName = Sharing.Teams.Teams.FirstOrDefault(t => t.Id == teamId)?.Name;
+        return Sharing.Membership.SharesWithTeam(collection, teamId, teamName);
+    }
+
+    async Task<bool> ConfirmAndCloseTabsForTeamSwitchAsync(string? targetTeamId)
+    {
+        var toClose = GetRequestTabsToCloseForTeam(targetTeamId);
+        if (toClose.Count == 0) return true;
+
+        if (Sharing.Teams.ConfirmAsync != null)
+        {
+            var label = Sharing.Teams.GetTeamLabel(targetTeamId);
+            var dirtyCount = toClose.Count(t => t.IsDirty);
+            var requestWord = toClose.Count == 1 ? "request" : "requests";
+            var unsavedDetail = dirtyCount > 0 ? $" ({dirtyCount} with unsaved changes)" : "";
+            var message =
+                $"Switch to \"{label}\"? {toClose.Count} open {requestWord} not shared with this workspace will be closed{unsavedDetail}.\n\nAny unsaved changes will be lost.";
+            if (!await Sharing.Teams.ConfirmAsync(message))
+                return false;
+        }
+
+        Tabs.CloseManyImmediate(toClose);
+        return true;
+    }
+
+    List<RequestTabViewModel> GetRequestTabsToCloseForTeam(string? targetTeamId)
+    {
+        if (!Sharing.Teams.TeamsEnabled || string.IsNullOrEmpty(targetTeamId))
+            return [];
+        return Tabs.Items
+            .Where(t => t.Kind == TabKind.Request && ShouldCloseTabForTeam(t, targetTeamId))
+            .ToList();
+    }
+
+    bool ShouldCloseTabForTeam(RequestTabViewModel tab, string targetTeamId)
+    {
+        if (tab.Origin != null && CollectionOf(tab) is { } collection)
+            return !IsCollectionInTeamScope(collection, targetTeamId);
+        return tab.IsDirty
+            || !string.IsNullOrWhiteSpace(tab.Editor.Url)
+            || !string.IsNullOrWhiteSpace(tab.Editor.Name);
     }
 
     async Task HandleNewCollectionInActiveTeamAsync(Collection created)

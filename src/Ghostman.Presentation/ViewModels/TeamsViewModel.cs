@@ -119,7 +119,7 @@ public partial class TeamsViewModel : ObservableObject
         DeclineInvitationCommand = new(i => RunAsync(() => AnswerInvitationAsync(i, accept: false)), i => i != null);
         UpsertRoleCommand = new(() => RunAsync(UpsertRoleAsync), () => CanManageRoles && !string.IsNullOrWhiteSpace(NewRoleName));
         DeleteRoleCommand = new(r => RunAsync(() => DeleteRoleAsync(r)), r => r is { IsBuiltIn: false } && CanManageRoles);
-        SwitchTeamCommand = new(id => ActiveTeamId = string.IsNullOrWhiteSpace(id) ? null : id);
+        SwitchTeamCommand = new(SwitchTeamAsync);
 
         foreach (var p in AssignablePermissions)
             RolePermissionChoices.Add(new PermissionChoice(p));
@@ -142,7 +142,9 @@ public partial class TeamsViewModel : ObservableObject
     public TeamInfo? ActiveTeam => string.IsNullOrEmpty(ActiveTeamId) || ActiveTeamId == PersonalScopeId
         ? null
         : Teams.FirstOrDefault(t => t.Id == ActiveTeamId);
-    public string ActiveTeamLabel => ActiveTeamId switch
+    public string ActiveTeamLabel => GetTeamLabel(ActiveTeamId);
+
+    public string GetTeamLabel(string? teamId) => teamId switch
     {
         null or "" => "All workspaces",
         PersonalScopeId => "Personal",
@@ -158,6 +160,7 @@ public partial class TeamsViewModel : ObservableObject
     public ObservableCollection<PermissionChoice> RolePermissionChoices { get; } = new();
 
     public Func<string, Task<bool>>? ConfirmAsync { get; set; }
+    public Func<string?, Task<bool>>? BeforeSwitchTeamAsync { get; set; }
 
     public bool CanRenameTeam => HasPermission("team:share");
     public bool CanDeleteTeam => HasPermission("team:delete");
@@ -201,7 +204,15 @@ public partial class TeamsViewModel : ObservableObject
     public AsyncRelayCommand<TeamInvitation?> DeclineInvitationCommand { get; }
     public AsyncRelayCommand UpsertRoleCommand { get; }
     public AsyncRelayCommand<TeamRoleInfo?> DeleteRoleCommand { get; }
-    public RelayCommand<string?> SwitchTeamCommand { get; }
+    public AsyncRelayCommand<string?> SwitchTeamCommand { get; }
+
+    async Task SwitchTeamAsync(string? id)
+    {
+        var next = string.IsNullOrWhiteSpace(id) ? null : id;
+        if (next == ActiveTeamId) return;
+        if (BeforeSwitchTeamAsync != null && !await BeforeSwitchTeamAsync(next)) return;
+        ActiveTeamId = next;
+    }
 
     bool HasPermission(string perm) =>
         SelectedTeam?.Permissions?.Contains(perm, StringComparer.OrdinalIgnoreCase) == true;

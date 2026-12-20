@@ -452,4 +452,129 @@ public class TeamsViewModelTests
         Assert.False(vm.CanDeleteTeam);
         Assert.True(vm.CanLeaveTeam);
     }
+
+    [Fact]
+    public async Task SwitchTeam_closes_unshared_open_requests_and_warns_about_unsaved_changes()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var t2 = await client.CreateTeamAsync("Mobile");
+
+        var t1Req = new RequestDef { Name = "Platform Get", Url = "https://platform.test" };
+        var sharedReq = new RequestDef { Name = "Shared Get", Url = "https://shared.test" };
+        var t1Col = new Collection { Name = "Platform API", SharedId = "s1", Requests = { t1Req } };
+        var bothCol = new Collection { Name = "Shared Core", SharedId = "s2", Requests = { sharedReq } };
+        var data = new AppData();
+        data.Collections.Add(t1Col);
+        data.Collections.Add(bothCol);
+
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        vm.Sharing.Membership.UpdateVisibleState(
+            [
+                new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id]),
+                new SharedCollectionInfo("s2", "Shared Core", "editor", ["Platform", "Mobile"], null, [t1.Id, t2.Id]),
+            ],
+            [],
+            data.Collections);
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        var t1Tab = vm.Tabs.Open(t1Req, t1Req);
+        t1Tab.Editor.Url = "https://platform.test/modified"; // dirty
+        var sharedTab = vm.Tabs.Open(sharedReq, sharedReq);
+        var teamsTab = vm.Tabs.OpenTeams();
+
+        string? shownMessage = null;
+        vm.Sharing.Teams.ConfirmAsync = msg => { shownMessage = msg; return Task.FromResult(true); };
+
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(t2.Id);
+
+        Assert.NotNull(shownMessage);
+        Assert.Contains("Mobile", shownMessage);
+        Assert.Contains("1 open request", shownMessage);
+        Assert.Contains("1 with unsaved changes", shownMessage);
+        Assert.Contains("unsaved changes will be lost", shownMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(t2.Id, vm.Sharing.Teams.ActiveTeamId);
+        Assert.DoesNotContain(t1Tab, vm.Tabs.Items);
+        Assert.Contains(sharedTab, vm.Tabs.Items);
+        Assert.Contains(teamsTab, vm.Tabs.Items);
+    }
+
+    [Fact]
+    public async Task SwitchTeam_cancel_keeps_active_team_and_open_tabs()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var t2 = await client.CreateTeamAsync("Mobile");
+
+        var t1Req = new RequestDef { Name = "Platform Get", Url = "https://platform.test" };
+        var t1Col = new Collection { Name = "Platform API", SharedId = "s1", Requests = { t1Req } };
+        var data = new AppData();
+        data.Collections.Add(t1Col);
+
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        vm.Sharing.Membership.UpdateVisibleState(
+            [new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id])],
+            [],
+            data.Collections);
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(t1.Id);
+
+        var t1Tab = vm.Tabs.Open(t1Req, t1Req);
+        t1Tab.Editor.Url = "https://platform.test/unsaved";
+        vm.Sharing.Teams.ConfirmAsync = _ => Task.FromResult(false);
+
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(t2.Id);
+
+        Assert.Equal(t1.Id, vm.Sharing.Teams.ActiveTeamId);
+        Assert.Contains(t1Tab, vm.Tabs.Items);
+        Assert.True(t1Tab.IsDirty);
+    }
+
+    [Fact]
+    public async Task SwitchTeam_to_all_workspaces_or_with_only_blank_tab_does_not_prompt()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var data = new AppData();
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        var prompts = 0;
+        vm.Sharing.Teams.ConfirmAsync = _ => { prompts++; return Task.FromResult(true); };
+
+        // Default single untouched blank tab -> no prompt
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(t1.Id);
+        Assert.Equal(t1.Id, vm.Sharing.Teams.ActiveTeamId);
+        Assert.Equal(0, prompts);
+
+        // Switching to All workspaces -> no prompt
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(null);
+        Assert.Null(vm.Sharing.Teams.ActiveTeamId);
+        Assert.Equal(0, prompts);
+    }
+
+    [Fact]
+    public async Task SwitchTeam_closes_dirty_unsaved_new_tab_when_confirmed()
+    {
+        var client = new FakeSharingClient();
+        var t1 = await client.CreateTeamAsync("Platform");
+        var data = new AppData();
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+
+        var dirtyNewTab = vm.Tabs.Selected;
+        dirtyNewTab.Editor.Url = "https://draft.test";
+        Assert.True(dirtyNewTab.IsDirty);
+
+        string? shownMessage = null;
+        vm.Sharing.Teams.ConfirmAsync = msg => { shownMessage = msg; return Task.FromResult(true); };
+
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(t1.Id);
+
+        Assert.NotNull(shownMessage);
+        Assert.Contains("unsaved changes will be lost", shownMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(t1.Id, vm.Sharing.Teams.ActiveTeamId);
+        Assert.DoesNotContain(dirtyNewTab, vm.Tabs.Items);
+        Assert.Single(vm.Tabs.Items); // fresh blank tab stays
+    }
 }

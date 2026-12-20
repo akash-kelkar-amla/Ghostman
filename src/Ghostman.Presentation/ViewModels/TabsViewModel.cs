@@ -21,7 +21,7 @@ public partial class TabsViewModel : ObservableObject
         ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) CloseImmediate(tab); }, o => o is RequestTabViewModel);
         CloseOthersCommand = new(async o => { if (o is RequestTabViewModel tab) await CloseManyAsync(Items.Where(t => t != tab)); }, o => o is RequestTabViewModel);
         CloseAllCommand = new(() => CloseManyAsync(Items));
-        ForceCloseAllCommand = new(() => { foreach (var t in Items.ToList()) CloseImmediate(t); });
+        ForceCloseAllCommand = new(() => CloseManyImmediate(Items));
         selected = Add(null, null);
     }
 
@@ -183,6 +183,12 @@ public partial class TabsViewModel : ObservableObject
         var tab = new RequestTabViewModel(send, CloseAsync, request, origin, host: host);
         Items.Add(tab);
         return tab;
+    }
+
+    /// <summary>Closes the given tabs immediately without asking about unsaved edits; one fresh tab always stays.</summary>
+    public void CloseManyImmediate(IEnumerable<RequestTabViewModel> targets)
+    {
+        foreach (var t in targets.ToList()) CloseImmediate(t);
     }
 
     async Task CloseManyAsync(IEnumerable<RequestTabViewModel> targets)

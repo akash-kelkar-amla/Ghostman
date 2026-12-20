@@ -16,7 +16,7 @@ public partial class MainWindow
     {
         var sharing = vm.Sharing;
         sharing.DialogRequested += () => _ = new ShareDialog(sharing.Membership).ShowDialog(TopWindow());
-        sharing.Teams.ConfirmAsync = async message => await new MessageDialog(message, yesNo: true).ShowDialog<bool?>(TopWindow()) == true;
+        sharing.Teams.ConfirmAsync = message => MessageDialog.Show(TopWindow(), message, yesNo: true);
 
         if (TeamSwitcherButton.Flyout is MenuFlyout teamMenu)
         {
