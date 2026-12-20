@@ -145,7 +145,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     /// <summary>Pulls teammates' changes and pushes ours for every shared collection; also picks up collections shared with us. Never throws: problems show in <see cref="Status"/>.</summary>
     public async Task SyncAsync()
     {
-        if (client == null || signIn == null || IsSyncing || Membership.IsMoving) return;
+        if (client == null || signIn == null || IsSyncing || Membership.IsMoving || Teams.IsMoving) return;
         if (!Membership.IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
         IsSyncing = true;
         Status = "Syncing...";
