@@ -120,9 +120,9 @@ The user-facing list is in [`README.md`](README.md); the QA view, with Postman's
 [`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (URL ↔ params two-way sync, headers, bulk edit, path variables,
 body types incl. multipart files, binary, and GraphQL, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
 inheritance, variable scopes + dynamic `{{$...}}` variables with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
-alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), Gemini AI assistant (explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json` ADR 0077),
+alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), multi-provider AI assistant (HTTP APIs & local CLI agents, ADR 0093; explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json` ADR 0077),
 code generation, cURL paste, Postman collection and environment import / export, a default environment picked at every start, folders with drag and drop,
-history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, Gemini AI, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & Casbin RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
+history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, AI Provider ADR 0093, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & Casbin RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
 accounts and personal sync (server-side feature flag, ADR 0068).
 
 ## 5. Data model – things that are easy to get wrong
@@ -253,7 +253,7 @@ Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #2
 | profiles, accounts, sign-in | `Core/Storage/Profiles.cs`, `Core/Sharing/OidcSignIn.cs`, `Presentation/ViewModels/AccountViewModel.cs` |
 | sync engines | `Core/Sharing/CollectionSync.cs`, `WorkspaceSync.cs`, `HttpSharingClient.cs` |
 | sync UI, conflicts, status, teams | `Presentation/ViewModels/SharingViewModel.cs`, `TeamsViewModel.cs`, `Desktop/Views/MainWindow.Sharing.cs`, `TeamsView.axaml` |
-| Gemini AI, docs, test runner | `Core/Ai/GeminiClient.cs`, `DocumentationComposer.cs`, `DocumentationGenerator.cs`, `TestSuiteGenerator.cs`, `Presentation/ViewModels/GeminiViewModel.cs`, `DocumentationViewModel.cs`, `AiTestRunnerViewModel.cs` |
+| Multi-provider AI, docs, test runner | `Core/Ai/` (`IAiProvider.cs`, `IAiClient.cs`, `AiPrompts.cs`, `AiProviderFactory.cs`, `GeminiProvider.cs`, `OpenAiCompatibleProvider.cs`, `AnthropicProvider.cs`, `IAiCliRunner.cs`, `CliAgentProvider.cs`, `GeminiClient.cs`, `DocumentationComposer.cs`, `DocumentationGenerator.cs`, `TestSuiteGenerator.cs`), `Core/Models/AiSettings.cs`, `Presentation/ViewModels/GeminiViewModel.cs`, `DocumentationViewModel.cs`, `AiTestRunnerViewModel.cs` |
 | the server | `Server/ServerApp.cs` (routes), `LegalPages.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, `PgSharedStore.cs`, `SharedStore.cs`, `Program.cs` (CLI) |
 | Postman mapping | `Core/Postman/*` |
 | response views | `Presentation/ViewModels/ResponseViewModel.cs` |
