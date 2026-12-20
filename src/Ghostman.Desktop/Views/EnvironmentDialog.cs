@@ -22,6 +22,7 @@ public sealed class EnvironmentDialog : Window
         Title = "Environments";
         Width = 700;
         Height = 440;
+        CanMinimize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         DataContext = vm;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
@@ -46,9 +47,9 @@ public sealed class EnvironmentDialog : Window
         emptyHint.Margin = new Thickness(2, 0, 0, 6);
         emptyHint[!IsVisibleProperty] = new Binding("Items.Count") { Converter = new FuncValueConverter<int, bool>(n => n == 0) };
 
-        var import = new Button { Name = "ImportEnvButton", Content = "Import...", Command = vm.ImportCommand, Margin = new Thickness(0, 0, 4, 0) };
+        var import = new Button { Name = "ImportEnvButton", Content = "Import", Command = vm.ImportCommand, Margin = new Thickness(0, 0, 4, 0) };
         ToolTip.SetTip(import, "Import a Postman environment");
-        var globals = new Button { Name = "GlobalsButton", Content = "Globals...", Command = vm.GlobalsCommand };
+        var globals = new Button { Name = "GlobalsButton", Content = "Globals", Command = vm.GlobalsCommand };
         ToolTip.SetTip(globals, "Variables every request can use");
         var notice = new TextBlock { Name = "EnvNoticeText", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
         notice[!TextBlock.TextProperty] = new Binding(nameof(EnvironmentsViewModel.Notice));

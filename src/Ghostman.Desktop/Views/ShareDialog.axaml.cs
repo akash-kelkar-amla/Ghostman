@@ -20,6 +20,10 @@ public partial class ShareDialog : Window
         {
             if (e.Source is Button { Name: "RemoveMemberButton", DataContext: Member member }) vm.RemoveMemberCommand.Execute(member);
         });
+        CollectionTeamList.AddHandler(Button.ClickEvent, (_, e) =>
+        {
+            if (e.Source is Button { Name: "UnshareTeamButton", DataContext: CollectionTeamShare share }) vm.UnshareTeamCommand.Execute(share);
+        });
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

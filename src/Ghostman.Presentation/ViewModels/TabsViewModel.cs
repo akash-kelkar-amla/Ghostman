@@ -21,7 +21,7 @@ public partial class TabsViewModel : ObservableObject
         ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) CloseImmediate(tab); }, o => o is RequestTabViewModel);
         CloseOthersCommand = new(async o => { if (o is RequestTabViewModel tab) await CloseManyAsync(Items.Where(t => t != tab)); }, o => o is RequestTabViewModel);
         CloseAllCommand = new(() => CloseManyAsync(Items));
-        ForceCloseAllCommand = new(() => { foreach (var t in Items.ToList()) CloseImmediate(t); });
+        ForceCloseAllCommand = new(() => CloseManyImmediate(Items));
         selected = Add(null, null);
     }
 
@@ -78,6 +78,13 @@ public partial class TabsViewModel : ObservableObject
         return Selected = existing ?? AddSpecial(TabKind.Settings);
     }
 
+    /// <summary>Opens the single Teams tab, or selects it if already open.</summary>
+    public RequestTabViewModel OpenTeams()
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Teams);
+        return Selected = existing ?? AddSpecial(TabKind.Teams);
+    }
+
     /// <summary>Opens a tab for a collection or folder's auth, scripts and variables, or selects it if already open.</summary>
     public RequestTabViewModel OpenParentSettings(IRequestParent target, Func<ParentSettingsViewModel> create)
     {
@@ -109,6 +116,48 @@ public partial class TabsViewModel : ObservableObject
         return Selected = tab;
     }
 
+    /// <summary>Opens a Documentation tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
+    public RequestTabViewModel OpenDocumentation(IRequestParent target, Func<DocumentationViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Documentation && t.Documentation?.Target == target);
+        if (existing != null)
+        {
+            existing.Documentation?.Refresh();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.Documentation, documentation: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open Documentation tab for <paramref name="target"/> (e.g. when deleted).</summary>
+    public void CloseDocumentation(IRequestParent target)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.Documentation && t.Documentation?.Target == target).ToList())
+            CloseImmediate(tab);
+    }
+
+    /// <summary>Opens an AI Test Generator &amp; Runner tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
+    public RequestTabViewModel OpenAiTestRunner(IRequestParent target, Func<AiTestRunnerViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target);
+        if (existing != null)
+        {
+            existing.AiTestRunner?.RefreshRequests();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.AiTestRunner, aiTestRunner: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open AI Test Generator &amp; Runner tab for <paramref name="target"/> (e.g. when deleted).</summary>
+    public void CloseAiTestRunner(IRequestParent target)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target).ToList())
+            CloseImmediate(tab);
+    }
+
     RequestTabViewModel AddSpecial(TabKind kind)
     {
         var tab = new RequestTabViewModel(send, CloseAsync, kind: kind);
@@ -134,6 +183,12 @@ public partial class TabsViewModel : ObservableObject
         var tab = new RequestTabViewModel(send, CloseAsync, request, origin, host: host);
         Items.Add(tab);
         return tab;
+    }
+
+    /// <summary>Closes the given tabs immediately without asking about unsaved edits; one fresh tab always stays.</summary>
+    public void CloseManyImmediate(IEnumerable<RequestTabViewModel> targets)
+    {
+        foreach (var t in targets.ToList()) CloseImmediate(t);
     }
 
     async Task CloseManyAsync(IEnumerable<RequestTabViewModel> targets)

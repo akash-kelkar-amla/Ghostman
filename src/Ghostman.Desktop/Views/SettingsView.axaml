@@ -1,6 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Ghostman.ViewModels"
+             xmlns:views="using:Ghostman.Desktop.Views"
+             xmlns:sharing="using:Ghostman.Core.Sharing"
              x:Class="Ghostman.Desktop.Views.SettingsView"
              x:DataType="vm:MainViewModel"
              Background="{DynamicResource WindowBackground}"
@@ -33,12 +35,34 @@
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="MinHeight" Value="32"/>
         </Style>
+        <Style Selector="Border.listFrame">
+            <Setter Property="Background" Value="{DynamicResource WindowBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="4"/>
+        </Style>
+        <Style Selector="Border.pill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.pillText">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        </Style>
+        <Style Selector="ListBox.demarcated ListBoxItem">
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+        </Style>
     </UserControl.Styles>
 
     <DockPanel>
     <!-- Close, as the WPF Settings dialog had: closes the Settings tab (same as its x and Ctrl+W). -->
     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,1,0,0" Padding="24,10">
-        <Button Name="SettingsCloseButton" Content="Close" HorizontalAlignment="Right" MinWidth="80"
+        <Button Name="SettingsCloseButton" Content="Close" HorizontalAlignment="Right" MinWidth="64"
                 HorizontalContentAlignment="Center"
                 Command="{Binding Tabs.Selected.CloseCommand}" AutomationProperties.Name="Close settings"/>
     </Border>
@@ -236,13 +260,13 @@
                                         <Button Grid.Column="2" Content="Remove" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding RemoveCommand}" AutomationProperties.Name="Remove certificate"/>
                                         <TextBlock Grid.Row="1" Text="PFX file" VerticalAlignment="Center"/>
                                         <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PfxPath}" AutomationProperties.Name="PFX file"/>
-                                        <Button Grid.Row="1" Grid.Column="2" Content="Browse…" Command="{Binding BrowsePfxCommand}" AutomationProperties.Name="Browse for PFX file"/>
+                                        <Button Grid.Row="1" Grid.Column="2" Content="Browse" Command="{Binding BrowsePfxCommand}" AutomationProperties.Name="Browse for PFX file"/>
                                         <TextBlock Grid.Row="2" Text="or CRT file" VerticalAlignment="Center"/>
                                         <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding CrtPath}" AutomationProperties.Name="Certificate file"/>
-                                        <Button Grid.Row="2" Grid.Column="2" Content="Browse…" Command="{Binding BrowseCrtCommand}" AutomationProperties.Name="Browse for certificate file"/>
+                                        <Button Grid.Row="2" Grid.Column="2" Content="Browse" Command="{Binding BrowseCrtCommand}" AutomationProperties.Name="Browse for certificate file"/>
                                         <TextBlock Grid.Row="3" Text="Key file" VerticalAlignment="Center"/>
                                         <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding KeyPath}" AutomationProperties.Name="Key file"/>
-                                        <Button Grid.Row="3" Grid.Column="2" Content="Browse…" Command="{Binding BrowseKeyCommand}" AutomationProperties.Name="Browse for key file"/>
+                                        <Button Grid.Row="3" Grid.Column="2" Content="Browse" Command="{Binding BrowseKeyCommand}" AutomationProperties.Name="Browse for key file"/>
                                         <TextBlock Grid.Row="4" Text="Passphrase" VerticalAlignment="Center"/>
                                         <TextBox Grid.Row="4" Grid.Column="1" PasswordChar="●" Text="{Binding Passphrase}" AutomationProperties.Name="Certificate passphrase"/>
                                     </Grid>
@@ -260,7 +284,7 @@
                             <TextBox Name="CaPathsBox" Margin="0,8,0,0" VerticalContentAlignment="Top" MinHeight="72" MaxHeight="160" AcceptsReturn="True" TextWrapping="NoWrap"
                                      FontFamily="{DynamicResource EditorFont}" Text="{Binding Network.CaPathsText}"
                                      AutomationProperties.Name="CA certificate files"/>
-                            <Button Name="AddCaFileButton" Content="Add file…" Margin="0,8,0,0" Command="{Binding Network.AddCaFileCommand}"/>
+                            <Button Name="AddCaFileButton" Content="Add file" Margin="0,8,0,0" Command="{Binding Network.AddCaFileCommand}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -392,6 +416,132 @@
                                      AutomationProperties.Name="Gemini API key"/>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem Name="RolesCategory" Header="Roles">
+            <ScrollViewer DataContext="{Binding Sharing.Teams}" x:DataType="vm:TeamsViewModel">
+                <StackPanel Margin="0,0,18,0">
+                    <DockPanel Margin="0,0,0,8">
+                        <Button Name="RefreshRolesButton" DockPanel.Dock="Right" Classes="quiet" Padding="6"
+                                VerticalAlignment="Center" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh roles"
+                                IsVisible="{Binding IsSignedIn}" Command="{Binding RefreshCommand}">
+                            <views:Icon Data="{StaticResource RefreshIcon}" Width="14" Height="14"/>
+                        </Button>
+                        <TextBlock Classes="page" Text="Roles" Margin="0"/>
+                    </DockPanel>
+
+                    <Border Classes="row" IsVisible="{Binding !IsConfigured}">
+                        <TextBlock Classes="help" Text="Team roles are available when a sharing server is configured."/>
+                    </Border>
+
+                    <Border Classes="row" IsVisible="{Binding ShowSignIn}">
+                        <DockPanel>
+                            <Button Name="RolesSignInButton" DockPanel.Dock="Right" Content="Sign in"
+                                    Classes="accent" Margin="12,0,0,0" VerticalAlignment="Center"
+                                    Command="{Binding SignInCommand}"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Sign in required"/>
+                                <TextBlock Classes="help" Text="Sign in to view and manage custom roles for your teams."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border IsVisible="{Binding DialogMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                            Background="{DynamicResource InputBackground}"
+                            BorderBrush="{DynamicResource MissingVariableBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,8">
+                        <TextBlock Name="RolesMessage" Text="{Binding DialogMessage}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MissingVariableBrush}"/>
+                    </Border>
+
+                    <StackPanel IsVisible="{Binding IsSignedIn}">
+                        <Border Classes="row">
+                            <DockPanel>
+                                <ComboBox Name="RoleTeamPicker" DockPanel.Dock="Right" Width="220" VerticalAlignment="Center"
+                                          ItemsSource="{Binding Teams}" SelectedItem="{Binding SelectedTeam}"
+                                          IsEnabled="{Binding Teams.Count}"
+                                          AutomationProperties.Name="Team">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="sharing:TeamInfo">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel>
+                                    <TextBlock Classes="name" Text="Team"/>
+                                    <TextBlock Classes="help" Text="Choose which team's roles to view or customize. Assign roles to members in Teams."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Classes="row" IsVisible="{Binding !Teams.Count}">
+                            <TextBlock Classes="help" Text="You are not a member of any teams yet."/>
+                        </Border>
+
+                        <StackPanel IsVisible="{Binding SelectedTeam, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <Border Classes="row" IsVisible="{Binding !CanManageRoles}">
+                                <TextBlock Classes="help" Text="You do not have permission to manage roles for this team."/>
+                            </Border>
+
+                            <StackPanel IsVisible="{Binding CanManageRoles}">
+                                <TextBlock Classes="section" Text="Team roles"/>
+                                <Border Classes="row">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Classes="help" Text="Built-in and custom roles available to assign to members of the selected team."/>
+                                        <Border Classes="listFrame">
+                                            <ListBox Name="TeamRoleList" Classes="demarcated" ItemsSource="{Binding Roles}" MaxHeight="200"
+                                                     AutomationProperties.Name="Team roles">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="sharing:TeamRoleInfo">
+                                                        <DockPanel>
+                                                            <Button Name="DeleteTeamRoleButton" DockPanel.Dock="Right" Classes="quiet" Padding="6"
+                                                                    IsVisible="{Binding !IsBuiltIn}" ToolTip.Tip="Delete custom role" AutomationProperties.Name="Delete custom role">
+                                                                <views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/>
+                                                            </Button>
+                                                            <Border DockPanel.Dock="Right" Classes="pill" Margin="8,0,4,0" IsVisible="{Binding IsBuiltIn}">
+                                                                <TextBlock Text="Built-in" Classes="pillText"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Classes="section" Text="Create or update custom role"/>
+                                <Border Classes="row">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Classes="help" Text="Choose a role name and select the permissions it grants."/>
+                                        <DockPanel>
+                                            <Button Name="SaveTeamRoleButton" DockPanel.Dock="Right" Content="Save role"
+                                                    Classes="accent" Margin="8,0,0,0" Command="{Binding UpsertRoleCommand}"/>
+                                            <TextBox Name="NewRoleNameBox" Text="{Binding NewRoleName}" Watermark="Custom role name"
+                                                     AutomationProperties.Name="Custom role name"/>
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource SidebarBackground}"
+                                                BorderBrush="{DynamicResource BorderBrushX}"
+                                                BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <ItemsControl ItemsSource="{Binding RolePermissionChoices}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <UniformGrid Columns="2"/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PermissionChoice">
+                                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Margin="0,3,12,3"/>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </TabItem>

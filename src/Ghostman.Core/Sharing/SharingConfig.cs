@@ -35,11 +35,64 @@ public record SharingConfig(string Server, string Issuer, string ClientId, strin
     record Stored(string? Server, string? Issuer, string? TenantId, string? ClientId, string? Scope, string? Audience);
 
     /// <summary>
-    /// Loads the override at <paramref name="path"/> (or <see cref="DefaultPath"/>), falling back to
-    /// <see cref="Hosted"/> when no valid file is present (ADR 0033 point 5).
+    /// Loads sharing config from <paramref name="path"/> (or <c>GHOSTMAN_SHARING</c>), then
+    /// <c>appsettings.{env}.json</c> / <c>appsettings.json</c> in <see cref="AppContext.BaseDirectory"/>,
+    /// then <see cref="DefaultPath"/>, falling back to <see cref="Hosted"/> (ADR 0033 point 5).
     /// </summary>
-    public static SharingConfig LoadOrDefault(string? path = null) =>
-        Load(path ?? DefaultPath) ?? Hosted;
+    public static SharingConfig LoadOrDefault(string? path = null)
+    {
+        if (path != null) return Load(path) ?? Hosted;
+        if (Environment.GetEnvironmentVariable("GHOSTMAN_SHARING") is { Length: > 0 } custom)
+            return Load(custom) ?? Hosted;
+        return LoadFromAppSettings() ?? Load(DefaultPath) ?? Hosted;
+    }
+
+    /// <summary>Reads the <c>Sharing</c> section from <c>appsettings.{env}.json</c> or <c>appsettings.json</c>.</summary>
+    public static SharingConfig? LoadFromAppSettings(string? baseDir = null, string? environment = null)
+    {
+        var dir = baseDir ?? AppContext.BaseDirectory;
+        var env = environment
+            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(env))
+            candidates.Add(Path.Combine(dir, $"appsettings.{env}.json"));
+        candidates.Add(Path.Combine(dir, "appsettings.json"));
+
+        foreach (var file in candidates)
+        {
+            if (!File.Exists(file)) continue;
+            if (LoadAppSettingsFile(file) is { } cfg) return cfg;
+        }
+        return null;
+    }
+
+    static SharingConfig? LoadAppSettingsFile(string path)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            });
+            if (!doc.RootElement.TryGetProperty("Sharing", out var sec) || sec.ValueKind != JsonValueKind.Object)
+                return null;
+            var c = sec.Deserialize<Stored>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (c is not { Server.Length: > 0 }) return null;
+
+            var entra = string.IsNullOrEmpty(c.Issuer) && !string.IsNullOrEmpty(c.TenantId);
+            var issuer = entra ? $"https://login.microsoftonline.com/{c.TenantId}/v2.0" : (c.Issuer ?? Hosted.Issuer);
+            var clientId = string.IsNullOrEmpty(c.ClientId) ? Hosted.ClientId : c.ClientId;
+            var scope = string.IsNullOrEmpty(c.Scope) ? Hosted.Scope : c.Scope;
+            var audience = c.Audience ?? Hosted.Audience;
+            return Safe(c.Server) && Safe(issuer)
+                ? new(c.Server, issuer, clientId, scope, audience, entra ? "http://localhost:{0}" : LoopbackRedirect)
+                : null;
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
+    }
 
     /// <summary>The configuration, or null when the file is missing, unreadable or incomplete (sharing is then switched off).</summary>
     public static SharingConfig? Load(string path)

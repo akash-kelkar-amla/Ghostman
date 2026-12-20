@@ -6,6 +6,7 @@ public class UiState
     public List<TabState> Tabs { get; set; } = new();
     public int SelectedTab { get; set; }
     public string Filter { get; set; } = "";
+    public string? ActiveTeamId { get; set; }
     public WindowPlacement? Window { get; set; }
     public string PaneLayout { get; set; } = Models.PaneLayout.Stacked;
     public double? StackedSplitRatio { get; set; }

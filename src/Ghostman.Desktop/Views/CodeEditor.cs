@@ -13,6 +13,7 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Folding;
 using AvaloniaEdit.Rendering;
 using AvaloniaEdit.Search;
+using Ghostman.Core.Scripting;
 using Ghostman.Core.Variables;
 using Ghostman.ViewModels;
 
@@ -31,9 +32,12 @@ public class CodeEditor : TextEditor
     readonly JsonXmlFoldingStrategy foldingStrategy;
     readonly SearchPanel searchPanel;
     CompletionWindow? variableCompletionWindow;
+    CompletionWindow? scriptCompletionWindow;
 
     /// <summary>The variable names offered now; empty when no list is open (for tests).</summary>
     internal string[] OfferedVariables => variableCompletionWindow?.CompletionList.CompletionData.Select(d => d.Text).ToArray() ?? [];
+    /// <summary>The script suggestions offered now; empty when no list is open (for tests).</summary>
+    internal string[] OfferedScriptSuggestions => scriptCompletionWindow?.CompletionList.CompletionData.Select(d => d.Text).ToArray() ?? [];
     string? hovered;
     bool updatingText;
     object? textContext; // the DataContext the text last came from
@@ -45,6 +49,15 @@ public class CodeEditor : TextEditor
     {
         get => GetValue(EnableVariableCompletionProperty);
         set => SetValue(EnableVariableCompletionProperty, value);
+    }
+
+    public static readonly StyledProperty<bool> EnableScriptCompletionProperty =
+        AvaloniaProperty.Register<CodeEditor, bool>(nameof(EnableScriptCompletion), false);
+
+    public bool EnableScriptCompletion
+    {
+        get => GetValue(EnableScriptCompletionProperty);
+        set => SetValue(EnableScriptCompletionProperty, value);
     }
 
     public static readonly StyledProperty<string?> TextBindingProperty =
@@ -122,6 +135,14 @@ public class CodeEditor : TextEditor
         };
 
         TextArea.TextEntered += OnTextEntered;
+        TextArea.KeyDown += (_, e) =>
+        {
+            if (EnableScriptCompletion && e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
+            {
+                SuggestScripts(invoked: true);
+                e.Handled = true;
+            }
+        };
 
         TextArea.PointerMoved += (_, e) =>
         {
@@ -138,6 +159,7 @@ public class CodeEditor : TextEditor
         LostFocus += (_, _) =>
         {
             variableCompletionWindow?.Close();
+            scriptCompletionWindow?.Close();
             ResetHover();
         };
     }
@@ -280,6 +302,36 @@ public class CodeEditor : TextEditor
     {
         // Every character: "{{" may offer nothing yet (no environment) and "{{$" the dynamic names (QA-069).
         if (EnableVariableCompletion) SuggestVariables();
+        if (EnableScriptCompletion && variableCompletionWindow == null) SuggestScripts(invoked: false);
+    }
+
+    public void SuggestScripts(bool invoked = false)
+    {
+        var result = ScriptCompletion.Suggest(
+            Text ?? "",
+            CaretOffset,
+            _ => VariableTextBox.GetSource(this)?.Names("") ?? [],
+            invoked);
+
+        if (result == null || result.Items.Count == 0)
+        {
+            scriptCompletionWindow?.Close();
+            return;
+        }
+
+        if (scriptCompletionWindow == null)
+        {
+            scriptCompletionWindow = new CompletionWindow(TextArea);
+            scriptCompletionWindow.Closed += (_, _) => scriptCompletionWindow = null;
+        }
+        scriptCompletionWindow.StartOffset = result.Start;
+
+        var data = scriptCompletionWindow.CompletionList.CompletionData;
+        data.Clear();
+        foreach (var item in result.Items)
+            data.Add(new ScriptCompletionData(item, result.Start));
+
+        scriptCompletionWindow.Show();
     }
 
     public void SuggestVariables()
@@ -412,6 +464,22 @@ public class CodeEditor : TextEditor
             var (start, replacement, caret) = VariableScanner.Complete(textArea.Document.Text, textArea.Caret.Offset, name);
             textArea.Document.Replace(start, textArea.Caret.Offset - start, replacement);
             textArea.Caret.Offset = caret;
+        }
+    }
+
+    internal sealed class ScriptCompletionData(ScriptSuggestion suggestion, int startOffset) : ICompletionData
+    {
+        public IImage? Image => null;
+        public string Text => suggestion.Text;
+        public object Content => suggestion.Text;
+        public object Description => suggestion.Detail;
+        public double Priority => 0;
+
+        public void Complete(TextArea textArea, ISegment completionSegment, EventArgs insertionRequestEventArgs)
+        {
+            var length = Math.Max(0, textArea.Caret.Offset - startOffset);
+            textArea.Document.Replace(startOffset, length, suggestion.Text);
+            textArea.Caret.Offset = startOffset + suggestion.Text.Length;
         }
     }
 }

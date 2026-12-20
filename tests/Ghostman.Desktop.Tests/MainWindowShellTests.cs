@@ -35,6 +35,40 @@ public class MainWindowShellTests
     }
 
     [AvaloniaFact]
+    public void Sidebar_new_button_is_vertically_aligned_with_sidebar_tabs()
+    {
+        var window = TestShell.NewWindow(out _);
+        window.Show();
+
+        var region = window.FindControl<Control>("CollectionsRegion")!;
+        var collectionsTab = window.FindControl<TabItem>("CollectionsTab")!;
+        var historyTab = window.FindControl<TabItem>("HistoryTab")!;
+        var newBtn = window.FindControl<Button>("SidebarNewButton")!;
+
+        static double CenterY(Visual v, Visual root)
+        {
+            var pt = v.TranslatePoint(new Point(0, v.Bounds.Height / 2), root)!.Value;
+            return pt.Y;
+        }
+
+        var cTop = collectionsTab.TranslatePoint(new Point(0, 0), region)!.Value.Y;
+        var cBot = collectionsTab.TranslatePoint(new Point(0, collectionsTab.Bounds.Height), region)!.Value.Y;
+        var hCenter = CenterY(historyTab, region);
+        var bTop = newBtn.TranslatePoint(new Point(0, 0), region)!.Value.Y;
+        var bBot = newBtn.TranslatePoint(new Point(0, newBtn.Bounds.Height), region)!.Value.Y;
+        var cText = collectionsTab.GetVisualDescendants().OfType<ContentPresenter>().First();
+        var bText = newBtn.GetVisualDescendants().OfType<TextBlock>().First();
+        var cTextCenter = CenterY(cText, region);
+        var bTextCenter = CenterY(bText, region);
+
+        Assert.True(
+            Math.Abs(cTextCenter - bTextCenter) <= 1.0 && Math.Abs(cTextCenter - hCenter) <= 1.0,
+            $"Misaligned: collections=[{cTop:F2}..{cBot:F2}] (textCenter={cTextCenter:F2}), historyCenter={hCenter:F2}, newBtn=[{bTop:F2}..{bBot:F2}] (textCenter={bTextCenter:F2})");
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Every_window_has_the_app_icon_in_its_title_bar()
     {
         var window = TestShell.NewWindow(out _);

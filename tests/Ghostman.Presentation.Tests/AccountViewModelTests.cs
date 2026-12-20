@@ -27,6 +27,8 @@ public class AccountViewModelTests : IDisposable
     int unsynced;
     bool? keep = true;
     bool confirmRemove;
+    bool confirmRemoveAccount;
+    string? removedAccountName;
     string? message;
 
     string AnnKey => Profiles.Key(signIn.Issuer, "auth0|1");
@@ -38,6 +40,7 @@ public class AccountViewModelTests : IDisposable
             AskCopyLocal = () => Task.FromResult((ask ?? (() => true))()),
             AskKeep = () => Task.FromResult(keep),
             ConfirmRemove = _ => Task.FromResult(confirmRemove),
+            ConfirmRemoveAccount = name => { removedAccountName = name; return Task.FromResult(confirmRemoveAccount); },
             CountUnsynced = () => unsynced,
             ShowMessage = m => message = m,
             Restart = () => restarts++,
@@ -530,6 +533,52 @@ public class AccountViewModelTests : IDisposable
 
         Assert.Equal(0, restarts);
         Assert.Null(fresh.Account);
+    }
+
+    [Fact]
+    public async Task RemoveAccount_Confirmed_RemovesAccountWithoutRestartingOrAffectingCurrent()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var bob = SignedInAccount("auth0|2");
+        profiles.Select(ann);
+        confirmRemoveAccount = true;
+        var account = Account(current: ann);
+
+        await account.RemoveAccountCommand.ExecuteAsync(new AccountChoice(bob, "auth0|2"));
+
+        Assert.Equal("auth0|2", removedAccountName);
+        Assert.False(profiles.Exists(bob));
+        Assert.DoesNotContain(account.Choices, c => c.Key == bob);
+        Assert.Equal(ann, profiles.Open);
+        Assert.True(profiles.Exists(ann));
+        Assert.Equal(0, restarts);
+    }
+
+    [Fact]
+    public async Task RemoveAccount_Cancelled_LeavesAccountListedAndIntact()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var bob = SignedInAccount("auth0|2");
+        profiles.Select(ann);
+        confirmRemoveAccount = false;
+        var account = Account(current: ann);
+
+        await account.RemoveAccountCommand.ExecuteAsync(new AccountChoice(bob, "auth0|2 (signed out)"));
+
+        Assert.Equal("auth0|2", removedAccountName);
+        Assert.True(profiles.Exists(bob));
+        Assert.Contains(account.Choices, c => c.Key == bob);
+        Assert.Equal(0, restarts);
+    }
+
+    [Fact]
+    public void RemoveAccount_LocalOrCurrent_CannotExecute()
+    {
+        var ann = SignedInAccount("auth0|1");
+        var account = Account(current: ann);
+
+        Assert.False(account.RemoveAccountCommand.CanExecute(new AccountChoice(null, "Local only")));
+        Assert.False(account.RemoveAccountCommand.CanExecute(new AccountChoice(ann, "auth0|1")));
     }
 
     sealed class CountingClient : ISharingClient

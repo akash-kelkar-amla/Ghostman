@@ -15,10 +15,11 @@ public sealed class VariablesDialog : Window
         Title = title;
         Width = 640;
         Height = 400;
+        CanMinimize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
-        var close = new Button { Name = "CloseButton", Content = "Close", MinWidth = 80, IsCancel = true };
+        var close = new Button { Name = "CloseButton", Content = "Close", MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = true };
         close.Click += (_, _) => Close();
         var hint = new TextBlock
         {

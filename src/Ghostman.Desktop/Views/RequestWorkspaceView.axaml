@@ -49,7 +49,7 @@
                 <!-- Request Name, Breadcrumb and Save buttons -->
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" MinHeight="30">
                     <Button Name="SaveAsButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
-                            Command="{Binding SaveAsCommand}" ToolTip.Tip="Save as... (Ctrl+Shift+S)" AutomationProperties.Name="Save as"><views:Icon Data="{StaticResource SaveAsIcon}"/></Button>
+                            Command="{Binding SaveAsCommand}" ToolTip.Tip="Save as (Ctrl+Shift+S)" AutomationProperties.Name="Save as"><views:Icon Data="{StaticResource SaveAsIcon}"/></Button>
                     <Button Name="SaveButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
                             Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save request"><views:Icon Data="{StaticResource SaveIcon}"/></Button>
                     <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,8,0" VerticalAlignment="Center">
@@ -309,19 +309,52 @@
                                                       DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
                                                       TextBinding="{Binding PreRequestScript}"
                                                       ColouredText="{Binding PreRequestScriptColoured}"
-                                                      EnableVariableCompletion="True"/>
+                                                      EnableVariableCompletion="True"
+                                                      EnableScriptCompletion="True"/>
                                 </Border>
                             </TabItem>
                             <TabItem Header="Post-response" Name="PostResponseScriptTab"
                                      ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
-                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                                    <views:CodeEditor Name="PostResponseScriptBox"
-                                                      AutomationProperties.Name="Post-response script"
-                                                      DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                      TextBinding="{Binding PostResponseScript}"
-                                                      ColouredText="{Binding PostResponseScriptColoured}"
-                                                      EnableVariableCompletion="True"/>
-                                </Border>
+                                <DockPanel Margin="0,8,0,0">
+                                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8"
+                                                DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBox Grid.Column="0" Name="TestInstructionsBox"
+                                                     Watermark="Optional instructions for this request's tests..."
+                                                     Text="{Binding TestInstructions}" Margin="0,0,8,0"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                <Button Name="GenerateRequestTestsButton" Classes="accent"
+                                                        Command="{Binding GenerateTestsCommand}"
+                                                        AutomationProperties.Name="Generate tests"
+                                                        IsVisible="{Binding IsNotGeneratingTests}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
+                                                        <TextBlock Text="Generate" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Name="CancelGenerateRequestTestsButton" Content="Cancel"
+                                                        Command="{Binding CancelGenerateTestsCommand}"
+                                                        IsVisible="{Binding IsGeneratingTests}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <StackPanel Name="RequestTestsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingTests}">
+                                            <ProgressBar IsIndeterminate="True" Height="4"/>
+                                            <TextBlock Text="Generating tests..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                                        </StackPanel>
+                                        <TextBlock Name="TestsErrorText" Text="{Binding TestsErrorMessage}"
+                                                   Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasTestsError}"/>
+                                    </StackPanel>
+                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                                        <views:CodeEditor Name="PostResponseScriptBox"
+                                                          AutomationProperties.Name="Post-response script"
+                                                          DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                          TextBinding="{Binding PostResponseScript}"
+                                                          ColouredText="{Binding PostResponseScriptColoured}"
+                                                          EnableVariableCompletion="True"
+                                                          EnableScriptCompletion="True"/>
+                                    </Border>
+                                </DockPanel>
                             </TabItem>
                         </TabControl>
                     </TabItem>
@@ -400,6 +433,65 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+
+                    <!-- Docs Tab (ADR 0087) -->
+                    <TabItem Name="RequestDocsTab" AutomationProperties.Name="Docs">
+                        <TabItem.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="Docs"/>
+                                <Ellipse Name="DocsDot" Width="6" Height="6" VerticalAlignment="Center"
+                                         Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasDocumentation}"/>
+                            </StackPanel>
+                        </TabItem.Header>
+                        <DockPanel Margin="0,8,0,0" DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
+                            <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                    <TextBox Grid.Column="0" Name="RequestDocsInstructionsBox"
+                                             Watermark="Optional AI instructions for this request's docs..."
+                                             Text="{Binding DocsInstructions}"/>
+                                    <Button Grid.Column="1" Name="GenerateRequestDocsButton" Classes="accent"
+                                            Command="{Binding GenerateDocumentationCommand}"
+                                            AutomationProperties.Name="Generate documentation with AI"
+                                            IsVisible="{Binding IsNotGeneratingDocs}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
+                                            <TextBlock Text="Generate" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="1" Name="CancelRequestDocsButton"
+                                            Content="Cancel" Command="{Binding CancelGenerateDocumentationCommand}"
+                                            IsVisible="{Binding IsGeneratingDocs}"/>
+                                    <Button Grid.Column="2" Name="ToggleRequestDocsPreviewButton" Classes="quiet"
+                                            Content="Preview" Command="{Binding ToggleDocsPreviewCommand}"
+                                            IsVisible="{Binding !IsDocsPreview}"/>
+                                    <Button Grid.Column="2" Name="ToggleRequestDocsEditButton" Classes="quiet"
+                                            Content="Edit" Command="{Binding ToggleDocsPreviewCommand}"
+                                            IsVisible="{Binding IsDocsPreview}"/>
+                                    <Button Grid.Column="3" Name="CopyRequestDocsButton" Classes="quiet"
+                                            Content="Copy" Command="{Binding CopyDocumentationCommand}"/>
+                                </Grid>
+                                <StackPanel Name="RequestDocsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingDocs}">
+                                    <ProgressBar IsIndeterminate="True" Height="4"/>
+                                    <TextBlock Text="Generating documentation with AI..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding DocsErrorMessage}" Foreground="{DynamicResource DangerBrush}"
+                                           TextWrapping="Wrap" FontSize="12" IsVisible="{Binding HasDocsError}"/>
+                            </StackPanel>
+                            <Panel>
+                                <TextBox Name="RequestDocsEditorBox"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         FontFamily="Cascadia Code, Consolas, monospace" FontSize="12.5"
+                                         Watermark="Write or AI-generate Markdown documentation for this request..."
+                                         Text="{Binding Documentation}"
+                                         IsVisible="{Binding !IsDocsPreview}"/>
+                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="10"
+                                        IsVisible="{Binding IsDocsPreview}">
+                                    <views:MarkdownView Name="RequestDocsPreview"
+                                                        Markdown="{Binding ComposedDocumentation}"/>
+                                </Border>
+                            </Panel>
+                        </DockPanel>
+                    </TabItem>
                 </TabControl>
             </DockPanel>
         </Border>
@@ -436,15 +528,28 @@
                     </StackPanel>
 
                     <!-- Status line on the left -->
-                    <TextBlock Name="StatusText" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}" ToolTip.Tip="{Binding Response.StatusToolTip}"
-                               Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"
-                               AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.Name="{Binding Response.Status}"/>
-                    <TextBlock Name="ResponseNotice" Margin="12,0" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"
-                               IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                               AutomationProperties.Name="Response notice"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Name="StatusText" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Text="{Binding Response.Status}" ToolTip.Tip="{Binding Response.StatusToolTip}"
+                                   Foreground="{Binding Response.Status, Converter={StaticResource StatusBrush}}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.Name="{Binding Response.Status}"/>
+                        <Button Name="TestSummaryBadgeButton" Classes="quiet" Padding="6,2"
+                                IsVisible="{Binding Response.HasTests}"
+                                ToolTip.Tip="View test results"
+                                AutomationProperties.Name="{Binding Response.TestSummaryText}">
+                            <Panel>
+                                <TextBlock Text="{Binding Response.TestSummaryText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding Response.AllTestsPassed}"/>
+                                <TextBlock Text="{Binding Response.TestSummaryText}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource FailBrush}" IsVisible="{Binding Response.HasFailedTests}"/>
+                            </Panel>
+                        </Button>
+                        <TextBlock Name="ResponseNotice" Margin="4,0" Foreground="{DynamicResource MutedBrush}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Response.Notice}"
+                                   IsVisible="{Binding Response.Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   AutomationProperties.Name="Response notice"/>
+                    </StackPanel>
                 </DockPanel>
 
                 <!-- Response Tabs: Body, Headers, Cookies, Test results, Console -->

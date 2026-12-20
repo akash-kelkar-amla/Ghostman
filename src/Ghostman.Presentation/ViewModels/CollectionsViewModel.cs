@@ -69,6 +69,10 @@ public partial class CollectionsViewModel : ObservableObject
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
         RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
+        ViewDocumentationCommand = new(() => RequestDocumentation(autoGenerate: false));
+        GenerateDocumentationCommand = new(() => RequestDocumentation(autoGenerate: true));
+        OpenAiTestRunnerCommand = new(() => RequestAiTests(autoGenerate: false));
+        GenerateAiTestsCommand = new(() => RequestAiTests(autoGenerate: true));
         ClearFilterCommand = new(() => Filter = "");
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MoveTargets));
     }
@@ -81,6 +85,19 @@ public partial class CollectionsViewModel : ObservableObject
     /// else that lists collections (move targets, the save dialog) binds to <see cref="Items"/> and shows them all.
     /// </summary>
     public ObservableCollection<Collection> VisibleItems => treeFilter.VisibleItems;
+
+    /// <summary>Optional collection-level scope filter (e.g. active team context, ADR 0089).</summary>
+    public Func<Collection, bool>? ScopeFilter
+    {
+        get => treeFilter.ScopeFilter;
+        set => treeFilter.ScopeFilter = value;
+    }
+
+    /// <summary>Re-evaluates <see cref="VisibleItems"/> against the current <see cref="ScopeFilter"/> and <see cref="Filter"/>.</summary>
+    public void RefreshScope() => treeFilter.Refresh();
+
+    /// <summary>Raised after the user creates a new collection via <see cref="NewCollectionCommand"/>.</summary>
+    public event Action<Collection>? CollectionCreated;
     public RelayCommand AddCommand { get; }
     public AsyncRelayCommand DeleteCommand { get; }
     public AsyncRelayCommand ImportCommand { get; }
@@ -101,7 +118,9 @@ public partial class CollectionsViewModel : ObservableObject
     {
         var name = (AskCollectionName != null ? await AskCollectionName() : null)?.Trim();
         if (string.IsNullOrEmpty(name)) return;
-        Create(UniqueName(name, Items.Select(c => c.Name))).IsExpanded = true;
+        var created = Create(UniqueName(name, Items.Select(c => c.Name)));
+        created.IsExpanded = true;
+        CollectionCreated?.Invoke(created);
     }
     public RelayCommand<object?> SortCommand { get; }
     public RelayCommand ClearFilterCommand { get; }
@@ -117,6 +136,32 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Opens the Collection Runner for the selected collection or folder.</summary>
     public RelayCommand RunCommand { get; }
     public event Action<Collection, IRequestParent>? RunRequested;
+
+    /// <summary>Opens or AI-generates documentation for the selected collection, folder, or request.</summary>
+    public RelayCommand ViewDocumentationCommand { get; }
+    public RelayCommand GenerateDocumentationCommand { get; }
+    public event Action<Collection, object, bool>? DocumentationRequested;
+
+    void RequestDocumentation(bool autoGenerate)
+    {
+        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
+            DocumentationRequested?.Invoke(owner, parent, autoGenerate);
+        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
+            DocumentationRequested?.Invoke(reqOwner, req, autoGenerate);
+    }
+
+    /// <summary>Opens the AI Test Generator &amp; Runner or generates AI tests for the selected collection, folder, or request.</summary>
+    public RelayCommand OpenAiTestRunnerCommand { get; }
+    public RelayCommand GenerateAiTestsCommand { get; }
+    public event Action<Collection, object, bool>? AiTestsRequested;
+
+    void RequestAiTests(bool autoGenerate)
+    {
+        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
+            AiTestsRequested?.Invoke(owner, parent, autoGenerate);
+        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
+            AiTestsRequested?.Invoke(reqOwner, req, autoGenerate);
+    }
 
     public bool IsFiltering => treeFilter.IsFiltering;
 
@@ -424,7 +469,7 @@ public partial class CollectionsViewModel : ObservableObject
         {
             case Collection { IsShared: true }:
                 // Removing it here would only bring it back at the next sync; stopping or leaving is the Share dialog's job.
-                Notice = "This collection is shared. Right-click it, choose Share..., then stop sharing or leave first.";
+                Notice = "This collection is shared. Right-click it, choose Share, then stop sharing or leave first.";
                 return;
             case Collection c:
                 if (ConfirmDeleteCollection != null && await ConfirmDeleteCollection(c) != c.Name) return;

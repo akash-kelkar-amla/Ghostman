@@ -1,0 +1,351 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Ghostman.ViewModels"
+        xmlns:views="using:Ghostman.Desktop.Views"
+        xmlns:sharing="using:Ghostman.Core.Sharing"
+        x:Class="Ghostman.Desktop.Views.TeamsDialog"
+        x:DataType="vm:TeamsViewModel"
+        Title="Teams" Width="820" Height="620" MinWidth="680" MinHeight="520"
+        CanMinimize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackground}"
+        Foreground="{DynamicResource TextBrush}">
+    <!-- Teams management, invitations, members, and custom roles (ADRs 0071-0074). -->
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14"/>
+        </Style>
+        <Style Selector="Border.listFrame">
+            <Setter Property="Background" Value="{DynamicResource WindowBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="4"/>
+        </Style>
+        <Style Selector="Border.dangerCard">
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MissingVariableBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14"/>
+        </Style>
+        <Style Selector="Border.pill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.sectionTitle">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.mutedHelp">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.pillText">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        </Style>
+        <Style Selector="ListBox.demarcated ListBoxItem">
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Top header bar + banners -->
+        <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,0,1" Padding="18,12">
+            <StackPanel Spacing="10">
+                <DockPanel>
+                    <Button Name="RefreshTeamsButton" DockPanel.Dock="Right" Classes="quiet" Padding="6"
+                            VerticalAlignment="Center" ToolTip.Tip="Refresh" AutomationProperties.Name="Refresh"
+                            Command="{Binding RefreshCommand}">
+                        <views:Icon Data="{StaticResource RefreshIcon}" Width="14" Height="14"/>
+                    </Button>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="Teams" FontWeight="SemiBold" FontSize="17"/>
+                        <TextBlock Text="Manage teams, invitations, and members."
+                                   Classes="mutedHelp"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Sign-in callout -->
+                <Border IsVisible="{Binding ShowSignIn}" Classes="card" Padding="12,10">
+                    <DockPanel>
+                        <Button Name="TeamsSignInButton" DockPanel.Dock="Right" Content="Sign in"
+                                Classes="accent" Margin="12,0,0,0" Command="{Binding SignInCommand}"/>
+                        <TextBlock Text="Sign in to create teams, accept invitations, and share collections with your team."
+                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Status / error banner -->
+                <Border IsVisible="{Binding DialogMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        Background="{DynamicResource InputBackground}"
+                        BorderBrush="{DynamicResource MissingVariableBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="12,8">
+                    <TextBlock Name="TeamsMessage" Text="{Binding DialogMessage}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MissingVariableBrush}"/>
+                </Border>
+
+                <!-- Pending Team Invitations -->
+                <Border IsVisible="{Binding Invitations.Count}" Classes="card" Padding="12,10">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Pending invitations" Classes="sectionTitle"/>
+                        <Border Classes="listFrame">
+                            <ListBox Name="TeamInvitationList" Classes="demarcated" ItemsSource="{Binding Invitations}" MaxHeight="110">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="sharing:TeamInvitation">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Name="AcceptTeamInviteButton" Content="Accept" Classes="accent"/>
+                                                <Button Name="DeclineTeamInviteButton" Content="Decline"/>
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock Text="{Binding TeamName}" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding InvitedBy, StringFormat='Invited by {0}'}" Classes="mutedHelp"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Main split: Teams sidebar on left, selected team workspace on right -->
+        <Grid Grid.Row="1" ColumnDefinitions="240,*">
+            <!-- Left sidebar: Your teams -->
+            <Border Grid.Column="0" Background="{DynamicResource SidebarBackground}"
+                    BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,1,0" Padding="12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="2,0,2,8" Spacing="2">
+                        <TextBlock Text="Your teams" Classes="sectionTitle"/>
+                        <TextBlock Text="Select a team to manage" Classes="mutedHelp"/>
+                    </StackPanel>
+
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrushX}"
+                            BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,10,0,0">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Create a team" Classes="mutedHelp" FontWeight="SemiBold"/>
+                            <DockPanel>
+                                <Button Name="CreateTeamButton" DockPanel.Dock="Right" Content="Create"
+                                        Classes="accent" Margin="6,0,0,0" Command="{Binding CreateTeamCommand}"/>
+                                <TextBox Name="NewTeamNameBox" Text="{Binding NewTeamName}" Watermark="Team name"
+                                         AutomationProperties.Name="New team name"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid>
+                        <ListBox Name="TeamList" Classes="demarcated" ItemsSource="{Binding Teams}" SelectedItem="{Binding SelectedTeam}"
+                                 AutomationProperties.Name="Teams list">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="sharing:TeamInfo">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Right" Classes="pill" Margin="8,0,0,0">
+                                            <TextBlock Text="{Binding Role}" Classes="pillText"/>
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="No teams yet. Create one below or accept an invitation."
+                                   Classes="mutedHelp" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                   TextAlignment="Center" Margin="8"
+                                   IsVisible="{Binding !Teams.Count}"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- Right pane: empty state -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="24"
+                        IsVisible="{Binding SelectedTeam, Converter={x:Static ObjectConverters.IsNull}}">
+                <TextBlock Text="No team selected" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock Text="Choose a team on the left or create a new one to manage members and settings."
+                           Classes="mutedHelp" TextAlignment="Center" MaxWidth="340"/>
+            </StackPanel>
+
+            <!-- Right pane: selected team details -->
+            <DockPanel Grid.Column="1" IsVisible="{Binding SelectedTeam, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <!-- Selected team header -->
+                <Border DockPanel.Dock="Top" Padding="18,14,18,10"
+                        BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,0,1">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Classes="pill" Margin="12,0,0,0">
+                            <TextBlock Text="{Binding SelectedTeam.Role, StringFormat='Role: {0}'}" Classes="pillText"/>
+                        </Border>
+                        <TextBlock Text="{Binding SelectedTeam.Name}" FontSize="18" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Tabbed sections for Members and Settings -->
+                <TabControl Padding="18,12,18,16">
+                    <!-- Members Tab -->
+                    <TabItem Header="Members">
+                        <ScrollViewer>
+                            <StackPanel Spacing="14" Margin="0,4,4,0">
+                                <!-- Invite member card -->
+                                <Border Classes="card" IsVisible="{Binding CanInviteMember}">
+                                    <StackPanel Spacing="8">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Invite member" Classes="sectionTitle"/>
+                                            <TextBlock Text="Send an invitation to a teammate's work email address." Classes="mutedHelp"/>
+                                        </StackPanel>
+                                        <DockPanel>
+                                            <Button Name="InviteTeamMemberButton" DockPanel.Dock="Right" Content="Invite"
+                                                    Classes="accent" Margin="8,0,0,0" Command="{Binding InviteMemberCommand}"/>
+                                            <ComboBox Name="InviteMemberRoleBox" DockPanel.Dock="Right" Width="130" Margin="8,0,0,0"
+                                                      ItemsSource="{Binding AssignableMemberRoles}" SelectedItem="{Binding NewMemberRole}"
+                                                      IsVisible="{Binding CanChooseInviteRole}"
+                                                      AutomationProperties.Name="Role for invited member"/>
+                                            <TextBox Name="InviteTeamMemberBox" Text="{Binding NewMemberEmail}" Watermark="Work email address"
+                                                     AutomationProperties.Name="Email address to invite to team"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Members list + selected member role editor card -->
+                                <Border Classes="card">
+                                    <StackPanel Spacing="10">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding Members.Count, StringFormat='{}{0} total'}"
+                                                       DockPanel.Dock="Right" Classes="mutedHelp" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Team members" Classes="sectionTitle"/>
+                                        </DockPanel>
+
+                                        <Border Classes="listFrame">
+                                            <ListBox Name="TeamMemberList" Classes="demarcated" ItemsSource="{Binding Members}"
+                                                     SelectedItem="{Binding SelectedMember}" MaxHeight="200"
+                                                     AutomationProperties.Name="Team members">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="sharing:TeamMember">
+                                                        <DockPanel>
+                                                            <Button Name="RemoveTeamMemberButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0" Padding="6"
+                                                                    ToolTip.Tip="Remove member" AutomationProperties.Name="Remove team member">
+                                                                <views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/>
+                                                            </Button>
+                                                            <Button Name="ResendTeamInviteButton" DockPanel.Dock="Right" Content="Resend" Margin="6,0,0,0" Padding="8,2"
+                                                                    IsVisible="{Binding IsInvited}" ToolTip.Tip="Resend invitation email" AutomationProperties.Name="Resend team invitation"/>
+                                                            <Border DockPanel.Dock="Right" Classes="pill" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding Role}" Classes="pillText"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Email}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Border>
+
+                                        <!-- Contextual selected member role editor -->
+                                        <Border IsVisible="{Binding CanEditSelectedMemberRole}"
+                                                Background="{DynamicResource SidebarBackground}"
+                                                BorderBrush="{DynamicResource BorderBrushX}"
+                                                BorderThickness="1" CornerRadius="6" Padding="10">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{Binding SelectedMember.Email, StringFormat='Manage role for {0}'}"
+                                                           Classes="mutedHelp" FontWeight="SemiBold"/>
+                                                <DockPanel>
+                                                    <Button Name="TransferOwnershipButton" DockPanel.Dock="Right" Content="Make owner" Margin="6,0,0,0"
+                                                            Command="{Binding TransferOwnershipCommand}" IsVisible="{Binding CanTransferSelectedMember}"/>
+                                                    <Button Name="ApplyMemberRoleButton" DockPanel.Dock="Right" Content="Set role" Margin="6,0,0,0"
+                                                            Command="{Binding ApplyMemberRoleCommand}"/>
+                                                    <ComboBox Name="MemberRoleBox" ItemsSource="{Binding AssignableMemberRoles}" SelectedItem="{Binding SelectedMemberRole}"
+                                                              HorizontalAlignment="Stretch" AutomationProperties.Name="Member role"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Settings Tab -->
+                    <TabItem Header="Settings">
+                        <ScrollViewer>
+                            <StackPanel Spacing="14" Margin="0,4,4,0">
+                                <!-- Rename team card -->
+                                <Border Classes="card" IsVisible="{Binding CanRenameTeam}">
+                                    <StackPanel Spacing="8">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Team name" Classes="sectionTitle"/>
+                                            <TextBlock Text="Update the display name shown to all team members." Classes="mutedHelp"/>
+                                        </StackPanel>
+                                        <DockPanel>
+                                            <Button Name="RenameTeamButton" DockPanel.Dock="Right" Content="Rename"
+                                                    Margin="8,0,0,0" Command="{Binding RenameTeamCommand}"/>
+                                            <TextBox Name="RenameTeamBox" Text="{Binding RenameTeamName}" AutomationProperties.Name="Team name"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Danger zone card -->
+                                <Border Classes="dangerCard">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock Text="Danger zone" Classes="sectionTitle"
+                                                   Foreground="{DynamicResource MissingVariableBrush}"/>
+
+                                        <StackPanel Spacing="8" IsVisible="{Binding CanTransferOwnership}">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Transfer ownership" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Hand over team ownership to another accepted member. You will become an admin and can leave the team afterward."
+                                                           Classes="mutedHelp" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <DockPanel IsVisible="{Binding HasTransferableMembers}">
+                                                <Button Name="TransferOwnershipSettingsButton" DockPanel.Dock="Right" Content="Transfer ownership"
+                                                        Margin="8,0,0,0" Command="{Binding TransferOwnershipToTargetCommand}" VerticalAlignment="Center"/>
+                                                <ComboBox Name="TransferOwnerBox" ItemsSource="{Binding TransferableMembers}"
+                                                          SelectedItem="{Binding TransferTargetMember}" HorizontalAlignment="Stretch"
+                                                          AutomationProperties.Name="New team owner">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="sharing:TeamMember">
+                                                            <TextBlock Text="{Binding Email}"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </DockPanel>
+                                            <TextBlock Name="NoTransferableMembersHint"
+                                                       Text="Invite another member and wait for them to accept before transferring ownership."
+                                                       Classes="mutedHelp" TextWrapping="Wrap"
+                                                       IsVisible="{Binding !HasTransferableMembers}"/>
+                                        </StackPanel>
+
+                                        <DockPanel IsVisible="{Binding CanLeaveTeam}">
+                                            <Button Name="LeaveTeamButton" DockPanel.Dock="Right" Content="Leave team"
+                                                    Margin="12,0,0,0" Command="{Binding LeaveTeamCommand}" VerticalAlignment="Center"/>
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Leave this team" FontWeight="SemiBold"/>
+                                                <TextBlock Text="You will lose access to collections shared only with this team." Classes="mutedHelp"/>
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <DockPanel IsVisible="{Binding CanDeleteTeam}">
+                                            <Button Name="DeleteTeamButton" DockPanel.Dock="Right" Content="Delete team"
+                                                    Margin="12,0,0,0" Command="{Binding DeleteTeamCommand}" VerticalAlignment="Center"/>
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Delete this team" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Permanently removes the team and revokes team-shared collection access for all members." Classes="mutedHelp"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</Window>

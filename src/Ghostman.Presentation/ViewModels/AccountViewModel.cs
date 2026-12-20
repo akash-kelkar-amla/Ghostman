@@ -34,6 +34,7 @@ public class AccountViewModel
         // A remembered sign-in that is not this profile's account (a crash while moving) is not used here.
         if (signIn.Subject is { } subject && Profiles.Key(signIn.Issuer, subject) != current) signIn.SignOut();
         SwitchCommand = new(o => o is AccountChoice c ? Switch(c) : Task.CompletedTask, o => o is AccountChoice);
+        RemoveAccountCommand = new(o => o is AccountChoice c ? RemoveAccount(c) : Task.CompletedTask, o => o is AccountChoice { Key: not null } c && c.Key != current);
         AddAccountCommand = new(() => SignInElsewhere());
         SignOutCommand = new(SignOut, () => current != null);
         ExportAccountCommand = new(ExportAccount, () => current != null);
@@ -51,6 +52,9 @@ public class AccountViewModel
 
     /// <summary>Removing an account's data with this many changes not yet synced: go ahead (true) or not. Set by the view.</summary>
     public Func<int, Task<bool>> ConfirmRemove { get; set; } = _ => Task.FromResult(false);
+
+    /// <summary>Removing another account added on this device: go ahead (true) or not. Set by the view.</summary>
+    public Func<string, Task<bool>> ConfirmRemoveAccount { get; set; } = _ => Task.FromResult(false);
 
     /// <summary>Picks a file path to save the exported account data. Null/empty cancels. Set by the view.</summary>
     public Func<Task<string?>> AskExportAccountPath { get; set; } = () => Task.FromResult<string?>(null);
@@ -83,6 +87,7 @@ public class AccountViewModel
         .ToList();
 
     public AsyncRelayCommand<object?> SwitchCommand { get; }
+    public AsyncRelayCommand<object?> RemoveAccountCommand { get; }
     public AsyncRelayCommand AddAccountCommand { get; }
     public AsyncRelayCommand SignOutCommand { get; }
     public AsyncRelayCommand ExportAccountCommand { get; }
@@ -101,6 +106,15 @@ public class AccountViewModel
         profiles.Select(choice.Key);
         Restart();
         return Task.CompletedTask;
+    }
+
+    // Remove another account added on this device (leaves the current profile and local data untouched).
+    async Task RemoveAccount(AccountChoice choice)
+    {
+        if (choice.Key is not { } key || key == current) return;
+        var name = profiles.Accounts.FirstOrDefault(a => a.Key == key)?.Account ?? choice.Label;
+        if (!await ConfirmRemoveAccount(name)) return;
+        profiles.Remove(key);
     }
 
     // Add account, or open a signed-out one: a sign-in of its own, so this profile's session is never overwritten.

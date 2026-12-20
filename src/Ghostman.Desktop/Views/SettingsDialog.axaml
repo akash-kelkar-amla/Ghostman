@@ -4,6 +4,7 @@
         x:Class="Ghostman.Desktop.Views.SettingsDialog"
         x:DataType="vm:MainViewModel"
         Title="Settings" Width="780" Height="540" MinWidth="560" MinHeight="360"
+        CanMinimize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBackground}"
         Foreground="{DynamicResource TextBrush}">

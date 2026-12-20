@@ -44,8 +44,14 @@ public sealed class GeminiClient : IDisposable
     readonly HttpClient http;
     readonly bool ownsHttp;
     readonly string endpoint;
+    readonly Func<TimeSpan, CancellationToken, Task> delayAsync;
 
     public GeminiClient(HttpClient? httpClient = null, string endpoint = DefaultEndpoint)
+        : this(httpClient, endpoint, Task.Delay)
+    {
+    }
+
+    public GeminiClient(HttpClient? httpClient, string endpoint, Func<TimeSpan, CancellationToken, Task> delayAsync)
     {
         ownsHttp = httpClient == null;
         http = httpClient ?? new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
@@ -53,6 +59,7 @@ public sealed class GeminiClient : IDisposable
             Timeout = TimeSpan.FromSeconds(60),
         };
         this.endpoint = endpoint;
+        this.delayAsync = delayAsync;
     }
 
     public void Dispose()
@@ -103,27 +110,191 @@ public sealed class GeminiClient : IDisposable
     }
 
     /// <summary>Generates Ghostman Post-response JavaScript tests (gm.test / gm.expect) for the given response.</summary>
-    public async Task<string> GenerateTestsAsync(
+    public Task<string> GenerateTestsAsync(
         RequestDef request,
         ResponseResult response,
         string apiKey,
         string model = DefaultModel,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(response);
+        return GenerateRequestTestsAsync(request, response, instructions: null, apiKey, model, cancellationToken);
+    }
+
+    /// <summary>
+    /// Generates Ghostman Post-response JavaScript tests (gm.test / gm.expect) for a request
+    /// and an optional sample response, with optional user instructions.
+    /// </summary>
+    public async Task<string> GenerateRequestTestsAsync(
+        RequestDef request,
+        ResponseResult? response,
+        string? instructions,
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default,
+        bool includeExistingTestsToAvoid = true)
+    {
+        ArgumentNullException.ThrowIfNull(request);
 
         var systemInstruction =
             "You are an API test generator for Ghostman. Generate concise, practical JavaScript post-response tests. " +
-            "Use ONLY Ghostman's script API: gm.test(name, function () { ... }), gm.expect(actual).to.equal(expected), " +
-            "gm.expect(actual).to.be.below(n), gm.expect(actual).to.include(sub), gm.expect(actual).to.have.property(key), " +
-            "gm.response.status, gm.response.timeMs, gm.response.headers, gm.response.text(), gm.response.json(). " +
+            "Use ONLY Ghostman's exact script API: " +
+            "gm.test(name, function () { ... }), " +
+            "gm.response.code (numeric HTTP status code, e.g. 200), " +
+            "gm.response.status (status text string, e.g. \"OK\" — NEVER compare gm.response.status to a number, use gm.response.code or gm.response.to.have.status(200)), " +
+            "gm.response.responseTime (elapsed ms — NEVER use timeMs), " +
+            "gm.response.headers.get(name) (case-insensitive header lookup — NEVER use headers[\"...\"]), " +
+            "gm.response.text(), gm.response.json(), " +
+            "gm.response.to.have.status(code), gm.response.to.be.ok, gm.response.to.have.header(name), gm.response.to.have.jsonBody, " +
+            "gm.expect(actual).to.equal(expected), gm.expect(actual).to.be.below(n), gm.expect(actual).to.include(sub), gm.expect(actual).to.have.property(key). " +
             "Output ONLY raw JavaScript code with no markdown fences and no surrounding prose.";
 
-        var prompt = FormatContext(request, response) +
-            "\n\nGenerate 3 to 5 meaningful gm.test(...) assertions covering status code, key response headers/structure, and important payload fields.";
+        var prompt = new StringBuilder();
+        prompt.AppendLine(response != null
+            ? FormatContext(request, response)
+            : FormatRequestForDocumentation(request, response: null));
 
-        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, prompt, responseFormat: null, cancellationToken);
+        if (includeExistingTestsToAvoid && !string.IsNullOrWhiteSpace(request.PostResponseScript))
+        {
+            prompt.AppendLine();
+            prompt.AppendLine("=== EXISTING POST-RESPONSE TESTS (DO NOT DUPLICATE OR REPEAT) ===");
+            prompt.AppendLine(TokenScanner.Redact(request.PostResponseScript.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(instructions))
+        {
+            prompt.AppendLine();
+            prompt.Append("Additional instructions: ").AppendLine(TokenScanner.Redact(instructions.Trim()));
+        }
+
+        prompt.AppendLine();
+        if (includeExistingTestsToAvoid && !string.IsNullOrWhiteSpace(request.PostResponseScript))
+        {
+            prompt.AppendLine("Generate 2 to 4 NEW, distinct gm.test(...) assertions covering scenarios not already tested above. Do NOT repeat or copy existing tests.");
+        }
+        else
+        {
+            prompt.AppendLine(response != null
+                ? "Generate 3 to 5 meaningful gm.test(...) assertions covering status code, key response headers/structure, and important payload fields."
+                : "Generate 3 to 5 meaningful gm.test(...) assertions appropriate for this request (expected status code, response time, headers/content-type, and expected JSON/body structure).");
+        }
+
+        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, prompt.ToString(), responseFormat: null, cancellationToken);
+        return StripCodeFences(raw);
+    }
+
+    /// <summary>Generates clean Markdown documentation for a single HTTP request and optional response.</summary>
+    public async Task<string> GenerateRequestDocumentationAsync(
+        RequestDef request,
+        ResponseResult? response,
+        string? instructions,
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var systemInstruction =
+            "You are an API documentation writer for Ghostman (an HTTP client). " +
+            "Generate concise, accurate Markdown documentation for the given HTTP request. " +
+            "Include: a brief summary of what the endpoint does, the method and URL, authentication requirements (if any), " +
+            "query/path parameters and notable headers in compact Markdown tables when present, request body description/example when present, " +
+            "and response expectations if a sample response is provided. " +
+            "Keep {{variable}} placeholders intact and do not invent undocumented fields. Output Markdown only (no outer ```markdown fences).";
+
+        var prompt = new StringBuilder();
+        prompt.AppendLine(FormatRequestForDocumentation(request, response));
+        if (!string.IsNullOrWhiteSpace(instructions))
+        {
+            prompt.AppendLine();
+            prompt.Append("Additional instructions: ").AppendLine(TokenScanner.Redact(instructions.Trim()));
+        }
+
+        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, prompt.ToString(), responseFormat: null, cancellationToken);
+        return StripCodeFences(raw);
+    }
+
+    /// <summary>Generates a concise Markdown overview for a folder from its child requests and subfolders.</summary>
+    public async Task<string> GenerateFolderOverviewAsync(
+        Folder folder,
+        IReadOnlyList<string> childSummaries,
+        string? instructions,
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(childSummaries);
+
+        var systemInstruction =
+            "You are an API documentation writer for Ghostman. " +
+            "Write a concise Markdown overview for this API folder describing its purpose, common patterns (such as authentication or base paths), " +
+            "and how the endpoints inside relate to one another. Do not repeat full endpoint tables; those are rendered below the overview. " +
+            "Output Markdown only (no outer ```markdown fences).";
+
+        var sb = new StringBuilder();
+        sb.Append("Folder: ").AppendLine(folder.Name);
+        if (folder.Auth is { Type: not AuthType.None and not AuthType.Inherit })
+            sb.Append("Folder Auth: ").AppendLine(folder.Auth.Type.ToString());
+        if (childSummaries.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Contents:");
+            foreach (var item in childSummaries)
+                sb.AppendLine(Truncate(item, 2_000));
+        }
+        if (!string.IsNullOrWhiteSpace(instructions))
+        {
+            sb.AppendLine();
+            sb.Append("Additional instructions: ").AppendLine(instructions.Trim());
+        }
+
+        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, TokenScanner.Redact(sb.ToString()), responseFormat: null, cancellationToken);
+        return StripCodeFences(raw);
+    }
+
+    /// <summary>Generates a concise Markdown overview for a collection from its folders, root requests, and variable names.</summary>
+    public async Task<string> GenerateCollectionOverviewAsync(
+        Collection collection,
+        IReadOnlyList<string> sectionSummaries,
+        string? instructions,
+        string apiKey,
+        string model = DefaultModel,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentNullException.ThrowIfNull(sectionSummaries);
+
+        var systemInstruction =
+            "You are an API documentation writer for Ghostman. " +
+            "Write a clear, concise Markdown overview for this API collection describing its overall purpose, " +
+            "authentication model, key environment/collection variable placeholders (without revealing any secret values), " +
+            "and a high-level summary of its folders/modules. Do not duplicate detailed per-endpoint docs; they are rendered below. " +
+            "Output Markdown only (no outer ```markdown fences).";
+
+        var sb = new StringBuilder();
+        sb.Append("Collection: ").AppendLine(collection.Name);
+        if (collection.Auth is { Type: not AuthType.None and not AuthType.Inherit })
+            sb.Append("Collection Auth: ").AppendLine(collection.Auth.Type.ToString());
+
+        var varNames = collection.Variables.Where(v => v.Enabled && !string.IsNullOrWhiteSpace(v.Key)).Select(v => v.Key).ToList();
+        if (varNames.Count > 0)
+            sb.Append("Collection Variables: ").AppendLine(string.Join(", ", varNames.Select(v => $"{{{{{v}}}}}")));
+
+        if (sectionSummaries.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Folders & Endpoints:");
+            foreach (var item in sectionSummaries)
+                sb.AppendLine(Truncate(item, 2_000));
+        }
+        if (!string.IsNullOrWhiteSpace(instructions))
+        {
+            sb.AppendLine();
+            sb.Append("Additional instructions: ").AppendLine(instructions.Trim());
+        }
+
+        var raw = await SendInteractionAsync(apiKey, model, systemInstruction, TokenScanner.Redact(sb.ToString()), responseFormat: null, cancellationToken);
         return StripCodeFences(raw);
     }
 
@@ -194,34 +365,61 @@ public sealed class GeminiClient : IDisposable
             throw new InvalidOperationException("Gemini API key is not configured. Add it in Settings > General > Gemini AI, or set the GEMINI_API_KEY environment variable.");
 
         var effectiveModel = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
-
-        var payload = new JsonObject
+        var modelsToTry = new List<string> { effectiveModel };
+        foreach (var candidate in SupportedModels)
         {
-            ["model"] = effectiveModel,
-            ["system_instruction"] = systemInstruction,
-            ["input"] = input,
-            ["store"] = false,
-        };
-        if (responseFormat != null)
-            payload["response_format"] = responseFormat;
-
-        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
-        {
-            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
-        };
-        req.Headers.Add("x-goog-api-key", apiKey.Trim());
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        using var res = await http.SendAsync(req, cancellationToken);
-        var rawBody = await res.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!res.IsSuccessStatusCode)
-        {
-            var detail = ExtractApiError(rawBody);
-            throw new InvalidOperationException($"Gemini API error ({(int)res.StatusCode}): {detail}");
+            if (!string.Equals(candidate, effectiveModel, StringComparison.OrdinalIgnoreCase))
+                modelsToTry.Add(candidate);
         }
 
-        return ExtractOutputText(rawBody);
+        for (var modelIndex = 0; modelIndex < modelsToTry.Count; modelIndex++)
+        {
+            var currentModel = modelsToTry[modelIndex];
+            var maxAttempts = modelIndex == 0 ? 2 : 1;
+            var payload = new JsonObject
+            {
+                ["model"] = currentModel,
+                ["system_instruction"] = systemInstruction,
+                ["input"] = input,
+                ["store"] = false,
+            };
+            if (responseFormat != null)
+                payload["response_format"] = responseFormat;
+            var payloadJson = payload.ToJsonString();
+
+            for (var attempt = 1; ; attempt++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = new StringContent(payloadJson, Encoding.UTF8, "application/json"),
+                };
+                req.Headers.Add("x-goog-api-key", apiKey.Trim());
+                req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+                using var res = await http.SendAsync(req, cancellationToken);
+                var rawBody = await res.Content.ReadAsStringAsync(cancellationToken);
+
+                if (res.IsSuccessStatusCode)
+                    return ExtractOutputText(rawBody);
+
+                var status = (int)res.StatusCode;
+                if (status is 429 or 503 && attempt < maxAttempts)
+                {
+                    var delay = res.Headers.RetryAfter?.Delta ?? TimeSpan.FromMilliseconds(300);
+                    await delayAsync(delay, cancellationToken);
+                    continue;
+                }
+
+                // If this model is overloaded (503) or rate-limited (429), fall back to the next supported model.
+                if (status is 429 or 503 && modelIndex < modelsToTry.Count - 1)
+                    break;
+
+                var detail = ExtractApiError(rawBody);
+                throw new InvalidOperationException($"Gemini API error ({status}): {detail}");
+            }
+        }
+
+        throw new InvalidOperationException("Gemini API request failed across all fallback models.");
     }
 
     internal static string ExtractOutputText(string json)
@@ -289,6 +487,99 @@ public sealed class GeminiClient : IDisposable
         }
 
         return new GeneratedRequest(name, method, url, headers, body, lang);
+    }
+
+    static string FormatRequestForDocumentation(RequestDef request, ResponseResult? response)
+    {
+        var sb = new StringBuilder();
+        sb.Append("Name: ").AppendLine(string.IsNullOrWhiteSpace(request.Name) ? "(unnamed)" : request.Name);
+        sb.Append("Endpoint: ").Append(request.Method).Append(' ').AppendLine(request.Url);
+        sb.Append("Auth Type: ").AppendLine(request.Auth.Type.ToString());
+
+        AppendKeyValues(sb, "Path Variables", request.PathVariables);
+        AppendKeyValues(sb, "Query Params", request.Params);
+
+        var enabledHeaders = request.Headers.Where(h => h.Enabled && !string.IsNullOrWhiteSpace(h.Key)).ToList();
+        if (enabledHeaders.Count > 0)
+        {
+            sb.AppendLine("Headers:");
+            foreach (var h in enabledHeaders)
+            {
+                var value = SensitiveHeaderNames.Contains(h.Key) ? "[redacted]" : h.Value;
+                sb.Append("  ").Append(h.Key).Append(": ").Append(value);
+                if (!string.IsNullOrWhiteSpace(h.Description)) sb.Append(" // ").Append(h.Description);
+                sb.AppendLine();
+            }
+        }
+
+        if (request.BodyType == BodyType.GraphQL)
+        {
+            if (!string.IsNullOrWhiteSpace(request.GraphQLQuery))
+            {
+                sb.AppendLine("GraphQL Query:");
+                sb.AppendLine(Truncate(request.GraphQLQuery, MaxBodyPreviewChars));
+            }
+            if (!string.IsNullOrWhiteSpace(request.GraphQLVariables))
+            {
+                sb.AppendLine("GraphQL Variables:");
+                sb.AppendLine(Truncate(request.GraphQLVariables, MaxBodyPreviewChars));
+            }
+        }
+        else if (request.BodyType == BodyType.UrlEncoded)
+        {
+            AppendKeyValues(sb, "Form UrlEncoded Fields", request.UrlEncodedFields);
+        }
+        else if (request.BodyType == BodyType.FormData)
+        {
+            var fields = request.FormDataFields.Where(f => f.Enabled && !string.IsNullOrWhiteSpace(f.Key)).ToList();
+            if (fields.Count > 0)
+            {
+                sb.AppendLine("Form-Data Fields:");
+                foreach (var f in fields)
+                    sb.Append("  ").Append(f.Key).Append(": ").AppendLine(f.IsFile ? "<file>" : f.Value);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(request.Body))
+        {
+            sb.Append("Request Body (").Append(request.RawLanguage).AppendLine("):");
+            sb.AppendLine(Truncate(request.Body, MaxBodyPreviewChars));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.PreRequestScript))
+            sb.AppendLine("Has Pre-Request Script: yes");
+        if (!string.IsNullOrWhiteSpace(request.PostResponseScript))
+            sb.AppendLine("Has Post-Response Script: yes");
+
+        if (response != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("=== SAMPLE RESPONSE ===");
+            if (!string.IsNullOrEmpty(response.Error))
+                sb.Append("Transport Error: ").AppendLine(response.Error);
+            else
+                sb.Append("Status: ").Append(response.Status).Append(' ').AppendLine(response.Reason);
+
+            if (!string.IsNullOrEmpty(response.Body))
+            {
+                sb.AppendLine("Response Body:");
+                sb.AppendLine(Truncate(response.Body, MaxBodyPreviewChars));
+            }
+        }
+
+        return TokenScanner.Redact(sb.ToString());
+    }
+
+    static void AppendKeyValues(StringBuilder sb, string label, IEnumerable<KeyValue> items)
+    {
+        var enabled = items.Where(i => i.Enabled && !string.IsNullOrWhiteSpace(i.Key)).ToList();
+        if (enabled.Count == 0) return;
+        sb.Append(label).AppendLine(":");
+        foreach (var item in enabled)
+        {
+            sb.Append("  ").Append(item.Key).Append('=').Append(item.Value);
+            if (!string.IsNullOrWhiteSpace(item.Description)) sb.Append(" // ").Append(item.Description);
+            sb.AppendLine();
+        }
     }
 
     static string FormatContext(RequestDef request, ResponseResult response)

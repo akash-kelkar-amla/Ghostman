@@ -316,7 +316,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
 
     public void Unhook() => runCts?.Cancel();
 
-    sealed class SyncOrDirectProgress<T>(Action<T> handler) : IProgress<T>
+    internal sealed class SyncOrDirectProgress<T>(Action<T> handler) : IProgress<T>
     {
         readonly SynchronizationContext? ctx = SynchronizationContext.Current;
 

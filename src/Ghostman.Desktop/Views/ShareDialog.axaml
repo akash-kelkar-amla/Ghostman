@@ -5,7 +5,7 @@
         xmlns:sharing="using:Ghostman.Core.Sharing"
         x:Class="Ghostman.Desktop.Views.ShareDialog"
         x:DataType="vm:SharingMembershipViewModel"
-        Title="Share collection" Width="440" SizeToContent="Height" MaxHeight="620" CanResize="False"
+        Title="Share collection" Width="440" SizeToContent="Height" MaxHeight="620" CanResize="False" CanMinimize="False" CanMaximize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBackground}"
         Foreground="{DynamicResource TextBrush}">
@@ -51,6 +51,34 @@
                 <TextBox Name="InviteBox" Text="{Binding NewInvite}" Watermark="Work email address" ToolTip.Tip="Work email address of the person to invite"
                          AutomationProperties.Name="Email address to invite"/>
             </DockPanel>
+
+            <!-- Teams with access (ADR 0072) -->
+            <StackPanel Name="TeamsSharePanel" Margin="0,10,0,0" IsVisible="{Binding TeamsEnabled}">
+                <TextBlock Name="SharedViaSummaryText" Text="{Binding SharedViaSummary}" Classes="muted"
+                           IsVisible="{Binding HasSharedViaTeams}" Margin="0,0,0,4"/>
+                <TextBlock Text="Teams with access"/>
+                <ListBox Name="CollectionTeamList" ItemsSource="{Binding CollectionTeams}" Height="80" Margin="0,2,0,6">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="sharing:CollectionTeamShare">
+                            <DockPanel>
+                                <Button Name="UnshareTeamButton" DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" Padding="6"
+                                        ToolTip.Tip="Unshare from team" AutomationProperties.Name="Unshare from team"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Role}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding TeamName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <DockPanel IsVisible="{Binding CanShareWithTeam}">
+                    <Button Name="ShareWithTeamButton" DockPanel.Dock="Right" Content="Share with team" Margin="4,0,0,0" Command="{Binding ShareWithTeamCommand}"/>
+                    <ComboBox Name="TeamShareRoleBox" DockPanel.Dock="Right" Width="85" Margin="4,0,0,0"
+                              ItemsSource="{Binding TeamShareRoles}" SelectedItem="{Binding SelectedTeamShareRole}"
+                              AutomationProperties.Name="Team share role"/>
+                    <ComboBox Name="TeamPickerBox" ItemsSource="{Binding AvailableTeams}" SelectedItem="{Binding SelectedTeamToShare}"
+                              DisplayMemberBinding="{Binding Name}" AutomationProperties.Name="Team to share with"/>
+                </DockPanel>
+            </StackPanel>
+
             <Button Name="StopSharingButton" Content="Stop sharing" Margin="0,12,0,0"
                     ToolTip.Tip="Deletes the shared copy on the server for everyone; you keep a local copy"
                     Command="{Binding StopSharingCommand}" IsVisible="{Binding IsOwner}"/>
@@ -63,6 +91,6 @@
                 ToolTip.Tip="Stops syncing this collection and keeps your local copy"
                 Command="{Binding DisconnectCommand}" IsVisible="{Binding HasLostAccess}"/>
 
-        <Button Name="CloseButton" Content="Close" MinWidth="80" Margin="0,12,0,0" HorizontalAlignment="Right" IsCancel="True"/>
+        <Button Name="CloseButton" Content="Close" MinWidth="64" HorizontalContentAlignment="Center" Margin="0,12,0,0" HorizontalAlignment="Right" IsCancel="True"/>
     </StackPanel>
 </Window>

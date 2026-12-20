@@ -76,6 +76,7 @@ public sealed class ParentSettingsView : UserControl
         {
             Name = "ParentPreRequestBox",
             EnableVariableCompletion = true,
+            EnableScriptCompletion = true,
         };
         preRequestEditor.TextChanged += (_, _) =>
         {
@@ -104,6 +105,7 @@ public sealed class ParentSettingsView : UserControl
         {
             Name = "ParentPostResponseBox",
             EnableVariableCompletion = true,
+            EnableScriptCompletion = true,
         };
         postResponseEditor.TextChanged += (_, _) =>
         {

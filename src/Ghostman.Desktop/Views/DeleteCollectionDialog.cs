@@ -31,6 +31,8 @@ public sealed class DeleteCollectionDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         Width = 420;
         CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
@@ -59,7 +61,8 @@ public sealed class DeleteCollectionDialog : Window
         {
             Name = "DeleteButton",
             Content = "Delete",
-            MinWidth = 80,
+            MinWidth = 64,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             IsEnabled = false,
             IsDefault = true,
         };
@@ -83,7 +86,8 @@ public sealed class DeleteCollectionDialog : Window
         {
             Name = "CancelButton",
             Content = "Cancel",
-            MinWidth = 80,
+            MinWidth = 64,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             IsCancel = true,
         };
         cancelButton.Click += (_, _) =>

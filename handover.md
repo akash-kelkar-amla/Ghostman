@@ -1,11 +1,11 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-06 against `dev`
-at `179c91e` (Desktop Windows parity M1, launch gates RQ-L1..L5, GraphQL, Gemini AI, personal sync flag, built-in hosted config, and legal pages).
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-20 against `dev`
+at `72b6404` (Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
-70 ADRs, 1,984 tests.
+90 ADRs (92 files), 2,519+ tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -23,11 +23,11 @@ dotnet build
 dotnet test                                 # all three test projects
 ```
 
-| Test project | Count (2026-12-06) | Runs on |
+| Test project | Count (2026-12-18) | Runs on |
 |---|---|---|
-| `tests/Ghostman.Core.Tests` (Core + Server) | 1224 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 618 | Windows, Linux, macOS |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 142 | Windows, Linux, macOS |
+| `tests/Ghostman.Core.Tests` (Core + Server) | 1567 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 727 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 225 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -44,12 +44,12 @@ dotnet test                                 # all three test projects
 src/Ghostman.Core          net10.0  UI-free logic. Package: Jint (ADR 0035), nothing else.
   Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/
 src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: CommunityToolkit.Mvvm (ADR 0045).
-src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, stores). Packages: JwtBearer, Npgsql.
-src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors,
+src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, stores, `Migrations/001..008`). Packages: JwtBearer, Npgsql, Casbin.NET (ADR 0074), Microsoft.Bcl.Cryptography (ADR 0085).
+src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors (`CodeEditor`, `VariableTextBox`, `MarkdownView`),
                                     `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2 (ADRs 0058, 0059, 0064).
 packaging/                 Windows (Inno Setup), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
 tests/…                    see the table in section 1
-docs/adr/                  0001..0070 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/adr/                  0001..0090 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/deploy/               azure.md – Azure App Service & PostgreSQL deployment runbook (ADR 0070)
 docs/plans/                cloud-sync-accounts.md (roadmap) and remaining-requirements.md (requirements & milestones)
 docs/legal/                terms of service and privacy policy (ADR 0052, served at `/legal/terms` & `/legal/privacy`)
@@ -87,12 +87,12 @@ instance per data file.
 **Profiles and accounts (ADR 0030, 0033, 0034).** `Profiles` + `accounts.json`: the local profile at the root, one
 folder per account under `accounts\<key>\`. Sign-in is generic OIDC with PKCE on a loopback port (`OidcSignIn`,
 ports `OidcSignIn.DefaultPorts`); the refresh token lives encrypted in `session.json` beside the data file.
-The account menu in the sidebar switches profile, adds an account and signs out (keep or remove the folder).
+The account menu in the sidebar switches profile, removes added accounts inline, adds an account and signs out (keep or remove the folder).
 The hosted service configuration is built in (`SharingConfig.Hosted`, ADR 0033 / ADR 0070); `%APPDATA%\Ghostman\sharing.json` (or `GHOSTMAN_SHARING`) overrides it for self-hosting.
 
-**Sync (ADR 0020, 0049, 0053–0057).** Two engines in Core, one protocol (`/v1`, idempotent pushes with receipts,
+**Sync & Teams (ADR 0020, 0049, 0053–0057, 0071–0074, 0089–0090).** Two engines in Core, one protocol (`/v1`, idempotent pushes with receipts,
 unknown fields kept):
-- `CollectionSync` – shared collections (requests, folders) between members; invites with Accept / Decline,
+- `CollectionSync` – shared collections (requests, folders) between members and teams; invites with Accept / Decline,
   "changed by" marks, Keep mine / Take theirs.
 - `WorkspaceSync` – the signed-in user's **personal workspace** scope: collections, folders, requests,
   environments and globals across their own devices. Secret values are blanked on the wire and kept per device.
@@ -101,27 +101,28 @@ unknown fields kept):
   A pre-upload `TokenScanner` can warn about literal tokens before a push.
 - Both handle full resync after tombstone compaction, a restored (older) server, backoff on errors and 429s, the
   server's kill switch (503) and minimum client version (426).
-`SharingViewModel` drives both on a 5 s timer and right after Save.
+- **Teams & RBAC (`TeamsViewModel`, `TeamRbac`, `InviteEmailSender`):** create teams, invite members by email with role assignment (optional SMTP delivery), manage custom Casbin RBAC roles in Settings > Team Roles, share collections with teams, and switch live in-app between **All workspaces**, **Personal**, or a specific **Team** (`ActiveTeamId` in `UiState`, ADR 0089).
+`SharingViewModel` drives sync on a 5 s timer and right after Save.
 
-**Server (ADR 0046, 0049–0053).** `ISharedStore` with `SharedStore` (JSON file) and `PgSharedStore` (PostgreSQL 16+,
+**Server (ADR 0046, 0049–0053, 0071–0074).** `ISharedStore` with `SharedStore` (JSON file) and `PgSharedStore` (PostgreSQL 16+,
 migrations under `Migrations/`, run at start-up). Issuer allow-list (`Auth:Issuers`), users keyed on issuer +
-subject. Quotas and caps, per-user rate limits, append-only audit table, logs without bodies, `GET /health`,
+subject. Casbin.NET RBAC for team roles (`TeamRbac`), optional SMTP invites (`InviteEmailSender`). Quotas and caps, per-user rate limits, append-only audit table, logs without bodies, `GET /health`,
 `GET /v1/status`, kill switch, account export (`GET /v1/account/export`) and delete with ownership transfer
 (`DELETE /v1/account`). CLI: `backup <file>`, `restore <file>`, `import <store.json>` (JSON store into an empty PostgreSQL database, ADR 0046), `compact-tombstones [--days n]`.
 
-**Editors (ADR 0019, 0042).** Multi-line editors are AvalonEdit; colours come from Core / Presentation tokens
-(`JsonHighlighter`, `ScriptSyntax`, `ColouredText`) painted by a view-side `SpanColorizer`. Single-line fields with
-`{{variables}}` use the WPF `VariableTextBox`. The Avalonia spike ports both (ADR 0058).
+**Editors (ADR 0019, 0042, 0058).** Multi-line editors are AvaloniaEdit (`CodeEditor`); colours come from Core / Presentation tokens
+(`JsonHighlighter`, `ScriptSyntax`, `ColouredText`) painted by `SpanColorizer`. Single-line fields with
+`{{variables}}` use `VariableTextBox` in `Ghostman.Desktop`, and Markdown documentation renders in `MarkdownView`.
 
 ## 4. Feature inventory
 
 The user-facing list is in [`README.md`](README.md); the QA view, with Postman's behaviour as baseline, in
-[`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (params, headers, bulk edit, path variables,
-body types incl. multipart files and GraphQL, beautify), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
-inheritance, variable scopes with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
-alias, Chai assertions, CryptoJS), Gemini AI assistant (explain response, generate tests, draft request), response viewer (pretty / raw / tree, find, saved responses), cookies (session),
+[`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (URL ↔ params two-way sync, headers, bulk edit, path variables,
+body types incl. multipart files, binary, and GraphQL, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
+inheritance, variable scopes + dynamic `{{$...}}` variables with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
+alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), Gemini AI assistant (explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json` ADR 0077),
 code generation, cURL paste, Postman collection and environment import / export, a default environment picked at every start, folders with drag and drop,
-history, settings (persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing,
+history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, Gemini AI, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & Casbin RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
 accounts and personal sync (server-side feature flag, ADR 0068).
 
 ## 5. Data model – things that are easy to get wrong
@@ -139,17 +140,12 @@ accounts and personal sync (server-side feature flag, ADR 0068).
 
 ## 6. Testing – approach and gotchas
 
-- Core logic and view models are tested without a window. `tests/Ghostman.Tests/UiHarness.cs` shows the real WPF
-  window off-screen (STA thread) for what needs WPF; `RealWindowChecks.cs` drives full workflows (its 5 MB
-  benchmark has relaxed limits for a busy machine).
+- Core logic and view models are tested without a window. `tests/Ghostman.Desktop.Tests/TestShell.cs` exercises the Avalonia window off-screen with `Avalonia.Headless.XUnit`; real-window smoke checks run via `UiDriver` (ADR 0065) and `qa/tools/ui.ps1`.
 - Sync is tested by `SyncInvariantsTests` (the invariants in plan section 9) and a seeded multi-client
   `SyncSimulator` with drop / duplicate / reorder / crash faults; `CanarySecretTests` proves a secret never
   leaves the device; `PgSoakTests` runs many clients against PostgreSQL.
-- Hit-test with `Window.InputHitTest`, never `VisualTreeHelper.HitTest` (it ignores `Visibility` and
-  `IsHitTestVisible`).
-- Tests that drive `MainViewModel` stay on one thread: WPF `CollectionView`s throw on cross-thread changes.
 - Line endings: indented JSON uses CRLF on Windows; normalise before comparing. Source files must be UTF-8.
-- UI Automation finds controls by `AutomationId` = `x:Name`; `qa/tools/ui.ps1` wraps it (`Dump-Ui` lists them).
+- UI Automation / `UiDriver` finds controls by `AutomationId` = `x:Name` (`qa/tools/ui.ps1`).
 - Avalonia tests use `Avalonia.Headless.XUnit` (`[AvaloniaFact]`). **Show the window** (`window.Show()`) and assert on
   what is drawn: tests that only constructed controls passed while the real window was blank (ADR 0058, lessons).
   Raising `Button.ClickEvent` does not run a bound command (run the command); give the test shell a fixed key
@@ -226,7 +222,7 @@ environments and variables, settings, cookies and code dialog, sharing and accou
 packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured); 5.6 retire WPF (done: `Ghostman.App` and `tests/Ghostman.Tests` removed).
 
 **Open from earlier phases:**
-- **Phase 4 rollout:** personal sync is gated **server-side per account** (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`, off by default, ADR 0068). QA pass `RQ-4.6` is done (2026-12-04). **Dogfood started 2026-12-09:** `main` (`5966dab`, PR #238) deployed to `ghostman-api` and `Sync__PersonalSyncUsers=akash.kelkar@amla.io` set in the App Service (it replaced the placeholder `alice@example.com,bob@example.com`). Still open: a real sign-in that shows `enabled: true` on `/v1/workspace/personal`, the rest of two weeks of dogfood (`RQ-4.5`), and the opt-in beta. The blockers to widening the allow-list are fixed and on `main` since PR #262 (2026-12-11): #228 (sync secrets, PR #258) and the server issues #230–#233 (PRs #255, #254, #260, #257). The deployed build (`5966dab`) predates them, so **redeploy current `main` before widening the allow-list (or setting `*`)**. Rollback: empty the setting, or `Sync__KillSwitch=true`.
+- **Phase 4 rollout:** personal sync is gated **server-side per account** (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`, off by default, ADR 0068). QA pass `RQ-4.6` is done (2026-12-04). **Dogfood started 2026-12-09:** `main` (`5966dab`, PR #238) deployed to `ghostman-api` and `Sync__PersonalSyncUsers=akash.kelkar@amla.io` set in the App Service (it replaced the placeholder `alice@example.com,bob@example.com`). Still open: a real sign-in that shows `enabled: true` on `/v1/workspace/personal`, the rest of two weeks of dogfood (`RQ-4.5`), and the opt-in beta. The blockers to widening the allow-list are fixed and on `main` since PR #262 (2026-12-11): #228 (sync secrets, PR #258) and the server issues #230–#233 (PRs #255, #254, #260, #257). `main` at `e164a72` (release v1.1.0) was deployed to `ghostman-api` on 2026-12-17, so those fixes are live (`/health` healthy, `/v1/status` ok, signed-out `/v1/workspace/personal` 401). Before widening the allow-list (or setting `*`), do one signed-in sync against it. Rollback: empty the setting, or `Sync__KillSwitch=true`.
 - **Deploying the server:** `docs/deploy/azure.md` §5 from a clean `main` worktree. Since #232 `data/shared.json` is no longer tracked, and the published server trusts no issuer: it refuses to start in Production until `Auth__Issuers__0__Issuer` and `Auth__Issuers__0__Audience` are set in the App Service (`docs/deploy/azure.md`). The Linux App Service is `ghostman-api` in `rg-ghostman`; `az login` needs `--tenant 36ada831-cfb0-4e5f-96e3-5d961dc524c2` (the tenant requires MFA).
 - **2.3 (c) "Sign out everywhere":** deferred post-launch (2026-12-05); needs the broker's management credentials on the server.
 - **2.4 built-in service address:** **done** (`3cf6f7d`, `SharingConfig.Hosted` points to `https://ghostman-api.azurewebsites.net` and Auth0 tenant `dev-odfsvxv3n6n4zi14.us.auth0.com`, ADR 0070); `sharing.json` stays as an override for self-hosting.
@@ -242,11 +238,9 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
-Product gaps vs Postman: #60 is closed and split into issues #240–#252 (proxy #240 / PR #239, per-request settings
-#241 (shipped, ADR 0086: request Settings tab for timeout, redirects, SSL), dynamic variables #242 (core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), initial vs current values #243, persistent cookies #244 (jar kept between runs shipped, ADR 0077 `CookieJarStore`; adding cookies by hand not), visualizer #245, `require` #246,
-SSE #247, WebSocket #248, gRPC #249, mock server #250, collection-level auth sync #251, Markdown descriptions #252);
-ADRs 0076–0081 cover the bigger ones. Shipped: HTML Preview (#237, ADR 0075), binary bodies, the collection runner and
-`gm.sendRequest`. Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #253–#261).
+Product gaps vs Postman: #60 is closed and split into issues #240–#252. Shipped from that list: proxy & certificates (#240 / PR #239, ADR 0076), per-request settings (#241, ADR 0086: timeout, redirects, SSL), dynamic variables (#242: core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), persistent cookies (#244, ADR 0077 `CookieJarStore`; adding cookies by hand not), HTML Preview (#237 / #245, ADR 0075; Visualizer not), Markdown / AI documentation (#252, ADR 0087), binary bodies, URL ↔ Query Params two-way sync, the collection runner, and `gm.sendRequest`. Still open: initial vs current values (#243), `require` (#246), SSE (#247, ADR 0078), WebSocket (#248, ADR 0079), gRPC (#249, ADR 0080), mock server (#250, ADR 0081), and collection-level auth/scripts sync (#251).
+Also shipped: AI Test Generator & Runner (ADR 0088) and Teams + Casbin RBAC + SMTP invites + live in-app team switcher (ADRs 0071–0074, 0089).
+Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #253–#261).
 
 ## 10. Where to look for…
 
@@ -258,12 +252,11 @@ ADRs 0076–0081 cover the bigger ones. Shipped: HTML Preview (#237, ADR 0075), 
 | what is persisted, migrations, secrets | `Core/Models/*`, `Core/Storage/JsonAppDataStore.cs`, `DataMigrations.cs`, `Secrets.cs` |
 | profiles, accounts, sign-in | `Core/Storage/Profiles.cs`, `Core/Sharing/OidcSignIn.cs`, `Presentation/ViewModels/AccountViewModel.cs` |
 | sync engines | `Core/Sharing/CollectionSync.cs`, `WorkspaceSync.cs`, `HttpSharingClient.cs` |
-| sync UI, conflicts, status | `Presentation/ViewModels/SharingViewModel.cs`, sync strip in `App/Views/MainWindow.xaml` |
-| Gemini AI assistant | `Core/Ai/GeminiClient.cs`, `Presentation/ViewModels/GeminiViewModel.cs` |
-| the server | `Server/ServerApp.cs` (routes), `LegalPages.cs`, `PgSharedStore.cs`, `SharedStore.cs`, `Program.cs` (CLI) |
+| sync UI, conflicts, status, teams | `Presentation/ViewModels/SharingViewModel.cs`, `TeamsViewModel.cs`, `Desktop/Views/MainWindow.Sharing.cs`, `TeamsView.axaml` |
+| Gemini AI, docs, test runner | `Core/Ai/GeminiClient.cs`, `DocumentationComposer.cs`, `DocumentationGenerator.cs`, `TestSuiteGenerator.cs`, `Presentation/ViewModels/GeminiViewModel.cs`, `DocumentationViewModel.cs`, `AiTestRunnerViewModel.cs` |
+| the server | `Server/ServerApp.cs` (routes), `LegalPages.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, `PgSharedStore.cs`, `SharedStore.cs`, `Program.cs` (CLI) |
 | Postman mapping | `Core/Postman/*` |
 | response views | `Presentation/ViewModels/ResponseViewModel.cs` |
-| editors and colours | `Core/Http/JsonHighlighter.cs`, `Core/Scripting/ScriptSyntax.cs`, `App/Views/SpanColorizer.cs` |
-| the Avalonia port | `src/Ghostman.Desktop` (`Shell.cs`, `Views/MainWindow.axaml`, `Themes/`), ADRs 0058, 0059 |
-| the main layout | `App/Views/MainWindow.xaml` |
+| editors and colours | `Core/Http/JsonHighlighter.cs`, `Core/Scripting/ScriptSyntax.cs`, `Desktop/Views/CodeEditor.cs`, `Desktop/Views/MarkdownView.cs` |
+| the Avalonia shell & layout | `src/Ghostman.Desktop` (`Shell.cs`, `Views/MainWindow.axaml`, `Views/RequestWorkspaceView.axaml`, `Themes/`), ADRs 0058, 0059 |
 | why something is the way it is | `docs/adr/` |

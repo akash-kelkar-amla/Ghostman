@@ -228,6 +228,7 @@ public sealed class BrowserEngineHandler(string userDataFolder) : HttpMessageHan
             Title = $"Bot check: {hostName}";
             Width = 560;
             Height = 680;
+            CanMinimize = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
             var hint = new TextBlock

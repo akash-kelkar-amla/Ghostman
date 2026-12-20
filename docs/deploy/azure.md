@@ -153,3 +153,4 @@ Sign in, share a collection, invite a second account, accept, and see both sync 
 |---|---|---|
 | 2026-12-01 | Initial deploy (`rg-ghostman`, `indiasouthcentral`, `ghostman-api`, `ghostman-pg` Standard_B1ms) | Akash |
 | 2026-12-01 | Verified HTTP->HTTPS 301 redirect, `Sync__KillSwitch` toggle (`maintenance` -> `ok`), and PITR restore drill (`ghostman-pg-drill` to `2026-12-01T14:14:33Z`, `ghostman` DB verified, deleted) | Akash |
+| 2026-12-17 | Deployed `main` `e164a72` (release v1.1.0, server fixes #228, #230-#233) over `5966dab`; no schema change, so no logical backup. `/health` healthy, `/v1/status` ok, signed-out `/v1/workspace/personal` 401 | Akash |

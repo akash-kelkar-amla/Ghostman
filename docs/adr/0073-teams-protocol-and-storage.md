@@ -1,6 +1,6 @@
 # ADR 0073: Teams Protocol, Storage Schema, and Layer Boundaries
 
-Status: proposed (2026-12-07)
+Status: accepted (2026-12-18; proposed 2026-12-07)
 
 ## Context
 

@@ -317,6 +317,9 @@ public partial class ResponseViewModel : ObservableObject
 
     /// <summary>"Test Results (2/3)": passed of all, like Postman; no count when no test ran.</summary>
     public string TestsHeader => Tests.Count == 0 ? "Test Results" : $"Test Results ({Tests.Count(t => t.Passed)}/{Tests.Count})";
+    public string TestSummaryText => Tests.Count == 0 ? "" : $"Tests: {Tests.Count(t => t.Passed)}/{Tests.Count} passed";
+    public bool AllTestsPassed => Tests.Count > 0 && Tests.All(t => t.Passed);
+    public bool HasFailedTests => Tests.Any(t => !t.Passed);
     public string ConsoleHeader => ConsoleLines.Count == 0 ? "Console" : $"Console ({ConsoleLines.Count})";
 
     /// <summary>Shows what the scripts around the last send produced: pre-request first, then post-response.</summary>
@@ -349,6 +352,9 @@ public partial class ResponseViewModel : ObservableObject
         OnPropertyChanged(nameof(HasTests));
         OnPropertyChanged(nameof(HasConsole));
         OnPropertyChanged(nameof(TestsHeader));
+        OnPropertyChanged(nameof(TestSummaryText));
+        OnPropertyChanged(nameof(AllTestsPassed));
+        OnPropertyChanged(nameof(HasFailedTests));
         OnPropertyChanged(nameof(ConsoleHeader));
     }
 

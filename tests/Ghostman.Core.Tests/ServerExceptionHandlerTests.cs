@@ -86,6 +86,24 @@ public class ServerExceptionHandlerTests
         public Task DeleteAccount(User user, CancellationToken ct = default) => Task.FromException(toThrow);
         public Task<int> CompactTombstones(TimeSpan retention, CancellationToken ct = default) => Task.FromException<int>(toThrow);
         public Task<ScopeInfo> EnsurePersonalScope(User user, CancellationToken ct = default) => Task.FromException<ScopeInfo>(toThrow);
+        public Task<TeamInfo> CreateTeam(User user, string name, CancellationToken ct = default) => Task.FromException<TeamInfo>(toThrow);
+        public Task<IReadOnlyList<TeamInfo>> ListTeams(User user, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamInfo>>(toThrow);
+        public Task RenameTeam(User user, string teamId, string name, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task DeleteTeam(User user, string teamId, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task<IReadOnlyList<TeamMember>> TeamMembers(User user, string teamId, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamMember>>(toThrow);
+        public Task InviteTeamMember(User user, string teamId, string email, string? role = null, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task UpdateTeamMemberRole(User user, string teamId, string email, string role, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task TransferTeamOwnership(User user, string teamId, string newOwnerEmail, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task RemoveTeamMember(User user, string teamId, string? email, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task<IReadOnlyList<TeamInvitation>> TeamInvitations(User user, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamInvitation>>(toThrow);
+        public Task AcceptTeamInvitation(User user, string teamId, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task DeclineTeamInvitation(User user, string teamId, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task<IReadOnlyList<CollectionTeamShare>> CollectionTeams(User user, string collectionId, CancellationToken ct = default) => Task.FromException<IReadOnlyList<CollectionTeamShare>>(toThrow);
+        public Task ShareCollectionWithTeam(User user, string collectionId, string teamId, string role = "editor", CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task UnshareCollectionWithTeam(User user, string collectionId, string teamId, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task<IReadOnlyList<TeamRoleInfo>> TeamRoles(User user, string teamId, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamRoleInfo>>(toThrow);
+        public Task UpsertTeamRole(User user, string teamId, string roleName, IReadOnlyList<string> permissions, CancellationToken ct = default) => Task.FromException(toThrow);
+        public Task DeleteTeamRole(User user, string teamId, string roleName, CancellationToken ct = default) => Task.FromException(toThrow);
     }
 
     sealed class MemoryLoggerProvider : ILoggerProvider

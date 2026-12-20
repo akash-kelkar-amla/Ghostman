@@ -65,6 +65,12 @@ public partial class SharingViewModel : ObservableObject, IDisposable
             Describe,
             target => ConflictResolution.RemoveForCollection(target),
             err => Status = err);
+        Teams = new TeamsViewModel(client, signIn, SyncAsync, Describe);
+        Teams.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TeamsViewModel.TeamsEnabled))
+                Membership.TeamsEnabled = Teams.TeamsEnabled;
+        };
     }
 
     public SharingViewModel(AppData data, ISharingClient? client, ISignIn? signIn, IAppDataStore store)
@@ -72,6 +78,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
 
     public SharingMembershipViewModel Membership { get; }
     public ConflictResolutionViewModel ConflictResolution { get; }
+    public TeamsViewModel Teams { get; }
 
     public int CurrentBackoffSeconds { get; private set; }
     public bool IsSyncing { get; private set; }
@@ -177,6 +184,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
 
             var changed = items.Where(c => c.IsShared).SelectMany(c => c.Requests).Where(r => before.GetValueOrDefault(r) != r.Revision).ToList();
             if (changed.Count > 0) RequestsUpdated?.Invoke(changed);
+            await Teams.RefreshStatusAndTeamsAsync();
             ResetBackoff();
             Status = SyncStatus();
         }
@@ -185,6 +193,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         {
             IsSyncing = false;
             Membership.NotifyAuthAndTargetChanged();
+            Teams.NotifyAuthChanged();
         }
     }
 
@@ -193,7 +202,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         var notes = new List<string>(tooLarge.Select(m => $"Not synced: {m}"));
         if (ConflictResolution.Conflicts.Count > 0) notes.Add($"Conflict: {ConflictResolution.Conflicts.Count} conflict(s) to resolve.");
         if (Membership.LostAccessCount > 0)
-            notes.Add($"No access to {Membership.LostAccessCount} shared collection(s) as {Membership.Account}. Sign in with the invited account, or open Share... and Disconnect.");
+            notes.Add($"No access to {Membership.LostAccessCount} shared collection(s) as {Membership.Account}. Sign in with the invited account, or open Share and Disconnect.");
         return notes.Count > 0 ? string.Join(" ", notes) : $"Synced {DateTime.Now:t}.";
     }
 

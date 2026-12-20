@@ -32,14 +32,23 @@ public class SyncState
     /// <summary>Per-account allow-list (user key or verified email, or "*") for personal workspace sync (ADR 0068).</summary>
     public HashSet<string> PersonalSyncUsers { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool IsPersonalSyncEnabledFor(User user)
+    /// <summary>Teams is enabled by default with no appsettings required; can still be disabled or allow-listed via Sync:TeamsEnabled.</summary>
+    public bool TeamsEnabled { get; set; } = true;
+    /// <summary>Per-account allow-list (user key or verified email, or "*") for Teams (ADR 0071).</summary>
+    public HashSet<string> TeamsUsers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsPersonalSyncEnabledFor(User user) => IsFeatureEnabledFor(user, PersonalSyncEnabled, PersonalSyncUsers);
+
+    public bool IsTeamsEnabledFor(User user) => IsFeatureEnabledFor(user, TeamsEnabled, TeamsUsers);
+
+    static bool IsFeatureEnabledFor(User user, bool globalFlag, HashSet<string> allowList)
     {
-        if (PersonalSyncEnabled) return true;
-        if (PersonalSyncUsers.Count == 0) return false;
-        if (PersonalSyncUsers.Contains("*")) return true;
-        if (PersonalSyncUsers.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")) return true;
-        if (PersonalSyncUsers.Contains(user.Subject)) return true;
-        if (user.EmailVerified && !string.IsNullOrWhiteSpace(user.Email) && PersonalSyncUsers.Contains(user.Email)) return true;
+        if (globalFlag) return true;
+        if (allowList.Count == 0) return false;
+        if (allowList.Contains("*")) return true;
+        if (allowList.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")) return true;
+        if (allowList.Contains(user.Subject)) return true;
+        if (user.EmailVerified && !string.IsNullOrWhiteSpace(user.Email) && allowList.Contains(user.Email)) return true;
         return false;
     }
 }
@@ -88,7 +97,8 @@ public static class ServerApp
         string? minClientVersion = null,
         SyncState? syncState = null,
         Action<ILoggingBuilder>? configureLogging = null,
-        StoreLimits? limits = null)
+        StoreLimits? limits = null,
+        IInviteEmailSender? emailSender = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
         var builder = WebApplication.CreateBuilder(args);
@@ -126,21 +136,27 @@ public static class ServerApp
         {
             KillSwitch = killSwitch ?? (bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks),
             MinClientVersion = !string.IsNullOrWhiteSpace(minClientVersion) ? minClientVersion : builder.Configuration["Sync:MinClientVersion"],
-            PersonalSyncEnabled = bool.TryParse(builder.Configuration["Sync:PersonalSyncEnabled"], out var pse) && pse
+            PersonalSyncEnabled = bool.TryParse(builder.Configuration["Sync:PersonalSyncEnabled"], out var pse) && pse,
+            TeamsEnabled = !bool.TryParse(builder.Configuration["Sync:TeamsEnabled"], out var te) || te
         };
         if (syncState == null)
         {
-            foreach (var entry in builder.Configuration.GetSection("Sync:PersonalSyncUsers").GetChildren())
+            void AddAllowList(string key, HashSet<string> target)
             {
-                if (!string.IsNullOrWhiteSpace(entry.Value))
-                    sync.PersonalSyncUsers.Add(entry.Value.Trim());
+                foreach (var entry in builder.Configuration.GetSection(key).GetChildren())
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.Value))
+                        target.Add(entry.Value.Trim());
+                }
+                var raw = builder.Configuration[key];
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    foreach (var entry in raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        target.Add(entry);
+                }
             }
-            var rawUsers = builder.Configuration["Sync:PersonalSyncUsers"];
-            if (!string.IsNullOrWhiteSpace(rawUsers))
-            {
-                foreach (var entry in rawUsers.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    sync.PersonalSyncUsers.Add(entry);
-            }
+            AddAllowList("Sync:PersonalSyncUsers", sync.PersonalSyncUsers);
+            AddAllowList("Sync:TeamsUsers", sync.TeamsUsers);
         }
         builder.Services.AddSingleton(sync);
 
@@ -223,6 +239,17 @@ public static class ServerApp
             }
         });
 
+        var emailSettings = EmailSettings.FromConfig(builder.Configuration);
+        if (emailSender != null)
+            builder.Services.AddSingleton(emailSender);
+        else if (emailSettings.IsConfigured)
+        {
+            builder.Services.AddSingleton(emailSettings);
+            builder.Services.AddSingleton<IInviteEmailSender, SmtpInviteEmailSender>();
+        }
+        else
+            builder.Services.AddSingleton<IInviteEmailSender, NoOpInviteEmailSender>();
+
         var app = builder.Build();
         app.UseForwardedHeaders();
         // Opt-in for self-hosting without a TLS-terminating front end (#233); App Service redirects by itself (ADR 0070).
@@ -244,7 +271,11 @@ public static class ServerApp
                 || p.StartsWith("/v1/scopes", StringComparison.OrdinalIgnoreCase)
                 || p.StartsWith("/scopes", StringComparison.OrdinalIgnoreCase)
                 || p.StartsWith("/v1/workspace", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/workspace", StringComparison.OrdinalIgnoreCase);
+                || p.StartsWith("/workspace", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/v1/teams", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/teams", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/v1/team-invitations", StringComparison.OrdinalIgnoreCase)
+                || p.StartsWith("/team-invitations", StringComparison.OrdinalIgnoreCase);
 
             if (isSyncRoute)
             {
@@ -286,6 +317,7 @@ public static class ServerApp
             catch (AccessDeniedException e) { await Fail(ctx, e.Message.StartsWith("No such") ? 404 : 403, e.Message); }
             catch (InvalidInputException e) { await Fail(ctx, 400, e.Message); }
             catch (TooLargeException e) { await Fail(ctx, 413, e.Message); }
+            catch (EmailDeliveryException e) { await Fail(ctx, e.StatusCode, e.Message); }
             catch (Exception ex)
             {
                 app.Logger.LogError(ex, "Unhandled exception processing {Method} {Path}", ctx.Request.Method, ctx.Request.Path.Value);
@@ -322,16 +354,26 @@ public static class ServerApp
                 : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         });
 
-        // Status endpoint (ADR 0050): unauthenticated, returns service status
+        // Status endpoint (ADR 0050, ADR 0071): unauthenticated, returns service status and caller-scoped feature flags
         foreach (var prefix in new[] { "/v1/status", "/status" })
         {
-            app.MapGet(prefix, () => Results.Ok(new
+            app.MapGet(prefix, (HttpContext ctx) =>
             {
-                status = sync.KillSwitch ? "maintenance" : "ok",
-                maintenance = sync.KillSwitch,
-                killSwitch = sync.KillSwitch,
-                minClientVersion = sync.MinClientVersion
-            }));
+                var teamsEnabled = sync.TeamsEnabled;
+                if (!teamsEnabled && ctx.User.Identity?.IsAuthenticated == true)
+                {
+                    try { teamsEnabled = sync.IsTeamsEnabledFor(Who(ctx.User)); }
+                    catch (AccessDeniedException) { teamsEnabled = false; }
+                }
+                return Results.Ok(new
+                {
+                    status = sync.KillSwitch ? "maintenance" : "ok",
+                    maintenance = sync.KillSwitch,
+                    killSwitch = sync.KillSwitch,
+                    minClientVersion = sync.MinClientVersion,
+                    teamsEnabled
+                });
+            });
         }
 
         // Legal documents (ADR 0052, RQ-L5): unauthenticated, available even during maintenance.
@@ -381,6 +423,69 @@ public static class ServerApp
         var account = root.MapGroup("/account").RequireAuthorization();
         account.MapGet("/export", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ExportAccount(Who(p), ct)));
         account.MapDelete("/", async (ClaimsPrincipal p, CancellationToken ct) => { await store.DeleteAccount(Who(p), ct); return Results.NoContent(); });
+
+        // Collection-team links (ADR 0072, ADR 0073)
+        api.MapGet("/{id}/teams", async (ClaimsPrincipal p, string id, CancellationToken ct) => Results.Ok(await store.CollectionTeams(Who(p), id, ct)));
+        api.MapPost("/{id}/teams", async (ClaimsPrincipal p, string id, TeamShareBody b, CancellationToken ct) =>
+        {
+            await store.ShareCollectionWithTeam(Who(p), id, b.TeamId, b.Role ?? "editor", ct);
+            return Results.NoContent();
+        });
+        api.MapDelete("/{id}/teams/{teamId}", async (ClaimsPrincipal p, string id, string teamId, CancellationToken ct) =>
+        {
+            await store.UnshareCollectionWithTeam(Who(p), id, teamId, ct);
+            return Results.NoContent();
+        });
+
+        // Teams & custom roles (ADR 0071, ADR 0073, ADR 0074)
+        var teams = root.MapGroup("/teams").RequireAuthorization();
+        teams.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ListTeams(Who(p), ct)));
+        teams.MapPost("/", async (ClaimsPrincipal p, NameBody b, CancellationToken ct) => Results.Ok(await store.CreateTeam(Who(p), b.Name, ct)));
+        teams.MapPatch("/{teamId}", async (ClaimsPrincipal p, string teamId, NameBody b, CancellationToken ct) => { await store.RenameTeam(Who(p), teamId, b.Name, ct); return Results.NoContent(); });
+        teams.MapDelete("/{teamId}", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.DeleteTeam(Who(p), teamId, ct); return Results.NoContent(); });
+        teams.MapGet("/{teamId}/members", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => Results.Ok(await store.TeamMembers(Who(p), teamId, ct)));
+        teams.MapPost("/{teamId}/invites", async (ClaimsPrincipal p, string teamId, InviteBody b, IInviteEmailSender mailer, CancellationToken ct) =>
+        {
+            var user = Who(p);
+            var existing = await store.TeamMembers(user, teamId, ct);
+            var normEmail = StoreRules.Norm(b.Email);
+            var alreadyPresent = existing.Any(m => string.Equals(m.Email, normEmail, StringComparison.OrdinalIgnoreCase));
+            await store.InviteTeamMember(user, teamId, b.Email, b.Role, ct);
+            if (!alreadyPresent)
+            {
+                var teamName = (await store.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
+                try { await mailer.SendTeamInviteAsync(normEmail, teamName, StoreRules.Norm(user.Email), ct); }
+                catch (EmailDeliveryException) { } // Invite is already stored and claimable in-app.
+            }
+            return Results.NoContent();
+        });
+        teams.MapPost("/{teamId}/invites/resend", async (ClaimsPrincipal p, string teamId, EmailBody b, IInviteEmailSender mailer, CancellationToken ct) =>
+        {
+            var user = Who(p);
+            var normEmail = StoreRules.Norm(b.Email);
+            await store.InviteTeamMember(user, teamId, normEmail, ct: ct); // enforces member:invite & team existence
+            var members = await store.TeamMembers(user, teamId, ct);
+            if (!members.Any(m => string.Equals(m.Email, normEmail, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Role, "invited", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidInputException("No pending invite for that email.");
+            var teamName = (await store.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
+            await mailer.SendTeamInviteAsync(normEmail, teamName, StoreRules.Norm(user.Email), ct);
+            return Results.NoContent();
+        });
+        teams.MapPatch("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, RoleBody b, CancellationToken ct) => { await store.UpdateTeamMemberRole(Who(p), teamId, email, b.Role, ct); return Results.NoContent(); });
+        teams.MapPost("/{teamId}/transfer-ownership", async (ClaimsPrincipal p, string teamId, TransferOwnershipBody b, CancellationToken ct) => { await store.TransferTeamOwnership(Who(p), teamId, b.NewOwnerEmail, ct); return Results.NoContent(); });
+        teams.MapDelete("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, CancellationToken ct) =>
+        {
+            await store.RemoveTeamMember(Who(p), teamId, email == "me" ? null : email, ct);
+            return Results.NoContent();
+        });
+        teams.MapPost("/{teamId}/invites/accept", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.AcceptTeamInvitation(Who(p), teamId, ct); return Results.NoContent(); });
+        teams.MapPost("/{teamId}/invites/decline", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.DeclineTeamInvitation(Who(p), teamId, ct); return Results.NoContent(); });
+        teams.MapGet("/{teamId}/roles", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => Results.Ok(await store.TeamRoles(Who(p), teamId, ct)));
+        teams.MapPut("/{teamId}/roles/{roleName}", async (ClaimsPrincipal p, string teamId, string roleName, PermissionsBody b, CancellationToken ct) => { await store.UpsertTeamRole(Who(p), teamId, roleName, b.Permissions, ct); return Results.NoContent(); });
+        teams.MapDelete("/{teamId}/roles/{roleName}", async (ClaimsPrincipal p, string teamId, string roleName, CancellationToken ct) => { await store.DeleteTeamRole(Who(p), teamId, roleName, ct); return Results.NoContent(); });
+
+        var teamInvites = root.MapGroup("/team-invitations").RequireAuthorization();
+        teamInvites.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.TeamInvitations(Who(p), ct)));
         }
 
         void MapScopeSyncRoutes(RouteGroupBuilder group)
@@ -411,6 +516,11 @@ public static class ServerApp
 
     record NameBody(string Name);
     record EmailBody(string Email);
+    record InviteBody(string Email, string? Role = null);
+    record RoleBody(string Role);
+    record TransferOwnershipBody(string NewOwnerEmail);
+    record TeamShareBody(string TeamId, string? Role);
+    record PermissionsBody(IReadOnlyList<string> Permissions);
 
     /// <summary>
     /// Production sign-in: one JWT Bearer scheme per issuer, each validating its own issuer, audience, lifetime and

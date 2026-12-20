@@ -34,6 +34,7 @@ public sealed class ParentSettingsDialog : Window
         Height = 520;
         MinWidth = 560;
         MinHeight = 360;
+        CanMinimize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
@@ -143,7 +144,7 @@ public sealed class ParentSettingsDialog : Window
         {
             Name = "CloseButton",
             Content = "Close",
-            MinWidth = 80,
+            MinWidth = 64,
             IsCancel = true,
             HorizontalContentAlignment = HorizontalAlignment.Center,
         };

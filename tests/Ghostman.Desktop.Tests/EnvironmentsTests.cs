@@ -156,7 +156,7 @@ public class EnvironmentsTests
         var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
         var row = Named<ListBox>(view, "EnvironmentList").ContainerFromIndex(0)!;
         var menu = row.ContextMenu!.Items.OfType<MenuItem>().ToArray();
-        Assert.Equal(["Set as default", "Rename...", "Export...", "Delete"], menu.Select(m => (string)m.Header!));
+        Assert.Equal(["Set as default", "Rename", "Export", "Delete"], menu.Select(m => (string)m.Header!));
 
         menu[1].Command!.Execute(menu[1].CommandParameter);
         await Answer(window, "Dev");

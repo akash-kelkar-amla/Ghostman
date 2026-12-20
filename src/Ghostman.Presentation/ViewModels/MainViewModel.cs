@@ -20,6 +20,7 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
+    readonly GeminiClient geminiClient;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
         AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
@@ -29,6 +30,7 @@ public partial class MainViewModel : ObservableObject
         this.store = store;
         this.executor = executor;
         this.cookieJar = cookieJar;
+        this.geminiClient = geminiClient ?? new GeminiClient();
         data = store.Load();
 
         Collections = new(data.Collections);
@@ -44,7 +46,9 @@ public partial class MainViewModel : ObservableObject
             text => SetClipboardText?.Invoke(text),
             tab => { if (ReferenceEquals(tab, Tabs?.Selected)) FollowSelectedTab(); },
             html => OpenHtmlInBrowser?.Invoke(html),
-            () => Settings));
+            () => Settings,
+            (tab, instructions, ct) => GenerateRequestDocAsync(tab, instructions, ct),
+            (tab, instructions, ct) => GenerateRequestTestsAsync(tab, instructions, ct)));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -57,7 +61,7 @@ public partial class MainViewModel : ObservableObject
         Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
-        Gemini = new(data.Settings, () => Tabs.Selected, geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+        Gemini = new(data.Settings, () => Tabs.Selected, this.geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
@@ -75,9 +79,20 @@ public partial class MainViewModel : ObservableObject
         History.RequestOpened += r => Tabs.Open(r);
         Collections.SettingsRequested += EditParent;
         Collections.RunRequested += OpenRunner;
+        Collections.DocumentationRequested += OpenDocumentation;
+        Collections.AiTestsRequested += OpenAiTestRunner;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
+        Collections.CollectionCreated += c => _ = HandleNewCollectionInActiveTeamAsync(c);
+        Collections.ScopeFilter = IsCollectionInActiveTeam;
+        Sharing.Membership.VisibleStateUpdated += Collections.RefreshScope;
+        Sharing.Teams.BeforeSwitchTeamAsync = ConfirmAndCloseTabsForTeamSwitchAsync;
+        Sharing.Teams.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TeamsViewModel.ActiveTeamId) or nameof(TeamsViewModel.TeamsEnabled))
+                Collections.RefreshScope();
+        };
         Sharing.RequestsUpdated += RefreshTabs;
         Variables.VariablesChanged += () => { foreach (var tab in Tabs.Items) tab.Editor.RefreshVariables(); };
 
@@ -131,6 +146,7 @@ public partial class MainViewModel : ObservableObject
             Account.AskCopyLocal = prompts.AskCopyLocalOnSignInAsync;
             Account.AskKeep = () => prompts.AskKeepAccountDataOnSignOutAsync(Account.Current);
             Account.ConfirmRemove = prompts.ConfirmRemoveUnsyncedAccountAsync;
+            Account.ConfirmRemoveAccount = prompts.ConfirmRemoveAccountAsync;
             Account.ShowMessage = prompts.ShowAccountMessage;
         }
     }
@@ -356,13 +372,79 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Window position from the last session; the view applies it on start and updates it on close.</summary>
     public WindowPlacement? Window { get => data.Ui.Window; set => data.Ui.Window = value; }
 
-    public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout);
+    public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout, id => Sharing.Teams.ActiveTeamId = id);
 
     void RestoreUi() => RestoreUiState();
 
-    public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout);
+    public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout, Sharing.Teams.ActiveTeamId);
 
     void CaptureUi() => CaptureUiState();
+
+    bool IsCollectionInActiveTeam(Collection collection) =>
+        IsCollectionInTeamScope(collection, Sharing.Teams.ActiveTeamId);
+
+    bool IsCollectionInTeamScope(Collection collection, string? teamId)
+    {
+        if (!Sharing.Teams.TeamsEnabled) return true;
+        if (string.IsNullOrEmpty(teamId)) return true;
+        if (teamId == TeamsViewModel.PersonalScopeId)
+            return !Sharing.Membership.IsSharedWithAnyTeam(collection);
+        var teamName = Sharing.Teams.Teams.FirstOrDefault(t => t.Id == teamId)?.Name;
+        return Sharing.Membership.SharesWithTeam(collection, teamId, teamName);
+    }
+
+    async Task<bool> ConfirmAndCloseTabsForTeamSwitchAsync(string? targetTeamId)
+    {
+        var toClose = GetRequestTabsToCloseForTeam(targetTeamId);
+        if (toClose.Count == 0) return true;
+
+        if (Sharing.Teams.ConfirmAsync != null)
+        {
+            var label = Sharing.Teams.GetTeamLabel(targetTeamId);
+            var dirtyCount = toClose.Count(t => t.IsDirty);
+            var requestWord = toClose.Count == 1 ? "request" : "requests";
+            var unsavedDetail = dirtyCount > 0 ? $" ({dirtyCount} with unsaved changes)" : "";
+            var message =
+                $"Switch to \"{label}\"? {toClose.Count} open {requestWord} not shared with this workspace will be closed{unsavedDetail}.\n\nAny unsaved changes will be lost.";
+            if (!await Sharing.Teams.ConfirmAsync(message))
+                return false;
+        }
+
+        Tabs.CloseManyImmediate(toClose);
+        return true;
+    }
+
+    List<RequestTabViewModel> GetRequestTabsToCloseForTeam(string? targetTeamId)
+    {
+        if (!Sharing.Teams.TeamsEnabled || string.IsNullOrEmpty(targetTeamId))
+            return [];
+        return Tabs.Items
+            .Where(t => t.Kind == TabKind.Request && ShouldCloseTabForTeam(t, targetTeamId))
+            .ToList();
+    }
+
+    bool ShouldCloseTabForTeam(RequestTabViewModel tab, string targetTeamId)
+    {
+        if (tab.Origin != null && CollectionOf(tab) is { } collection)
+            return !IsCollectionInTeamScope(collection, targetTeamId);
+        return tab.IsDirty
+            || !string.IsNullOrWhiteSpace(tab.Editor.Url)
+            || !string.IsNullOrWhiteSpace(tab.Editor.Name);
+    }
+
+    async Task HandleNewCollectionInActiveTeamAsync(Collection created)
+    {
+        var active = Sharing.Teams.ActiveTeamId;
+        if (string.IsNullOrEmpty(active) || active == TeamsViewModel.PersonalScopeId) return;
+        var shared = await Sharing.Membership.ShareNewCollectionWithTeamAsync(created, active);
+        if (shared)
+        {
+            Collections.RefreshScope();
+            return;
+        }
+        Sharing.Teams.ActiveTeamId = null;
+        Collections.Notice = "Created locally; switched to All workspaces because it could not be shared with the team.";
+    }
 
     public static ThemeChoice[] Themes { get; } = Enum.GetValues<ThemeChoice>();
 
@@ -439,8 +521,9 @@ public partial class MainViewModel : ObservableObject
     async Task SaveAsync()
     {
         var tab = Tabs.Selected;
-        if (tab.IsEnvironments || tab.IsSettings)
+        if (tab.IsEnvironments || tab.IsSettings || tab.IsTeams)
         {
+            if (tab.IsTeams) return;
             if (Persist() is { } error) ShowSaveError?.Invoke(error);
             if (tab.IsEnvironments) Sharing.SyncSoon();
             return;
@@ -467,7 +550,7 @@ public partial class MainViewModel : ObservableObject
     async Task<bool> SaveAsAsync()
     {
         var tab = Tabs.Selected;
-        if (tab.IsEnvironments || tab.IsSettings) return false;
+        if (tab.IsEnvironments || tab.IsSettings || tab.IsTeams) return false;
         var editor = tab.Editor;
         var dialog = new SaveRequestViewModel(Collections.Items, Collections.Current, editor.Name != "" ? editor.Name : editor.Url, Collections.CurrentFolder);
         if (AskSaveTarget == null || !await AskSaveTarget(dialog)) return false;
@@ -549,17 +632,102 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
+    (string ApiKey, string Model) ResolveGeminiConfig()
+    {
+        var apiKey = Core.Ai.GeminiClient.ResolveApiKey(data.Settings);
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new InvalidOperationException("Gemini API key is not configured. Add it in Settings > Gemini AI or set GEMINI_API_KEY.");
+        var model = string.IsNullOrWhiteSpace(data.Settings.GeminiModel) ? Core.Ai.GeminiClient.DefaultModel : data.Settings.GeminiModel;
+        return (apiKey, model);
+    }
+
+    async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
+    {
+        var (apiKey, model) = ResolveGeminiConfig();
+        return await geminiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
+    }
+
+    async Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
+    {
+        var (apiKey, model) = ResolveGeminiConfig();
+        return await geminiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
+    }
+
+    async Task<Core.Scripting.CollectionRunResult> ExecuteCollectionRunAsync(
+        Collection col,
+        IReadOnlyList<RequestDef> reqs,
+        Core.Scripting.CollectionRunOptions opts,
+        IProgress<Core.Scripting.RunStepResult> progress,
+        CancellationToken ct)
+    {
+        var summary = await Core.Scripting.CollectionRunner.RunAsync(
+            executor, col, reqs, Variables.ScriptScopesFor(col), opts, data.Settings, progress, ct);
+        Cookies.Refresh();
+        return summary;
+    }
+
+    void OpenAiTestRunner(Collection owner, object target, bool autoGenerate)
+    {
+        if (target is RequestDef req)
+        {
+            var tab = Tabs.Open(req, req);
+            if (autoGenerate)
+                _ = tab.Editor.GenerateTestsCommand.ExecuteAsync(null);
+            return;
+        }
+
+        if (target is IRequestParent parent)
+        {
+            var tab = Tabs.OpenAiTestRunner(parent, () => new AiTestRunnerViewModel(
+                owner,
+                parent as Folder,
+                data.Settings,
+                geminiClient,
+                ExecuteCollectionRunAsync,
+                () => Sharing.SyncSoon()));
+            if (autoGenerate)
+                _ = tab.AiTestRunner?.GenerateTestsCommand.ExecuteAsync(null);
+        }
+    }
+
+    void OpenDocumentation(Collection owner, object target, bool autoGenerate)
+    {
+        if (target is RequestDef req)
+        {
+            var tab = Tabs.Open(req, req);
+            if (autoGenerate)
+                _ = tab.Editor.GenerateDocumentationCommand.ExecuteAsync(null);
+            return;
+        }
+
+        if (target is IRequestParent parent)
+        {
+            var tab = Tabs.OpenDocumentation(parent, () => new DocumentationViewModel(
+                owner,
+                parent as Folder,
+                data.Settings,
+                geminiClient,
+                () => Sharing.SyncSoon())
+            {
+                CopyToClipboard = text => SetClipboardText?.Invoke(text),
+                ExportMarkdownAsync = async (fileName, content) =>
+                {
+                    if (Prompts == null) return;
+                    var path = await Prompts.AskExportResponsePathAsync(fileName);
+                    if (!string.IsNullOrWhiteSpace(path))
+                        await File.WriteAllTextAsync(path, content);
+                },
+            });
+            if (autoGenerate)
+                _ = tab.Documentation?.GenerateCommand.ExecuteAsync(null);
+        }
+    }
+
     void OpenRunner(Collection owner, IRequestParent parent)
     {
         Tabs.OpenRunner(parent, () =>
         {
-            var runner = new CollectionRunnerViewModel(owner, parent as Folder, async (col, reqs, opts, progress, ct) =>
-            {
-                var summary = await Core.Scripting.CollectionRunner.RunAsync(
-                    executor, col, reqs, Variables.ScriptScopesFor(col), opts, data.Settings, progress, ct);
-                Cookies.Refresh();
-                return summary;
-            });
+            var runner = new CollectionRunnerViewModel(owner, parent as Folder, ExecuteCollectionRunAsync);
             runner.AskDataFilePathAsync = () => AskDataFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null);
             return runner;
         });

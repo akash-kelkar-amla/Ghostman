@@ -32,6 +32,7 @@ public interface IWorkspacePrompts
     Task<bool?> AskCopyLocalOnSignInAsync();
     Task<bool?> AskKeepAccountDataOnSignOutAsync(string accountName);
     Task<bool> ConfirmRemoveUnsyncedAccountAsync(int unsyncedCount);
+    Task<bool> ConfirmRemoveAccountAsync(string accountName);
     void ShowAccountMessage(string message);
 }
 
@@ -64,5 +65,6 @@ public sealed class NullWorkspacePrompts : IWorkspacePrompts
     public Task<bool?> AskCopyLocalOnSignInAsync() => Task.FromResult<bool?>(null);
     public Task<bool?> AskKeepAccountDataOnSignOutAsync(string accountName) => Task.FromResult<bool?>(null);
     public Task<bool> ConfirmRemoveUnsyncedAccountAsync(int unsyncedCount) => Task.FromResult(false);
+    public Task<bool> ConfirmRemoveAccountAsync(string accountName) => Task.FromResult(false);
     public void ShowAccountMessage(string message) { }
 }

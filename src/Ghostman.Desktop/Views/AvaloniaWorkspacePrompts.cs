@@ -140,5 +140,8 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
     public Task<bool> ConfirmRemoveUnsyncedAccountAsync(int unsyncedCount) => MessageDialog.Show(Top,
         $"{unsyncedCount} change(s) in shared collections have not reached the server yet and will be lost.\n\nRemove this account's data anyway?", yesNo: true);
 
+    public Task<bool> ConfirmRemoveAccountAsync(string accountName) => MessageDialog.Show(Top,
+        $"Remove {accountName} from this computer?\n\nThis removes the account and its local data from this device. Your local profile and other accounts are not affected.", yesNo: true);
+
     public void ShowAccountMessage(string message) => _ = MessageDialog.Show(Top, message);
 }

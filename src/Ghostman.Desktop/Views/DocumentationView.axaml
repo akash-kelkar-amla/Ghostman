@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Ghostman.ViewModels;assembly=Ghostman.Presentation"
+             xmlns:views="clr-namespace:Ghostman.Desktop.Views"
+             x:Class="Ghostman.Desktop.Views.DocumentationView"
+             x:DataType="vm:DocumentationViewModel">
+    <DockPanel Margin="16">
+        <!-- Header & Actions -->
+        <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="{Binding ScopeLabel}" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Name="ToggleOverviewButton" Content="Edit overview" Classes="quiet"
+                            Command="{Binding ToggleEditOverviewCommand}"/>
+                    <Button Name="RefreshDocsButton" Content="Refresh" Classes="quiet"
+                            Command="{Binding RefreshCommand}"/>
+                    <Button Name="CopyDocsButton" Content="Copy Markdown" Classes="quiet"
+                            Command="{Binding CopyMarkdownCommand}"/>
+                    <Button Name="ExportDocsButton" Content="Export .md" Classes="quiet"
+                            Command="{Binding ExportMarkdownCommand}"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- AI Generation Bar -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="10">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <ComboBox Grid.Column="0" Name="GenerationModeBox"
+                              ItemsSource="{Binding GenerationModes}"
+                              SelectedItem="{Binding SelectedMode}"
+                              MinWidth="150"/>
+                    <TextBox Grid.Column="1" Name="InstructionsBox"
+                             Watermark="Optional AI instructions (e.g. include curl examples, concise tone)..."
+                             Text="{Binding Instructions}"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                        <Button Name="GenerateDocsButton" Classes="accent"
+                                Command="{Binding GenerateCommand}"
+                                AutomationProperties.Name="Generate documentation with AI"
+                                IsVisible="{Binding IsNotBusy}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
+                                <TextBlock Text="Generate" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Name="CancelDocsButton" Content="Cancel"
+                                Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Progress -->
+            <StackPanel Spacing="4" IsVisible="{Binding IsBusy}">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6"/>
+                <TextBlock Text="{Binding ProgressText}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+            </StackPanel>
+
+            <!-- Error Banner -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource DangerBrush}"
+                    BorderThickness="1" CornerRadius="4" Padding="8" IsVisible="{Binding HasError}">
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" FontSize="12"/>
+            </Border>
+
+            <!-- Editable Overview -->
+            <StackPanel Spacing="4" IsVisible="{Binding IsEditingOverview}">
+                <TextBlock Text="Overview (Markdown)" FontWeight="SemiBold" FontSize="12"/>
+                <TextBox Name="OverviewEditorBox"
+                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="200"
+                         Watermark="Write or AI-generate an overview for this folder or collection..."
+                         Text="{Binding Overview}"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Composed Markdown Document -->
+        <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="10">
+            <views:MarkdownView Name="ComposedMarkdownPreview"
+                                Markdown="{Binding ComposedMarkdown}"/>
+        </Border>
+    </DockPanel>
+</UserControl>

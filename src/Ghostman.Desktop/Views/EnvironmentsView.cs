@@ -104,10 +104,10 @@ public sealed class EnvironmentsView : UserControl
         emptyHint.Margin = new Thickness(2, 0, 0, 6);
         emptyHint[!IsVisibleProperty] = new Binding("Items.Count") { Converter = new FuncValueConverter<int, bool>(n => n == 0) };
 
-        var import = new Button { Name = "ImportEnvButton", Content = "Import...", Margin = new Thickness(0, 0, 4, 0) };
+        var import = new Button { Name = "ImportEnvButton", Content = "Import", Margin = new Thickness(0, 0, 4, 0) };
         import[!Button.CommandProperty] = new Binding(nameof(EnvironmentsViewModel.ImportCommand));
         ToolTip.SetTip(import, "Import a Postman environment");
-        var globals = new Button { Name = "GlobalsButton", Content = "Globals..." };
+        var globals = new Button { Name = "GlobalsButton", Content = "Globals" };
         globals[!Button.CommandProperty] = new Binding(nameof(EnvironmentsViewModel.GlobalsCommand));
         ToolTip.SetTip(globals, "Variables every request can use");
         var notice = new TextBlock { Name = "EnvNoticeText", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
@@ -172,7 +172,7 @@ public sealed class EnvironmentsView : UserControl
         var setDefault = Item("Set as default", vm.SetDefaultCommand);
         var menu = new ContextMenu
         {
-            Items = { setDefault, new Separator(), Item("Rename...", vm.RenameCommand), Item("Export...", vm.ExportCommand), new Separator(), Item("Delete", vm.DeleteCommand) },
+            Items = { setDefault, new Separator(), Item("Rename", vm.RenameCommand), Item("Export", vm.ExportCommand), new Separator(), Item("Delete", vm.DeleteCommand) },
         };
         menu.Opening += (_, _) => setDefault.Header = ReferenceEquals(row.DataContext, vm.DefaultEnvironment) ? "Clear default" : "Set as default";
         return menu;

@@ -3,7 +3,7 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Sharing;
 
 /// <summary>A collection definition as stored on the sync server (ADR 0054). Secrets are omitted.</summary>
-public record CollectionDef(string Id, string Name, string OrderKey = "a0", IReadOnlyList<Variable>? Variables = null);
+public record CollectionDef(string Id, string Name, string OrderKey = "a0", IReadOnlyList<Variable>? Variables = null, string? Documentation = null);
 
 /// <summary>An environment definition as stored on the sync server (ADR 0055). Secrets are omitted.</summary>
 public record EnvironmentDef(string Id, string Name, IReadOnlyList<Variable>? Variables = null);
@@ -26,8 +26,39 @@ public record ItemChange(string Id, long BaseRevision, RequestDef? Request, Fold
 /// <summary>Server answer to a push: changes it took (with their new revision) and ones it refused because the server copy moved on.</summary>
 public record PushResult(long Revision, IReadOnlyList<RemoteItem> Accepted, IReadOnlyList<RemoteItem> Conflicts);
 
-/// <summary>A shared collection the signed-in user can see; <see cref="Role"/> is "owner" or "editor".</summary>
-public record SharedCollectionInfo(string Id, string Name, string Role);
+/// <summary>A shared collection the signed-in user can see; <see cref="Role"/> is "owner", "editor", or "viewer".</summary>
+public record SharedCollectionInfo(
+    string Id,
+    string Name,
+    string Role,
+    IReadOnlyList<string>? SharedViaTeams = null,
+    IReadOnlyList<string>? Permissions = null,
+    IReadOnlyList<string>? SharedViaTeamIds = null)
+{
+    public virtual bool Equals(SharedCollectionInfo? other) =>
+        other is not null &&
+        Id == other.Id &&
+        Name == other.Name &&
+        Role == other.Role &&
+        SeqEqual(SharedViaTeams, other.SharedViaTeams) &&
+        SeqEqual(Permissions, other.Permissions) &&
+        SeqEqual(SharedViaTeamIds, other.SharedViaTeamIds);
+
+    public override int GetHashCode()
+    {
+        var h = new HashCode();
+        h.Add(Id);
+        h.Add(Name);
+        h.Add(Role);
+        if (SharedViaTeams != null) foreach (var t in SharedViaTeams) h.Add(t);
+        if (Permissions != null) foreach (var p in Permissions) h.Add(p);
+        if (SharedViaTeamIds != null) foreach (var tid in SharedViaTeamIds) h.Add(tid);
+        return h.ToHashCode();
+    }
+
+    static bool SeqEqual(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
+        ReferenceEquals(a, b) || (a != null && b != null && a.SequenceEqual(b));
+}
 
 /// <summary>Someone with access to a shared collection (<see cref="Email"/> is the invite address); <see cref="Role"/> is "owner", "editor", or "invited" while the invite is not accepted.</summary>
 public record Member(string Email, string Role);
@@ -74,4 +105,29 @@ public interface ISharingClient
     Task<PushResult> PushScopeAsync(string scopeId, IReadOnlyList<ItemChange> changes, string key) => PushAsync(scopeId, changes, key);
     /// <summary>Gets the receipt for a push to a specific scope (ADR 0054).</summary>
     Task<PushResult?> ReceiptScopeAsync(string scopeId, string key) => ReceiptAsync(scopeId, key);
+
+    // ---- Teams (ADRs 0071-0074) ----
+
+    /// <summary>Gets server status including whether Teams is enabled for the caller (ADR 0071).</summary>
+    Task<ServerStatusInfo> GetStatusAsync() => Task.FromResult(new ServerStatusInfo("ok"));
+    Task<IReadOnlyList<TeamInfo>> ListTeamsAsync() => Task.FromResult<IReadOnlyList<TeamInfo>>([]);
+    Task<TeamInfo> CreateTeamAsync(string name) => throw new NotSupportedException();
+    Task RenameTeamAsync(string teamId, string name) => throw new NotSupportedException();
+    Task DeleteTeamAsync(string teamId) => throw new NotSupportedException();
+    Task<IReadOnlyList<TeamMember>> TeamMembersAsync(string teamId) => Task.FromResult<IReadOnlyList<TeamMember>>([]);
+    Task InviteTeamMemberAsync(string teamId, string email) => throw new NotSupportedException();
+    Task InviteTeamMemberAsync(string teamId, string email, string? role) => InviteTeamMemberAsync(teamId, email);
+    Task ResendTeamInviteAsync(string teamId, string email) => throw new NotSupportedException();
+    Task UpdateTeamMemberRoleAsync(string teamId, string email, string role) => throw new NotSupportedException();
+    Task TransferTeamOwnershipAsync(string teamId, string newOwnerEmail) => UpdateTeamMemberRoleAsync(teamId, newOwnerEmail, "owner");
+    Task RemoveTeamMemberAsync(string teamId, string email) => throw new NotSupportedException();
+    Task<IReadOnlyList<TeamInvitation>> TeamInvitationsAsync() => Task.FromResult<IReadOnlyList<TeamInvitation>>([]);
+    Task AcceptTeamInvitationAsync(string teamId) => throw new NotSupportedException();
+    Task DeclineTeamInvitationAsync(string teamId) => throw new NotSupportedException();
+    Task<IReadOnlyList<CollectionTeamShare>> CollectionTeamsAsync(string collectionId) => Task.FromResult<IReadOnlyList<CollectionTeamShare>>([]);
+    Task ShareCollectionWithTeamAsync(string collectionId, string teamId, string role = "editor") => throw new NotSupportedException();
+    Task UnshareCollectionWithTeamAsync(string collectionId, string teamId) => throw new NotSupportedException();
+    Task<IReadOnlyList<TeamRoleInfo>> TeamRolesAsync(string teamId) => Task.FromResult<IReadOnlyList<TeamRoleInfo>>([]);
+    Task UpsertTeamRoleAsync(string teamId, string roleName, IReadOnlyList<string> permissions) => throw new NotSupportedException();
+    Task DeleteTeamRoleAsync(string teamId, string roleName) => throw new NotSupportedException();
 }

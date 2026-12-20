@@ -32,6 +32,12 @@ public partial class RequestEditorViewModel : ObservableObject
         BeautifyCommand = new(Beautify);
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
         ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
+        GenerateDocumentationCommand = new(GenerateDocumentationInternalAsync);
+        CancelGenerateDocumentationCommand = new(() => docsCts?.Cancel());
+        ToggleDocsPreviewCommand = new(() => IsDocsPreview = !IsDocsPreview);
+        CopyDocumentationCommand = new(() => CopyToClipboard?.Invoke(ComposedDocumentation));
+        GenerateTestsCommand = new(GenerateTestsInternalAsync);
+        CancelGenerateTestsCommand = new(() => testsCts?.Cancel());
         Watch();
         RefreshParentAuthSummary();
     }
@@ -62,8 +68,29 @@ public partial class RequestEditorViewModel : ObservableObject
     /// <summary>JavaScript run after the response arrives (Postman's Tests).</summary>
     public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PostResponseScriptColoured)); } }
 
+    /// <summary>Markdown documentation for this request (ADR 0087). Empty text means no documentation.</summary>
+    public string Documentation
+    {
+        get => Request.Documentation ?? "";
+        set
+        {
+            var normalized = string.IsNullOrEmpty(value) ? null : value;
+            if (Request.Documentation == normalized) return;
+            Request.Documentation = normalized;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasDocumentation));
+            OnPropertyChanged(nameof(ComposedDocumentation));
+        }
+    }
+
     /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
     public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
+
+    /// <summary>True when the request has documentation; the Docs tab marks itself.</summary>
+    public bool HasDocumentation => !string.IsNullOrWhiteSpace(Request.Documentation);
+
+    /// <summary>Full composed Markdown for this request (header + documentation).</summary>
+    public string ComposedDocumentation => Core.Ai.DocumentationComposer.ComposeRequest(Request);
 
     /// <summary>The app's global send settings, to show what "Use global" means; set by the app. Until set, the defaults.</summary>
     public Func<RequestSettings>? GlobalSettings { get; set; }
@@ -557,6 +584,117 @@ public partial class RequestEditorViewModel : ObservableObject
         BeautifyMessage = "";
         OnPropertyChanged(string.Empty);
         return true;
+    }
+
+    CancellationTokenSource? docsCts;
+
+    /// <summary>Set by the host: generates Markdown documentation for the current request.</summary>
+    public Func<string?, CancellationToken, Task<string>>? GenerateDocumentationAsync { get; set; }
+    public Action<string>? CopyToClipboard { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotGeneratingDocs))]
+    bool isGeneratingDocs;
+
+    public bool IsNotGeneratingDocs => !IsGeneratingDocs;
+
+    [ObservableProperty]
+    bool isDocsPreview;
+
+    [ObservableProperty]
+    string docsInstructions = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDocsError))]
+    string docsErrorMessage = "";
+
+    public bool HasDocsError => !string.IsNullOrWhiteSpace(DocsErrorMessage);
+
+    public AsyncRelayCommand GenerateDocumentationCommand { get; }
+    public RelayCommand CancelGenerateDocumentationCommand { get; }
+    public RelayCommand ToggleDocsPreviewCommand { get; }
+    public RelayCommand CopyDocumentationCommand { get; }
+
+    async Task GenerateDocumentationInternalAsync()
+    {
+        if (IsGeneratingDocs || GenerateDocumentationAsync == null) return;
+        DocsErrorMessage = "";
+        IsGeneratingDocs = true;
+        using var cts = new CancellationTokenSource();
+        docsCts = cts;
+        try
+        {
+            var generated = await GenerateDocumentationAsync(DocsInstructions, cts.Token);
+            Documentation = generated;
+        }
+        catch (OperationCanceledException)
+        {
+            DocsErrorMessage = "Documentation generation cancelled.";
+        }
+        catch (Exception ex)
+        {
+            DocsErrorMessage = ex.Message;
+        }
+        finally
+        {
+            docsCts = null;
+            IsGeneratingDocs = false;
+        }
+    }
+
+    CancellationTokenSource? testsCts;
+
+    /// <summary>Set by the host: generates Ghostman post-response tests for the current request.</summary>
+    public Func<string?, CancellationToken, Task<string>>? GenerateTestsAsync { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotGeneratingTests))]
+    bool isGeneratingTests;
+
+    public bool IsNotGeneratingTests => !IsGeneratingTests;
+
+    [ObservableProperty]
+    string testInstructions = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestsError))]
+    string testsErrorMessage = "";
+
+    public bool HasTestsError => !string.IsNullOrWhiteSpace(TestsErrorMessage);
+
+    public AsyncRelayCommand GenerateTestsCommand { get; }
+    public RelayCommand CancelGenerateTestsCommand { get; }
+
+    async Task GenerateTestsInternalAsync()
+    {
+        if (IsGeneratingTests || GenerateTestsAsync == null) return;
+        TestsErrorMessage = "";
+        IsGeneratingTests = true;
+        using var cts = new CancellationTokenSource();
+        testsCts = cts;
+        try
+        {
+            var generated = await GenerateTestsAsync(TestInstructions, cts.Token);
+            if (!string.IsNullOrWhiteSpace(generated))
+            {
+                PostResponseScript = string.IsNullOrWhiteSpace(PostResponseScript)
+                    ? generated.Trim()
+                    : $"{PostResponseScript.TrimEnd()}\n\n{generated.Trim()}";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TestsErrorMessage = "Test generation cancelled.";
+        }
+        catch (Exception ex)
+        {
+            TestsErrorMessage = ex.Message;
+        }
+        finally
+        {
+            testsCts = null;
+            IsGeneratingTests = false;
+        }
     }
 
     public void Load(RequestDef request)

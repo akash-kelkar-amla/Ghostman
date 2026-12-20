@@ -164,4 +164,70 @@ internal static class StoreRules
     /// <summary>Only a push that changed something leaves a receipt (ids and revisions only; conflicts are found again by the next sync).</summary>
     public static PushResult? CreateReceipt(long revision, IReadOnlyList<RemoteItem> accepted, string? key) =>
         accepted.Count > 0 && key != null ? new PushResult(revision, accepted, []) : null;
+
+    // ---- Team validation & role helpers (ADRs 0071-0074) ----
+
+    public const int MaxTeamNameLength = 100;
+    public const int MaxRoleNameLength = 50;
+
+    public static void CheckTeamName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new InvalidInputException("A team needs a name.");
+        if (name.Trim().Length > MaxTeamNameLength) throw new InvalidInputException($"A team name can be at most {MaxTeamNameLength} characters.");
+    }
+
+    public static void CheckUserTeamCount(int teamCount, StoreLimits caps)
+    {
+        if (teamCount >= caps.MaxTeamsPerUser)
+            throw new TooLargeException($"You belong to {teamCount} teams, the most this server allows.");
+    }
+
+    public static void CheckTeamMemberCap(int memberAndInviteCount, StoreLimits caps)
+    {
+        if (memberAndInviteCount >= caps.MaxMembersPerTeam)
+            throw new TooLargeException($"This team has {memberAndInviteCount} members and invites, the most this server allows.");
+    }
+
+    public static string CheckCustomRoleName(string roleName)
+    {
+        var trimmed = (roleName ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(trimmed)) throw new InvalidInputException("A role needs a name.");
+        if (trimmed.Length > MaxRoleNameLength) throw new InvalidInputException($"A role name can be at most {MaxRoleNameLength} characters.");
+        if (TeamRbac.BuiltInTeamRoles.Contains(trimmed)) throw new InvalidInputException($"\"{trimmed}\" is a built-in role and cannot be modified.");
+        return trimmed;
+    }
+
+    public static List<string> CheckCustomPermissions(IReadOnlyList<string> permissions)
+    {
+        if (permissions == null) throw new InvalidInputException("Permissions are required.");
+        var clean = new List<string>();
+        foreach (var p in permissions)
+        {
+            var norm = (p ?? "").Trim().ToLowerInvariant();
+            if (!TeamRbac.AssignableCustomPermissions.Contains(norm))
+                throw new InvalidInputException($"Unsupported or reserved team permission \"{p}\".");
+            if (!clean.Contains(norm, StringComparer.OrdinalIgnoreCase))
+                clean.Add(norm);
+        }
+        return clean;
+    }
+
+    public static string NormalizeCollectionShareRole(string? role)
+    {
+        var r = string.IsNullOrWhiteSpace(role) ? "editor" : role.Trim().ToLowerInvariant();
+        if (r is not ("editor" or "viewer"))
+            throw new InvalidInputException("Collection share role must be \"editor\" or \"viewer\".");
+        return r;
+    }
+
+    public static int CollectionRoleRank(string? role) => role?.ToLowerInvariant() switch
+    {
+        "owner" => 3,
+        "editor" => 2,
+        "viewer" => 1,
+        _ => 0,
+    };
+
+    public static string? MaxCollectionRole(string? a, string? b) =>
+        CollectionRoleRank(a) >= CollectionRoleRank(b) ? a : b;
 }

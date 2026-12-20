@@ -167,7 +167,9 @@ public static class WorkspaceSync
     public static bool IsDirty(ISyncItem i) => SyncEngine.IsDirty(i);
 
     public static string ContentHash(this CollectionDef c) =>
-        HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = NonSecretVars(c.Variables) });
+        c.Documentation == null
+            ? HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = NonSecretVars(c.Variables) })
+            : HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = NonSecretVars(c.Variables), c.Documentation });
 
     public static string ContentHash(this EnvironmentDef e) =>
         HashVariables(new { e.Id, e.Name, Variables = NonSecretVars(e.Variables) });
