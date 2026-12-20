@@ -16,7 +16,7 @@ public class ScriptSandboxTests
     [Theory]
     [InlineData("while (true) {}", "longer than 5 s")]
     [InlineData("var a = []; var chunk = new Array(10000000).join('x'); while (true) a.push(chunk + a.length);", "more than 64 MB")]
-    [InlineData("function f() { return f(); } f();", "deeper than 256")]
+    [InlineData("function f() { return f(); } f();", "deeper than 64")]
     public void A_runaway_script_is_stopped_and_reported(string script, string expected)
     {
         var report = Run(script);
@@ -73,7 +73,7 @@ public class ScriptSandboxTests
     }
 
     [Theory]
-    [InlineData("require('lodash');", "require is not supported by Ghostman yet.")]
+    [InlineData("require('fs');", "Module 'fs' is not supported by Ghostman yet. Supported modules: lodash, moment, crypto-js, uuid, cheerio.")]
     [InlineData("setTimeout(function () {}, 10);", "setTimeout is not supported by Ghostman yet.")]
     public void Node_and_timer_functions_fail_loudly(string script, string expected)
     {

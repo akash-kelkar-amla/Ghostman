@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ghostman.Core.Http;
@@ -67,9 +68,11 @@ public static class ScriptRunner
 {
     public static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(5);
     public const long MemoryLimitBytes = 64_000_000;
-    public const int DepthLimit = 256;
+    public const int DepthLimit = 64;
     public const int ConsoleLimit = 1000;
     public const int MaxSendRequests = 50;
+    public const int MaxRandomBytesPerCall = 65_536;
+    public const int MaxRandomBytesPerRun = 1_048_576;
     /// <summary>One regular expression match; the engine's time limit cannot interrupt .NET's regex engine (ADR 0084).</summary>
     public static readonly TimeSpan RegexTimeLimit = TimeSpan.FromSeconds(1);
 
@@ -81,13 +84,73 @@ public static class ScriptRunner
     private static readonly Regex TopLevelAwait = new(@"\bawait\b");
 
     /// <summary>Chai 5.3.3 module AST prepared once per process (ADR 0047).</summary>
-    private static readonly Lazy<Prepared<Acornima.Ast.Module>> PreparedChai = new(() =>
+    private static readonly Lazy<Prepared<Acornima.Ast.Module>> PreparedChai = PrepareVendorModule("chai.js");
+
+    /// <summary>Common modules exposed through <c>require(...)</c>, prepared once per process and loaded lazily per run (BL-14).</summary>
+    public static readonly IReadOnlyList<string> SupportedModules = ["lodash", "moment", "crypto-js", "uuid", "cheerio"];
+
+    private static readonly Dictionary<string, Lazy<Prepared<Acornima.Ast.Module>>> PreparedModules = new(StringComparer.Ordinal)
     {
-        using var stream = typeof(ScriptRunner).Assembly.GetManifestResourceStream("Ghostman.Core.Scripting.Vendor.chai.js")
-            ?? throw new InvalidOperationException("Embedded resource 'Ghostman.Core.Scripting.Vendor.chai.js' not found.");
+        ["lodash"] = PrepareVendorModule("lodash.js"),
+        ["moment"] = PrepareVendorModule("moment.js"),
+        ["crypto-js"] = PrepareVendorModule("crypto-js.js"),
+        ["uuid"] = PrepareVendorModule("uuid.js"),
+        ["cheerio"] = PrepareVendorModule("cheerio.js"),
+    };
+
+    private static readonly HashSet<string> RngModules = new(StringComparer.Ordinal) { "crypto-js", "uuid" };
+
+    private static Lazy<Prepared<Acornima.Ast.Module>> PrepareVendorModule(string fileName) => new(() =>
+    {
+        var resource = $"Ghostman.Core.Scripting.Vendor.{fileName}";
+        using var stream = typeof(ScriptRunner).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"Embedded resource '{resource}' not found.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
-        return Engine.PrepareModule(reader.ReadToEnd(), "chai.js");
+        return Engine.PrepareModule(reader.ReadToEnd(), fileName);
     });
+
+    private static JsValue LoadVendorModule(Engine engine, string name, Dictionary<string, JsValue> loadedModules, ref bool rngRegistered)
+    {
+        if (loadedModules.TryGetValue(name, out var cached))
+            return cached;
+
+        if (!PreparedModules.TryGetValue(name, out var prepared))
+            return JsValue.Undefined;
+
+        if (!rngRegistered && RngModules.Contains(name))
+        {
+            var rngState = new RngState(engine);
+            engine.Modules.Add("ghostman:rng", builder => builder.ExportFunction("randomHex", args => rngState.NextHex(args)));
+            rngRegistered = true;
+        }
+
+        engine.Modules.Add(name, builder => builder.AddModule(prepared.Value));
+        var exported = engine.Modules.Import(name).Get("default");
+        loadedModules[name] = exported;
+        return exported;
+    }
+
+    private sealed class RngState(Engine engine)
+    {
+        private int _bytesUsed;
+
+        public JsValue NextHex(JsValue[] args)
+        {
+            if (args.Length == 0 || !args[0].IsNumber())
+                throw new JavaScriptException(engine.Intrinsics.Error, "randomHex expects a finite byte count.");
+
+            var raw = args[0].AsNumber();
+            if (!double.IsFinite(raw) || raw < 0 || raw > MaxRandomBytesPerCall)
+                throw new JavaScriptException(engine.Intrinsics.Error, $"randomHex byte count must be between 0 and {MaxRandomBytesPerCall}.");
+
+            var count = (int)raw;
+            if (_bytesUsed + count > MaxRandomBytesPerRun)
+                throw new JavaScriptException(engine.Intrinsics.Error, $"Script exceeded random byte limit ({MaxRandomBytesPerRun} bytes per run).");
+
+            _bytesUsed += count;
+            return System.Convert.ToHexString(RandomNumberGenerator.GetBytes(count));
+        }
+    }
 
     private static (Engine Engine, JsValue ChaiExpect, JsValue ChaiUse) CreateEngine(CancellationToken ct)
     {
@@ -122,7 +185,9 @@ public static class ScriptRunner
         try
         {
             var (engine, chaiExpect, chaiUse) = CreateEngine(ct);
-            bridge.Bind(engine, chaiExpect, chaiUse);
+            var loadedModules = new Dictionary<string, JsValue>(StringComparer.Ordinal);
+            var rngRegistered = false;
+            bridge.Bind(engine, chaiExpect, chaiUse, name => LoadVendorModule(engine, name, loadedModules, ref rngRegistered));
             // A script that awaits runs as the body of an async function, so `await pm.sendRequest(...)` works at the
             // top level as in Postman (#217). The wrapper opens on the script's first line, so line numbers stay true.
             var done = JsValue.Undefined;

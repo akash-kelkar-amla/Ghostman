@@ -124,6 +124,7 @@ public static partial class ScriptCompletion
             new("CryptoJS", "CryptoJS: hashes, HMACs and encoders"),
             new("btoa", "btoa(text): text as Base64"),
             new("atob", "atob(base64): the text behind Base64"),
+            new("require", "require(name): load a bundled module (lodash, moment, crypto-js, uuid, cheerio)"),
         ],
         ["gm"] =
         [
@@ -234,6 +235,107 @@ public static partial class ScriptCompletion
         ],
     };
 
+    /// <summary>Common members offered on variables assigned from <c>require('&lt;module&gt;')</c> (ADR 0091).</summary>
+    public static IReadOnlyDictionary<string, ScriptSuggestion[]> ModuleMembers { get; } = new Dictionary<string, ScriptSuggestion[]>(StringComparer.Ordinal)
+    {
+        ["lodash"] =
+        [
+            new("chunk", "chunk(array, size): split an array into groups"),
+            new("compact", "compact(array): remove falsey values"),
+            new("uniq", "uniq(array): deduplicate values"),
+            new("uniqBy", "uniqBy(array, iteratee): deduplicate by key"),
+            new("flatten", "flatten(array): flatten one level"),
+            new("flattenDeep", "flattenDeep(array): recursively flatten"),
+            new("get", "get(obj, path, default?): safe nested property read"),
+            new("set", "set(obj, path, value): nested property write"),
+            new("has", "has(obj, path): check nested property"),
+            new("pick", "pick(obj, keys): object with selected keys"),
+            new("omit", "omit(obj, keys): object without selected keys"),
+            new("merge", "merge(target, ...sources): deep merge objects"),
+            new("cloneDeep", "cloneDeep(value): deep clone"),
+            new("isEqual", "isEqual(a, b): deep equality comparison"),
+            new("isEmpty", "isEmpty(value): true if empty"),
+            new("isNil", "isNil(value): true if null or undefined"),
+            new("map", "map(collection, iteratee): transform values"),
+            new("filter", "filter(collection, predicate): keep matching values"),
+            new("find", "find(collection, predicate): first matching value"),
+            new("groupBy", "groupBy(collection, iteratee): group into object"),
+            new("keyBy", "keyBy(collection, iteratee): index by key"),
+            new("sortBy", "sortBy(collection, iteratees): sort ascending"),
+            new("sum", "sum(array): sum numbers"),
+            new("sumBy", "sumBy(array, iteratee): sum projected numbers"),
+            new("camelCase", "camelCase(str): convert to camelCase"),
+            new("snakeCase", "snakeCase(str): convert to snake_case"),
+            new("kebabCase", "kebabCase(str): convert to kebab-case"),
+            new("trim", "trim(str): trim whitespace"),
+            new("debounce", "debounce(fn, wait): debounce helper"),
+            new("throttle", "throttle(fn, wait): throttle helper"),
+        ],
+        ["moment"] =
+        [
+            new("utc", "utc(input?): create a UTC moment"),
+            new("unix", "unix(seconds): create from Unix seconds"),
+            new("duration", "duration(input, unit?): create a duration"),
+            new("isMoment", "isMoment(obj): true if moment instance"),
+            new("isDate", "isDate(obj): true if JS Date"),
+            new("isDuration", "isDuration(obj): true if duration"),
+            new("locale", "locale(key?): get or set locale"),
+            new("min", "min(...moments): earliest moment"),
+            new("max", "max(...moments): latest moment"),
+            new("ISO_8601", "ISO_8601: ISO 8601 format token"),
+        ],
+        ["crypto-js"] =
+        [
+            new("MD5", "MD5(message): MD5 hash"),
+            new("SHA1", "SHA1(message): SHA-1 hash"),
+            new("SHA256", "SHA256(message): SHA-256 hash"),
+            new("SHA512", "SHA512(message): SHA-512 hash"),
+            new("SHA3", "SHA3(message): SHA-3 hash"),
+            new("HmacMD5", "HmacMD5(message, key): HMAC-MD5"),
+            new("HmacSHA1", "HmacSHA1(message, key): HMAC-SHA1"),
+            new("HmacSHA256", "HmacSHA256(message, key): HMAC-SHA256"),
+            new("HmacSHA512", "HmacSHA512(message, key): HMAC-SHA512"),
+            new("AES", "AES: encrypt(msg, key) / decrypt(cipher, key)"),
+            new("TripleDES", "TripleDES: encrypt / decrypt"),
+            new("PBKDF2", "PBKDF2(password, salt, cfg): key derivation"),
+            new("enc", "enc: Hex, Base64, Utf8, Latin1"),
+            new("lib", "lib: WordArray, CipherParams"),
+        ],
+        ["crypto-js.enc"] =
+        [
+            new("Hex", "Hex: hex encoder"),
+            new("Base64", "Base64: Base64 encoder"),
+            new("Base64url", "Base64url: URL-safe Base64 encoder"),
+            new("Utf8", "Utf8: UTF-8 encoder"),
+            new("Latin1", "Latin1: Latin-1 encoder"),
+        ],
+        ["crypto-js.lib"] =
+        [
+            new("WordArray", "WordArray: random(nBytes), create(words)"),
+        ],
+        ["uuid"] =
+        [
+            new("v1", "v1(options?): timestamp-based UUID"),
+            new("v3", "v3(name, namespace): MD5 namespace UUID"),
+            new("v4", "v4(options?): random UUID"),
+            new("v5", "v5(name, namespace): SHA-1 namespace UUID"),
+            new("v6", "v6(options?): reordered timestamp UUID"),
+            new("v7", "v7(options?): Unix epoch timestamp UUID"),
+            new("NIL", "NIL: all-zero UUID string"),
+            new("MAX", "MAX: all-f UUID string"),
+            new("validate", "validate(uuid): true if valid UUID string"),
+            new("version", "version(uuid): return UUID version number"),
+            new("parse", "parse(uuid): UUID string to bytes"),
+            new("stringify", "stringify(bytes): bytes to UUID string"),
+        ],
+        ["cheerio"] =
+        [
+            new("load", "load(html, options?): parse HTML and return selector $"),
+            new("contains", "contains(container, contained): DOM containment check"),
+            new("merge", "merge(first, second): merge array-like objects"),
+        ],
+    };
+
     /// <summary>
     /// What to offer with the caret at <paramref name="caret"/>; null when nothing fits (also inside comments and
     /// template strings). <paramref name="variableNames"/> gives the names of a scope by its path
@@ -250,7 +352,15 @@ public static partial class ScriptCompletion
                 return null;
             case (Where.Quoted, var quote):
                 var prefix = before[(quote + 1)..];
-                if (prefix.Contains('\n') || VariableCall().Match(before[..quote]) is not { Success: true } call) return null;
+                if (prefix.Contains('\n')) return null;
+                if (RequireCall().IsMatch(before[..quote]))
+                {
+                    var modules = ScriptRunner.SupportedModules
+                        .Where(m => m.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        .Select(m => new ScriptSuggestion(m, "bundled module (ADR 0091)"));
+                    return Result(quote + 1, prefix, modules);
+                }
+                if (VariableCall().Match(before[..quote]) is not { Success: true } call) return null;
                 var scope = Canonical(call.Groups[1].Value);
                 if (scope == "gm.variables" && call.Groups[2].Value is not ("get" or "has")) return null;
                 var names = variableNames(scope).Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -263,9 +373,15 @@ public static partial class ScriptCompletion
                     return Result(caret - chainPrefix.Length, chainPrefix, ChaiWords.Where(i => Starts(i, chainPrefix)));
                 }
                 if (MemberAccess().Match(before) is { Success: true } member)
-                    return Members.TryGetValue(Canonical(Regex.Replace(member.Groups[1].Value, @"\s", "")), out var items)
-                        ? Result(caret - member.Groups[2].Length, member.Groups[2].Value, items.Where(i => Starts(i, member.Groups[2].Value)))
-                        : null;
+                {
+                    var rawPath = Regex.Replace(member.Groups[1].Value, @"\s", "");
+                    var canonicalPath = Canonical(rawPath);
+                    if (Members.TryGetValue(canonicalPath, out var items))
+                        return Result(caret - member.Groups[2].Length, member.Groups[2].Value, items.Where(i => Starts(i, member.Groups[2].Value)));
+                    if (ResolveRequiredPath(text, rawPath) is { } modPath && ModuleMembers.TryGetValue(modPath, out var modItems))
+                        return Result(caret - member.Groups[2].Length, member.Groups[2].Value, modItems.Where(i => Starts(i, member.Groups[2].Value)));
+                    return null;
+                }
                 var word = Word().Match(before).Value;
                 if (word.Length == 0 && !invoked) return null;
                 // The script's own names first (not the one being typed at the caret), then the top-level names.
@@ -277,6 +393,19 @@ public static partial class ScriptCompletion
 
     // pm is an alias of gm in the runner, so a Postman script completes the same way.
     static string Canonical(string path) => path == "pm" || path.StartsWith("pm.") ? "gm" + path[2..] : path;
+
+    static string? ResolveRequiredPath(string script, string path)
+    {
+        var dot = path.IndexOf('.');
+        var root = dot < 0 ? path : path[..dot];
+        var rest = dot < 0 ? "" : path[dot..];
+        foreach (Match m in RequireBinding().Matches(script))
+        {
+            if (m.Groups[1].Value == root)
+                return m.Groups[2].Value + rest;
+        }
+        return null;
+    }
 
     static bool Starts(ScriptSuggestion item, string prefix) => item.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
@@ -327,6 +456,14 @@ public static partial class ScriptCompletion
     // After expect(…) and along assertion chains: expect(1). / pm.expect(1).to. / etc.
     [GeneratedRegex(@"(?<![\w$.])(?:(?:gm|pm)\.)?expect\s*\((?:[^()]|\([^()]*\))*\)(?:\s*\.\s*[A-Za-z_$][\w$]*(?:\s*\((?:[^()]|\([^()]*\))*\))?)*\s*\.\s*([\w$]*)$")]
     private static partial Regex ExpectChain();
+
+    // require(   right before the opening quote.
+    [GeneratedRegex(@"(?<![\w$.])require\s*\(\s*$")]
+    private static partial Regex RequireCall();
+
+    // var/let/const alias = require('module')
+    [GeneratedRegex(@"\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*['""]([^'""]+)['""]\s*\)")]
+    private static partial Regex RequireBinding();
 
     // gm.environment.get(   gm.globals.set (   ... right before the opening quote.
     [GeneratedRegex(@"((?:gm|pm)\.(?:environment|collectionVariables|globals|variables))\s*\.\s*(get|set|unset|has)\s*\(\s*$")]
