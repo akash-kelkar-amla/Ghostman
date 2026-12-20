@@ -9,6 +9,7 @@ namespace Ghostman.Core.Ai;
 public sealed class AiProviderFactory : IAiProviderFactory
 {
     readonly HttpClient http;
+    readonly IAiCliRunner cliRunner;
     readonly Func<string, string?> getEnv;
 
     public static IReadOnlyList<AiProviderDescriptor> Catalog { get; } =
@@ -105,10 +106,11 @@ public sealed class AiProviderFactory : IAiProviderFactory
             DefaultModels: []),
     ];
 
-    public AiProviderFactory(HttpClient httpClient, Func<string, string?>? getEnv = null)
+    public AiProviderFactory(HttpClient httpClient, Func<string, string?>? getEnv = null, IAiCliRunner? cliRunner = null)
     {
         http = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         this.getEnv = getEnv ?? Environment.GetEnvironmentVariable;
+        this.cliRunner = cliRunner ?? ProcessAiCliRunner.Instance;
     }
 
     public IReadOnlyList<AiProviderDescriptor> SupportedProviders => Catalog;
@@ -190,7 +192,14 @@ public sealed class AiProviderFactory : IAiProviderFactory
                 requiresApiKey: false,
                 descriptor.DefaultModels),
             AiProviderKind.ClaudeCli or AiProviderKind.GeminiCli or AiProviderKind.CodexCli or AiProviderKind.CustomCli =>
-                throw new NotSupportedException($"{descriptor.DisplayName} is planned for Phase 2 (local CLI agent runner)."),
+                new CliAgentProvider(
+                    kind,
+                    descriptor.DisplayName,
+                    cliRunner,
+                    CliAgentProvider.DefaultCommandFor(kind),
+                    config?.ExecutablePath,
+                    model,
+                    config?.ExtraArgs),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported AI provider."),
         };
     }
