@@ -119,6 +119,11 @@ public sealed class Shell : IDisposable
             return new HttpSharingClient(sp.GetRequiredService<HttpClientSet>().Sharing, oidc.TokenAsync, oidc.Rejected);
         });
         collection.AddSingleton<IGeminiClient>(sp => new GeminiClient(sp.GetRequiredService<HttpClientSet>().Gemini));
+        collection.AddSingleton<IAiCliRunner>(ProcessAiCliRunner.Instance);
+        collection.AddSingleton<IAiProviderFactory>(sp => new AiProviderFactory(
+            sp.GetRequiredService<HttpClientSet>().Gemini,
+            cliRunner: sp.GetRequiredService<IAiCliRunner>()));
+        collection.AddSingleton<IAiClient>(sp => new AiClient(sp.GetRequiredService<IAiProviderFactory>()));
         collection.AddSingleton<IUpdateChecker>(sp => new UpdateChecker(sp.GetRequiredService<HttpClientSet>().Updates));
         collection.AddSingleton<IOAuth2TokenClient>(sp => new OAuth2TokenClientService(sp.GetRequiredService<HttpClientSet>().OAuth2));
         collection.AddSingleton<Func<Collection, IMockServer>>(_ => c => new MockServer(c));
@@ -151,7 +156,10 @@ public sealed class Shell : IDisposable
                 cookieJar: sp.GetRequiredService<CookieJarStore>(),
                 fileSystem: sp.GetRequiredService<IFileSystem>(),
                 oauth2TokenClient: sp.GetRequiredService<IOAuth2TokenClient>(),
-                mockServerFactory: sp.GetRequiredService<Func<Collection, IMockServer>>());
+                mockServerFactory: sp.GetRequiredService<Func<Collection, IMockServer>>(),
+                aiClient: sp.GetRequiredService<IAiClient>(),
+                aiProviderFactory: sp.GetRequiredService<IAiProviderFactory>(),
+                aiCliRunner: sp.GetRequiredService<IAiCliRunner>());
             vm.Sharing.Membership.TermsUrl = config.TermsUrl;
             vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
             vm.Sharing.Membership.OpenUrl = browser;

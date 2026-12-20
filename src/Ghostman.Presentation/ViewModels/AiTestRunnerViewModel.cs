@@ -265,7 +265,9 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         var apiKey = GeminiClient.ResolveApiKey(settings);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            ErrorMessage = "Gemini API key is not configured. Add it in Settings > Gemini AI or set GEMINI_API_KEY.";
+            var descriptor = AiProviderFactory.Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
+            var envHint = string.IsNullOrEmpty(descriptor.ApiKeyEnvVar) ? "" : $" or set {descriptor.ApiKeyEnvVar}";
+            ErrorMessage = $"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName}{envHint}.";
             return false;
         }
 

@@ -359,7 +359,7 @@
             </ScrollViewer>
         </TabItem>
 
-        <TabItem Name="GeminiCategory">
+        <TabItem Name="GeminiCategory" AutomationProperties.Name="{Binding Gemini.ProviderDisplayName}">
             <TabItem.Header>
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Viewbox Width="14" Height="14" VerticalAlignment="Center">
@@ -373,7 +373,7 @@
                             </Path.Fill>
                         </Path>
                     </Viewbox>
-                    <TextBlock Text="Gemini AI" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Gemini.ProviderDisplayName}" VerticalAlignment="Center"/>
                 </StackPanel>
             </TabItem.Header>
             <ScrollViewer>
@@ -390,30 +390,128 @@
                                 </Path.Fill>
                             </Path>
                         </Viewbox>
-                        <TextBlock Classes="page" Text="Gemini AI" Margin="0"/>
+                        <TextBlock Classes="page" Text="{Binding Gemini.ProviderDisplayName}" Margin="0"/>
                     </StackPanel>
 
-                    <TextBlock Classes="section" Text="Model"/>
+                    <TextBlock Classes="section" Text="Provider"/>
                     <Border Classes="row">
                         <DockPanel>
-                            <ComboBox Name="GeminiModelSettingsPicker" DockPanel.Dock="Right" Width="185" VerticalAlignment="Center"
-                                      ItemsSource="{x:Static vm:MainViewModel.GeminiModels}" SelectedItem="{Binding Gemini.SelectedModel}"
-                                      AutomationProperties.Name="Gemini model"/>
+                            <ComboBox Name="AiProviderSettingsPicker" DockPanel.Dock="Right" Width="230" VerticalAlignment="Center"
+                                      ItemsSource="{Binding Gemini.Providers}"
+                                      SelectedValue="{Binding Gemini.SelectedProvider}"
+                                      SelectedValueBinding="{Binding Kind}"
+                                      DisplayMemberBinding="{Binding DisplayName}"
+                                      IsEnabled="{Binding Gemini.IsNotBusy}"
+                                      AutomationProperties.Name="AI provider"/>
                             <StackPanel>
-                                <TextBlock Classes="name" Text="Default model"/>
-                                <TextBlock Classes="help" Text="Gemini model used to explain responses, generate Post-response tests, and build requests from prompts."/>
+                                <TextBlock Classes="name" Text="AI service"/>
+                                <TextBlock Classes="help" Text="Choose an HTTP API provider or a local CLI coding agent."/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
 
-                    <TextBlock Classes="section" Text="Authentication"/>
+                    <TextBlock Classes="section" Text="Model"/>
                     <Border Classes="row">
+                        <DockPanel>
+                            <ComboBox Name="GeminiModelSettingsPicker" DockPanel.Dock="Right" Width="230" VerticalAlignment="Center"
+                                      ItemsSource="{Binding Gemini.Models}"
+                                      SelectedItem="{Binding Gemini.SelectedModel}"
+                                      IsVisible="{Binding Gemini.HasPresetModels}"
+                                      IsEnabled="{Binding Gemini.IsNotBusy}"
+                                      AutomationProperties.Name="AI model"/>
+                            <TextBox Name="AiCustomModelBox" DockPanel.Dock="Right" Width="230" VerticalAlignment="Center"
+                                     Watermark="Optional model name"
+                                     Text="{Binding Gemini.SelectedModel}"
+                                     IsVisible="{Binding !Gemini.HasPresetModels}"
+                                     IsEnabled="{Binding Gemini.IsNotBusy}"
+                                     AutomationProperties.Name="Custom AI model"/>
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Default model"/>
+                                <TextBlock Classes="help" Text="Model used to explain responses, generate Post-response tests, and build requests from prompts."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Classes="row" IsVisible="{Binding Gemini.SupportsBaseUrl}">
                         <StackPanel>
-                            <TextBlock Classes="name" Text="Gemini API key"/>
-                            <TextBlock Classes="help" Text="Stored encrypted on this device. Leave blank to use the GEMINI_API_KEY environment variable."/>
-                            <TextBox Name="GeminiApiKeyBox" Margin="0,8,0,0" PasswordChar="●"
-                                     Text="{Binding Settings.GeminiApiKey}"
-                                     AutomationProperties.Name="Gemini API key"/>
+                            <TextBlock Classes="name" Text="Base URL"/>
+                            <TextBlock Classes="help" Text="Endpoint base URL for OpenAI-compatible services (OpenAI, Ollama, OpenRouter, Groq, LM Studio, etc.)."/>
+                            <TextBox Name="AiBaseUrlBox" Margin="0,8,0,0"
+                                     Watermark="{Binding Gemini.DefaultBaseUrlWatermark}"
+                                     Text="{Binding Gemini.BaseUrl}"
+                                     IsEnabled="{Binding Gemini.IsNotBusy}"
+                                     AutomationProperties.Name="AI base URL"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel IsVisible="{Binding Gemini.IsApiProvider}">
+                        <TextBlock Classes="section" Text="Authentication"/>
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="API key"/>
+                                <TextBlock Classes="help" Text="{Binding Gemini.ApiKeyHelpText}"/>
+                                <TextBox Name="GeminiApiKeyBox" Margin="0,8,0,0" PasswordChar="●"
+                                         Text="{Binding Gemini.ApiKey}"
+                                         IsEnabled="{Binding Gemini.IsNotBusy}"
+                                         AutomationProperties.Name="AI API key"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding Gemini.IsCliProvider}">
+                        <TextBlock Classes="section" Text="Local CLI Agent"/>
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Detection status"/>
+                                <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="{Binding Gemini.CliDetectionStatus}"
+                                           Foreground="{DynamicResource PassBrush}"
+                                           IsVisible="{Binding Gemini.IsCliFound}"/>
+                                <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="{Binding Gemini.CliDetectionStatus}"
+                                           Foreground="{DynamicResource FailBrush}"
+                                           IsVisible="{Binding !Gemini.IsCliFound}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Executable path (optional)"/>
+                                <TextBlock Classes="help" Text="Leave blank to auto-detect on PATH. Required for Custom CLI Agent."/>
+                                <TextBox Name="AiCliExecutableBox" Margin="0,8,0,0"
+                                         Watermark="Auto-detected from PATH"
+                                         Text="{Binding Gemini.ExecutablePath}"
+                                         IsEnabled="{Binding Gemini.IsNotBusy}"
+                                         AutomationProperties.Name="CLI executable path"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="row">
+                            <StackPanel>
+                                <TextBlock Classes="name" Text="Extra arguments (optional)"/>
+                                <TextBlock Classes="help" Text="Additional CLI flags passed directly without invoking a shell."/>
+                                <TextBox Name="AiCliExtraArgsBox" Margin="0,8,0,0"
+                                         Watermark="e.g. --max-turns 1"
+                                         Text="{Binding Gemini.ExtraArgs}"
+                                         IsEnabled="{Binding Gemini.IsNotBusy}"
+                                         AutomationProperties.Name="CLI extra arguments"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Classes="section" Text="Connection"/>
+                    <Border Classes="row">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Button Name="AiTestConnectionButton" Content="Test connection"
+                                    Command="{Binding Gemini.TestConnectionCommand}"
+                                    IsEnabled="{Binding Gemini.IsNotBusy}"
+                                    VerticalAlignment="Center"/>
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Text="{Binding Gemini.TestStatusText}"
+                                       Foreground="{DynamicResource PassBrush}"
+                                       IsVisible="{Binding Gemini.TestSucceeded}"/>
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Text="{Binding Gemini.TestStatusText}"
+                                       Foreground="{DynamicResource FailBrush}"
+                                       IsVisible="{Binding Gemini.TestFailed}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

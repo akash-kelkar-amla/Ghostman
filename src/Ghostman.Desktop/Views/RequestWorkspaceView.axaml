@@ -885,8 +885,8 @@
                         </Grid>
                     </TabItem>
 
-                    <!-- Gemini Tab -->
-                    <TabItem Name="GeminiTab" AutomationProperties.Name="Gemini tab">
+                    <!-- AI Assistant Tab -->
+                    <TabItem Name="GeminiTab" AutomationProperties.Name="{Binding Gemini.ProviderDisplayName}">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Viewbox Width="13" Height="13" VerticalAlignment="Center">
@@ -900,18 +900,26 @@
                                         </Path.Fill>
                                     </Path>
                                 </Viewbox>
-                                <TextBlock Text="Gemini" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Gemini.ProviderDisplayName}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TabItem.Header>
                         <DockPanel Margin="0,8,0,0">
                             <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                                        <ComboBox Name="AiProviderPicker" Width="185"
+                                                  ItemsSource="{Binding Gemini.Providers}"
+                                                  SelectedValue="{Binding Gemini.SelectedProvider}"
+                                                  SelectedValueBinding="{Binding Kind}"
+                                                  DisplayMemberBinding="{Binding DisplayName}"
+                                                  IsEnabled="{Binding Gemini.IsNotBusy}"
+                                                  AutomationProperties.Name="AI provider"/>
                                         <ComboBox Name="GeminiModelPicker" Width="165"
                                                   ItemsSource="{Binding Gemini.Models}"
                                                   SelectedItem="{Binding Gemini.SelectedModel}"
+                                                  IsVisible="{Binding Gemini.HasPresetModels}"
                                                   IsEnabled="{Binding Gemini.IsNotBusy}"
-                                                  AutomationProperties.Name="Gemini model"/>
+                                                  AutomationProperties.Name="AI model"/>
                                         <Button Name="GeminiCopyButton" Content="Copy"
                                                 Command="{Binding Gemini.CopyResultCommand}"
                                                 IsEnabled="{Binding Gemini.HasResult}"/>
@@ -938,7 +946,7 @@
                                          Watermark="Optional question about the response, or describe an HTTP request to build..."
                                          Text="{Binding Gemini.Prompt}"
                                          IsEnabled="{Binding Gemini.IsNotBusy}"
-                                         AutomationProperties.Name="Gemini prompt"/>
+                                         AutomationProperties.Name="AI prompt"/>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button Name="GeminiExplainButton" Content="Explain response" Margin="0,0,6,0"
                                             Command="{Binding Gemini.ExplainResponseCommand}"
@@ -960,7 +968,7 @@
                             <TextBox Name="GeminiResultBox" IsReadOnly="True" TextWrapping="Wrap"
                                      FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                      Text="{Binding Gemini.ResultText, Mode=OneWay}"
-                                     AutomationProperties.Name="Gemini output"/>
+                                     AutomationProperties.Name="AI output"/>
                         </DockPanel>
                     </TabItem>
                 </TabControl>
