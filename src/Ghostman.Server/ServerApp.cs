@@ -101,7 +101,11 @@ public static class ServerApp
         IInviteEmailSender? emailSender = null)
     {
         User Who(ClaimsPrincipal p) => Caller(p, issuers, requiredScope);
-        var builder = WebApplication.CreateBuilder(args);
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory
+        });
         // Suppress default Hosting.Diagnostics request/response logs which dump raw unsanitized query strings.
         // Structured logging is handled via HttpLogging with strict zero-body and sanitized headers (ADR 0050, ADR 0057).
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);

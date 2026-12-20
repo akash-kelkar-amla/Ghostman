@@ -64,6 +64,7 @@ public class OidcSignInTests : IAsyncLifetime
         Assert.Equal("desktop", asked["client_id"]);
         Assert.Equal("openid offline_access sync", asked["scope"]);
         Assert.Equal("S256", asked["code_challenge_method"]);
+        Assert.Equal("login", asked["prompt"]);
         Assert.Equal("https://api.example", asked["audience"]);
         Assert.Matches(@"^http://127\.0\.0\.1:\d+/callback$", asked["redirect_uri"]);
         Assert.True(issuer.VerifierMatchedChallenge); // the issuer only hands out tokens when it did
