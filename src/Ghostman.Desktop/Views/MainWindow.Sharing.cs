@@ -67,7 +67,61 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
         var switchTo = new MenuItem { Name = "SwitchAccountMenuItem", Header = "Switch to" };
         foreach (var choice in account.Choices)
-            switchTo.Items.Add(new MenuItem { Header = choice.Label, Command = account.SwitchCommand, CommandParameter = choice });
+        {
+            if (choice.Key == null)
+            {
+                switchTo.Items.Add(new MenuItem { Header = choice.Label, Command = account.SwitchCommand, CommandParameter = choice });
+                continue;
+            }
+            var row = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            };
+            var switchButton = new Button
+            {
+                Name = "SwitchAccountButton",
+                Content = choice.Label,
+                Classes = { "account-switch" },
+                Command = account.SwitchCommand,
+                CommandParameter = choice,
+            };
+            switchButton.Click += (_, _) => menu.Hide();
+            row.Children.Add(switchButton);
+            var remove = new Button
+            {
+                Name = "RemoveAccountButton",
+                Content = "×",
+                FontSize = 15,
+                Padding = new Avalonia.Thickness(8, 2),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+                VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Classes = { "quiet", "danger" },
+                Command = account.RemoveAccountCommand,
+                CommandParameter = choice,
+            };
+            ToolTip.SetTip(remove, $"Remove {choice.Label}");
+            Avalonia.Automation.AutomationProperties.SetName(remove, $"Remove {choice.Label}");
+            remove.Click += (_, _) => menu.Hide();
+            var removeSection = new Border
+            {
+                BorderThickness = new Avalonia.Thickness(1, 0, 0, 0),
+                Margin = new Avalonia.Thickness(4, 2, 0, 2),
+                Padding = new Avalonia.Thickness(2, 0, 0, 0),
+                Classes = { "account-remove-section" },
+                Child = remove,
+            };
+            Grid.SetColumn(removeSection, 1);
+            row.Children.Add(removeSection);
+            switchTo.Items.Add(new MenuItem
+            {
+                Header = row,
+                Classes = { "account-row" },
+                Command = account.SwitchCommand,
+                CommandParameter = choice,
+            });
+        }
         if (switchTo.Items.Count > 0)
             switchTo.Items.Add(new Separator());
         switchTo.Items.Add(new MenuItem { Name = "AddAccountMenuItem", Header = "Add account", Command = account.AddAccountCommand });

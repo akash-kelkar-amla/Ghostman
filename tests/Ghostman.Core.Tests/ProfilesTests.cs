@@ -276,4 +276,41 @@ public class ProfilesTests : IDisposable
         new Profiles(root).RemoveMarked(); // no longer marked: nothing more is deleted
         Assert.True(profiles.Exists(Ann.Key));
     }
+
+    [Fact]
+    public void Remove_OtherAccount_DeletesItsFolderAndKeepsOpenProfile()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Ann.Key), "ann");
+        profiles.Enter(Bob, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Bob.Key), "bob");
+
+        profiles.Remove(Ann.Key);
+
+        Assert.Equal(Bob.Key, profiles.Open);
+        Assert.Equal([Bob], profiles.Accounts);
+        Assert.False(profiles.Exists(Ann.Key));
+        Assert.False(Directory.Exists(Path.Combine(root, "accounts", Ann.Key)));
+        Assert.Equal("bob", File.ReadAllText(profiles.DataPath(Bob.Key)));
+    }
+
+    [Fact]
+    public void Remove_LockedFolder_RemovesFromListAndDeletesNextStart()
+    {
+        profiles.Enter(Ann, copyLocal: false);
+        File.WriteAllText(profiles.DataPath(Ann.Key), "ann");
+        profiles.Enter(Bob, copyLocal: false);
+
+        using (DataLock.TryAcquire(profiles.DataPath(Ann.Key)))
+        {
+            profiles.Remove(Ann.Key);
+            Assert.Equal([Bob], profiles.Accounts);
+            Assert.False(profiles.Exists(Ann.Key));
+            Assert.Equal(Bob.Key, profiles.Open);
+            Assert.Equal("ann", File.ReadAllText(profiles.DataPath(Ann.Key)));
+        }
+
+        profiles.RemoveMarked();
+        Assert.False(Directory.Exists(Path.Combine(root, "accounts", Ann.Key)));
+    }
 }

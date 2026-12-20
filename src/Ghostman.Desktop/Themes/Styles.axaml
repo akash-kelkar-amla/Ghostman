@@ -102,6 +102,13 @@
     <Style Selector="Button.quiet:disabled /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent"/>
     </Style>
+    <Style Selector="Button.danger">
+        <Setter Property="Foreground" Value="{DynamicResource MissingVariableBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource MissingVariableBrush}"/>
+    </Style>
 
     <!-- Text inputs: outlined, the outline turns accent while focused. -->
     <Style Selector="TextBox">
@@ -296,6 +303,31 @@
     </Style>
     <Style Selector="MenuItem /template/ TextBlock#PART_InputGestureText">
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    </Style>
+    <Style Selector="Border.account-remove-section">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+    </Style>
+    <Style Selector="MenuItem.account-row">
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Content="{TemplateBinding Header}"
+                                  HorizontalAlignment="Stretch"/>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.account-switch">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style Selector="Button.account-switch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
     </Style>
 
     <Style Selector="Separator">

@@ -202,6 +202,61 @@ public class SharingAccountTests
     }
 
     [AvaloniaFact]
+    public async Task Account_menu_offers_remove_account_for_other_accounts_and_removes_only_on_Yes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var profiles = new Profiles(root);
+            var signIn = new FakeSignIn("me@x.com");
+            var annKey = Profiles.Key(signIn.Issuer, "auth0|1");
+            var bobKey = Profiles.Key(signIn.Issuer, "auth0|2");
+            profiles.Enter(new(annKey, signIn.Issuer, "me@x.com"), copyLocal: false);
+            profiles.Enter(new(bobKey, signIn.Issuer, "bob@x.com"), copyLocal: false);
+            profiles.Select(annKey);
+            var account = new AccountViewModel(profiles, annKey, signIn, () => new FakeSignIn(null), _ => TestShell.Key);
+            var (window, vm) = Shown(new FakeServer(), signIn, account);
+
+            var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
+            MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "RemoveAccountMenuItem");
+            var switchTo = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SwitchAccountMenuItem");
+            var rowItem = switchTo.Items.OfType<MenuItem>().Single(i => i.Classes.Contains("account-row"));
+            var row = (Grid)rowItem.Header!;
+            var switchButton = row.Children.OfType<Button>().Single(b => b.Name == "SwitchAccountButton");
+            Assert.Equal("bob@x.com (signed out)", switchButton.Content);
+            var removeSection = row.Children.OfType<Border>().Single();
+            var removeButton = (Button)removeSection.Child!;
+            Assert.Equal("RemoveAccountButton", removeButton.Name);
+            Assert.Equal(1, Grid.GetColumn(removeSection));
+
+            var removing = account.RemoveAccountCommand.ExecuteAsync(removeButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            var question = window.OwnedWindows.OfType<MessageDialog>().Single();
+            Assert.Contains("Remove bob@x.com from this computer?", question.GetVisualDescendants().OfType<SelectableTextBlock>().Single().Text);
+            Click(Named<Button>(question, "NoButton"));
+            await removing;
+            Assert.True(profiles.Exists(bobKey));
+
+            removing = account.RemoveAccountCommand.ExecuteAsync(removeButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Click(Named<Button>(window.OwnedWindows.OfType<MessageDialog>().Single(), "YesButton"));
+            await removing;
+            Assert.False(profiles.Exists(bobKey));
+            Assert.True(profiles.Exists(annKey));
+
+            MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            switchTo = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SwitchAccountMenuItem");
+            Assert.DoesNotContain(switchTo.Items.OfType<MenuItem>(), i => i.Classes.Contains("account-row"));
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task First_sync_question_offers_merge_replace_or_keep_local()
     {
         var (window, vm) = Shown(new FakeServer(), new FakeSignIn("me@x.com"));

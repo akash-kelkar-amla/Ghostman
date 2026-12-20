@@ -145,6 +145,7 @@ public partial class MainViewModel : ObservableObject
             Account.AskCopyLocal = prompts.AskCopyLocalOnSignInAsync;
             Account.AskKeep = () => prompts.AskKeepAccountDataOnSignOutAsync(Account.Current);
             Account.ConfirmRemove = prompts.ConfirmRemoveUnsyncedAccountAsync;
+            Account.ConfirmRemoveAccount = prompts.ConfirmRemoveAccountAsync;
             Account.ShowMessage = prompts.ShowAccountMessage;
         }
     }

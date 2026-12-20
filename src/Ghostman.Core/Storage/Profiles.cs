@@ -106,6 +106,21 @@ public sealed class Profiles(string root)
     }
 
     /// <summary>
+    /// Removes an account that is not open in this process from the list and deletes its folder. If another process
+    /// still holds the folder's lock, it stays marked and is deleted at the next start.
+    /// </summary>
+    public void Remove(string key)
+    {
+        var listing = Read();
+        var accounts = (listing.Accounts ?? []).Where(a => a.Key != key).ToList();
+        var marked = listing.Remove ?? [];
+        var open = listing.Open == key ? null : listing.Open;
+        if (Purge(key)) marked.Remove(key);
+        else if (!marked.Contains(key)) marked.Add(key);
+        Write(new(open, accounts, marked));
+    }
+
+    /// <summary>
     /// Deletes the folders signed out with "remove". Runs at start before any profile is opened; a folder another
     /// process still has open stays marked and is tried again next time.
     /// </summary>
