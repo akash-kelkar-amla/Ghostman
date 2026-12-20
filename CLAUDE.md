@@ -9,14 +9,18 @@ Postman clone on .NET 10: a cross-platform Avalonia desktop app (`src/Ghostman.D
 - Check `git branch --show-current` before the first commit of a session.
 
 ## Workflow for every change
+0. **Codebase context**: Utilize graphify (`graphify-out/GRAPH_REPORT.md`, `graphify-out/graph.json`, or `graphify query`) for all future implementations to understand affected modules, dependencies, and relationships before making changes.
 1. **Architecture decisions** (new layer, dependency, storage, structure change): invoke `/senior-architect` first and record the decision as an ADR in `docs/adr/`.
 2. **Development**: invoke `/ponytail:ponytail` while writing code (smallest working change, reuse before adding) – inside the structure below, not instead of it.
 3. **Tests and verification**: invoke `/csharp-xunit` to write the test cases (in the test project that matches the code, see Structure) and verify the outcome before opening the PR. `dotnet test` must pass; UI paths are also verified by driving the real window.
 4. **UI/design changes** (layout, styling, XAML): invoke `/wpf-best-practices`.
 
 5. **Release / big-batch check**: run the `qa-engineer` agent (`qa/CHARTER.md`); fix or consciously defer what it reports, and keep the charter current when a feature ships.
+6. **Post-implementation updates** (after every implementation):
+   - **Update the documentation**: keep `docs/plans/remaining-requirements.md`, relevant ADRs in `docs/adr/`, `README.md`, `handover.md`, and `qa/CHARTER.md` in sync with the change (whichever apply).
+   - **Update graphify**: run `graphify update` so `graphify-out/` reflects the latest code changes (note: git commits may also trigger a background rebuild hook).
 
-A PR is ready only when steps 2–3 are done, and 1/4 when they apply.
+A PR is ready only when steps 0, 2–3, and 6 are done, and 1/4 when they apply.
 
 ## Structure (see ADR 0001)
 - `src/Ghostman.Core` – UI-free logic, reusable by any front end: `Models`, `Variables`, `Http` (request building and execution), `Scripting`, `Storage`, `Sharing` (sign-in, sync engines, and team models), `Security`, `Postman`, `Ai` (`GeminiClient`, `DocumentationComposer`, `DocumentationGenerator`, `TestSuiteGenerator`). No UI references.
