@@ -82,6 +82,7 @@ public partial class MainViewModel : ObservableObject
         Collections.RunRequested += OpenRunner;
         Collections.DocumentationRequested += OpenDocumentation;
         Collections.AiTestsRequested += OpenAiTestRunner;
+        Collections.MockServerRequested += OpenMockServer;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
@@ -706,6 +707,67 @@ public partial class MainViewModel : ObservableObject
             if (autoGenerate)
                 _ = tab.AiTestRunner?.GenerateTestsCommand.ExecuteAsync(null);
         }
+    }
+
+    /// <summary>Posts work from background threads (e.g. mock server hit log) onto the UI thread.</summary>
+    public Action<Action>? PostToUi { get; set; }
+
+    public bool IsAnyMockRunning => Tabs.Items.Any(t => t.MockServer?.IsRunning == true);
+
+    public string RunningMockSummary
+    {
+        get
+        {
+            var running = Tabs.Items.Where(t => t.MockServer?.IsRunning == true).Select(t => t.MockServer!).ToList();
+            if (running.Count == 0) return "";
+            if (running.Count == 1) return $"Mock running: {running[0].TargetName} ({running[0].Url})";
+            return $"{running.Count} mock servers running";
+        }
+    }
+
+    public CommunityToolkit.Mvvm.Input.RelayCommand StopAllMocksCommand => stopAllMocksCommand ??= new(StopAllMocks);
+    CommunityToolkit.Mvvm.Input.RelayCommand? stopAllMocksCommand;
+
+    public void StopAllMocks()
+    {
+        foreach (var tab in Tabs.Items)
+            tab.MockServer?.Stop();
+        RaiseMockStatus();
+    }
+
+    void RaiseMockStatus()
+    {
+        OnPropertyChanged(nameof(IsAnyMockRunning));
+        OnPropertyChanged(nameof(RunningMockSummary));
+    }
+
+    void OpenMockServer(Collection collection)
+    {
+        Tabs.OpenMockServer(collection, () => new MockServerViewModel(
+            collection,
+            postToUi: action => (PostToUi ?? (a => a()))(action),
+            onStateChanged: _ => RaiseMockStatus())
+        {
+            CopyToClipboard = text => SetClipboardText?.Invoke(text),
+            SetMockUrlVariable = url =>
+            {
+                if (Environments.Selected is not { } env)
+                    return "Select an active environment first to save {{mockUrl}}.";
+                var existing = env.Vars.FirstOrDefault(v => string.Equals(v.Key, "mockUrl", StringComparison.Ordinal));
+                if (existing != null)
+                {
+                    existing.Value = url;
+                    existing.Enabled = true;
+                }
+                else
+                {
+                    env.Vars.Add(new Variable { Key = "mockUrl", Value = url, Enabled = true, Description = $"Local mock for {collection.Name}" });
+                }
+                Sharing.SyncSoon();
+                return $"Saved {{{{mockUrl}}}} = {url} in \"{env.Name}\".";
+            },
+        });
+        RaiseMockStatus();
     }
 
     void OpenDocumentation(Collection owner, object target, bool autoGenerate)

@@ -70,6 +70,7 @@ public partial class CollectionsViewModel : ObservableObject
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
         RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
         ViewDocumentationCommand = new(() => RequestDocumentation(autoGenerate: false));
+        OpenMockServerCommand = new(RequestMockServer);
         GenerateDocumentationCommand = new(() => RequestDocumentation(autoGenerate: true));
         OpenAiTestRunnerCommand = new(() => RequestAiTests(autoGenerate: false));
         GenerateAiTestsCommand = new(() => RequestAiTests(autoGenerate: true));
@@ -136,6 +137,18 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Opens the Collection Runner for the selected collection or folder.</summary>
     public RelayCommand RunCommand { get; }
     public event Action<Collection, IRequestParent>? RunRequested;
+
+    /// <summary>Opens the local mock server tab for the selected collection (ADR 0081).</summary>
+    public RelayCommand OpenMockServerCommand { get; }
+    public event Action<Collection>? MockServerRequested;
+
+    void RequestMockServer()
+    {
+        if (Selected is Collection col)
+            MockServerRequested?.Invoke(col);
+        else if (Selected != null && OwnerOf(Selected) is { } owner)
+            MockServerRequested?.Invoke(owner);
+    }
 
     /// <summary>Opens or AI-generates documentation for the selected collection, folder, or request.</summary>
     public RelayCommand ViewDocumentationCommand { get; }

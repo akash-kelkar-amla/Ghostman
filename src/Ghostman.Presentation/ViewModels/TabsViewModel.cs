@@ -158,6 +158,27 @@ public partial class TabsViewModel : ObservableObject
             CloseImmediate(tab);
     }
 
+    /// <summary>Opens a Mock Server tab for <paramref name="collection"/>, or selects and refreshes it if already open (ADR 0081).</summary>
+    public RequestTabViewModel OpenMockServer(Collection collection, Func<MockServerViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.MockServer && t.MockServer?.Collection == collection);
+        if (existing != null)
+        {
+            existing.MockServer?.Reload();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.MockServer, mockServer: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open Mock Server tab for <paramref name="collection"/> (e.g. when deleted).</summary>
+    public void CloseMockServer(Collection collection)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.MockServer && t.MockServer?.Collection == collection).ToList())
+            CloseImmediate(tab);
+    }
+
     RequestTabViewModel AddSpecial(TabKind kind)
     {
         var tab = new RequestTabViewModel(send, CloseAsync, kind: kind);

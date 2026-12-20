@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, Teams, ParentSettings, Runner, Documentation, AiTestRunner }
+public enum TabKind { Request, Environments, Settings, Teams, ParentSettings, Runner, Documentation, AiTestRunner, MockServer }
 
 /// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
 public sealed record TabHost(
@@ -36,7 +36,8 @@ public partial class RequestTabViewModel : ObservableObject
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Func<RequestTabViewModel, Task> close,
         RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
-        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, AiTestRunnerViewModel? aiTestRunner = null, TabHost? host = null)
+        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, AiTestRunnerViewModel? aiTestRunner = null,
+        MockServerViewModel? mockServer = null, TabHost? host = null)
     {
         this.host = host;
         Kind = kind;
@@ -44,9 +45,11 @@ public partial class RequestTabViewModel : ObservableObject
         Runner = runner;
         Documentation = documentation;
         AiTestRunner = aiTestRunner;
+        MockServer = mockServer;
         if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
         if (documentation != null) documentation.PropertyChanged += OnDocumentationPropertyChanged;
         if (aiTestRunner != null) aiTestRunner.PropertyChanged += OnAiTestRunnerPropertyChanged;
+        if (mockServer != null) mockServer.PropertyChanged += OnMockServerPropertyChanged;
         Editor = new();
         if (host != null)
         {
@@ -97,6 +100,7 @@ public partial class RequestTabViewModel : ObservableObject
     public CollectionRunnerViewModel? Runner { get; }
     public DocumentationViewModel? Documentation { get; }
     public AiTestRunnerViewModel? AiTestRunner { get; }
+    public MockServerViewModel? MockServer { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
@@ -105,6 +109,7 @@ public partial class RequestTabViewModel : ObservableObject
     public bool IsRunner => Kind == TabKind.Runner;
     public bool IsDocumentation => Kind == TabKind.Documentation;
     public bool IsAiTestRunner => Kind == TabKind.AiTestRunner;
+    public bool IsMockServer => Kind == TabKind.MockServer;
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -166,6 +171,11 @@ public partial class RequestTabViewModel : ObservableObject
         if (e.PropertyName is nameof(AiTestRunnerViewModel.TargetName) or "" or null) RaiseTitle();
     }
 
+    void OnMockServerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MockServerViewModel.TargetName) or nameof(MockServerViewModel.IsRunning) or "" or null) RaiseTitle();
+    }
+
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
     public void Unhook()
     {
@@ -181,6 +191,11 @@ public partial class RequestTabViewModel : ObservableObject
         {
             Documentation.PropertyChanged -= OnDocumentationPropertyChanged;
             Documentation.Unhook();
+        }
+        if (MockServer != null)
+        {
+            MockServer.PropertyChanged -= OnMockServerPropertyChanged;
+            MockServer.Dispose();
         }
         if (AiTestRunner != null)
         {
@@ -272,6 +287,7 @@ public partial class RequestTabViewModel : ObservableObject
         TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
         TabKind.Documentation => $"Docs: {Documentation?.TargetName ?? "Collection"}",
         TabKind.AiTestRunner => $"Tests: {AiTestRunner?.TargetName ?? "Collection"}",
+        TabKind.MockServer => MockServer?.IsRunning == true ? $"Mock (live): {MockServer.TargetName}" : $"Mock: {MockServer?.TargetName ?? "Collection"}",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 

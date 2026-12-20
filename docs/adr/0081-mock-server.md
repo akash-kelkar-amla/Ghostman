@@ -1,6 +1,6 @@
 # ADR 0081: Mock server
 
-Status: proposed (2026-12-09; product gaps #60)
+Status: accepted (2026-12-20; #250)
 
 ## Context
 Postman can serve a collection's examples from a mock URL, so a front end can be built against an API that does not

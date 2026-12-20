@@ -28,6 +28,10 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Documentation { get => documentation; set => documentation = string.IsNullOrEmpty(value) ? null : value; }
 
+    /// <summary>Local mock server settings (ADR 0081). Null when never used; device-local, not synced.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MockConfig? Mock { get; set; }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Local identity: stays the same through renames, sharing and unsharing; a copy gets a new one (ADR 0029). Not the server id, see <see cref="SharedId"/>.</summary>

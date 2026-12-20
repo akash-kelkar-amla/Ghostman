@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         ThemeVariants.Use(vm.Theme);
         ApplyEditorSettings();
         vm.SettingsRequested += () => vm.Tabs.OpenSettings();
+        vm.PostToUi = action => Dispatcher.UIThread.Post(action);
         vm.CodeRequested += code => _ = new CodeDialog(code).ShowDialog(this);
         vm.AttachPrompts(new AvaloniaWorkspacePrompts(this));
         vm.PropertyChanged += OnViewModelChanged;
@@ -103,6 +104,7 @@ public partial class MainWindow : Window
     {
         if (closeConfirmed) return;
         autoSave.Stop();
+        vm.StopAllMocks();
         RequestWorkspace.RecordSplitRatio();
         SavePlacement();
         if (vm.Persist() is not { } error) return;

@@ -283,6 +283,7 @@ public partial class SidebarView : UserControl
                     Items =
                     {
                         Item("Run", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
+                        Item("Mock collection", () => { vm.Collections.Selected = col; vm.Collections.OpenMockServerCommand.Execute(null); }),
                         Item("Test generator & runner", () => { vm.Collections.Selected = col; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
                         Item("View documentation", () => { vm.Collections.Selected = col; vm.Collections.ViewDocumentationCommand.Execute(null); }),
                         Item("Generate documentation", () => { vm.Collections.Selected = col; vm.Collections.GenerateDocumentationCommand.Execute(null); }),

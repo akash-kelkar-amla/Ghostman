@@ -101,6 +101,18 @@
             </DockPanel>
         </Border>
 
+        <!-- Non-intrusive mock server footer chip (ADR 0081) -->
+        <Border Name="MockStatusFooter" DockPanel.Dock="Bottom" IsVisible="{Binding IsAnyMockRunning}"
+                Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,1,0,0"
+                Padding="12,4">
+            <DockPanel>
+                <Button Name="MockFooterStopAllButton" DockPanel.Dock="Right" Classes="quiet" Content="Stop all"
+                        Command="{Binding StopAllMocksCommand}"/>
+                <TextBlock Name="MockFooterText" Text="{Binding RunningMockSummary}" FontSize="11" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}"/>
+            </DockPanel>
+        </Border>
+
     <Grid Name="ShellGrid">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="270"/>
@@ -212,6 +224,9 @@
             </Panel>
             <Panel IsVisible="{Binding Tabs.Selected.IsAiTestRunner}">
                 <views:AiTestRunnerView Name="AiTestRunnerTabView" DataContext="{Binding Tabs.Selected.AiTestRunner}"/>
+            </Panel>
+            <Panel IsVisible="{Binding Tabs.Selected.IsMockServer}">
+                <views:MockServerView Name="MockServerTabView" DataContext="{Binding Tabs.Selected.MockServer}"/>
             </Panel>
             </Panel>
         </DockPanel>
