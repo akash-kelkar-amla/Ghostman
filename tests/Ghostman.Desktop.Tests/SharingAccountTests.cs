@@ -91,15 +91,21 @@ public class SharingAccountTests
         var server = new FakeServer();
         server.Invites.Add(new Invitation("shared-9", "Team API", "ann@x.com"));
         var (window, vm) = Shown(server, new FakeSignIn(null));
-        var signIn = window.FindControl<Button>("SignInButton")!;
+        Assert.Null(window.FindControl<Button>("SignInButton"));
+        var accountButton = window.FindControl<Button>("AccountButton")!;
+        Assert.True(accountButton.IsVisible);
+        var menu = (MenuFlyout)accountButton.Flyout!;
+        MainWindow.FillAccountMenu(menu, vm.Account, vm.Sharing);
+        var signInItem = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SignInMenuItem");
+        Assert.Equal("Sign in", signInItem.Header);
         Assert.True(window.FindControl<StackPanel>("AccountRegion")!.IsVisible);
-        Assert.True(signIn.IsVisible);
         Assert.Equal("Sign in to sync shared collections.", vm.Sharing.Status);
 
         await vm.Sharing.Membership.SignInCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
 
-        Assert.False(signIn.IsVisible);
+        MainWindow.FillAccountMenu(menu, vm.Account, vm.Sharing);
+        Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SignInMenuItem");
         var invites = window.FindControl<ItemsControl>("InvitationList")!;
         var row = invites.ContainerFromIndex(0)!;
         Assert.Contains(row.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Team API");
@@ -182,6 +188,7 @@ public class SharingAccountTests
         var items = menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).ToArray();
         Assert.Equal(["Switch to", "Terms of Service", "Privacy Policy", "Sign out"], items.Select(i => (string)i.Header!));
         Assert.Equal(["Local only", "Add account"], items[0].Items.OfType<MenuItem>().Select(i => (string)i.Header!));
+        Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SignInMenuItem");
 
         var signingOut = account.SignOutCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
@@ -199,6 +206,65 @@ public class SharingAccountTests
         Assert.Equal(1, restarts);
         Assert.Null(signIn.Account);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Local_only_profile_shows_Sign_in_in_account_menu_and_never_as_separate_button()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var profiles = new Profiles(root);
+            var signIn = new FakeSignIn(null);
+            var account = new AccountViewModel(profiles, null, signIn, () => new FakeSignIn(null), _ => TestShell.Key);
+            var (window, vm) = Shown(new FakeServer(), signIn, account);
+
+            Assert.Null(window.FindControl<Button>("SignInButton"));
+            var accountButton = window.FindControl<Button>("AccountButton")!;
+            Assert.True(accountButton.IsVisible);
+
+            var menu = (MenuFlyout)accountButton.Flyout!;
+            MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            var header = (StackPanel)menu.Items.OfType<MenuItem>().First().Header!;
+            Assert.Equal("Local only", header.Children.OfType<TextBlock>().First(t => t.Name == "AccountName").Text);
+            var items = menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).ToArray();
+            Assert.Equal(["Sign in", "Terms of Service", "Privacy Policy"], items.Select(i => (string)i.Header!));
+            Assert.Equal(vm.Sharing.Membership.SignInCommand, items[0].Command);
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SwitchAccountMenuItem");
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SignOutMenuItem");
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Local_only_profile_hides_Sign_in_when_another_account_is_in_Switch_to()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var profiles = new Profiles(root);
+            var signIn = new FakeSignIn(null);
+            var bobKey = Profiles.Key(signIn.Issuer, "auth0|2");
+            profiles.Enter(new(bobKey, signIn.Issuer, "bob@x.com"), copyLocal: false);
+            profiles.Select(null);
+            var account = new AccountViewModel(profiles, null, signIn, () => new FakeSignIn(null), _ => TestShell.Key);
+            var (window, vm) = Shown(new FakeServer(), signIn, account);
+
+            var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
+            MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SignInMenuItem");
+            var switchTo = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SwitchAccountMenuItem");
+            Assert.Contains(switchTo.Items.OfType<MenuItem>(), i => i.Classes.Contains("account-row"));
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 
     [AvaloniaFact]

@@ -29,20 +29,28 @@ public partial class App : Application
                 var window = new MainWindow(shell.ViewModel);
                 desktop.MainWindow = window;
                 var restarting = false;
+                var exited = 0;
                 // Switching, adding an account and signing out restart on the profile accounts.json names (ADR 0034).
                 // The normal close saves first; the restart happens only if the close went ahead (amendment point 2).
-                if (shell.ViewModel.Account is { } account)
-                    account.Restart = () =>
-                    {
-                        foreach (var owned in window.OwnedWindows.ToList()) owned.Close();
-                        restarting = true;
-                        window.Close();
+                Action restart = () =>
+                {
+                    if (Volatile.Read(ref exited) != 0) return;
+                    foreach (var owned in window.OwnedWindows.ToList()) owned.Close();
+                    restarting = true;
+                    window.Close();
+                    if (Volatile.Read(ref exited) == 0)
                         restarting = !window.IsVisible;
-                    };
+                };
+                shell.ViewModel.RestartRequested = restart;
+                if (shell.ViewModel.Account is { } account)
+                    account.Restart = restart;
                 desktop.Exit += (_, _) =>
                 {
+                    if (Interlocked.Exchange(ref exited, 1) != 0) return;
+                    var shouldRestart = restarting;
+                    restarting = false;
                     shell.Dispose(); // the lock goes before the new process starts, so it never meets its predecessor's
-                    if (restarting)
+                    if (shouldRestart)
                     {
                         var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
                         start.Environment["GHOSTMAN_RESTART"] = "1";

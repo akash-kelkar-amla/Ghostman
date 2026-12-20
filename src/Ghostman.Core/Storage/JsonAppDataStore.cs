@@ -26,6 +26,9 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ghostman", "data.json");
 
     public string? Warning { get; private set; }
+    public string? WarningDetails { get; private set; }
+    public bool IsNewerVersion { get; private set; }
+    public string? BackupToRestore { get; private set; }
     public string? Notice { get; private set; }
 
     SecretCipher? cipher;
@@ -40,6 +43,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
     }
 
     void Warn(string text) => Warning = Warning == null ? text : $"{Warning}\n\n{text}";
+    void AddDetails(string text) => WarningDetails = WarningDetails == null ? text : $"{WarningDetails}\n\n{text}";
 
     public AppData Load()
     {
@@ -64,9 +68,13 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
             {
                 // Reading it would drop whatever this build does not know at the next save (ADR 0028): leave it alone.
                 ReadOnly = true;
-                var back = Backups().LastOrDefault() is { } bak ? $"\nTo keep using this version, close Ghostman and restore the backup\n{bak}" : "";
-                Warn($"{path} was written by a newer version of Ghostman (data version {version}; this version reads up to {DataMigrations.Current}). " +
-                     $"Update Ghostman to open it. Ghostman started with empty data and will not save, so the file is left as it is.{back}");
+                IsNewerVersion = true;
+                BackupToRestore = Backups().LastOrDefault();
+                Warn("This data was saved by a newer version of Ghostman. Update Ghostman to open it. " +
+                     "Your data is safe and hasn't been changed.");
+                var details = $"File: {path}\nData version: {version} (this version supports up to {DataMigrations.Current})";
+                if (BackupToRestore is { } bak) details += $"\nPrevious backup: {bak}";
+                AddDetails(details);
                 return new();
             }
 
@@ -219,6 +227,18 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
         {
             return null;
         }
+    }
+
+    /// <summary>Restores <see cref="BackupToRestore"/> over the data file, keeping a copy of the newer file first.</summary>
+    public void RestoreBackup()
+    {
+        if (BackupToRestore is not { } bak || !File.Exists(bak))
+            throw new FileNotFoundException("No backup file is available to restore.", BackupToRestore);
+        var timestamp = (now ?? (() => DateTime.Now))().ToString("yyyyMMdd-HHmmss");
+        var keptNewer = $"{path}.newer.{timestamp}.bak";
+        if (File.Exists(path)) File.Copy(path, keptNewer, overwrite: true);
+        File.Copy(bak, path, overwrite: true);
+        ReadOnly = false;
     }
 
     /// <summary>The backups made before upgrades of this file, oldest first (by the time in their name).</summary>

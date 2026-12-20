@@ -70,6 +70,7 @@ public class OidcSignIn : ISignIn
             ["state"] = state,
             ["code_challenge"] = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
             ["code_challenge_method"] = "S256",
+            ["prompt"] = "login",
         };
         if (!string.IsNullOrEmpty(config.Audience)) query["audience"] = config.Audience;
         openBrowser(at.Authorize + (at.Authorize.Contains('?') ? "&" : "?") + Form(query));

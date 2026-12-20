@@ -151,9 +151,11 @@ Settled while slicing step 2.3; points 1 to 11 are unchanged.
    remove, with the deferred delete of point 9) and switch account, with the full invariant 11 test;
    (c) "Sign out everywhere" once the server holds the broker's management credentials.
 7. **Slice (b) as built.**
-   - The account menu sits at the top of the sync strip in the sidebar: the open profile's name, then "Switch to"
-     (the other profiles, a signed-out account marked so), "Add account..." and, in an account profile,
-     "Sign out...".
+   - The account menu (`AccountButton` in the top bar) shows the open profile's name and sync status. "Sign in" is always
+     part of this menu (never a separate top-bar button) and is shown only when sharing is configured, signed out,
+     and no accounts are listed under "Switch to". "Switch to" is shown only when at least one account exists on the
+     device (listing the other profiles, with signed-out accounts marked so, and "Add account"). In an account profile,
+     "Sign out" is shown at the bottom.
    - Switching to a signed-out account, and "Add account", sign in with a sign-in of their own that is remembered
      nowhere until it is moved, so the open profile's session is never overwritten by someone else's.
    - "Changes not yet synced" for the remove warning means items in shared collections that are new, edited or

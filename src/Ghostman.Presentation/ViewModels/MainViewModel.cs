@@ -179,6 +179,8 @@ public partial class MainViewModel : ObservableObject
     public SharingViewModel Sharing { get; }
     /// <summary>Profiles and moving between them (ADR 0034); null when GHOSTMAN_DATA names the data file.</summary>
     public AccountViewModel? Account { get; }
+    /// <summary>Shows the account menu button whenever profiles are enabled or sharing is configured.</summary>
+    public bool ShowAccountButton => Account != null || Sharing.IsConfigured;
     public CookiesViewModel Cookies { get; }
     public UpdatesViewModel Updates { get; }
     /// <summary>Proxy and certificate settings (ADR 0076).</summary>
@@ -460,6 +462,21 @@ public partial class MainViewModel : ObservableObject
         ({ } warning, { } notice) => $"{warning}\n\n{notice}",
         var (warning, notice) => warning ?? notice,
     };
+
+    /// <summary>Technical details for <see cref="StartupWarning"/> (paths, schema versions, backup path), shown only when expanded.</summary>
+    public string? StartupWarningDetails => store.WarningDetails;
+
+    /// <summary>True when the data file was written by a newer version of Ghostman.</summary>
+    public bool IsNewerDataVersion => store.IsNewerVersion;
+
+    /// <summary>True when a compatible backup exists to restore for a newer data file.</summary>
+    public bool CanRestoreBackup => store.BackupToRestore != null;
+
+    /// <summary>Restores the compatible backup over the data file, keeping a copy of the newer file first.</summary>
+    public void RestoreBackup() => store.RestoreBackup();
+
+    /// <summary>Set by the desktop shell: restarts Ghostman (e.g. after restoring a backup).</summary>
+    public Action? RestartRequested { get; set; }
 
     /// <summary>Set by the view: shows a save problem to the user.</summary>
     public Action<string>? ShowSaveError { get; set; }

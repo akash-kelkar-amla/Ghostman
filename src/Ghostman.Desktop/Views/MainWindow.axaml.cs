@@ -60,7 +60,13 @@ public partial class MainWindow : Window
             try
             {
                 RememberNormalBounds();
-                if (vm.StartupWarning is { } warning) await MessageDialog.Show(this, warning);
+                if (vm.StartupWarning is { } warning)
+                {
+                    if (vm.IsNewerDataVersion)
+                        await HandleNewerDataVersion(warning);
+                    else
+                        await MessageDialog.Show(this, warning, details: vm.StartupWarningDetails);
+                }
                 _ = vm.Updates.CheckOnStartupAsync();
             }
             catch (Exception) { }
@@ -114,6 +120,34 @@ public partial class MainWindow : Window
         catch (Exception)
         {
             autoSave.Start();
+        }
+    }
+
+    async Task HandleNewerDataVersion(string warning)
+    {
+        var choice = await MessageDialog.ShowNewerVersion(this, warning, vm.StartupWarningDetails, vm.CanRestoreBackup);
+        if (choice == MessageDialog.NewerVersionChoice.CheckForUpdates)
+        {
+            vm.Tabs.OpenSettings();
+            if (vm.Updates.CheckForUpdatesCommand.CanExecute(null))
+                await vm.Updates.CheckForUpdatesCommand.ExecuteAsync(null);
+        }
+        else if (choice == MessageDialog.NewerVersionChoice.RestoreBackup)
+        {
+            var confirmed = await MessageDialog.Show(
+                this,
+                "Restore your previous data?\n\nAny changes made in the newer version won't be included, though a copy of the newer file will be kept. Ghostman will restart.",
+                yesNo: true);
+            if (!confirmed) return;
+            try
+            {
+                vm.RestoreBackup();
+                vm.RestartRequested?.Invoke();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await MessageDialog.Show(this, "Could not restore the previous backup.", details: ex.Message);
+            }
         }
     }
 

@@ -13,6 +13,18 @@ public interface IAppDataStore
     /// <summary>Set by <see cref="Load"/> when the user must be told something about their data (e.g. an unreadable file was set aside).</summary>
     string? Warning => null;
 
+    /// <summary>Optional technical details for <see cref="Warning"/> (paths, schema versions, backup filenames), hidden behind a Details toggle.</summary>
+    string? WarningDetails => null;
+
+    /// <summary>Set by <see cref="Load"/> when the data file was written by a newer version of Ghostman.</summary>
+    bool IsNewerVersion => false;
+
+    /// <summary>The most recent compatible backup file that can be restored when <see cref="IsNewerVersion"/> is true.</summary>
+    string? BackupToRestore => null;
+
+    /// <summary>Restores <see cref="BackupToRestore"/> over the data file, keeping a copy of the newer file first.</summary>
+    void RestoreBackup() => throw new NotSupportedException("This store does not support restoring a backup.");
+
     /// <summary>Set by <see cref="Load"/> when there is something the user should know that is not a problem (e.g. where plain-text secrets are still kept after an upgrade).</summary>
     string? Notice => null;
 
