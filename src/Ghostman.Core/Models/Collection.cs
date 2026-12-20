@@ -13,11 +13,11 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     string orderKey = "a0";
     string? preRequestScript, postResponseScript, documentation;
 
-    /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = none. Local, not shared, like <see cref="Variables"/>.</summary>
+    /// <summary>Auth for the requests inside set to Inherit (ADR 0036). Null = none. Synced without secrets (ADR 0082).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AuthDef? Auth { get; set; }
 
-    /// <summary>Run before every request of the collection (ADR 0036). Null when empty and then not stored. Local, not shared.</summary>
+    /// <summary>Run before every request of the collection (ADR 0036). Null when empty and then not stored.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PreRequestScript { get => preRequestScript; set => preRequestScript = string.IsNullOrEmpty(value) ? null : value; }
 
@@ -124,31 +124,42 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PendingPush? PendingPush { get; set; }
 
-    /// <summary>Hash of everything that is shared in a personal workspace (secrets excluded) (ADR 0054).</summary>
+    /// <summary>Hash of everything that is shared in a collection (secrets excluded) (ADR 0054, ADR 0082).</summary>
     public string ContentHash()
     {
         var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, v.Value, v.Enabled, v.Description }).ToList();
-        var payload = Documentation == null
-            ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars })
-            : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation });
+        var auth = SyncSecrets.Blank(Auth);
+        var payload = auth == null && PreRequestScript == null && PostResponseScript == null
+            ? (Documentation == null
+                ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars })
+                : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation }))
+            : (Documentation == null
+                ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Auth = auth, PreRequestScript, PostResponseScript })
+                : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation, Auth = auth, PreRequestScript, PostResponseScript }));
         return Convert.ToHexString(SHA256.HashData(payload));
     }
 
-    /// <summary>Creates a snapshot of this collection for syncing (secrets omitted) (ADR 0054).</summary>
+    /// <summary>Creates a snapshot of this collection for syncing (secret variables omitted; auth secrets blanked by <see cref="SyncSecrets.ForUpload(Collection)"/>) (ADR 0054, ADR 0082).</summary>
     public CollectionDef Snapshot() => new(
         Id,
         Name,
         OrderKey,
         Variables.Where(v => !v.Secret).Select(v => new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description }).ToList(),
-        Documentation
+        Documentation,
+        Auth?.Clone(),
+        PreRequestScript,
+        PostResponseScript
     );
 
-    /// <summary>Applies server definition to this collection, preserving local secrets (ADR 0054).</summary>
+    /// <summary>Applies server definition to this collection, preserving local secrets (ADR 0054, ADR 0082).</summary>
     public void CopyFrom(CollectionDef def)
     {
         Name = def.Name;
         OrderKey = def.OrderKey;
         Documentation = def.Documentation;
+        Auth = def.Auth?.Clone();
+        PreRequestScript = def.PreRequestScript;
+        PostResponseScript = def.PostResponseScript;
         if (def.Variables != null)
         {
             var serverKeys = def.Variables.Select(v => v.Key).ToHashSet();

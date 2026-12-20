@@ -3,7 +3,15 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Sharing;
 
 /// <summary>A collection definition as stored on the sync server (ADR 0054). Secrets are omitted.</summary>
-public record CollectionDef(string Id, string Name, string OrderKey = "a0", IReadOnlyList<Variable>? Variables = null, string? Documentation = null);
+public record CollectionDef(
+    string Id,
+    string Name,
+    string OrderKey = "a0",
+    IReadOnlyList<Variable>? Variables = null,
+    string? Documentation = null,
+    AuthDef? Auth = null,
+    string? PreRequestScript = null,
+    string? PostResponseScript = null);
 
 /// <summary>An environment definition as stored on the sync server (ADR 0055). Secrets are omitted.</summary>
 public record EnvironmentDef(string Id, string Name, IReadOnlyList<Variable>? Variables = null);
