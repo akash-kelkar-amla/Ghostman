@@ -156,7 +156,10 @@ public sealed class Shell : IDisposable
                 cookieJar: sp.GetRequiredService<CookieJarStore>(),
                 fileSystem: sp.GetRequiredService<IFileSystem>(),
                 oauth2TokenClient: sp.GetRequiredService<IOAuth2TokenClient>(),
-                mockServerFactory: sp.GetRequiredService<Func<Collection, IMockServer>>());
+                mockServerFactory: sp.GetRequiredService<Func<Collection, IMockServer>>(),
+                aiClient: sp.GetRequiredService<IAiClient>(),
+                aiProviderFactory: sp.GetRequiredService<IAiProviderFactory>(),
+                aiCliRunner: sp.GetRequiredService<IAiCliRunner>());
             vm.Sharing.Membership.TermsUrl = config.TermsUrl;
             vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;
             vm.Sharing.Membership.OpenUrl = browser;
