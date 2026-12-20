@@ -62,7 +62,7 @@
     <DockPanel>
     <!-- Close, as the WPF Settings dialog had: closes the Settings tab (same as its x and Ctrl+W). -->
     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,1,0,0" Padding="24,10">
-        <Button Name="SettingsCloseButton" Content="Close" HorizontalAlignment="Right" MinWidth="80"
+        <Button Name="SettingsCloseButton" Content="Close" HorizontalAlignment="Right" MinWidth="64"
                 HorizontalContentAlignment="Center"
                 Command="{Binding Tabs.Selected.CloseCommand}" AutomationProperties.Name="Close settings"/>
     </Border>

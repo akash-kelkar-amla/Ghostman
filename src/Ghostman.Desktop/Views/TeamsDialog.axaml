@@ -6,6 +6,7 @@
         x:Class="Ghostman.Desktop.Views.TeamsDialog"
         x:DataType="vm:TeamsViewModel"
         Title="Teams" Width="820" Height="620" MinWidth="680" MinHeight="520"
+        CanMinimize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBackground}"
         Foreground="{DynamicResource TextBrush}">

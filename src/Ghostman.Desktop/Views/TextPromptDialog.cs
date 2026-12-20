@@ -21,6 +21,8 @@ public sealed class TextPromptDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         Width = 420;
         CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
@@ -34,7 +36,8 @@ public sealed class TextPromptDialog : Window
         var okButton = new Button
         {
             Content = "OK",
-            MinWidth = 80,
+            MinWidth = 64,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             IsDefault = true,
             Name = "OkButton"
         };
@@ -43,7 +46,8 @@ public sealed class TextPromptDialog : Window
         var cancelButton = new Button
         {
             Content = "Cancel",
-            MinWidth = 80,
+            MinWidth = 64,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             IsCancel = true,
             Name = "CancelButton"
         };

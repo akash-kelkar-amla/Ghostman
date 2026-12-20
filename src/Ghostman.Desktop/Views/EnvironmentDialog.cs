@@ -22,6 +22,7 @@ public sealed class EnvironmentDialog : Window
         Title = "Environments";
         Width = 700;
         Height = 440;
+        CanMinimize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         DataContext = vm;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();

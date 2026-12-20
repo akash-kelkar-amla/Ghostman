@@ -29,6 +29,8 @@ public sealed class SaveRequestDialog : Window
         Width = 400;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
@@ -63,7 +65,7 @@ public sealed class SaveRequestDialog : Window
         {
             Name = "SaveButton",
             Content = "Save",
-            Width = 80,
+            MinWidth = 64,
             IsDefault = true,
             Classes = { "accent" },
             HorizontalContentAlignment = HorizontalAlignment.Center
@@ -75,7 +77,7 @@ public sealed class SaveRequestDialog : Window
         {
             Name = "CancelButton",
             Content = "Cancel",
-            Width = 80,
+            MinWidth = 64,
             IsCancel = true,
             HorizontalContentAlignment = HorizontalAlignment.Center
         };

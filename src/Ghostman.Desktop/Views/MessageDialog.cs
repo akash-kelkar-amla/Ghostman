@@ -19,6 +19,8 @@ public sealed class MessageDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         MaxWidth = 560;
         CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
@@ -45,7 +47,7 @@ public sealed class MessageDialog : Window
 
     Button Button(string text, bool? result, bool isDefault = false, bool isCancel = false)
     {
-        var button = new Button { Content = text, MinWidth = 80, IsDefault = isDefault, IsCancel = isCancel, Name = text + "Button" };
+        var button = new Button { Content = text, MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = isDefault, IsCancel = isCancel, Name = text + "Button" };
         button.Click += (_, _) => { answer = result; Close(); };
         return button;
     }

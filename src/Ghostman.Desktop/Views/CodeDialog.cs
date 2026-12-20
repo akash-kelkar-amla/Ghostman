@@ -19,6 +19,7 @@ public sealed class CodeDialog : Window
         Title = "Code";
         Width = 720;
         Height = 440;
+        CanMinimize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         DataContext = vm;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
