@@ -10,7 +10,7 @@ public partial class GeminiViewModel : ObservableObject
 {
     readonly RequestSettings settings;
     readonly Func<RequestTabViewModel> getActiveTab;
-    readonly GeminiClient client;
+    readonly IGeminiClient client;
 
     [ObservableProperty]
     string prompt = "";
@@ -33,7 +33,7 @@ public partial class GeminiViewModel : ObservableObject
     [ObservableProperty]
     bool canInsertTests;
 
-    public GeminiViewModel(RequestSettings settings, Func<RequestTabViewModel> getActiveTab, GeminiClient? client = null)
+    public GeminiViewModel(RequestSettings settings, Func<RequestTabViewModel> getActiveTab, IGeminiClient? client = null)
     {
         this.settings = settings;
         this.getActiveTab = getActiveTab;

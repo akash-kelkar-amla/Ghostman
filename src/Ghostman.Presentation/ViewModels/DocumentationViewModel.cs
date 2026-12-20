@@ -13,7 +13,7 @@ namespace Ghostman.ViewModels;
 public partial class DocumentationViewModel : ObservableObject
 {
     readonly RequestSettings settings;
-    readonly GeminiClient client;
+    readonly IGeminiClient client;
     readonly Action? onChanged;
     CancellationTokenSource? cts;
 
@@ -47,7 +47,7 @@ public partial class DocumentationViewModel : ObservableObject
         Collection collection,
         Folder? folder,
         RequestSettings settings,
-        GeminiClient? client = null,
+        IGeminiClient? client = null,
         Action? onChanged = null)
     {
         Collection = collection ?? throw new ArgumentNullException(nameof(collection));

@@ -162,6 +162,8 @@ public static class ServerApp
             AddAllowList("Sync:PersonalSyncUsers", sync.PersonalSyncUsers);
             AddAllowList("Sync:TeamsUsers", sync.TeamsUsers);
         }
+        builder.Services.AddSingleton(store);
+        builder.Services.AddSingleton(issuers);
         builder.Services.AddSingleton(sync);
 
         // Zero-body logging & sanitized headers (ADR 0050, ADR 0057):
@@ -341,14 +343,14 @@ public static class ServerApp
         var healthLock = new object();
         Task<bool>? health = null;
         long healthAt = 0;
-        app.MapGet("/health", async () =>
+        app.MapGet("/health", async (ISharedStore sharedStore) =>
         {
             Task<bool> check;
             lock (healthLock)
             {
                 if (health == null || Environment.TickCount64 - healthAt > HealthCacheMs)
                 {
-                    health = store.CheckHealth(CancellationToken.None);
+                    health = sharedStore.CheckHealth(CancellationToken.None);
                     healthAt = Environment.TickCount64;
                 }
                 check = health;
@@ -392,27 +394,27 @@ public static class ServerApp
         void Map(RouteGroupBuilder root)
         {
         var api = root.MapGroup("/collections").RequireAuthorization();
-        api.MapPost("/", async (ClaimsPrincipal p, NameBody b, CancellationToken ct) => Results.Ok(new { id = await store.Create(Who(p), b.Name, ct) }));
-        api.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.List(Who(p), ct)));
-        api.MapDelete("/{id}", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Delete(Who(p), id, ct); return Results.NoContent(); });
-        api.MapGet("/{id}/members", async (ClaimsPrincipal p, string id, CancellationToken ct) => Results.Ok(await store.Members(Who(p), id, ct)));
-        api.MapPost("/{id}/members", async (ClaimsPrincipal p, string id, EmailBody b, CancellationToken ct) => { await store.Invite(Who(p), id, b.Email, ct); return Results.NoContent(); });
+        api.MapPost("/", async (ClaimsPrincipal p, NameBody b, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(new { id = await sharedStore.Create(Who(p), b.Name, ct) }));
+        api.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.List(Who(p), ct)));
+        api.MapDelete("/{id}", async (ClaimsPrincipal p, string id, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.Delete(Who(p), id, ct); return Results.NoContent(); });
+        api.MapGet("/{id}/members", async (ClaimsPrincipal p, string id, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.Members(Who(p), id, ct)));
+        api.MapPost("/{id}/members", async (ClaimsPrincipal p, string id, EmailBody b, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.Invite(Who(p), id, b.Email, ct); return Results.NoContent(); });
         // "me" stands for the caller, so a member can leave without knowing which address the token carries.
-        api.MapDelete("/{id}/members/{email}", async (ClaimsPrincipal p, string id, string email, CancellationToken ct) =>
+        api.MapDelete("/{id}/members/{email}", async (ClaimsPrincipal p, string id, string email, ISharedStore sharedStore, CancellationToken ct) =>
         {
             var user = Who(p);
-            await store.RemoveMember(user, id, email == "me" ? null : email, ct);
+            await sharedStore.RemoveMember(user, id, email == "me" ? null : email, ct);
             return Results.NoContent();
         });
         MapScopeSyncRoutes(api);
 
         var workspace = root.MapGroup("/workspace").RequireAuthorization();
-        workspace.MapGet("/personal", async (ClaimsPrincipal p, CancellationToken ct) =>
+        workspace.MapGet("/personal", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) =>
         {
             var user = Who(p);
             if (!sync.IsPersonalSyncEnabledFor(user))
                 return Results.Ok(new { id = "", name = "Personal Workspace", revision = 0L, enabled = false });
-            var scope = await store.EnsurePersonalScope(user, ct);
+            var scope = await sharedStore.EnsurePersonalScope(user, ct);
             return Results.Ok(new { id = scope.Id, name = scope.Name, revision = scope.Revision, enabled = true });
         });
 
@@ -420,76 +422,76 @@ public static class ServerApp
         MapScopeSyncRoutes(scopes);
 
         var invites = root.MapGroup("/invitations").RequireAuthorization();
-        invites.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.Invitations(Who(p), ct)));
-        invites.MapPost("/{id}/accept", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Accept(Who(p), id, ct); return Results.NoContent(); });
-        invites.MapDelete("/{id}", async (ClaimsPrincipal p, string id, CancellationToken ct) => { await store.Decline(Who(p), id, ct); return Results.NoContent(); });
+        invites.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.Invitations(Who(p), ct)));
+        invites.MapPost("/{id}/accept", async (ClaimsPrincipal p, string id, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.Accept(Who(p), id, ct); return Results.NoContent(); });
+        invites.MapDelete("/{id}", async (ClaimsPrincipal p, string id, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.Decline(Who(p), id, ct); return Results.NoContent(); });
 
         var account = root.MapGroup("/account").RequireAuthorization();
-        account.MapGet("/export", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ExportAccount(Who(p), ct)));
-        account.MapDelete("/", async (ClaimsPrincipal p, CancellationToken ct) => { await store.DeleteAccount(Who(p), ct); return Results.NoContent(); });
+        account.MapGet("/export", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.ExportAccount(Who(p), ct)));
+        account.MapDelete("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.DeleteAccount(Who(p), ct); return Results.NoContent(); });
 
         // Collection-team links (ADR 0072, ADR 0073)
-        api.MapGet("/{id}/teams", async (ClaimsPrincipal p, string id, CancellationToken ct) => Results.Ok(await store.CollectionTeams(Who(p), id, ct)));
-        api.MapPost("/{id}/teams", async (ClaimsPrincipal p, string id, TeamShareBody b, CancellationToken ct) =>
+        api.MapGet("/{id}/teams", async (ClaimsPrincipal p, string id, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.CollectionTeams(Who(p), id, ct)));
+        api.MapPost("/{id}/teams", async (ClaimsPrincipal p, string id, TeamShareBody b, ISharedStore sharedStore, CancellationToken ct) =>
         {
-            await store.ShareCollectionWithTeam(Who(p), id, b.TeamId, b.Role ?? "editor", ct);
+            await sharedStore.ShareCollectionWithTeam(Who(p), id, b.TeamId, b.Role ?? "editor", ct);
             return Results.NoContent();
         });
-        api.MapDelete("/{id}/teams/{teamId}", async (ClaimsPrincipal p, string id, string teamId, CancellationToken ct) =>
+        api.MapDelete("/{id}/teams/{teamId}", async (ClaimsPrincipal p, string id, string teamId, ISharedStore sharedStore, CancellationToken ct) =>
         {
-            await store.UnshareCollectionWithTeam(Who(p), id, teamId, ct);
+            await sharedStore.UnshareCollectionWithTeam(Who(p), id, teamId, ct);
             return Results.NoContent();
         });
 
         // Teams & custom roles (ADR 0071, ADR 0073, ADR 0074)
         var teams = root.MapGroup("/teams").RequireAuthorization();
-        teams.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.ListTeams(Who(p), ct)));
-        teams.MapPost("/", async (ClaimsPrincipal p, NameBody b, CancellationToken ct) => Results.Ok(await store.CreateTeam(Who(p), b.Name, ct)));
-        teams.MapPatch("/{teamId}", async (ClaimsPrincipal p, string teamId, NameBody b, CancellationToken ct) => { await store.RenameTeam(Who(p), teamId, b.Name, ct); return Results.NoContent(); });
-        teams.MapDelete("/{teamId}", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.DeleteTeam(Who(p), teamId, ct); return Results.NoContent(); });
-        teams.MapGet("/{teamId}/members", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => Results.Ok(await store.TeamMembers(Who(p), teamId, ct)));
-        teams.MapPost("/{teamId}/invites", async (ClaimsPrincipal p, string teamId, InviteBody b, IInviteEmailSender mailer, CancellationToken ct) =>
+        teams.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.ListTeams(Who(p), ct)));
+        teams.MapPost("/", async (ClaimsPrincipal p, NameBody b, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.CreateTeam(Who(p), b.Name, ct)));
+        teams.MapPatch("/{teamId}", async (ClaimsPrincipal p, string teamId, NameBody b, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.RenameTeam(Who(p), teamId, b.Name, ct); return Results.NoContent(); });
+        teams.MapDelete("/{teamId}", async (ClaimsPrincipal p, string teamId, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.DeleteTeam(Who(p), teamId, ct); return Results.NoContent(); });
+        teams.MapGet("/{teamId}/members", async (ClaimsPrincipal p, string teamId, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.TeamMembers(Who(p), teamId, ct)));
+        teams.MapPost("/{teamId}/invites", async (ClaimsPrincipal p, string teamId, InviteBody b, ISharedStore sharedStore, IInviteEmailSender mailer, CancellationToken ct) =>
         {
             var user = Who(p);
-            var existing = await store.TeamMembers(user, teamId, ct);
+            var existing = await sharedStore.TeamMembers(user, teamId, ct);
             var normEmail = StoreRules.Norm(b.Email);
             var alreadyPresent = existing.Any(m => string.Equals(m.Email, normEmail, StringComparison.OrdinalIgnoreCase));
-            await store.InviteTeamMember(user, teamId, b.Email, b.Role, ct);
+            await sharedStore.InviteTeamMember(user, teamId, b.Email, b.Role, ct);
             if (!alreadyPresent)
             {
-                var teamName = (await store.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
+                var teamName = (await sharedStore.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
                 try { await mailer.SendTeamInviteAsync(normEmail, teamName, StoreRules.Norm(user.Email), ct); }
                 catch (EmailDeliveryException) { } // Invite is already stored and claimable in-app.
             }
             return Results.NoContent();
         });
-        teams.MapPost("/{teamId}/invites/resend", async (ClaimsPrincipal p, string teamId, EmailBody b, IInviteEmailSender mailer, CancellationToken ct) =>
+        teams.MapPost("/{teamId}/invites/resend", async (ClaimsPrincipal p, string teamId, EmailBody b, ISharedStore sharedStore, IInviteEmailSender mailer, CancellationToken ct) =>
         {
             var user = Who(p);
             var normEmail = StoreRules.Norm(b.Email);
-            await store.InviteTeamMember(user, teamId, normEmail, ct: ct); // enforces member:invite & team existence
-            var members = await store.TeamMembers(user, teamId, ct);
+            await sharedStore.InviteTeamMember(user, teamId, normEmail, ct: ct); // enforces member:invite & team existence
+            var members = await sharedStore.TeamMembers(user, teamId, ct);
             if (!members.Any(m => string.Equals(m.Email, normEmail, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Role, "invited", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidInputException("No pending invite for that email.");
-            var teamName = (await store.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
+            var teamName = (await sharedStore.ListTeams(user, ct)).FirstOrDefault(t => t.Id == teamId)?.Name ?? "a team";
             await mailer.SendTeamInviteAsync(normEmail, teamName, StoreRules.Norm(user.Email), ct);
             return Results.NoContent();
         });
-        teams.MapPatch("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, RoleBody b, CancellationToken ct) => { await store.UpdateTeamMemberRole(Who(p), teamId, email, b.Role, ct); return Results.NoContent(); });
-        teams.MapPost("/{teamId}/transfer-ownership", async (ClaimsPrincipal p, string teamId, TransferOwnershipBody b, CancellationToken ct) => { await store.TransferTeamOwnership(Who(p), teamId, b.NewOwnerEmail, ct); return Results.NoContent(); });
-        teams.MapDelete("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, CancellationToken ct) =>
+        teams.MapPatch("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, RoleBody b, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.UpdateTeamMemberRole(Who(p), teamId, email, b.Role, ct); return Results.NoContent(); });
+        teams.MapPost("/{teamId}/transfer-ownership", async (ClaimsPrincipal p, string teamId, TransferOwnershipBody b, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.TransferTeamOwnership(Who(p), teamId, b.NewOwnerEmail, ct); return Results.NoContent(); });
+        teams.MapDelete("/{teamId}/members/{email}", async (ClaimsPrincipal p, string teamId, string email, ISharedStore sharedStore, CancellationToken ct) =>
         {
-            await store.RemoveTeamMember(Who(p), teamId, email == "me" ? null : email, ct);
+            await sharedStore.RemoveTeamMember(Who(p), teamId, email == "me" ? null : email, ct);
             return Results.NoContent();
         });
-        teams.MapPost("/{teamId}/invites/accept", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.AcceptTeamInvitation(Who(p), teamId, ct); return Results.NoContent(); });
-        teams.MapPost("/{teamId}/invites/decline", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => { await store.DeclineTeamInvitation(Who(p), teamId, ct); return Results.NoContent(); });
-        teams.MapGet("/{teamId}/roles", async (ClaimsPrincipal p, string teamId, CancellationToken ct) => Results.Ok(await store.TeamRoles(Who(p), teamId, ct)));
-        teams.MapPut("/{teamId}/roles/{roleName}", async (ClaimsPrincipal p, string teamId, string roleName, PermissionsBody b, CancellationToken ct) => { await store.UpsertTeamRole(Who(p), teamId, roleName, b.Permissions, ct); return Results.NoContent(); });
-        teams.MapDelete("/{teamId}/roles/{roleName}", async (ClaimsPrincipal p, string teamId, string roleName, CancellationToken ct) => { await store.DeleteTeamRole(Who(p), teamId, roleName, ct); return Results.NoContent(); });
+        teams.MapPost("/{teamId}/invites/accept", async (ClaimsPrincipal p, string teamId, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.AcceptTeamInvitation(Who(p), teamId, ct); return Results.NoContent(); });
+        teams.MapPost("/{teamId}/invites/decline", async (ClaimsPrincipal p, string teamId, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.DeclineTeamInvitation(Who(p), teamId, ct); return Results.NoContent(); });
+        teams.MapGet("/{teamId}/roles", async (ClaimsPrincipal p, string teamId, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.TeamRoles(Who(p), teamId, ct)));
+        teams.MapPut("/{teamId}/roles/{roleName}", async (ClaimsPrincipal p, string teamId, string roleName, PermissionsBody b, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.UpsertTeamRole(Who(p), teamId, roleName, b.Permissions, ct); return Results.NoContent(); });
+        teams.MapDelete("/{teamId}/roles/{roleName}", async (ClaimsPrincipal p, string teamId, string roleName, ISharedStore sharedStore, CancellationToken ct) => { await sharedStore.DeleteTeamRole(Who(p), teamId, roleName, ct); return Results.NoContent(); });
 
         var teamInvites = root.MapGroup("/team-invitations").RequireAuthorization();
-        teamInvites.MapGet("/", async (ClaimsPrincipal p, CancellationToken ct) => Results.Ok(await store.TeamInvitations(Who(p), ct)));
+        teamInvites.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.TeamInvitations(Who(p), ct)));
         }
 
         void MapScopeSyncRoutes(RouteGroupBuilder group)
@@ -497,21 +499,21 @@ public static class ServerApp
             static string? IdempotencyKey(HttpRequest req) =>
                 req.Headers["Idempotency-Key"].FirstOrDefault() is { Length: > 0 } key ? key : null;
 
-            group.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, CancellationToken ct) =>
+            group.MapGet("/{id}/changes", async (ClaimsPrincipal p, string id, long? since, HttpResponse res, ISharedStore sharedStore, CancellationToken ct) =>
             {
-                var changes = await store.Pull(Who(p), id, since ?? 0, ct);
+                var changes = await sharedStore.Pull(Who(p), id, since ?? 0, ct);
                 if (changes.FullResyncRequired)
                     res.Headers["X-Ghostman-Full-Resync"] = "true";
                 return Results.Ok(changes);
             });
             // A push carries at most a whole collection (a first share), and a little JSON around it.
             var pushBody = new RequestSizeLimitAttribute((limits ?? StoreLimits.Default).MaxCollectionBytes + 1_000_000);
-            group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
-            group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, CancellationToken ct) =>
-                Results.Ok(await store.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
-            group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, CancellationToken ct) =>
-                await store.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
+            group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, ISharedStore sharedStore, CancellationToken ct) =>
+                Results.Ok(await sharedStore.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
+            group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, ISharedStore sharedStore, CancellationToken ct) =>
+                Results.Ok(await sharedStore.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
+            group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, ISharedStore sharedStore, CancellationToken ct) =>
+                await sharedStore.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
         }
     }
 

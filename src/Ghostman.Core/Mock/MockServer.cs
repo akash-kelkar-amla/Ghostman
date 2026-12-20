@@ -14,11 +14,27 @@ public sealed record MockHit(
     string? MatchedResponseName,
     bool IsMatched);
 
+/// <summary>Abstraction for a collection's loopback HTTP mock server so ViewModels stay testable (ADR 0092).</summary>
+public interface IMockServer : IDisposable
+{
+    Collection Collection { get; }
+    int Port { get; }
+    int DelayMs { get; set; }
+    bool IsRunning { get; }
+    string BaseUrl { get; }
+    event Action<MockHit>? HitRecorded;
+    IReadOnlyList<MockHit> GetLog();
+    void ClearLog();
+    void Reload();
+    void Start(int port, int delayMs = 0);
+    void Stop();
+}
+
 /// <summary>
 /// Loopback-only HTTP mock server serving a collection's saved responses (ADR 0081).
 /// Never binds outside <c>127.0.0.1</c>, never runs scripts, and never forwards to a real API.
 /// </summary>
-public sealed class MockServer : IDisposable
+public sealed class MockServer : IMockServer
 {
     public const int MaxLogEntries = 1000;
 

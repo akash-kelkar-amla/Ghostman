@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
 using Ghostman.Core.Postman;
+using Ghostman.Core.Storage;
 
 namespace Ghostman.ViewModels;
 
@@ -28,10 +29,12 @@ public partial class EnvironmentsViewModel : ObservableObject
     const string PickerHelpText = "Active environment: its variables fill {{name}} placeholders in the requests you send";
 
     readonly VariableListWatcher watcher;
+    readonly IFileSystem fileSystem;
 
-    public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId, string? defaultId = null)
+    public EnvironmentsViewModel(ObservableCollection<EnvironmentSet> items, string? activeId, string? defaultId = null, IFileSystem? fileSystem = null)
     {
         Items = items;
+        this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
         defaultEnvironment = defaultId == null ? null : items.FirstOrDefault(e => e.Id == defaultId);
         selected = defaultEnvironment ?? (activeId == null ? null : items.FirstOrDefault(e => e.Id == activeId));
         if (selected != null) selected.PropertyChanged += OnSelectedPropertyChanged;
@@ -196,7 +199,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            var env = PostmanEnvironment.Import(File.ReadAllText(path));
+            var env = PostmanEnvironment.Import(fileSystem.ReadAllText(path));
             AddImported(env);
             Notice = $"Imported \"{env.Name}\" ({env.Vars.Count} variables).";
         }
@@ -215,7 +218,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            File.WriteAllText(path, PostmanEnvironment.Export(env));
+            fileSystem.WriteAllText(path, PostmanEnvironment.Export(env));
             Notice = $"Exported \"{env.Name}\" to {path}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

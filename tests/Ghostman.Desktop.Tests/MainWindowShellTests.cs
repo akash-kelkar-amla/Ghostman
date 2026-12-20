@@ -315,17 +315,32 @@ public class ShellCompositionTests
         var shell = Shell.Open(path, out _);
         Assert.NotNull(shell);
 
-        var clients = typeof(Shell)
-            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-            .Where(f => f.FieldType == typeof(HttpClient))
-            .Select(f => (HttpClient)f.GetValue(shell)!)
-            .ToArray();
-        Assert.Equal(3, clients.Length);
+        var set = (Shell.HttpClientSet)shell.Services.GetService(typeof(Shell.HttpClientSet))!;
+        HttpClient[] clients = [set.Issuer, set.Sharing, set.Gemini, set.Updates, set.OAuth2];
+        Assert.Equal(5, clients.Length);
 
         shell.Dispose();
 
         foreach (var client in clients)
             await Assert.ThrowsAsync<ObjectDisposedException>(() => client.GetAsync("http://localhost/"));
+    }
+
+    [Fact]
+    public void Shell_registers_expected_di_services()
+    {
+        var path = TestShell.ScratchDataPath();
+        using var shell = Shell.Open(path, out _);
+        Assert.NotNull(shell);
+
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Storage.IAppDataStore)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Storage.IFileSystem)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Sharing.ISignIn)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Sharing.ISharingClient)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Ai.IGeminiClient)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Updates.IUpdateChecker)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Http.IOAuth2TokenClient)));
+        Assert.NotNull(shell.Services.GetService(typeof(Func<Ghostman.Core.Models.Collection, Ghostman.Core.Mock.IMockServer>)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.ViewModels.MainViewModel)));
     }
 
     [Fact]

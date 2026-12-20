@@ -20,6 +20,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="11.4.1" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
     <!-- DPAPI for the device key on Windows (ADR 0059); WPF gets it from the Windows Desktop framework. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
     <!-- Edge fallback for bot checks, Windows only at run time (ADR 0064); same version as Ghostman.App. -->

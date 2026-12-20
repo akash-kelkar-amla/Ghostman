@@ -20,22 +20,29 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
-    readonly GeminiClient geminiClient;
+    readonly IGeminiClient geminiClient;
+    readonly IOAuth2TokenClient? oauth2TokenClient;
+    readonly IFileSystem fileSystem;
+    readonly Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
-        CookieJarStore? cookieJar = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, IGeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
+        CookieJarStore? cookieJar = null, IFileSystem? fileSystem = null, IOAuth2TokenClient? oauth2TokenClient = null,
+        Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory = null)
     {
         Account = account;
         this.store = store;
         this.executor = executor;
         this.cookieJar = cookieJar;
         this.geminiClient = geminiClient ?? new GeminiClient();
+        this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
+        this.oauth2TokenClient = oauth2TokenClient;
+        this.mockServerFactory = mockServerFactory;
         data = store.Load();
 
-        Collections = new(data.Collections);
+        Collections = new(data.Collections, this.fileSystem);
         History = new(data.History);
-        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId);
+        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem);
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
             () => Chosen(AskFilePaths?.Invoke()),
@@ -741,12 +748,19 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RunningMockSummary));
     }
 
+    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> when configured (ADR 0092).</summary>
+    public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, EnvironmentSet? env = null, CancellationToken ct = default) =>
+        oauth2TokenClient != null
+            ? oauth2TokenClient.RequestTokenAsync(auth, env, ct: ct)
+            : OAuth2TokenClient.RequestTokenAsync(auth, env, ct: ct);
+
     void OpenMockServer(Collection collection)
     {
         Tabs.OpenMockServer(collection, () => new MockServerViewModel(
             collection,
             postToUi: action => (PostToUi ?? (a => a()))(action),
-            onStateChanged: _ => RaiseMockStatus())
+            onStateChanged: _ => RaiseMockStatus(),
+            serverFactory: mockServerFactory)
         {
             CopyToClipboard = text => SetClipboardText?.Invoke(text),
             SetMockUrlVariable = url =>
@@ -795,7 +809,7 @@ public partial class MainViewModel : ObservableObject
                     if (Prompts == null) return;
                     var path = await Prompts.AskExportResponsePathAsync(fileName);
                     if (!string.IsNullOrWhiteSpace(path))
-                        await File.WriteAllTextAsync(path, content);
+                        await fileSystem.WriteAllTextAsync(path, content);
                 },
             });
             if (autoGenerate)

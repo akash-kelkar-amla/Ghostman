@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         VariableTextBox.SetSource(this, vm.Variables);
         VariableTextBox.SetHeaderNames(this, vm.HeaderNames);
+        AuthEditor.SetOAuth2TokenHandler(this, auth => vm.RequestOAuth2TokenAsync(auth));
         Sidebar.Wire(vm, () => this);
         RequestWorkspace.Wire(vm);
 
