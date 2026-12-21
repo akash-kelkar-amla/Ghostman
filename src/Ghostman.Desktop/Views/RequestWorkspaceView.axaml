@@ -774,6 +774,16 @@
                         <DockPanel Margin="0,4,0,0">
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                    <Button Name="AddCookieButton" Classes="quiet" Content="Add"
+                                            Command="{Binding Cookies.AddCommand}"
+                                            CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
+                                            ToolTip.Tip="Add a cookie by hand"
+                                            AutomationProperties.Name="Add cookie"/>
+                                    <Button Name="EditCookieButton" Classes="quiet" Content="Edit"
+                                            Command="{Binding Cookies.EditCommand}"
+                                            CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
+                                            ToolTip.Tip="Edit the selected cookie"
+                                            AutomationProperties.Name="Edit selected cookie"/>
                                     <Button Name="DeleteCookieButton" Classes="quiet" Content="Delete"
                                             Command="{Binding Cookies.DeleteCommand}"
                                             CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
@@ -787,6 +797,39 @@
                                 <TextBlock Name="CookiesLifetimeText" Text="{Binding Cookies.Lifetime}"
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                             </DockPanel>
+
+                            <!-- Cookie editor (#244): a domain and the cookie as a Set-Cookie line -->
+                            <Border Name="CookieEditor" DockPanel.Dock="Top" IsVisible="{Binding Cookies.IsEditing}"
+                                    Background="{DynamicResource SurfaceBrush}" Padding="8" CornerRadius="3" Margin="0,0,0,6">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,200,Auto,*" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="Domain" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Name="CookieDomainBox" Text="{Binding Cookies.EditDomain}"
+                                                 Watermark="example.com" AutomationProperties.Name="Cookie domain"/>
+                                        <TextBlock Grid.Column="2" Text="Cookie" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="3" Name="CookieTextBox" Text="{Binding Cookies.EditText}"
+                                                 FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                 Watermark="name=value; Path=/; Expires=Fri, 31 Dec 2027 23:59:59 GMT; Secure; HttpOnly"
+                                                 AutomationProperties.Name="Cookie, as a Set-Cookie line">
+                                            <TextBox.KeyBindings>
+                                                <KeyBinding Gesture="Enter" Command="{Binding Cookies.SaveEditCommand}"/>
+                                                <KeyBinding Gesture="Escape" Command="{Binding Cookies.CancelEditCommand}"/>
+                                            </TextBox.KeyBindings>
+                                        </TextBox>
+                                    </Grid>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                            <Button Name="SaveCookieButton" Content="Save"
+                                                    Command="{Binding Cookies.SaveEditCommand}" AutomationProperties.Name="Save cookie"/>
+                                            <Button Name="CancelCookieButton" Classes="quiet" Content="Cancel"
+                                                    Command="{Binding Cookies.CancelEditCommand}" AutomationProperties.Name="Cancel cookie edit"/>
+                                        </StackPanel>
+                                        <TextBlock Name="CookieEditError" Text="{Binding Cookies.EditError}" TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource FailBrush}"
+                                                   IsVisible="{Binding Cookies.EditError, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
 
                             <Grid>
                                 <!-- Empty state -->

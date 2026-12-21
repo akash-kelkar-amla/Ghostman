@@ -74,15 +74,7 @@ public sealed class CookieJarStore(string path, IDeviceKeyStore keys)
     static string? Snapshot(CookieContainer jar)
     {
         var cookies = jar.GetAllCookies().Where(c => !c.Expired).OrderBy(c => c.Domain).ThenBy(c => c.Path).ThenBy(c => c.Name)
-            .Select(c => new Saved(c.Name, c.Value, c.Domain, c.Path, c.Expires, c.Secure, c.HttpOnly, HostOnly(jar, c))).ToList();
+            .Select(c => new Saved(c.Name, c.Value, c.Domain, c.Path, c.Expires, c.Secure, c.HttpOnly, Http.ManualCookies.IsHostOnly(jar, c))).ToList();
         return cookies.Count == 0 ? null : JsonSerializer.Serialize(cookies);
-    }
-
-    // Cookie shows a host-only cookie's domain just like a domain cookie's ("app.test" for both); only whether the jar
-    // would also send it to a subdomain tells them apart.
-    static bool HostOnly(CookieContainer jar, Cookie c)
-    {
-        if (!Uri.TryCreate($"https://ghostman-probe.{c.Domain.TrimStart('.')}{(c.Path.StartsWith('/') ? c.Path : "/")}", UriKind.Absolute, out var probe)) return true;
-        return !jar.GetCookies(probe).Any(o => o.Name == c.Name && o.Path == c.Path && o.Value == c.Value);
     }
 }

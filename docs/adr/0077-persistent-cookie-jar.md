@@ -48,7 +48,13 @@ Postman keeps its jar across runs. Since ADR 0023 the app has a device key and e
 - Each saved cookie records whether it is host-only (set without a `Domain` attribute). `Cookie.Domain` shows both
   kinds alike, so the store asks the jar whether it would also send the cookie to a subdomain; a host-only cookie is
   added back for its host and never reaches subdomains.
-- Adding and editing cookies by hand (#244's second half) is not part of this ADR.
+- Adding and editing cookies by hand (#244's second half, 2026-12-21): the Cookies tab's **Add** and **Edit** open an
+  editor with a domain and the cookie as a Set-Cookie line (`sid=abc; Path=/; Expires=...; Secure; HttpOnly`), as in
+  Postman. `Ghostman.Core.Http.ManualCookies` reads the line with the jar's own parser (`CookieContainer.SetCookies`)
+  for `https://<domain>/`, first in a scratch jar so a bad line, a mismatched `Domain` or an expired date is reported and
+  leaves the jar unchanged; an edit expires the old cookie and adds the new one. A line without `Domain` is host-only.
+  Hand-added cookies are ordinary jar cookies, so they persist (or not) exactly like the rest. `ManualCookies.IsHostOnly`
+  is shared with `CookieJarStore`.
 
 ## Consequences
 - Login sessions survive a restart, as in Postman.
