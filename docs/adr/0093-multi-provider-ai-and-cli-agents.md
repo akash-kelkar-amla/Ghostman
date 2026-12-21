@@ -62,4 +62,5 @@ Users want to choose which AI backend powers Ghostman:
 - No new NuGet packages are added to `Ghostman.Core` or `Ghostman.Presentation`.
 - Adding a new API provider or CLI agent only requires implementing `IAiProvider` and registering it in `AiProviderFactory` / `Shell.cs`.
 - All existing Gemini callers, tests, and saved `data.json` files continue to work unchanged.
+- `Settings.Ai` changed what `data.json` saves, so it is schema version 26 (ADR 0028): an empty migration step (an older file gets Gemini with no providers; `GeminiViewModel` copies `GeminiApiKey` / `GeminiModel` in at start) and corpus file `48-ai-providers.json`. Added after the fact, 2026-12-21.
 - Secret redaction and encryption remain centralized in one place.

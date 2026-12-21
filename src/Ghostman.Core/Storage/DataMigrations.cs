@@ -38,10 +38,11 @@ public static class DataMigrations
         _ => { }, // 22 -> 23: RequestDef.TimeoutSeconds, FollowRedirects and VerifyTls (ADR 0086); an older file has none and uses the global settings
         _ => { }, // 23 -> 24: RequestSettings.PersistCookies (ADR 0077); an older file has none and keeps cookies (the default)
         _ => { }, // 24 -> 25: UiState.ActiveTeamId (ADR 0089); an older file has none and gets null (All workspaces)
+        _ => { }, // 25 -> 26: Settings.Ai (ADR 0093); an older file has none and gets Gemini with no providers; the AI view model copies GeminiApiKey / GeminiModel in
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 25;
+    public const int Current = 26;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active
