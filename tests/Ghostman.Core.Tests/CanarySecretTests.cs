@@ -174,7 +174,7 @@ public class CanarySecretTests : IDisposable
             };
             col.Variables.Add(new Variable { Key = "pubCol", Value = "public-col", Secret = false });
             col.Variables.Add(new Variable { Key = "secCol", Value = CANARY_COLLECTION_SECRET, Secret = true });
-            var colSnap = col.Snapshot();
+            var colSnap = SyncSecrets.ForUpload(col);   // what a client pushes (ADR 0082); Snapshot() keeps the auth token for local copies
 
             // 2. Create and snapshot environment
             var env = new EnvironmentSet { Name = "Pg Canary Env" };
