@@ -74,6 +74,39 @@ public sealed class PersistentCookiesTests : IDisposable
     }
 
     [Fact]
+    public void AddedByHand_ThenEdited_SurvivesARestart()
+    {
+        var (vm, _) = Start();
+        vm.Cookies.AddCommand.Execute(null);
+        (vm.Cookies.EditDomain, vm.Cookies.EditText) = ("app.test", "sid=1; Path=/");
+        vm.Cookies.SaveEditCommand.Execute(null);
+        vm.Cookies.EditCommand.Execute(vm.Cookies.Items.Single());
+        Assert.Equal("app.test", vm.Cookies.EditDomain);
+        vm.Cookies.EditText = vm.Cookies.EditText.Replace("sid=1", "token=2");
+        vm.Cookies.SaveEditCommand.Execute(null);
+        Assert.False(vm.Cookies.IsEditing);
+        vm.Persist();
+
+        var (second, _) = Start();
+
+        Assert.Equal([("token", "2")], second.Cookies.Items.Select(c => (c.Name, c.Value)));
+    }
+
+    [Fact]
+    public void ABadCookieLine_KeepsTheEditorOpen_WithTheReason()
+    {
+        var (vm, _) = Start();
+        vm.Cookies.AddCommand.Execute(null);
+        (vm.Cookies.EditDomain, vm.Cookies.EditText) = ("app.test", "sid=1; Domain=other.test");
+
+        vm.Cookies.SaveEditCommand.Execute(null);
+
+        Assert.True(vm.Cookies.IsEditing);
+        Assert.NotNull(vm.Cookies.EditError);
+        Assert.Empty(vm.Cookies.Items);
+    }
+
+    [Fact]
     public void WithoutAStore_TheJarIsMemoryOnly_AsBefore()
     {
         var vm = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor(new HttpClient()));
