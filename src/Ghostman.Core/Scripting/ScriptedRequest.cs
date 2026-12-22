@@ -76,8 +76,8 @@ public static class ScriptedRequest
                 : $"The pre-request script failed, so the request was not sent: {pre.Error}"), pre, null);
 
         var response = await executor.ExecuteAsync(sent, scopes.Merge(), settings, ct, progress);
-        // Stop ends a subscription and keeps what arrived, so its scripts still run; a script has its own time limit.
-        if (response.Streamed && progress != null) ct = CancellationToken.None;
+        // Stop ends a subscription or a deferred query and keeps what arrived, so its scripts still run; a script has its own time limit.
+        if (progress != null && (response.Streamed || sent.IsGraphQL && ct.IsCancellationRequested)) ct = CancellationToken.None;
         var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent, iteration, iterationCount), scopes, SendFromScript, ct) : null;
         return new(response, pre, post);
     }

@@ -88,8 +88,8 @@ public static class GraphQLQueryEdits
         if (operation == null)
         {
             var body = Block([.. chain], argument, schema, indent, 1);
-            var head = query.TrimEnd();
-            var name = head == "" ? "" : " " + FreeName(query, chain[0].Name);   // several operations need names
+            var head = NameAll(document, query).TrimEnd();
+            var name = head == "" ? "" : " " + FreeName(head, chain[0].Name);   // several operations need names
             return $"{head}{(head == "" ? "" : "\n\n")}{operationType}{name} {{\n{body}}}\n";
         }
 
@@ -134,9 +134,26 @@ public static class GraphQLQueryEdits
             : document.Definitions.OfType<GraphQLOperationDefinition>().FirstOrDefault(Fits);
     }
 
+    /// <summary>The names of the fields the operation starts with; null when it cannot be read or starts with a fragment.</summary>
+    internal static HashSet<string>? RootFields(string query, string? operationName) =>
+        GraphQLDocuments.Parse(query).Document is { } document && GraphQLValidator.Operation(document, query, operationName) is { } o
+        && o.SelectionSet.Selections.All(s => s is GraphQLField) ? [.. Fields(o.SelectionSet).Select(f => f.Name.StringValue)] : null;
+
     static IEnumerable<GraphQLField> Fields(GraphQLSelectionSet? set) => set?.Selections.OfType<GraphQLField>() ?? [];
 
     static string Pad(int depth, int indent) => new(' ', depth * indent);
+
+    // Another operation is about to join these, and several operations need names.
+    static string NameAll(GraphQLDocument? document, string query)
+    {
+        foreach (var o in document?.Definitions.OfType<GraphQLOperationDefinition>().Where(o => o.Name is null).Reverse() ?? [])
+        {
+            var name = FreeName(query, Fields(o.SelectionSet).FirstOrDefault()?.Name.StringValue ?? "Query");
+            var start = o.Location.Start;
+            query = query[start] == '{' ? query.Insert(start, $"query {name} ") : query.Insert(start + o.Operation.ToString().Length, " " + name);
+        }
+        return query;
+    }
 
     static string FreeName(string query, string field)
     {
@@ -199,7 +216,9 @@ public static class GraphQLQueryEdits
             end = a.Location.End;
             while (text[start - 1] is ' ' or ',' or '\r' or '\n' or '\t') start--;
         }
-        return text.Remove(start, end - start);
+        var cut = text.Remove(start, end - start);
+        // With a line break gone, a comment before it would swallow what follows: then only the argument itself goes.
+        return GraphQLDocuments.Parse(cut).Error == null ? cut : text.Remove(a.Location.Start, a.Location.End - a.Location.Start);
     }
 
     /// <summary>
@@ -210,12 +229,21 @@ public static class GraphQLQueryEdits
     {
         if (GraphQLDocuments.Parse(query).Document is not { } document || GraphQLValidator.Operation(document, query, operationName) is not { } operation) return null;
         JsonObject json;
-        try { json = string.IsNullOrWhiteSpace(variables) ? [] : JsonNode.Parse(variables) as JsonObject ?? throw new JsonException(); }
-        catch (Exception e) when (e is JsonException or ArgumentException) { return null; }
+        var held = new List<string>();   // each {{variable}} outside quotes, a string of its own while this is JSON
+        var plain = GraphQLValidator.Quoted().Replace(variables, m =>
+        {
+            if (m.Groups["string"].Success) return m.Value;
+            held.Add(m.Value);
+            return $"\"__held{held.Count - 1}__\"";
+        });
+        try { json = string.IsNullOrWhiteSpace(plain) ? [] : JsonNode.Parse(plain, null, GraphQLValidator.NoRepeats) as JsonObject ?? throw new JsonException(); }
+        catch (JsonException) { return null; }
         foreach (var v in operation.Variables?.Items ?? [])
             if (!json.ContainsKey(v.Variable.Name.StringValue))
                 json[v.Variable.Name.StringValue] = JsonNode.Parse(Example(GraphQLSchema.Ref(v.Type), schema, json: true));
-        return json.ToJsonString(Indented).ReplaceLineEndings("\n");
+        var text = json.ToJsonString(Indented).ReplaceLineEndings("\n");
+        for (var i = 0; i < held.Count; i++) text = text.Replace($"\"__held{i}__\"", held[i]);
+        return text;
     }
 
     /// <summary>A whole operation for one root field, its arguments as variables: what "Create collection" puts in each request.</summary>

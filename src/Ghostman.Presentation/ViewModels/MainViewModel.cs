@@ -566,16 +566,13 @@ public partial class MainViewModel : ObservableObject
         var request = tab.Editor.Request;
         tab.Response.BeginSend();
         var sent = request.Clone();   // taken now: the user may edit the tab while the request is in flight (#115)
-        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab), progress: OnUiThread(tab.Response.OnStreamEvent));
+        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab), progress: tab.Response.ReceiveStream());
+        tab.Response.ShowArrived();   // what came last, before the response takes over
         tab.Response.Show(result.Response, sent.IsGraphQL);
         tab.Response.ShowScripts(result.PreRequest, result.PostResponse);
         Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
         History.Add(sent);
     }
-
-    // A stream reports from whatever thread it reads on; posting keeps the order, and puts every message before the response.
-    static Action<StreamEvent> OnUiThread(Action<StreamEvent> show) =>
-        SynchronizationContext.Current is { } ui ? e => ui.Post(_ => show(e), null) : show;
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
     // Environments and Settings tabs persist their values directly without opening Save request.

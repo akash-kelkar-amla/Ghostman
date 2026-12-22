@@ -106,7 +106,9 @@ public class GraphQLIntegrationTests
         Assert.Equal("b", Match("""{"operationName":"B","extensions":{}}"""));   // persisted: no text
         Assert.Equal("nameless", Match("""{"query":"{c}"}"""));
         Assert.Equal("b", Match("--x\r\nContent-Disposition: form-data; name=\"operations\"\r\n\r\n{\"query\":\"query B { b }\"}\r\n--x\r\n"));
-        Assert.Equal("nameless", Match("""{"query":"query Other { o }"}"""));   // a route without a name may be any of them
+        Assert.Equal("nameless", Match("""{"query":"query Named { c d }"}"""));   // a route without a name goes by the fields it starts with
+        Assert.Null(Match("""{"query":"query Other { o }"}"""));
+        Assert.Null(Match("""{"query":"{ o }"}"""));
         Assert.Equal("one", Match(null));      // as before, without a body to look at
         Assert.Equal("one", Match("{ oops"));
 
@@ -126,6 +128,27 @@ public class GraphQLIntegrationTests
         using var client = new HttpClient();
         var res = await client.PostAsync($"http://127.0.0.1:{port}/graphql", new StringContent("""{"query":"query B { b }"}"""));
         Assert.Equal("b", await res.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Mock_server_answers_a_saved_subscription_with_200()
+    {
+        var saved = Request("subscription S { n }");
+        saved.SavedResponses.Add(new SavedResponse { Name = "live", Status = 101, Reason = "Switching Protocols", Headers = "Upgrade: websocket\nConnection: Upgrade", Body = "[1]" });
+        using var server = new MockServer(new Collection { Requests = [saved] });
+        var port = Random.Shared.Next(20000, 60000);
+        server.Start(port);
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var res = await client.PostAsync($"http://127.0.0.1:{port}/graphql", new StringContent("""{"query":"subscription S { n }"}"""));
+        Assert.Equal(200, (int)res.StatusCode);
+        Assert.Equal("[1]", await res.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void Postman_variables_may_be_an_object()
+    {
+        var json = """{"info":{"name":"c","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"name":"r","request":{"method":"POST","url":"http://a/graphql","body":{"mode":"graphql","graphql":{"query":"{ a }","variables":{"n":1}}}}}]}""";
+        Assert.Contains("\"n\":1", PostmanImporter.Import(json).Collection!.Requests[0].GraphQLVariables);
     }
 
     [Fact]

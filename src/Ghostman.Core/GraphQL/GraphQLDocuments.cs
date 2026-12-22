@@ -122,6 +122,9 @@ public static partial class GraphQLDocuments
     /// </summary>
     public static string Mask(string text) => Placeholder().Replace(text, m => new string('_', m.Length));
 
+    /// <summary>True when the text is one {{variable}} and nothing else.</summary>
+    public static bool IsPlaceholder(string text) => IsMasked(Mask(text.Trim()));
+
     /// <summary>True for a name <see cref="Mask"/> put there: what the {{variable}} will hold is not known.</summary>
     public static bool IsMasked(string name) => name.Length >= 4 && name.All(c => c == '_');
 

@@ -21,15 +21,18 @@ public sealed record MockRoute(
 /// <summary>The part of a GraphQL request that tells it from the others sent to the same address.</summary>
 public sealed record MockGraphQL(string? Operation, string Query, JsonNode? Variables)
 {
+    // The fields the operation starts with; null when that cannot be told (no text, or a fragment).
+    HashSet<string>? Roots { get; init; }
+
     public static MockGraphQL Of(string? query, string? operation, string? variables)
     {
         JsonNode? values = null;
-        try { values = string.IsNullOrWhiteSpace(variables) ? null : JsonNode.Parse(variables); }
+        try { values = string.IsNullOrWhiteSpace(variables) ? null : JsonNode.Parse(variables, null, GraphQLValidator.NoRepeats); }
         catch (JsonException) { }   // {{variables}} outside quotes: not compared
         query ??= "";
         var name = GraphQLDocuments.Chosen(query, operation)?.Name;
         if (string.IsNullOrEmpty(name)) name = operation;   // a persisted query comes without its text
-        return new(string.IsNullOrEmpty(name) ? null : name, GraphQLDocuments.Prettify(query, 2).Text.Trim(), values);
+        return new(string.IsNullOrEmpty(name) ? null : name, GraphQLDocuments.Prettify(query, 2).Text.Trim(), values) { Roots = GraphQLQueryEdits.RootFields(query, operation) };
     }
 
     /// <summary>From a JSON or multipart (upload) body, or from the query string of a GET; null when it is not GraphQL.</summary>
@@ -50,12 +53,15 @@ public sealed record MockGraphQL(string? Operation, string Query, JsonNode? Vari
         catch (JsonException) { return null; }
     }
 
-    /// <summary>How well a request fits this route: -1 when it runs another operation.</summary>
+    /// <summary>How well a request fits this route: -1 when it runs another operation, which the names tell, or else the fields it starts with.</summary>
     internal int Score(MockGraphQL? asked)
     {
         if (asked == null) return 0;
         if (Operation != null && asked.Operation != null && Operation != asked.Operation) return -1;
-        var score = (Operation != null && Operation == asked.Operation ? 4 : 0) + (Query != "" && Query == asked.Query ? 2 : 0);
+        var named = Operation != null && Operation == asked.Operation;
+        var roots = Roots != null && asked.Roots != null && Roots.Overlaps(asked.Roots);
+        if (!named && !roots && Roots != null && asked.Roots != null) return -1;
+        var score = (named ? 8 : 0) + (Query != "" && Query == asked.Query ? 4 : 0) + (roots ? 2 : 0);
         return score > 0 && JsonNode.DeepEquals(Variables, asked.Variables) ? score + 1 : score;
     }
 }

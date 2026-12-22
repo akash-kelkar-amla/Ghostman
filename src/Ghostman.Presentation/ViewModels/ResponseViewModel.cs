@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -367,10 +368,11 @@ public partial class ResponseViewModel : ObservableObject
     {
         SetSelectedSaved(null);
         ClearScripts();
-        Display(r, Describe(r));
+        Display(r, r.Streamed ? $"Closed   {MessagesText}   {r.ElapsedMs} ms   {r.SizeBytes} B" : Describe(r));
         var errors = graphQL && r.IsHttpResponse ? GraphQLErrors.Read(r.Body) : [];
         Notice = r.ViaBrowser ? ViaBrowserNotice : r.BotCheckBlocked ? BotCheckNotice
-            : errors.Count > 0 ? $"{errors.Count} GraphQL error{(errors.Count == 1 ? "" : "s")}: {errors[0]}" : "";
+            : errors.Count > 0 ? $"{errors.Count} GraphQL error{(errors.Count == 1 ? "" : "s")}: {errors[0]}"
+            : !r.Streamed && r.IsHttpResponse && Messages is [.., { Kind: nameof(StreamEventKind.Closed) } end] ? $"Incomplete: {end.Text}" : "";
     }
 
     // ---- live messages of a GraphQL subscription or a deferred query (ADR 0094) ----
@@ -405,13 +407,47 @@ public partial class ResponseViewModel : ObservableObject
         ClearStream();
     }
 
-    public void OnStreamEvent(StreamEvent e)
+    readonly ConcurrentQueue<StreamEvent> arrived = new();
+    int showScheduled;
+
+    /// <summary>
+    /// Takes what a stream reports, from whatever thread it reads on, and shows it here on the thread this is called on.
+    /// It is shown a few times a second, not per message: a server can send thousands at once.
+    /// </summary>
+    public Action<StreamEvent> ReceiveStream()
     {
-        IsStream = true;
-        Messages.Add(new(e));
-        if (Messages[^1].IsMessage) messageCount++;
-        Status = $"{(e.Kind == StreamEventKind.Closed ? "Closed" : "Receiving...")}   {MessagesText}";
-        OnPropertyChanged(nameof(MessagesHeader));
+        var ui = SynchronizationContext.Current;
+        return e =>
+        {
+            arrived.Enqueue(e);
+            if (Interlocked.Exchange(ref showScheduled, 1) == 1) return;
+            _ = Task.Delay(50).ContinueWith(_ =>
+            {
+                if (ui != null) ui.Post(_ => ShowArrived(), null); else ShowArrived();
+            }, TaskScheduler.Default);
+        };
+    }
+
+    /// <summary>Shows what has arrived and is not on screen yet.</summary>
+    public void ShowArrived()
+    {
+        lock (arrived)
+        {
+            showScheduled = 0;   // first: what arrives from here on asks for its own round
+            var kind = StreamEventKind.Closed;
+            var any = false;
+            while (arrived.TryDequeue(out var e))
+            {
+                any = true;
+                kind = e.Kind;
+                Messages.Add(new(e));
+                if (Messages[^1].IsMessage) messageCount++;
+            }
+            if (!any) return;
+            IsStream = true;
+            Status = $"{(kind == StreamEventKind.Closed ? "Closed" : "Receiving...")}   {MessagesText}";
+            OnPropertyChanged(nameof(MessagesHeader));
+        }
     }
 
     void ClearStream()

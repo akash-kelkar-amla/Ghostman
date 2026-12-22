@@ -162,8 +162,10 @@ public class GraphQLViewTests
         var messages = workspace.FindControl<TabItem>("ResponseMessagesTab")!;
         Assert.False(messages.IsVisible);
 
-        tab.Response.OnStreamEvent(new(StreamEventKind.Connected, "Connected", DateTime.Now));
-        tab.Response.OnStreamEvent(new(StreamEventKind.Message, """{"data":{"n":1}}""", DateTime.Now));
+        var show = tab.Response.ReceiveStream();
+        show(new(StreamEventKind.Connected, "Connected", DateTime.Now));
+        show(new(StreamEventKind.Message, """{"data":{"n":1}}""", DateTime.Now));
+        tab.Response.ShowArrived();
         Dispatcher.UIThread.RunJobs();
         Assert.True(messages.IsVisible);
         Assert.Same(messages, tabs.SelectedItem);

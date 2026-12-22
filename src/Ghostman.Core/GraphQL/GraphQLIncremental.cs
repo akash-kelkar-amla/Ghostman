@@ -22,19 +22,27 @@ public static class GraphQLIncremental
             ? type.Parameters.FirstOrDefault(p => p.Name.Equals("boundary", StringComparison.OrdinalIgnoreCase))?.Value?.Trim('"') ?? "-"
             : null;
 
-    /// <summary>The merged result as UTF-8 JSON. Each part is reported as it arrives.</summary>
+    /// <summary>The merged result as UTF-8 JSON. Each part is reported as it arrives. When someone is watching, a stop or a
+    /// lost connection after the first part keeps what is there and is reported as the end; otherwise it is an error.</summary>
     public static async Task<byte[]> ReadAsync(Stream stream, string boundary, Action<StreamEvent>? progress, CancellationToken ct)
     {
         JsonObject? result = null;
         var pending = new Dictionary<string, List<JsonNode?>>();
-        await foreach (var part in Parts(stream, boundary, ct))
+        try
         {
-            if (string.IsNullOrWhiteSpace(part)) continue;
-            JsonObject json;
-            try { json = JsonNode.Parse(part, null, Deep) as JsonObject ?? throw new JsonException(); }
-            catch (JsonException) { throw new IOException("A part of the multipart answer is not a JSON object."); }
-            progress?.Invoke(new(StreamEventKind.Message, part, DateTime.Now));
-            Merge(ref result, json, pending);
+            await foreach (var part in Parts(stream, boundary, ct))
+            {
+                if (string.IsNullOrWhiteSpace(part)) continue;
+                JsonObject json;
+                try { json = JsonNode.Parse(part, null, Deep) as JsonObject ?? throw new JsonException(); }
+                catch (JsonException) { throw new IOException("A part of the multipart answer is not a JSON object."); }
+                progress?.Invoke(new(StreamEventKind.Message, part, DateTime.Now));
+                Merge(ref result, json, pending);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException && result != null && progress != null)
+        {
+            progress(new(StreamEventKind.Closed, e is IOException ? e.Message : "Stopped before the last part.", DateTime.Now));
         }
         return Encoding.UTF8.GetBytes((result ?? []).ToJsonString(Plain));
     }

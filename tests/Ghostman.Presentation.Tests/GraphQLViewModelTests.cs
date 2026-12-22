@@ -252,6 +252,56 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
         Assert.False(tab.Response.IsStream);
     }
 
+    RequestTabViewModel Tab(string path, string query)
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var main = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor());
+        main.Tabs.NewGraphQLCommand.Execute(null);
+        main.Tabs.Selected.Editor.Url = server.Url + path;
+        main.Tabs.Selected.Editor.GraphQLQuery = query;
+        return main.Tabs.Selected;
+    }
+
+    [Fact]
+    public async Task Closing_the_tab_ends_its_subscription()
+    {
+        var tab = Tab("/ws/forever", "subscription { n }");
+        var sending = tab.SendCommand.ExecuteAsync(null);
+        for (var i = 0; i < 500 && !tab.Response.IsStream; i++) await Task.Delay(10);
+        tab.Unhook();   // what closing a tab does
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(tab.IsSending);
+    }
+
+    [Fact]
+    public async Task A_flood_of_messages_is_shown_in_a_few_rounds()
+    {
+        var tab = Tab("/ws/flood", "subscription { n }");
+        var rounds = 0;
+        tab.Response.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ResponseViewModel.MessagesHeader)) rounds++; };
+        await tab.SendCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal("Messages (9000)", tab.Response.MessagesHeader);
+        Assert.StartsWith("Closed   9000 messages   ", tab.Response.Status);
+        Assert.InRange(rounds, 1, 1000);
+    }
+
+    [Fact]
+    public async Task A_deferred_query_ends_on_its_status_and_a_stopped_one_says_it_is_incomplete()
+    {
+        var whole = Tab("/defer", "{ user { id ... @defer { name } } }");
+        await whole.SendCommand.ExecuteAsync(null);
+        Assert.StartsWith("200 OK", whole.Response.Status);
+        Assert.Equal(3, whole.Response.Messages.Count);
+
+        var stopped = Tab("/defer-stuck", "{ user { id ... @defer { name } } }");
+        var sending = stopped.SendCommand.ExecuteAsync(null);
+        for (var i = 0; i < 500 && !stopped.Response.IsStream; i++) await Task.Delay(10);
+        stopped.CancelCommand.Execute(null);
+        await sending.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.StartsWith("200 OK", stopped.Response.Status);
+        Assert.Equal("Incomplete: Stopped before the last part.", stopped.Response.Notice);
+    }
+
     [Fact]
     public async Task Errors_in_a_200_response_are_named_beside_the_status()
     {

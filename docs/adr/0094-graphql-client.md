@@ -37,13 +37,15 @@ goes further where servers do: subscriptions over SSE, `@defer` / `@stream`, fil
 - **Subscriptions** go through the same send path as any request, so parent auth and scripts apply. Both WebSocket protocols
   (`graphql-transport-ws`, legacy `graphql-ws`) and SSE. The timeout covers connecting; Stop ends the stream and keeps
   what arrived. The response body is a JSON array of the messages, which post-response scripts see once, at the end.
-  In the Collection Runner nobody can press Stop, so there the timeout ends the stream.
+  In the Collection Runner nobody can press Stop, so there the timeout ends the stream. Messages are shown in rounds, at
+  most 20 a second, since one screen update per message froze the window. Closing a tab cancels its request, of any kind.
+  A `@defer` answer cut short keeps its parts and says "Incomplete" in a tab; in a run it is an error.
 - **UI:** `GraphQLViewModel` (one per tab, made through `TabHost` like the gRPC one) and `GraphQLView`; the request's texts
   stay in `RequestEditorViewModel`. Schemas are cached for the session by address or source and shared by the tabs. The
   JSON tree's list became `TreeLineList` over `ITreeLine`, which the schema explorer reuses.
 - **Rest of the app:** Postman files carry `operationName` (the settings v2.1 has no place for are named in the export
   notice); a pasted cURL command becomes a GraphQL request when nothing of its body is lost; the mock server matches by
-  operation; code generation covers GET, uploads and SSE; AI prompts get the schema types the query uses, never stored.
+  operation name, and unnamed ones by the fields they start with (404 when none is shared); code generation covers GET, uploads and SSE; AI prompts get the schema types the query uses, never stored.
 - ADR 0078 (SSE) and 0079 (WebSocket) are not implemented by this: they are about requests that are not GraphQL.
 
 ## Invariants

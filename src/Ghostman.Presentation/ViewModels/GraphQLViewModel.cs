@@ -142,7 +142,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
     {
         if (GraphQLQueryEdits.FillVariables(Editor.GraphQLQuery, Editor.GraphQLOperation, Editor.GraphQLVariables, Schema) is { } filled)
             Editor.GraphQLVariables = filled == "{}" ? "" : filled;
-        else Editor.BeautifyMessage = "The query or its variables cannot be read; see the problems listed.";
+        else Editor.BeautifyMessage = "The query or its variables JSON cannot be read; see the problems listed.";
     }
 
     // ---- the schema ----

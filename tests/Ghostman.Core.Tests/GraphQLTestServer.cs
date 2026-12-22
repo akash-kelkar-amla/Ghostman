@@ -38,6 +38,8 @@ public sealed class GraphQLTestServer : IAsyncLifetime
         app.Map("/no-introspection", (HttpContext c) => Json(c, 200, """{"errors":[{"message":"introspection is off"}]}"""));
         app.Map("/defer", (HttpContext c) => Defer(c, byId: false));
         app.Map("/defer-id", (HttpContext c) => Defer(c, byId: true));
+        app.Map("/defer-stuck", (HttpContext c) => DeferUnfinished(c, drop: false));
+        app.Map("/defer-drop", (HttpContext c) => DeferUnfinished(c, drop: true));
         app.Map("/sse", Sse);
         app.Map("/ws/{mode}", Socket);
         app.MapGet("/schema.graphql", (HttpContext c) => c.Response.WriteAsync(c.Request.Headers.Authorization.Count > 0 ? "leaked" : "type Query { fromUrl: Int }"));
@@ -116,6 +118,15 @@ public sealed class GraphQLTestServer : IAsyncLifetime
         await c.Response.WriteAsync("--\r\n");
     }
 
+    static async Task DeferUnfinished(HttpContext c, bool drop)
+    {
+        c.Response.ContentType = "multipart/mixed; boundary=\"-\"";
+        await c.Response.WriteAsync("\r\n---\r\nContent-Type: application/json\r\n\r\n{\"data\":{\"user\":{\"id\":\"1\"}},\"hasNext\":true}\r\n---");
+        await c.Response.Body.FlushAsync();
+        await Task.Delay(drop ? 300 : Timeout.Infinite, c.RequestAborted).ContinueWith(_ => { });
+        c.Abort();
+    }
+
     static async Task Sse(HttpContext c)
     {
         if (!c.Request.Headers.Accept.ToString().Contains("event-stream")) { await Json(c, 406, "{}"); return; }
@@ -143,7 +154,7 @@ public sealed class GraphQLTestServer : IAsyncLifetime
         await Next();
         if (mode == "bad") { await ws.CloseAsync((WebSocketCloseStatus)4400, "Bad request", default); return; }
         if (mode == "error") { await Send("""{"id":"1","type":"error","payload":[{"message":"no such field"}]}"""); await Next(); return; }
-        for (var i = 1; i <= 2; i++) await Send("{\"id\":\"1\",\"type\":\"" + (legacy ? "data" : "next") + "\",\"payload\":{\"data\":{\"n\":" + i + "}}}");
+        for (var i = 1; i <= (mode == "flood" ? 9_000 : 2); i++) await Send("{\"id\":\"1\",\"type\":\"" + (legacy ? "data" : "next") + "\",\"payload\":{\"data\":{\"n\":" + i + "}}}");
         if (mode == "garbage") { await Send("hello"); await Next(); return; }
         if (mode == "drop") { await Task.Delay(300); c.Abort(); return; }   // a reset throws away what the client has not read yet
         if (mode != "forever") await Send("""{"id":"1","type":"complete"}""");

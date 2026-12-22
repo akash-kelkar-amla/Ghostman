@@ -230,6 +230,7 @@ public partial class RequestTabViewModel : ObservableObject
     public void Unhook()
     {
         unhooked = true;
+        sending?.Cancel();   // nothing is left to show the answer in, or to stop a subscription with
         if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
         if (example != null) example.PropertyChanged -= OnExampleRenamed;
         if (ParentSettings != null)

@@ -14,9 +14,12 @@ public static partial class GraphQLValidator
     public static IReadOnlyList<GqlProblem> Check(string query, GraphQLSchema? schema)
     {
         var (document, error) = GraphQLDocuments.Parse(query);
-        if (error != null) return [error];
+        if (error != null) return GraphQLDocuments.IsPlaceholder(query) ? [] : [error];   // a whole query from a {{variable}}
         return document == null ? [] : [.. new Walk(document, schema).Run().DistinctBy(p => (p.Start, p.Message)).OrderBy(p => p.Start)];
     }
+
+    /// <summary>A name given twice is an error: JsonObject throws on it only when it is first read.</summary>
+    internal static readonly JsonDocumentOptions NoRepeats = new() { AllowDuplicateProperties = false };
 
     /// <summary>
     /// What is wrong with the variables JSON for the operation that will run: not JSON, a required variable that is
@@ -31,10 +34,13 @@ public static partial class GraphQLValidator
         JsonElement root;
         try
         {
-            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(masked) ? "{}" : masked);
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(masked) ? "{}" : masked, NoRepeats);
             root = doc.RootElement.Clone();
         }
-        catch (JsonException e) { return [$"The variables are not valid JSON (line {e.LineNumber + 1})."]; }
+        catch (JsonException e)
+        {
+            return [e.LineNumber is { } line ? $"The variables are not valid JSON (line {line + 1})." : "The variables JSON gives a name twice."];
+        }
         if (root.ValueKind == JsonValueKind.Null) return [];
         if (root.ValueKind != JsonValueKind.Object) return ["The variables must be a JSON object."];
 
@@ -105,7 +111,7 @@ public static partial class GraphQLValidator
 
     // A JSON string, or a {{variable}} outside one.
     [GeneratedRegex(@"(?<string>""(?:\\.|[^""\\])*"")|\{\{[^{}\r\n]+\}\}")]
-    private static partial Regex Quoted();
+    internal static partial Regex Quoted();
 
     sealed class Walk(GraphQLDocument document, GraphQLSchema? schema)
     {
@@ -338,7 +344,7 @@ public static partial class GraphQLValidator
                     continue;
                 }
                 var type = GraphQLSchema.Ref(v.Type);
-                if (expected != null && !Fits(type, expected, hasDefault || v.DefaultValue is not (null or GraphQLNullValue))) Add(node, $"${name} is {type}, but {expected} is expected here.");
+                if (expected != null && !GraphQLDocuments.IsMasked(type.Named) && !Fits(type, expected, hasDefault || v.DefaultValue is not (null or GraphQLNullValue))) Add(node, $"${name} is {type}, but {expected} is expected here.");
             }
             foreach (var (name, v) in declared)
                 if (!used.Contains(name)) Add(v.Variable, $"${name} is never used.");

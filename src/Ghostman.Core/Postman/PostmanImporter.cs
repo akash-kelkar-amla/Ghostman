@@ -189,7 +189,7 @@ public static class PostmanImporter
                 var gql = Prop(b, "graphql");
                 def.BodyType = BodyType.GraphQL;
                 def.GraphQLQuery = Str(gql, "query");
-                def.GraphQLVariables = Str(gql, "variables");
+                def.GraphQLVariables = Prop(gql, "variables") is { ValueKind: JsonValueKind.Object } v ? v.GetRawText() : Str(gql, "variables");
                 def.GraphQLOperation = Str(gql, "operationName");
                 break;
             case "file":

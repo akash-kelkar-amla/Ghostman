@@ -168,6 +168,7 @@ public class GraphQLLanguageTests
     [InlineData("""{"id": 1, "input": {"tags": [1]}}""", "$input.tags[0] is not a valid String.")]
     [InlineData("""{"id": 1""", "The variables are not valid JSON (line 1).")]
     [InlineData("[]", "The variables must be a JSON object.")]
+    [InlineData("""{"id": 1, "id": 2}""", "The variables JSON gives a name twice.")]
     public void Variables_are_checked_against_the_operation(string json, string message)
     {
         var problems = GraphQLValidator.CheckVariables("query($id: ID!, $role: Role, $input: PostInput) { version }", null, json, Schema);
@@ -219,6 +220,7 @@ public class GraphQLLanguageTests
     [InlineData("{ me { posts(first: 0) { id } } }", "me/posts", "after", "{ me { posts(first: 0, after: \"\") { id } } }")]
     [InlineData("{ me { posts(first: 0, after: \"\") { id } } }", "me/posts", "after", "{ me { posts(first: 0) { id } } }")]
     [InlineData("{ me { posts(first: 0) { id } } }", "me/posts", "first", "{ me { posts { id } } }")]
+    [InlineData("{ me { posts(first: 0 # why\n  after: \"\") { id } } }", "me/posts", "after", "{ me { posts(first: 0 # why\n  ) { id } } }")]
     [InlineData("mutation M { addPost(input: {title: \"\"}) { id } }", "version", null, "mutation M { addPost(input: {title: \"\"}) { id } }\n\nquery Version {\n  version\n}\n")]
     public void The_explorer_edits_only_what_it_adds_or_removes(string query, string path, string? argument, string expected)
     {
@@ -242,7 +244,25 @@ public class GraphQLLanguageTests
         Assert.Equal("7", doc.RootElement.GetProperty("id").GetString());
         Assert.Equal("ADMIN", doc.RootElement.GetProperty("input").GetProperty("role").GetString());
         Assert.Null(GraphQLQueryEdits.FillVariables("query($id: ID!) { version }", null, "{ broken", Schema));
+        Assert.Null(GraphQLQueryEdits.FillVariables("query($id: ID!, $n: Int) { version }", null, """{"id":1,"id":2}""", Schema));   // JsonObject would throw on it later
+        Assert.Equal("{\n  \"id\": {{id}},\n  \"n\": 0\n}", GraphQLQueryEdits.FillVariables("query($id: ID!, $n: Int) { version }", null, """{"id": {{id}}}""", Schema));
     }
+
+    [Theory]
+    [InlineData("{ version }", "query Version { version }")]
+    [InlineData("query($id: ID!) { user(id: $id) { id } }", "query User($id: ID!) { user(id: $id) { id } }")]
+    [InlineData("# mine\nquery { version }", "# mine\nquery Version { version }")]
+    public void A_second_operation_gives_the_first_a_name(string query, string named)
+    {
+        var edited = GraphQLQueryEdits.Toggle(query, null, "mutation", ["addPost"], null, Schema)!;
+        Assert.StartsWith(named + "\n\nmutation AddPost {", edited);
+        Assert.Empty(GraphQLValidator.Check(edited, Schema));
+    }
+
+    [Theory]
+    [InlineData("{{wholeQuery}}")]
+    [InlineData("query($id: {{T}}) { user(id: $id) { id } }")]
+    public void What_a_variable_holds_is_not_guessed(string query) => Assert.Empty(GraphQLValidator.Check(query, Schema));
 
     [Theory]
     [InlineData("query")]

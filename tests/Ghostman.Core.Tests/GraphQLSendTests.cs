@@ -109,6 +109,28 @@ public sealed class GraphQLSendTests(GraphQLTestServer server) : IClassFixture<G
     }
 
     [Theory]
+    [InlineData("/defer-stuck", true)]
+    [InlineData("/defer-drop", false)]
+    public async Task A_deferred_query_that_ends_early_keeps_its_parts_while_someone_watches(string path, bool stopIt)
+    {
+        using var stop = new CancellationTokenSource();
+        var events = new List<StreamEvent>();
+        var r = Request(path, "{ user { id ... @defer { name } } }");
+        r.PostResponseScript = "gm.test('one', () => gm.expect(gm.response.json().data.user.id).to.equal('1'));";
+        var result = await ScriptedRequest.SendAsync(executor, r, new(null, null, null), settings, stop.Token, progress: e =>
+        {
+            events.Add(e);
+            if (stopIt) stop.Cancel();
+        });
+        Assert.Equal(200, result.Response.Status);
+        Assert.Equal("""{"data":{"user":{"id":"1"}}}""", result.Response.Body);
+        Assert.Equal([StreamEventKind.Message, StreamEventKind.Closed], events.Select(e => e.Kind));
+        Assert.True(Assert.Single(result.PostResponse!.Tests).Passed);
+
+        if (!stopIt) Assert.NotNull((await executor.ExecuteAsync(r, null, settings)).Error);   // a run must not take half an answer for a whole one
+    }
+
+    [Theory]
     [InlineData("/ws/current", GraphQLTransport.Auto, "graphql-transport-ws")]
     [InlineData("/ws/current", GraphQLTransport.WebSocket, "graphql-transport-ws")]
     [InlineData("/ws/legacy", GraphQLTransport.Auto, "graphql-ws")]

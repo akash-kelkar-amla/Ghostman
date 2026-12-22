@@ -8,7 +8,12 @@
         <views:TreeIndentConverter x:Key="TreeIndent"/>
     </UserControl.Resources>
 
-    <Grid ColumnDefinitions="3*,8,2*">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="2*" MinWidth="190"/>
+        </Grid.ColumnDefinitions>
         <!-- Query, with what is wrong with it below -->
         <DockPanel Grid.Column="0">
             <Border Name="GraphQLProblemsPanel" DockPanel.Dock="Bottom" IsVisible="{Binding HasProblems}" MaxHeight="90" Margin="0,6,0,0"
@@ -58,21 +63,21 @@
             </TabItem>
 
             <TabItem Header="Schema" Name="GraphQLSchemaTab">
-                <DockPanel>
-                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                        <TextBox Name="GraphQLSchemaSourceBox" Text="{Binding SchemaSource}" Watermark="From the server (introspection)"
-                                 ToolTip.Tip="Leave empty to ask the server. Or enter the URL of a schema (SDL or introspection JSON), or choose a file."
-                                 AutomationProperties.Name="Schema file or URL"/>
-                        <Button Name="GraphQLSchemaFileButton" Grid.Column="1" Classes="quiet" Command="{Binding UseFileCommand}"
-                                ToolTip.Tip="Use a schema file (SDL or introspection JSON)" AutomationProperties.Name="Use a schema file"><views:Icon Data="{StaticResource FolderIcon}"/></Button>
-                        <Panel Grid.Column="2">
+                <!-- Fills the tab, and scrolls as a whole when the tab is too low for it -->
+                <ScrollViewer Name="GraphQLSchemaScroll">
+                <DockPanel MinHeight="300" MaxHeight="{Binding #GraphQLSchemaScroll.Viewport.Height}">
+                    <TextBox Name="GraphQLSchemaSourceBox" DockPanel.Dock="Top" MinWidth="0" Text="{Binding SchemaSource}" Watermark="From the server (introspection)"
+                             ToolTip.Tip="Leave empty to ask the server. Or enter the URL of a schema (SDL or introspection JSON), or choose a file."
+                             AutomationProperties.Name="Schema file or URL"/>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                        <Panel>
                             <Button Name="GraphQLLoadSchemaButton" Content="{Binding LoadText}" Command="{Binding LoadSchemaCommand}"
                                     IsVisible="{Binding !IsLoadingSchema}"/>
                             <Button Name="GraphQLCancelLoadButton" Content="Cancel" Command="{Binding CancelLoadCommand}"
                                     IsVisible="{Binding IsLoadingSchema}"/>
                         </Panel>
-                    </Grid>
-                    <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                        <Button Name="GraphQLSchemaFileButton" Classes="quiet" Command="{Binding UseFileCommand}"
+                                ToolTip.Tip="Use a schema file (SDL or introspection JSON)" AutomationProperties.Name="Use a schema file"><views:Icon Data="{StaticResource FolderIcon}"/></Button>
                         <Button Name="GraphQLIntrospectionButton" Classes="quiet" Content="Use introspection" Command="{Binding UseIntrospectionCommand}"
                                 IsVisible="{Binding SchemaSource, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                 ToolTip.Tip="Forget the file or URL and ask the server for its schema"/>
@@ -101,6 +106,7 @@
                     </Border>
                     <Panel>
                         <views:TreeLineList Name="GraphQLExplorer" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedNode}"
+                                            ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                             Background="Transparent" AutomationProperties.Name="Schema explorer">
                             <views:TreeLineList.ItemTemplate>
                                 <DataTemplate x:DataType="vm:GraphQLExplorerNode">
@@ -132,6 +138,7 @@
                                    Text="Load the schema to browse it, tick fields into the query, and get suggestions and checks while you type."/>
                     </Panel>
                 </DockPanel>
+                </ScrollViewer>
             </TabItem>
 
             <TabItem Header="Files" Name="GraphQLFilesTab">
