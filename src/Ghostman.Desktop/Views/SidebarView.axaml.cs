@@ -20,6 +20,34 @@ public partial class SidebarView : UserControl
     public SidebarView()
     {
         InitializeComponent();
+        AddEnvironmentSettingsToPicker();
+    }
+
+    /// <summary>Puts "Environment Settings" below the list in the picker's drop-down. It is not an item, so it can never be the active environment.</summary>
+    void AddEnvironmentSettingsToPicker()
+    {
+        var footer = (StackPanel)Resources["EnvironmentPickerFooter"]!;
+        var settings = footer.Children.OfType<Button>().Single();
+        settings.Click += (_, _) => EnvironmentPicker.IsDropDownOpen = false;
+
+        EnvironmentPicker.TemplateApplied += (_, e) =>
+        {
+            var border = e.NameScope.Get<Border>("PopupBorder");
+            var list = border.Child!;
+            border.Child = null;
+            (footer.Parent as Panel)?.Children.Remove(footer);
+            border.Child = new DockPanel { Children = { footer, list } };
+        };
+
+        // The arrow keys walk the environments; these carry them on to the footer and back.
+        EnvironmentPicker.KeyDown += (_, e) =>
+        {
+            if (e.Handled || !EnvironmentPicker.IsDropDownOpen) return;
+            if (e.Key == Key.Down && !settings.IsFocused)
+                e.Handled = settings.Focus(NavigationMethod.Directional);
+            else if (e.Key == Key.Up && settings.IsFocused)
+                e.Handled = EnvironmentPicker.ContainerFromIndex(EnvironmentPicker.ItemCount - 1)?.Focus(NavigationMethod.Directional) == true;
+        };
     }
 
     public void Wire(MainViewModel viewModel, Func<Window> ownerWindow)

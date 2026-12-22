@@ -106,14 +106,12 @@ public partial class MainWindow
             ? createBtn.DesiredSize.Width + importBtn.DesiredSize.Width + 8
             : 0;
 
-        var manageBtn = Sidebar.FindControl<Button>("ManageEnvironmentsButton");
         var quickLookBtn = Sidebar.FindControl<Button>("QuickLookButton");
         var noEnvBtn = Sidebar.FindControl<Button>("NoEnvironmentButton");
         double clearWidth = noEnvBtn is { IsEffectivelyVisible: true }
             ? noEnvBtn.DesiredSize.Width
             : quickLookBtn?.DesiredSize.Width ?? 0;
-        double envRow = (manageBtn?.DesiredSize.Width ?? 0)
-            + (quickLookBtn?.DesiredSize.Width ?? 0)
+        double envRow = (quickLookBtn?.DesiredSize.Width ?? 0)
             + clearWidth
             + 120; // minimum readable width for EnvironmentPicker + margins
 
