@@ -6,7 +6,7 @@ using Ghostman.ViewModels;
 namespace Ghostman.Desktop.Views;
 
 /// <summary>Manages teams, team invitations, members, and custom roles (ADRs 0071-0074).</summary>
-public partial class TeamsDialog : Window
+public partial class TeamsDialog : DialogWindow
 {
     public TeamsDialog() : this(null!) { }
 

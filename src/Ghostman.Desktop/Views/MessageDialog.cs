@@ -9,7 +9,7 @@ namespace Ghostman.Desktop.Views;
 /// A plain message box (Avalonia has none): a message and OK, Yes / No, or Yes / No / Cancel. Esc and closing the window
 /// answer No, or Cancel when there is one.
 /// </summary>
-public sealed class MessageDialog : Window
+public sealed class MessageDialog : DialogWindow
 {
     public enum NewerVersionChoice { Continue, CheckForUpdates, RestoreBackup }
 
@@ -22,9 +22,7 @@ public sealed class MessageDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         MaxWidth = 560;
         CanResize = false;
-        CanMinimize = false;
         CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
@@ -45,9 +43,7 @@ public sealed class MessageDialog : Window
         SizeToContent = SizeToContent.WidthAndHeight;
         MaxWidth = 560;
         CanResize = false;
-        CanMinimize = false;
         CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };

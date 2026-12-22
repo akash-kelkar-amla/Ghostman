@@ -12,15 +12,13 @@ namespace Ghostman.Desktop.Views;
 /// The </> dialog (charter area 14), as the WPF CodeDialog: the request written as cURL, PowerShell, C# or fetch, with
 /// variables filled in, and Copy. Esc closes it.
 /// </summary>
-public sealed class CodeDialog : Window
+public sealed class CodeDialog : DialogWindow
 {
     public CodeDialog(CodeViewModel vm)
     {
         Title = "Code";
         Width = 720;
         Height = 440;
-        CanMinimize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         DataContext = vm;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
         vm.CopyToClipboard = text => Clipboard?.SetTextAsync(text);

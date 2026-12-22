@@ -125,7 +125,7 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
         MessageDialog.Show(window, $"\"{tab.FullTitle}\" has unsaved changes. Close it anyway?", yesNo: true);
 
     public Task<string?> AskEnvironmentNameAsync() =>
-        TextPromptDialog.Ask(Top, "New environment", "Name", "New environment");
+        TextPromptDialog.Ask(Top, "New environment", "Environment Name", "New environment");
 
     public Task<string?> AskRenameEnvironmentAsync(string currentName) =>
         TextPromptDialog.Ask(Top, "Rename environment", "Name", currentName);

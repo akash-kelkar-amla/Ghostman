@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -11,7 +12,7 @@ namespace Ghostman.Desktop.Views;
 /// <summary>
 /// Confirms collection deletion by requiring the user to type the exact collection name (#47).
 /// </summary>
-public sealed class DeleteCollectionDialog : Window
+public sealed class DeleteCollectionDialog : DialogWindow
 {
     readonly string expectedName;
     readonly TextBox input;
@@ -28,12 +29,10 @@ public sealed class DeleteCollectionDialog : Window
         NameScope.SetNameScope(this, new NameScope());
         expectedName = collectionName;
         Title = "Delete collection";
-        SizeToContent = SizeToContent.WidthAndHeight;
+        SizeToContent = SizeToContent.Height;
         Width = 420;
         CanResize = false;
-        CanMinimize = false;
         CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var messageText = new TextBlock
@@ -54,8 +53,9 @@ public sealed class DeleteCollectionDialog : Window
         input = new TextBox
         {
             Name = "Input",
-            Margin = new Thickness(0, 0, 0, 16),
         };
+        AutomationProperties.SetName(input, "Collection name");
+        var error = ErrorText("InputError");
 
         deleteButton = new Button
         {
@@ -63,23 +63,22 @@ public sealed class DeleteCollectionDialog : Window
             Content = "Delete",
             MinWidth = 64,
             HorizontalContentAlignment = HorizontalAlignment.Center,
-            IsEnabled = false,
             IsDefault = true,
         };
         deleteButton[!Button.BackgroundProperty] = this.GetResourceObservable("FailBrush").ToBinding();
         deleteButton.Foreground = Brushes.White;
 
-        input.TextChanged += (_, _) =>
-        {
-            deleteButton.IsEnabled = string.Equals(input.Text, expectedName, StringComparison.Ordinal);
-        };
+        input.TextChanged += (_, _) => error.Text = "";
         deleteButton.Click += (_, _) =>
         {
             if (string.Equals(input.Text, expectedName, StringComparison.Ordinal))
             {
                 Value = input.Text;
                 Close();
+                return;
             }
+            error.Text = string.IsNullOrWhiteSpace(input.Text) ? "Collection name is required." : "The name does not match the collection name.";
+            input.Focus();
         };
 
         cancelButton = new Button
@@ -106,13 +105,14 @@ public sealed class DeleteCollectionDialog : Window
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0),
             Children = { deleteButton, cancelButton },
         };
 
         Content = new StackPanel
         {
             Margin = new Thickness(20),
-            Children = { messageText, promptLabel, input, buttons },
+            Children = { messageText, promptLabel, input, error, buttons },
         };
 
         Opened += (_, _) =>

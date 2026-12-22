@@ -141,6 +141,16 @@ public class SharingAccountTests
         Assert.True(dialog.FindControl<StackPanel>("SharedPanel")!.IsVisible);
         Assert.False(dialog.FindControl<StackPanel>("NotSharedPanel")!.IsVisible);
 
+        foreach (var (email, message) in new[] { (" ", "Email address is required."), ("bob", "Enter a valid email address.") })
+        {
+            dialog.FindControl<TextBox>("InviteBox")!.Text = email;
+            Assert.True(dialog.FindControl<Button>("InviteButton")!.IsEffectivelyEnabled);
+            await vm.Sharing.Membership.InviteCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(message, dialog.FindControl<TextBlock>("ShareMessage")!.Text);
+            Assert.Single(dialog.FindControl<ListBox>("MemberList")!.Items);
+        }
+
         dialog.FindControl<TextBox>("InviteBox")!.Text = "bob@x.com";
         await vm.Sharing.Membership.InviteCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();

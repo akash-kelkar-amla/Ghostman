@@ -5,7 +5,7 @@ using Ghostman.ViewModels;
 namespace Ghostman.Desktop.Views;
 
 /// <summary>Settings (ADR 0026), as the WPF SettingsDialog. Esc closes it.</summary>
-public partial class SettingsDialog : Window
+public partial class SettingsDialog : DialogWindow
 {
     public SettingsDialog() : this(null!) { } // for the XAML loader and previewer
 

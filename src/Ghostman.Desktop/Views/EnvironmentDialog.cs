@@ -15,15 +15,13 @@ namespace Ghostman.Desktop.Views;
 /// Manages environments (charter area 8), as the WPF EnvironmentDialog: the list on the left (right-click: Set as
 /// default, Rename, Export, Delete), Import and Globals below it, the picked environment's variables on the right. Esc closes it (#55).
 /// </summary>
-public sealed class EnvironmentDialog : Window
+public sealed class EnvironmentDialog : DialogWindow
 {
     public EnvironmentDialog(EnvironmentsViewModel vm)
     {
         Title = "Environments";
         Width = 700;
         Height = 440;
-        CanMinimize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         DataContext = vm;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
