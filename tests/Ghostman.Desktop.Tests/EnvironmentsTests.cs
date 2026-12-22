@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -71,6 +73,99 @@ public class EnvironmentsTests
         window.Close();
     }
 
+    /// <summary>Opens the picker's drop-down and returns its footer: the separator and the Environment Settings button.</summary>
+    static (Separator Separator, Button Settings) OpenPicker(MainWindow window)
+    {
+        var picker = window.FindControl<ComboBox>("EnvironmentPicker")!;
+        picker.Focus();
+        picker.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        var popup = picker.GetVisualDescendants().OfType<Popup>().Single();
+        return (Named<Separator>(popup.Child!, "EnvironmentSettingsSeparator"), Named<Button>(popup.Child!, "EnvironmentSettingsButton"));
+    }
+
+    static void OpenEnvironmentSettings(MainWindow window)
+    {
+        var settings = OpenPicker(window).Settings;
+        var root = TopLevel.GetTopLevel(settings)!;
+        var center = settings.TranslatePoint(new Point(settings.Bounds.Width / 2, settings.Bounds.Height / 2), root)!.Value;
+        root.MouseDown(center, MouseButton.Left);
+        root.MouseUp(center, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.FindControl<ComboBox>("EnvironmentPicker")!.IsDropDownOpen);
+    }
+
+    static void Press(Control target, PhysicalKey key)
+    {
+        TopLevel.GetTopLevel(target)!.KeyPressQwerty(key, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void Picker_drop_down_ends_with_environment_settings_after_a_separator()
+    {
+        var (window, vm) = Shown();
+        var picker = window.FindControl<ComboBox>("EnvironmentPicker")!;
+        var (separator, settings) = OpenPicker(window);
+        var last = picker.ContainerFromIndex(picker.ItemCount - 1)!;
+        double Top(Control c) => c.TranslatePoint(default, TopLevel.GetTopLevel(settings)!)!.Value.Y;
+
+        Assert.True(separator.IsEffectivelyVisible);
+        Assert.True(Top(last) + last.Bounds.Height <= Top(separator));
+        Assert.True(Top(separator) < Top(settings));
+        Assert.Contains(settings.GetVisualDescendants(), c => c is Icon { Data: not null });
+        var text = settings.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Environment Settings");
+        var name = last.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Development");
+        double Left(Control c) => c.TranslatePoint(default, TopLevel.GetTopLevel(settings)!)!.Value.X;
+        Assert.Equal(Left(name), Left(text), 0.5);
+        Assert.Equal(last.Bounds.Height, settings.Bounds.Height, 1.0);
+        picker.IsDropDownOpen = false;
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Picker_without_environments_offers_only_environment_settings()
+    {
+        var (window, vm) = Shown();
+        vm.Environments.Items.Clear();
+        Dispatcher.UIThread.RunJobs();
+
+        var (separator, settings) = OpenPicker(window);
+        Assert.False(separator.IsVisible);
+        Assert.True(settings.IsEffectivelyVisible);
+
+        OpenEnvironmentSettings(window);
+        Assert.True(vm.Tabs.Selected.IsEnvironments);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Arrow_keys_reach_environment_settings_and_enter_opens_it(bool hasEnvironments)
+    {
+        var (window, vm) = Shown();
+        if (!hasEnvironments) vm.Environments.Items.Clear();
+        Dispatcher.UIThread.RunJobs();
+        var active = vm.Environments.Selected;
+        var settings = OpenPicker(window).Settings;
+
+        Press(settings, PhysicalKey.ArrowDown);
+        Assert.True(settings.IsFocused);
+        if (hasEnvironments)
+        {
+            Press(settings, PhysicalKey.ArrowUp);
+            Assert.True(window.FindControl<ComboBox>("EnvironmentPicker")!.ContainerFromIndex(0)!.IsFocused);
+            Press(settings, PhysicalKey.ArrowDown);
+        }
+        Press(settings, PhysicalKey.Enter);
+
+        Assert.True(vm.Tabs.Selected.IsEnvironments);
+        Assert.Same(active, vm.Environments.Selected);
+        Assert.False(window.FindControl<ComboBox>("EnvironmentPicker")!.IsDropDownOpen);
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void Quick_look_shows_the_three_scopes_masks_secrets_and_copies_a_value()
     {
@@ -106,7 +201,7 @@ public class EnvironmentsTests
         var (window, vm) = Shown();
         var envTabCountBefore = vm.Tabs.Items.Count;
 
-        Click(window.FindControl<Button>("ManageEnvironmentsButton")!);
+        OpenEnvironmentSettings(window);
         var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
         Assert.True(view.IsVisible);
         Assert.True(vm.Tabs.Selected.IsEnvironments);
@@ -123,7 +218,7 @@ public class EnvironmentsTests
         // Switching to another tab and clicking Manage again focuses the existing Environments tab.
         vm.Tabs.Selected = vm.Tabs.Items[0];
         Dispatcher.UIThread.RunJobs();
-        Click(window.FindControl<Button>("ManageEnvironmentsButton")!);
+        OpenEnvironmentSettings(window);
         Assert.True(vm.Tabs.Selected.IsEnvironments);
         Assert.Equal(envTabCountBefore + 1, vm.Tabs.Items.Count);
         window.Close();
