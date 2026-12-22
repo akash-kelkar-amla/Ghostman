@@ -89,15 +89,16 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.True(condition(), "condition not reached in time");
     }
 
-    // Alice shares "API" (one request) and invites bob; both have synced once.
+    // Alice shares "API" (one request) and invites bob; both have synced once. Both commands are awaited: started and left,
+    // they refresh the same member list from two threads (the app has one UI thread) and it can end up with each member twice.
     async Task<(Person alice, Person bob)> Collaborating()
     {
         var alice = Someone("alice", Local("API", "http://x/1"));
         alice.Vm.Open(alice.Items[0]);
-        alice.Vm.Membership.ShareCommand.Execute(null);
+        await alice.Vm.Membership.ShareCommand.ExecuteAsync(null);
         await Eventually(() => alice.Items[0].IsShared && alice.Items[0].Requests[0].Revision > 0);
         alice.Vm.Membership.NewInvite = "bob@x.com";
-        alice.Vm.Membership.InviteCommand.Execute(null);
+        await alice.Vm.Membership.InviteCommand.ExecuteAsync(null);
         await Eventually(() => alice.Vm.Membership.Members.Count == 2);
 
         var bob = Someone("bob");
@@ -111,10 +112,10 @@ public class SharingViewModelTests : IAsyncLifetime
     {
         var alice = Someone("alice", Local("API", "http://x/1"));
         alice.Vm.Open(alice.Items[0]);
-        alice.Vm.Membership.ShareCommand.Execute(null);
+        await alice.Vm.Membership.ShareCommand.ExecuteAsync(null);
         await Eventually(() => alice.Items[0].IsShared && alice.Items[0].Requests[0].Revision > 0);
         alice.Vm.Membership.NewInvite = "bob@x.com";
-        alice.Vm.Membership.InviteCommand.Execute(null);
+        await alice.Vm.Membership.InviteCommand.ExecuteAsync(null);
         await Eventually(() => alice.Vm.Membership.Members.Count == 2);
         var bob = Someone("bob");
 
@@ -155,7 +156,7 @@ public class SharingViewModelTests : IAsyncLifetime
         foreach (var c in alice.Items.ToList())
         {
             alice.Vm.Open(c);
-            alice.Vm.Membership.ShareCommand.Execute(null);
+            await alice.Vm.Membership.ShareCommand.ExecuteAsync(null);
             // Sharing ends with its own sync and then lists the members. Waiting for the members means that sync is over;
             // a sync still running would make the one below return at once and push nothing.
             await Eventually(() => c.IsShared && alice.Vm.Membership.Members.Count == 1);
@@ -228,7 +229,7 @@ public class SharingViewModelTests : IAsyncLifetime
         await alice.Vm.SyncAsync();
 
         alice.Vm.ConflictResolution.KeepMineCommand.Execute(Assert.Single(alice.Vm.ConflictResolution.Conflicts));
-        await Eventually(() => alice.Shared.Requests[0].SyncedHash == alice.Shared.Requests[0].ContentHash() && alice.Vm.ConflictResolution.Conflicts.Count == 0);
+        await Eventually(() => alice.Shared.Requests[0].SyncedHash == alice.Shared.Requests[0].ContentHash() && alice.Vm.ConflictResolution.Conflicts.Count == 0 && !alice.Vm.IsSyncing);
         await bob.Vm.SyncAsync();
 
         Assert.Equal("http://x/alice", bob.Shared.Requests[0].Url);
@@ -301,7 +302,7 @@ public class SharingViewModelTests : IAsyncLifetime
         var (alice, _) = await Collaborating();
         alice.Vm.Membership.NewInvite = "nobody";
 
-        alice.Vm.Membership.InviteCommand.Execute(null);
+        await alice.Vm.Membership.InviteCommand.ExecuteAsync(null);
         await Eventually(() => alice.Vm.Membership.DialogMessage != "");
 
         Assert.Contains("valid email", alice.Vm.Membership.DialogMessage);
@@ -322,7 +323,7 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.Equal("http://x/bob-offline", bob.Shared.Requests[0].Url);   // untouched, not synced
 
         alice.Vm.Membership.NewInvite = "bob@x.com";
-        alice.Vm.Membership.InviteCommand.Execute(null);
+        await alice.Vm.Membership.InviteCommand.ExecuteAsync(null);
         await Eventually(() => alice.Vm.Membership.Members.Count == 2);
         await bob.Vm.SyncAsync();
         await bob.Vm.Membership.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Membership.Invitations));
@@ -610,7 +611,7 @@ public class SharingViewModelTests : IAsyncLifetime
         vm.ConfirmOverwriteNewer = _ => Task.FromResult(true);
 
         vm.SaveCommand.Execute(null);
-        await Eventually(() => stored.SyncedHash == stored.ContentHash());
+        await Eventually(() => stored.SyncedHash == stored.ContentHash() && !vm.Sharing.IsSyncing);
         await bob.Vm.SyncAsync();
 
         Assert.Equal("http://x/alice-draft", stored.Url);
@@ -663,7 +664,7 @@ public class SharingViewModelTests : IAsyncLifetime
         {
             vm.Editor.Url = url;
             vm.SaveCommand.Execute(null);
-            await Eventually(() => stored.SyncedHash == stored.ContentHash() && stored.Url == url);
+            await Eventually(() => stored.SyncedHash == stored.ContentHash() && stored.Url == url && !vm.Sharing.IsSyncing); // a save during a sync waits for the next poll, and there is none here
         }
 
         Assert.Equal(0, asked);
@@ -680,7 +681,7 @@ public class SharingViewModelTests : IAsyncLifetime
         vm.Editor.Url = "http://x/saved";
 
         vm.SaveCommand.Execute(null);
-        await Eventually(() => data.Collections[0].Requests[0].SyncedHash == data.Collections[0].Requests[0].ContentHash());
+        await Eventually(() => data.Collections[0].Requests[0].SyncedHash == data.Collections[0].Requests[0].ContentHash() && !vm.Sharing.IsSyncing);
         await bob.Vm.SyncAsync();
 
         Assert.Equal("http://x/saved", bob.Shared.Requests[0].Url);

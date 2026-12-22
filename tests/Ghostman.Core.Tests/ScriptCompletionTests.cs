@@ -240,22 +240,18 @@ public class ScriptCompletionTests
     [Fact]
     public void Every_module_completion_member_exists_in_the_runner()
     {
-        var lines = new List<string>();
-        var idx = 0;
+        // One script per entry: all modules in one came close to the runner's 5 s limit on a busy machine.
         foreach (var (path, items) in ScriptCompletion.ModuleMembers)
         {
             var dot = path.IndexOf('.');
             var mod = dot < 0 ? path : path[..dot];
             var rest = dot < 0 ? "" : path[dot..];
-            var alias = $"m{idx++}";
-            lines.Add($"var {alias} = require('{mod}');");
-            foreach (var item in items)
-                lines.Add($"console.log('{path}.{item.Text}', typeof {alias}{rest}.{item.Text});");
+            var lines = items.Select(item => $"console.log('{path}.{item.Text}', typeof m{rest}.{item.Text});").Prepend($"var m = require('{mod}');");
+
+            var report = ScriptRunner.Run(string.Join("\n", lines), new("test", "r", null), new(new(), new(), new()));
+
+            Assert.Null(report.Error);
+            Assert.All(report.Console, line => Assert.DoesNotContain("undefined", line.Text));
         }
-
-        var report = ScriptRunner.Run(string.Join("\n", lines), new("test", "r", null), new(new(), new(), new()));
-
-        Assert.Null(report.Error);
-        Assert.All(report.Console, line => Assert.DoesNotContain("undefined", line.Text));
     }
 }
