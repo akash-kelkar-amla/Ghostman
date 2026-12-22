@@ -314,6 +314,17 @@ public partial class CollectionsViewModel : ObservableObject
         return collection;
     }
 
+    /// <summary>Adds a collection made by the app under a name that is free, and opens it in the tree. Returns the name it got.</summary>
+    public string Add(Collection collection)
+    {
+        collection.Name = UniqueName(collection.Name);
+        Items.Add(collection);
+        current = collection;
+        collection.IsExpanded = true;
+        CollectionCreated?.Invoke(collection);
+        return collection.Name;
+    }
+
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;

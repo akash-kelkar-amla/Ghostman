@@ -36,7 +36,7 @@ public class GrpcViewTests
     }
 
     [AvaloniaFact]
-    public void New_menu_Request_submenu_offers_HTTP_then_gRPC()
+    public void New_menu_Request_submenu_offers_HTTP_gRPC_and_GraphQL()
     {
         var window = TestShell.NewWindow(out var vm);
         window.Show();
@@ -49,9 +49,10 @@ public class GrpcViewTests
 
         Assert.Equal("Request", request.Header);
         var kinds = request.Items.OfType<MenuItem>().ToArray();
-        Assert.Equal(["HTTP", "gRPC"], kinds.Select(i => (string)i.Header!));
+        Assert.Equal(["HTTP", "gRPC", "GraphQL"], kinds.Select(i => (string)i.Header!));
         Assert.Same(vm.Tabs.NewCommand, kinds[0].Command);
         Assert.Same(vm.Tabs.NewGrpcCommand, kinds[1].Command);
+        Assert.Same(vm.Tabs.NewGraphQLCommand, kinds[2].Command);
         window.Close();
     }
 }

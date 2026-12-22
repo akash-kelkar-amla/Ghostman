@@ -3,6 +3,7 @@ using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Ai;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -66,7 +67,13 @@ public partial class MainViewModel : ObservableObject
                 async () => Chosen(await (AskDescriptorSetPathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
                 grpcSchemas,
                 sent => History.Add(sent),
-                r => RequestParents.EffectiveAuth(CollectionOf(tab), r)))));
+                r => RequestParents.EffectiveAuth(CollectionOf(tab), r))),
+            tab => new GraphQLViewModel(tab.Editor, new GraphQLHost(
+                (r, ct) => GraphQLSchemaLoader.LoadAsync(executor, RequestParents.Resolve(CollectionOf(tab), r), ScopeOf(tab), data.Settings, ct),
+                r => GraphQLSchemaLoader.Key(r, ScopeOf(tab)),
+                graphQLSchemas,
+                async () => Chosen(await (AskGraphQLSchemaPathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
+                (schema, r) => Collections.Add(GraphQLCollection.Create(r.Name != "" ? r.Name : "GraphQL API", schema, r, RequestParents.EffectiveAuth(CollectionOf(tab), r)))))));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -146,6 +153,7 @@ public partial class MainViewModel : ObservableObject
         AskDataFilePathAsync = prompts.AskDataFilePathAsync;
         AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
         AskDescriptorSetPathAsync = prompts.AskDescriptorSetPathAsync;
+        AskGraphQLSchemaPathAsync = prompts.AskGraphQLSchemaPathAsync;
         Network.AskCertificateFile = prompts.AskCertificateFilePathAsync;
         AskFilePaths = prompts.AskFormFilePaths;
         SetClipboardText = prompts.SetClipboardText;
@@ -354,6 +362,12 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Asks for a gRPC descriptor set file (ADR 0080).</summary>
     public Func<Task<string?>>? AskDescriptorSetPathAsync { get; set; }
 
+    /// <summary>Asks for a GraphQL schema file (ADR 0094).</summary>
+    public Func<Task<string?>>? AskGraphQLSchemaPathAsync { get; set; }
+
+    /// <summary>GraphQL schemas by address or source, shared by every tab until one refreshes (ADR 0094).</summary>
+    readonly Dictionary<string, GraphQLSchema> graphQLSchemas = new();
+
     /// <summary>gRPC schemas by server or file, shared by every gRPC tab until one refreshes (ADR 0080).</summary>
     readonly Dictionary<string, Ghostman.Core.Grpc.GrpcSchema> grpcSchemas = new();
     /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
@@ -550,14 +564,18 @@ public partial class MainViewModel : ObservableObject
     async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
-        tab.Response.Status = "Sending...";
+        tab.Response.BeginSend();
         var sent = request.Clone();   // taken now: the user may edit the tab while the request is in flight (#115)
-        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
-        tab.Response.Show(result.Response);
+        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab), progress: OnUiThread(tab.Response.OnStreamEvent));
+        tab.Response.Show(result.Response, sent.IsGraphQL);
         tab.Response.ShowScripts(result.PreRequest, result.PostResponse);
         Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
         History.Add(sent);
     }
+
+    // A stream reports from whatever thread it reads on; posting keeps the order, and puts every message before the response.
+    static Action<StreamEvent> OnUiThread(Action<StreamEvent> show) =>
+        SynchronizationContext.Current is { } ui ? e => ui.Post(_ => show(e), null) : show;
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
     // Environments and Settings tabs persist their values directly without opening Save request.
@@ -624,6 +642,7 @@ public partial class MainViewModel : ObservableObject
     {
         Variables.Collection = CollectionOf(Tabs.Selected);
         Tabs.Selected?.Editor.RefreshParentAuthSummary();
+        Tabs.Selected?.GraphQL?.FollowSchema();   // another tab may have loaded it
         Cookies?.Refresh();   // its caption follows Settings' "Keep cookies between runs"
         OnPropertyChanged(nameof(Breadcrumb));
     }

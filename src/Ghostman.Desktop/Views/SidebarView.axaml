@@ -311,6 +311,9 @@
                                 <MenuItem Name="NewGrpcRequestMenuItem" Header="gRPC" Command="{Binding Tabs.NewGrpcCommand}">
                                     <MenuItem.Icon><views:Icon Data="{StaticResource GrpcIcon}"/></MenuItem.Icon>
                                 </MenuItem>
+                                <MenuItem Name="NewGraphQLRequestMenuItem" Header="GraphQL" Command="{Binding Tabs.NewGraphQLCommand}">
+                                    <MenuItem.Icon><views:Icon Data="{StaticResource GraphQLIcon}"/></MenuItem.Icon>
+                                </MenuItem>
                             </MenuItem>
                             <MenuItem Name="NewFolderMenuItem" Header="Folder in">
                                 <MenuItem.Icon><views:Icon Data="{StaticResource FolderPlusIcon}"/></MenuItem.Icon>

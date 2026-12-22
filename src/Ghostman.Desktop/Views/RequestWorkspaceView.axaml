@@ -68,7 +68,7 @@
                     <Button Name="SaveButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
                             Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save request"><views:Icon Data="{StaticResource SaveIcon}"/></Button>
                     <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock Text="HTTP" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock Name="ProtocolLabel" Text="{Binding Tabs.Selected.Protocol}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
                     </Border>
                     <ItemsControl Name="Breadcrumb" DockPanel.Dock="Left" ItemsSource="{Binding Breadcrumb}" VerticalAlignment="Center">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -98,7 +98,7 @@
                         <Button Name="SendButton" Content="Send" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 Classes="accent" Command="{Binding Tabs.Selected.SendCommand}"
                                 IsVisible="{Binding !Tabs.Selected.IsSending}" ToolTip.Tip="Send (Ctrl+Enter)"/>
-                        <Button Name="CancelSendButton" Content="Cancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        <Button Name="CancelSendButton" Content="{Binding Response.CancelText}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 Command="{Binding Tabs.Selected.CancelCommand}" IsVisible="{Binding Tabs.Selected.IsSending}"/>
                     </Panel>
                     <Button Name="CodeButton" Grid.Column="3" Classes="quiet" Width="40" Margin="4,0,0,0"
@@ -195,15 +195,14 @@
                     </TabItem>
 
                     <!-- Body Tab -->
-                    <TabItem AutomationProperties.Name="Body">
+                    <TabItem Name="RequestBodyTab" AutomationProperties.Name="{Binding Editor.BodyTabTitle}">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="Body"/>
+                                <TextBlock Text="{Binding Editor.BodyTabTitle}"/>
                                 <Ellipse Name="BodyDot" Width="6" Height="6" VerticalAlignment="Center"
                                          Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasBody}"/>
                             </StackPanel>
                         </TabItem.Header>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <DockPanel Margin="0,4,0,0">
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
                                     <ComboBox Name="BodyTypePicker" Width="180"
@@ -226,6 +225,12 @@
                                               SelectedItem="{Binding Editor.RawLanguage}"
                                               IsVisible="{Binding Editor.IsRawBody}"
                                               AutomationProperties.Name="Raw body language"/>
+                                    <ComboBox Name="GraphQLOperationPicker" MinWidth="140" MaxWidth="260" PlaceholderText="Choose operation"
+                                              ItemsSource="{Binding Tabs.Selected.GraphQL.OperationNames, FallbackValue={x:Null}}"
+                                              SelectedItem="{Binding Tabs.Selected.GraphQL.SelectedOperation, FallbackValue={x:Null}}"
+                                              IsVisible="{Binding Tabs.Selected.GraphQL.HasOperationChoice, FallbackValue=False}"
+                                              ToolTip.Tip="The operation Send runs; the query has several"
+                                              AutomationProperties.Name="Operation to run"/>
                                     <Button Name="BeautifyButton" Content="Beautify"
                                             Command="{Binding Editor.BeautifyCommand}"
                                             IsVisible="{Binding Editor.ShowBeautify}"
@@ -234,6 +239,12 @@
                                                Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                                IsVisible="{Binding Editor.ShowBeautify}"/>
                                 </StackPanel>
+                                <Panel>
+                                <!-- Not in the scroll viewer: the query, its problems and the schema explorer scroll by themselves -->
+                                <Panel IsVisible="{Binding Editor.IsGraphQLBody}">
+                                    <views:GraphQLView Name="GraphQLPanel" DataContext="{Binding Tabs.Selected.GraphQL}"/>
+                                </Panel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Editor.IsGraphQLBody}">
                                 <Panel>
                                     <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4"
                                             IsVisible="{Binding Editor.IsRawBody}">
@@ -255,27 +266,6 @@
                                                         Kind="FormData"
                                                         AddText="+ Add field"
                                                         IsVisible="{Binding Editor.IsFormDataBody}"/>
-                                    <Grid Name="GraphQLPanel" ColumnDefinitions="2*,8,*" IsVisible="{Binding Editor.IsGraphQLBody}">
-                                        <DockPanel Grid.Column="0">
-                                            <TextBlock DockPanel.Dock="Top" Classes="caption" Text="QUERY" Margin="0,0,0,4"/>
-                                            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
-                                                <views:CodeEditor Name="GraphQLQueryBox"
-                                                                  AutomationProperties.Name="GraphQL query"
-                                                                  TextBinding="{Binding Editor.GraphQLQuery}"
-                                                                  EnableVariableCompletion="True"/>
-                                            </Border>
-                                        </DockPanel>
-                                        <DockPanel Grid.Column="2">
-                                            <TextBlock DockPanel.Dock="Top" Classes="caption" Text="GRAPHQL VARIABLES" Margin="0,0,0,4"/>
-                                            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
-                                                <views:CodeEditor Name="GraphQLVariablesBox"
-                                                                  AutomationProperties.Name="GraphQL variables"
-                                                                  TextBinding="{Binding Editor.GraphQLVariables}"
-                                                                  ColouredText="{Binding Editor.GraphQLVariablesColoured}"
-                                                                  EnableVariableCompletion="True"/>
-                                            </Border>
-                                        </DockPanel>
-                                    </Grid>
                                     <StackPanel Name="BinaryPanel" Spacing="8" IsVisible="{Binding Editor.IsBinaryBody}">
                                         <Grid ColumnDefinitions="*,Auto,Auto">
                                             <TextBox Name="BinaryFilePathBox" Grid.Column="0"
@@ -302,8 +292,9 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Panel>
+                                </ScrollViewer>
+                                </Panel>
                             </DockPanel>
-                        </ScrollViewer>
                     </TabItem>
 
                     <!-- Scripts Tab -->
@@ -504,6 +495,53 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
+                                <!-- GraphQL requests only (ADR 0094) -->
+                                <StackPanel Name="GraphQLSettings" IsVisible="{Binding IsGraphQLBody}">
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <ComboBox Name="GraphQLTransportPicker" DockPanel.Dock="Right" Width="260" VerticalAlignment="Center"
+                                                      ItemsSource="{x:Static vm:RequestEditorViewModel.GraphQLTransports}"
+                                                      SelectedIndex="{Binding GraphQLTransportChoice}"
+                                                      AutomationProperties.Name="Subscription transport"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Subscription transport"/>
+                                                <TextBlock Classes="help" Text="Automatic offers the server both WebSocket protocols and falls back to server-sent events."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <views:VariableTextBox Name="GraphQLSubscriptionUrlBox" DockPanel.Dock="Right" Width="260" VerticalAlignment="Center"
+                                                                   Text="{Binding GraphQLSubscriptionUrl}" Watermark="Same as the request"
+                                                                   AutomationProperties.Name="Subscription URL"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Subscription URL"/>
+                                                <TextBlock Classes="help" Text="When subscriptions have their own address, such as wss://api.example.com/graphql."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <views:VariableTextBox Name="GraphQLConnectionParamsBox" DockPanel.Dock="Right" Width="260" MinHeight="60" AcceptsReturn="True"
+                                                                   Text="{Binding GraphQLConnectionParams}" Watermark="{}{ &quot;authorization&quot;: &quot;...&quot; }"
+                                                                   AutomationProperties.Name="Connection parameters"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Connection parameters"/>
+                                                <TextBlock Classes="help" Text="JSON sent when a WebSocket opens (connection_init), often a token. Kept encrypted on this computer and never shared with your team."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <CheckBox Name="GraphQLPersistedBox" DockPanel.Dock="Right" VerticalAlignment="Center" IsChecked="{Binding GraphQLPersisted}"
+                                                      AutomationProperties.Name="Persisted query"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Persisted query"/>
+                                                <TextBlock Classes="help" Text="Send the query's SHA-256 hash first, and the whole query only when the server does not know it."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
@@ -707,36 +745,13 @@
 
                                 <!-- Tree View (JSON Tree) -->
                                 <Grid IsVisible="{Binding Response.IsTreeView}">
-                                    <!-- A virtualized list of the visible lines, not a TreeView: see JsonTreeList (#214). -->
-                                    <views:JsonTreeList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
+                                    <!-- A virtualized list of the visible lines, not a TreeView: see TreeLineList (#214). -->
+                                    <views:TreeLineList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
                                               IsVisible="{Binding Response.IsTreeView}"
                                               Background="Transparent"
                                               FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                               AutomationProperties.Name="JSON tree">
-                                        <views:JsonTreeList.Styles>
-                                            <Style Selector="ListBoxItem">
-                                                <Setter Property="Padding" Value="4,0"/>
-                                                <Setter Property="MinHeight" Value="0"/>
-                                            </Style>
-                                            <Style Selector="ToggleButton.treeToggle">
-                                                <Setter Property="Content" Value="▸"/>
-                                                <Setter Property="Width" Value="16"/>
-                                                <Setter Property="Padding" Value="0"/>
-                                                <Setter Property="MinHeight" Value="0"/>
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="BorderThickness" Value="0"/>
-                                                <Setter Property="Focusable" Value="False"/>
-                                            </Style>
-                                            <Style Selector="ToggleButton.treeToggle:checked">
-                                                <Setter Property="Content" Value="▾"/>
-                                            </Style>
-                                            <!-- a plain chevron in every state, not the theme's filled checked button -->
-                                            <Style Selector="ToggleButton.treeToggle /template/ ContentPresenter#PART_ContentPresenter">
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                                            </Style>
-                                        </views:JsonTreeList.Styles>
-                                        <views:JsonTreeList.ItemTemplate>
+                                        <views:TreeLineList.ItemTemplate>
                                             <DataTemplate x:DataType="http:JsonTreeNode">
                                                 <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
                                                     <Panel Width="16">
@@ -751,14 +766,45 @@
                                                     </Border>
                                                 </StackPanel>
                                             </DataTemplate>
-                                        </views:JsonTreeList.ItemTemplate>
-                                    </views:JsonTreeList>
+                                        </views:TreeLineList.ItemTemplate>
+                                    </views:TreeLineList>
                                     <TextBlock Name="TreeMessageText" Text="{Binding Response.TreeMessage}"
                                                Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"
                                                IsVisible="{Binding Response.TreeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                 </Grid>
                             </Grid>
                         </DockPanel>
+                    </TabItem>
+
+                    <!-- Messages of a GraphQL subscription or deferred query, live (ADR 0094) -->
+                    <TabItem Header="{Binding Response.MessagesHeader}" Name="ResponseMessagesTab" IsVisible="{Binding Response.IsStream}"
+                             AutomationProperties.Name="{Binding Response.MessagesHeader, StringFormat='Response {0} tab'}">
+                        <Grid RowDefinitions="*,Auto,*">
+                            <ListBox Name="StreamMessagesList" ItemsSource="{Binding Response.Messages}" SelectedItem="{Binding Response.SelectedMessage}"
+                                     Background="Transparent" AutomationProperties.Name="Messages received">
+                                <ListBox.Styles>
+                                    <Style Selector="ListBoxItem">
+                                        <Setter Property="Padding" Value="8,3"/>
+                                        <Setter Property="MinHeight" Value="0"/>
+                                    </Style>
+                                    <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource FailBrush}"/></Style>
+                                </ListBox.Styles>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:StreamMessageViewModel">
+                                        <Grid ColumnDefinitions="90,80,*">
+                                            <TextBlock Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Kind}" FontSize="12" Classes.error="{Binding IsError}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Preview}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                       FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <GridSplitter Grid.Row="1" Height="6" ResizeDirection="Rows"/>
+                            <views:CodeEditor Name="StreamMessageBox" Grid.Row="2" IsReadOnly="True" AutomationProperties.Name="Selected message"
+                                              TextBinding="{Binding Response.SelectedMessageText, Mode=OneWay}"
+                                              ColouredText="{Binding Response.SelectedMessageColoured}"/>
+                        </Grid>
                     </TabItem>
 
                     <!-- Headers Tab -->

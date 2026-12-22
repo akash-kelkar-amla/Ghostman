@@ -60,6 +60,22 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    public async Task<string?> AskGraphQLSchemaPathAsync()
+    {
+        if (!window.StorageProvider.CanOpen) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select a GraphQL schema (SDL or introspection JSON)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("GraphQL schemas") { Patterns = ["*.graphql", "*.graphqls", "*.gql", "*.sdl", "*.json"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public async Task<string?> AskCertificateFilePathAsync(string title)
     {
         if (!window.StorageProvider.CanOpen) return null;

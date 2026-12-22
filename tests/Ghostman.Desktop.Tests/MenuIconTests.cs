@@ -50,13 +50,14 @@ public class MenuIconTests
         var window = TestShell.NewWindow(out var vm);
         window.Show();
         vm.Tabs.NewGrpcCommand.Execute(null);
+        vm.Tabs.NewGraphQLCommand.Execute(null);
         vm.Tabs.OpenEnvironments();
         vm.Tabs.OpenSettings();
         vm.Tabs.OpenTeams();
         Dispatcher.UIThread.RunJobs();
 
         var items = window.TabList();
-        Assert.Equal(5, items.Length);
+        Assert.Equal(6, items.Length);
         AllHaveIcons(items);
         window.Close();
     }

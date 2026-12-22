@@ -30,6 +30,7 @@
     <Compile Include="..\Ghostman.Core.Tests\TestAuth.cs" Link="TestAuth.cs" />
     <Compile Include="..\Ghostman.Core.Tests\TestKeys.cs" Link="TestKeys.cs" />
     <Compile Include="..\Ghostman.Core.Tests\EchoGrpcServer.cs" Link="EchoGrpcServer.cs" />
+    <Compile Include="..\Ghostman.Core.Tests\GraphQLTestServer.cs" Link="GraphQLTestServer.cs" />
     <Protobuf Include="..\Ghostman.Core.Tests\Protos\echo.proto" Link="Protos\echo.proto" GrpcServices="Server" />
     <!-- A data.json as each past version wrote it; see DataCorpusAppTests. -->
     <None Include="..\Ghostman.Core.Tests\Corpus\*.json" Link="Corpus\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

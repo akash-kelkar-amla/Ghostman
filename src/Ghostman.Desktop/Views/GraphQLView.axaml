@@ -1,0 +1,147 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Ghostman.ViewModels;assembly=Ghostman.Presentation"
+             xmlns:views="clr-namespace:Ghostman.Desktop.Views"
+             x:Class="Ghostman.Desktop.Views.GraphQLView"
+             x:DataType="vm:GraphQLViewModel">
+    <UserControl.Resources>
+        <views:TreeIndentConverter x:Key="TreeIndent"/>
+    </UserControl.Resources>
+
+    <Grid ColumnDefinitions="3*,8,2*">
+        <!-- Query, with what is wrong with it below -->
+        <DockPanel Grid.Column="0">
+            <Border Name="GraphQLProblemsPanel" DockPanel.Dock="Bottom" IsVisible="{Binding HasProblems}" MaxHeight="90" Margin="0,6,0,0"
+                    BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                <ListBox Name="GraphQLProblemsList" ItemsSource="{Binding ProblemLines}" Background="Transparent"
+                         AutomationProperties.Name="Problems in the query">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                            <Setter Property="Padding" Value="8,2"/>
+                            <Setter Property="MinHeight" Value="0"/>
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GraphQLProblemLine">
+                            <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource MissingVariableBrush}"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                <views:CodeEditor Name="GraphQLQueryBox" AutomationProperties.Name="GraphQL query"
+                                  TextBinding="{Binding Editor.GraphQLQuery}"
+                                  ColouredText="{Binding QueryColoured}"
+                                  Problems="{Binding Problems}"
+                                  CompletionSource="{Binding Suggest}"
+                                  DescribeSource="{Binding Describe}"
+                                  EnableVariableCompletion="True"/>
+            </Border>
+        </DockPanel>
+
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" ToolTip.Tip="Drag to resize the query"/>
+
+        <TabControl Name="GraphQLSideTabs" Grid.Column="2">
+            <TabItem Header="Variables" Name="GraphQLVariablesTab">
+                <DockPanel>
+                    <Button Name="GraphQLFillVariablesButton" DockPanel.Dock="Bottom" Classes="quiet" Content="Fill variables" Margin="0,6,0,0"
+                            HorizontalAlignment="Left" Command="{Binding FillVariablesCommand}"
+                            ToolTip.Tip="Add an example value for each variable of the operation that has none"/>
+                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                        <views:CodeEditor Name="GraphQLVariablesBox" AutomationProperties.Name="GraphQL variables"
+                                          TextBinding="{Binding Editor.GraphQLVariables}"
+                                          ColouredText="{Binding Editor.GraphQLVariablesColoured}"
+                                          EnableVariableCompletion="True"/>
+                    </Border>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="Schema" Name="GraphQLSchemaTab">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <TextBox Name="GraphQLSchemaSourceBox" Text="{Binding SchemaSource}" Watermark="From the server (introspection)"
+                                 ToolTip.Tip="Leave empty to ask the server. Or enter the URL of a schema (SDL or introspection JSON), or choose a file."
+                                 AutomationProperties.Name="Schema file or URL"/>
+                        <Button Name="GraphQLSchemaFileButton" Grid.Column="1" Classes="quiet" Command="{Binding UseFileCommand}"
+                                ToolTip.Tip="Use a schema file (SDL or introspection JSON)" AutomationProperties.Name="Use a schema file"><views:Icon Data="{StaticResource FolderIcon}"/></Button>
+                        <Panel Grid.Column="2">
+                            <Button Name="GraphQLLoadSchemaButton" Content="{Binding LoadText}" Command="{Binding LoadSchemaCommand}"
+                                    IsVisible="{Binding !IsLoadingSchema}"/>
+                            <Button Name="GraphQLCancelLoadButton" Content="Cancel" Command="{Binding CancelLoadCommand}"
+                                    IsVisible="{Binding IsLoadingSchema}"/>
+                        </Panel>
+                    </Grid>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,4,0,0">
+                        <Button Name="GraphQLIntrospectionButton" Classes="quiet" Content="Use introspection" Command="{Binding UseIntrospectionCommand}"
+                                IsVisible="{Binding SchemaSource, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                ToolTip.Tip="Forget the file or URL and ask the server for its schema"/>
+                        <Button Name="GraphQLCreateCollectionButton" Classes="quiet" Content="Create collection" Command="{Binding CreateCollectionCommand}"
+                                IsVisible="{Binding HasSchema}"
+                                ToolTip.Tip="Make a collection with a request for every query, mutation and subscription"/>
+                    </WrapPanel>
+                    <TextBlock Name="GraphQLSchemaStatus" DockPanel.Dock="Top" Text="{Binding SchemaStatus}" FontSize="12" Margin="0,4"
+                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding SchemaStatus}" AutomationProperties.LiveSetting="Polite"
+                               IsVisible="{Binding SchemaStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBox Name="GraphQLExplorerSearchBox" DockPanel.Dock="Top" Text="{Binding ExplorerSearch}" Watermark="Find a field or type"
+                             Margin="0,0,0,4" IsVisible="{Binding HasSchema}" AutomationProperties.Name="Find a field or type"/>
+                    <!-- What the selected line is -->
+                    <Border DockPanel.Dock="Bottom" IsVisible="{Binding HasSelectedNode}" MaxHeight="110" Margin="0,4,0,0" Padding="8,6"
+                            BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,1,0,0">
+                        <ScrollViewer>
+                            <StackPanel Spacing="2">
+                                <SelectableTextBlock Text="{Binding SelectedNode.Display, FallbackValue=''}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                                <SelectableTextBlock Name="GraphQLNodeDescription" Text="{Binding SelectedNode.Description, FallbackValue=''}" FontSize="12" TextWrapping="Wrap"
+                                                     IsVisible="{Binding SelectedNode.Description, FallbackValue={x:Null}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                <SelectableTextBlock Text="{Binding SelectedNode.Deprecated, StringFormat='Deprecated: {0}', FallbackValue=''}" FontSize="12" TextWrapping="Wrap"
+                                                     Foreground="{DynamicResource WarnBrush}" IsVisible="{Binding SelectedNode.IsDeprecated, FallbackValue=False}"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                    <Panel>
+                        <views:TreeLineList Name="GraphQLExplorer" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedNode}"
+                                            Background="Transparent" AutomationProperties.Name="Schema explorer">
+                            <views:TreeLineList.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GraphQLExplorerNode">
+                                    <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
+                                        <Panel Width="16">
+                                            <ToggleButton Classes="treeToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay}" IsVisible="{Binding HasChildren}"
+                                                          AutomationProperties.Name="Expand or collapse"/>
+                                        </Panel>
+                                        <CheckBox Classes="treeCheck" IsChecked="{Binding IsChecked, Mode=TwoWay}" IsVisible="{Binding CanCheck}"
+                                                  AutomationProperties.Name="{Binding Display}"/>
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Classes.argument="{Binding IsArgument}" Classes.deprecated="{Binding IsDeprecated}"/>
+                                        <TextBlock Text="{Binding Type}" VerticalAlignment="Center" FontSize="11" Margin="8,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </views:TreeLineList.ItemTemplate>
+                            <views:TreeLineList.Styles>
+                                <Style Selector="TextBlock.argument"><Setter Property="FontStyle" Value="Italic"/></Style>
+                                <Style Selector="TextBlock.deprecated"><Setter Property="TextDecorations" Value="Strikethrough"/></Style>
+                                <Style Selector="CheckBox.treeCheck">
+                                    <Setter Property="MinHeight" Value="0"/>
+                                    <Setter Property="MinWidth" Value="0"/>
+                                    <Setter Property="Height" Value="24"/>
+                                    <Setter Property="Margin" Value="2,0"/>
+                                    <Setter Property="Padding" Value="4,0"/>
+                                </Style>
+                            </views:TreeLineList.Styles>
+                        </views:TreeLineList>
+                        <TextBlock Name="GraphQLNoSchemaText" IsVisible="{Binding !HasSchema}" TextWrapping="Wrap" Margin="4,8" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource MutedBrush}"
+                                   Text="Load the schema to browse it, tick fields into the query, and get suggestions and checks while you type."/>
+                    </Panel>
+                </DockPanel>
+            </TabItem>
+
+            <TabItem Header="Files" Name="GraphQLFilesTab">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource MutedBrush}"
+                               Text="Files for Upload variables. The key is the variable, such as avatar or input.files.0."/>
+                    <views:KeyValueGrid Name="GraphQLFilesGrid" ItemsSource="{Binding Editor.GraphQLFiles}" Kind="Files" AddText="+ Add file"/>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

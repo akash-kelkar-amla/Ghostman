@@ -21,7 +21,8 @@ public sealed record TabHost(
     Func<RequestSettings>? GlobalSettings = null,
     Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateDocumentationAsync = null,
     Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateTestsAsync = null,
-    Func<RequestTabViewModel, RequestDef, GrpcViewModel>? CreateGrpc = null);
+    Func<RequestTabViewModel, RequestDef, GrpcViewModel>? CreateGrpc = null,
+    Func<RequestTabViewModel, GraphQLViewModel>? CreateGraphQL = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -94,6 +95,12 @@ public partial class RequestTabViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsHttp));
                 OnPropertyChanged(nameof(Grpc));
             }
+            if (e.PropertyName is nameof(RequestEditorViewModel.BodyType) or "" or null)
+            {
+                OnPropertyChanged(nameof(IsGraphQL));
+                OnPropertyChanged(nameof(GraphQL));
+                OnPropertyChanged(nameof(Protocol));
+            }
             RaiseTitle();
             OnPropertyChanged(nameof(IsDirty));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) OnPropertyChanged(nameof(Name));
@@ -121,6 +128,16 @@ public partial class RequestTabViewModel : ObservableObject
     public bool IsGrpc => IsRequest && Editor.Request.Kind == RequestKind.Grpc;
     /// <summary>A request tab editing an HTTP request.</summary>
     public bool IsHttp => IsRequest && !IsGrpc;
+
+    /// <summary>A request tab editing an HTTP request with a GraphQL body (ADR 0094).</summary>
+    public bool IsGraphQL => IsRequest && Editor.Request.IsGraphQL;
+    /// <summary>The word beside the request's name.</summary>
+    public string Protocol => IsGraphQL ? "GraphQL" : "HTTP";
+
+    GraphQLViewModel? graphQL;
+
+    /// <summary>The operations, problems and schema of a GraphQL request; null for any other.</summary>
+    public GraphQLViewModel? GraphQL => IsGraphQL ? graphQL ??= host?.CreateGraphQL?.Invoke(this) : null;
 
     GrpcViewModel? grpc;
 
@@ -230,6 +247,7 @@ public partial class RequestTabViewModel : ObservableObject
             MockServer.PropertyChanged -= OnMockServerPropertyChanged;
             MockServer.Dispose();
         }
+        graphQL?.CancelLoadCommand.Execute(null);
         if (grpc != null)
         {
             grpc.PropertyChanged -= OnGrpcPropertyChanged;
@@ -333,7 +351,7 @@ public partial class RequestTabViewModel : ObservableObject
     public override string ToString() => FullTitle;
 
     /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
-    public string Badge => !IsRequest ? "" : example != null ? "e.g." : IsGrpc ? "gRPC" : Editor.Method;
+    public string Badge => !IsRequest ? "" : example != null ? "e.g." : IsGrpc || IsGraphQL ? Editor.Request.Badge : Editor.Method;
 
     /// <summary>The rest of <see cref="Title"/> after the <see cref="Badge"/>.</summary>
     public string Label => Badge == "" ? Title : Title[(Badge.Length + 1)..];

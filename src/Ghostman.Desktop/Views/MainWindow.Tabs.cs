@@ -84,7 +84,7 @@ public partial class MainWindow
         TabKind.Documentation => "DocumentIcon",
         TabKind.AiTestRunner => "TestIcon",
         TabKind.MockServer => "ServerIcon",
-        _ => tab.IsGrpc ? "GrpcIcon" : "GlobeIcon",
+        _ => tab.IsGrpc ? "GrpcIcon" : tab.IsGraphQL ? "GraphQLIcon" : "GlobeIcon",
     };
 
     // Right-click a tab: the tab context menu, acting on the tab that was clicked (its container's DataContext).
