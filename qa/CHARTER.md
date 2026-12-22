@@ -153,7 +153,7 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 
 ### 20. gRPC requests (ADR 0080)
 - Menus: every item, submenu items included, shows a relevant icon before its text (New, tree, tab, open-tabs, environment, account, team and text box menus); a disabled item's icon is dimmed.
-- **New > Request** is a submenu: **HTTP** (Ctrl+T) opens a new HTTP tab, **gRPC** comes after it.
+- **New > Request** is a submenu: **HTTP** (Ctrl+T) opens a new HTTP tab, then **gRPC** and **GraphQL**.
 - **New > Request > gRPC** opens a tab badged `gRPC` (tab, tree and history), with `GrpcView` in place of the HTTP editor; switching back to an HTTP tab shows the HTTP editor again.
 - Schema: server reflection (v1, falling back to v1alpha) against a server with reflection; **Use .protoset...** loads a descriptor set and names the file; **Use reflection** switches back; **Load schema** reloads; an unreachable server, a bad file and a server that never answers (stops after the request timeout, 30 s without one) each show a message, never a hang or a crash.
 - Calls: unary, server streaming (messages arrive live), client streaming and bidi (**Send** / **End stream** while open), **Cancel**; metadata rows go out (`-bin` keys as base64) and response metadata, trailers and `Status: detail · ms` come back; a non-OK status shows red; `{{variables}}` resolve in URL, message and metadata; **Example message** fills every field.

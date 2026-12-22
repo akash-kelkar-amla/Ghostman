@@ -1,8 +1,8 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-21 against `dev`
-at `a0168e0` (multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-22 against `dev`
+at `64ab633` (GraphQL client ADR 0094, gRPC requests ADR 0080, multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
 94 ADRs (96 files), 2,881 tests.
@@ -41,8 +41,8 @@ dotnet test                                 # all three test projects
 ## 2. Solution layout
 
 ```
-src/Ghostman.Core          net10.0  UI-free logic. Package: Jint (ADR 0035), nothing else.
-  Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/
+src/Ghostman.Core          net10.0  UI-free logic. Packages: Jint (ADR 0035), Google.Protobuf, Grpc.Net.Client, Grpc.Reflection (ADR 0080), GraphQL-Parser (ADR 0094).
+  Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/  Grpc/  GraphQL/  Mock/
 src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: CommunityToolkit.Mvvm (ADR 0045).
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, stores, `Migrations/001..008`). Packages: JwtBearer, Npgsql, Casbin.NET (ADR 0074), Microsoft.Bcl.Cryptography (ADR 0085).
 src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors (`CodeEditor`, `VariableTextBox`, `MarkdownView`),

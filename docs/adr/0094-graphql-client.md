@@ -45,7 +45,8 @@ goes further where servers do: subscriptions over SSE, `@defer` / `@stream`, fil
   JSON tree's list became `TreeLineList` over `ITreeLine`, which the schema explorer reuses.
 - **Rest of the app:** Postman files carry `operationName` (the settings v2.1 has no place for are named in the export
   notice); a pasted cURL command becomes a GraphQL request when nothing of its body is lost; the mock server matches by
-  operation name, and unnamed ones by the fields they start with (404 when none is shared); code generation covers GET, uploads and SSE; AI prompts get the schema types the query uses, never stored.
+  operation name, and unnamed ones by the fields they start with (404 when none is shared);
+  code generation covers GET, uploads and SSE; AI prompts get the schema types the query uses, never stored.
 - ADR 0078 (SSE) and 0079 (WebSocket) are not implemented by this: they are about requests that are not GraphQL.
 
 ## Invariants

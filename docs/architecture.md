@@ -25,7 +25,7 @@ flowchart TB
             CollabVMs["Account & Team VMs (Account, Sharing, Teams, Conflicts, Network, Updates)"]
         end
 
-        subgraph Core["src/Ghostman.Core (UI-Free Logic - Jint 4.17)"]
+        subgraph Core["src/Ghostman.Core (UI-Free Logic - Jint, gRPC, GraphQL-Parser)"]
             Models["Models (Requests, Collections, Environments, Settings)"]
             Variables["Variables (Env -> Collection -> Globals + Dynamic Vars)"]
             Http["Http (RequestBuilder, AuthSigner, RequestExecutor, BotCheck, CodeGen, Curl)"]
@@ -34,6 +34,9 @@ flowchart TB
             Sharing["Sharing (OidcSignIn, SyncEngine, CollectionSync, WorkspaceSync, HttpSharingClient, TeamModels)"]
             Security["Security (TokenScanner, WebLinks)"]
             Postman["Postman (v2.0 / v2.1 Import & Export)"]
+            Grpc["Grpc (GrpcSchema, DynamicProtoCodec, GrpcCaller)"]
+            GraphQL["GraphQL (Schema, Validation, Completion, Query Edits, Subscriptions)"]
+            Mock["Mock (MockServer, MockMatcher)"]
             Ai["Ai (GeminiClient, DocumentationComposer/Generator, TestSuiteGenerator)"]
             Updates["Updates (UpdateChecker, AppVersion)"]
         end
@@ -177,7 +180,7 @@ flowchart LR
 
 | Project | Target | Key Dependencies | Responsibility |
 | :--- | :--- | :--- | :--- |
-| [Ghostman.Core](../src/Ghostman.Core/Ghostman.Core.csproj) | `net10.0` | `Jint 4.17.0` (embedded `chai.js`) | UI-free domain models, variable resolution, HTTP execution/auth, Jint scripting, storage/encryption, OIDC & sync engines, Postman import/export, Gemini AI, update checks. |
+| [Ghostman.Core](../src/Ghostman.Core/Ghostman.Core.csproj) | `net10.0` | `Jint 4.17.0` (embedded `chai.js`), `Google.Protobuf`, `Grpc.Net.Client`, `Grpc.Reflection` (ADR 0080), `GraphQL-Parser` (ADR 0094) | UI-free domain models, variable resolution, HTTP execution/auth, Jint scripting, storage/encryption, OIDC & sync engines, Postman import/export, gRPC and GraphQL clients, mock server, Gemini AI, update checks. |
 | [Ghostman.Presentation](../src/Ghostman.Presentation/Ghostman.Presentation.csproj) | `net10.0` | `CommunityToolkit.Mvvm 8.4.0` | Feature-scoped ViewModels wired in `MainViewModel`; OS dialogs, pickers, and clipboard accessed via delegates. |
 | [Ghostman.Desktop](../src/Ghostman.Desktop/Ghostman.Desktop.csproj) | `net10.0` | `Avalonia 11.3.23`, `AvaloniaEdit 11.4.1`, `ProtectedData`, `WebView2` | Cross-platform desktop shell (`Shell.cs`), views/themes, OS key stores (DPAPI, Keychain, Secret Service), WebView2 preview & bot-check fallback, `UiDriver`. |
 | [Ghostman.Server](../src/Ghostman.Server/Ghostman.Server.csproj) | `net10.0` | `JwtBearer 10.0.11`, `Casbin.NET 2.21.4`, `Npgsql 10.0.3`, `Microsoft.Bcl.Cryptography` (pinned) | Optional ASP.NET Core sharing/sync server supporting PostgreSQL (`Migrations/001`–`008`) or JSON file store, Casbin RBAC teams, SMTP invites, and embedded legal pages. |
