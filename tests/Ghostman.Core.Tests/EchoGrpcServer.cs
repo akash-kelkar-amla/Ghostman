@@ -23,7 +23,13 @@ public sealed class EchoGrpcServer : IAsyncLifetime
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0, o => o.Protocols = HttpProtocols.Http2));
+        builder.WebHost.ConfigureKestrel(k =>
+        {
+            k.Listen(IPAddress.Loopback, 0, o => o.Protocols = HttpProtocols.Http2);
+            // On a busy CI machine a request body can stall for longer than the 5 s grace period, and Kestrel then drops the connection.
+            k.Limits.MinRequestBodyDataRate = null;
+            k.Limits.MinResponseDataRate = null;
+        });
         builder.Services.AddGrpc();
         builder.Services.AddGrpcReflection();
         app = builder.Build();
