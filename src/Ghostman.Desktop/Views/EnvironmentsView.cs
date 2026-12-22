@@ -13,7 +13,7 @@ namespace Ghostman.Desktop.Views;
 
 /// <summary>
 /// Manages environments (charter area 8): the list on the left (right-click: Set as default, Rename, Export, Delete),
-/// Import and Globals below it, and the picked environment's variables on the right.
+/// New Environment above it, Import and Globals below it, and the picked environment's variables on the right.
 /// </summary>
 public sealed class EnvironmentsView : UserControl
 {
@@ -99,26 +99,46 @@ public sealed class EnvironmentsView : UserControl
             }
         };
 
-        var emptyHint = Muted("No environments yet. Use + New > Environment in the sidebar, or Import.");
+        var create = new Button
+        {
+            Name = "NewEnvButton",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 6),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                Children = { Icon.Named("PlusIcon"), new TextBlock { Text = "New Environment", VerticalAlignment = VerticalAlignment.Center } },
+            },
+        };
+        create[!Button.CommandProperty] = new Binding(nameof(EnvironmentsViewModel.NewEnvironmentCommand));
+        AutomationProperties.SetName(create, "New Environment");
+        ToolTip.SetTip(create, "Create an environment and edit its variables");
+
+        var emptyHint = Muted("No environments yet. Create one above, or Import.");
         emptyHint.Name = "EnvironmentListEmptyHint";
         emptyHint.Margin = new Thickness(2, 0, 0, 6);
         emptyHint[!IsVisibleProperty] = new Binding("Items.Count") { Converter = new FuncValueConverter<int, bool>(n => n == 0) };
 
-        var import = new Button { Name = "ImportEnvButton", Content = "Import", Margin = new Thickness(0, 0, 4, 0) };
+        var import = new Button { Name = "ImportEnvButton", Content = "Import", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         import[!Button.CommandProperty] = new Binding(nameof(EnvironmentsViewModel.ImportCommand));
         ToolTip.SetTip(import, "Import a Postman environment");
-        var globals = new Button { Name = "GlobalsButton", Content = "Globals" };
+        var globals = new Button { Name = "GlobalsButton", Content = "Globals", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
         globals[!Button.CommandProperty] = new Binding(nameof(EnvironmentsViewModel.GlobalsCommand));
         ToolTip.SetTip(globals, "Variables every request can use");
         var notice = new TextBlock { Name = "EnvNoticeText", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
         notice[!TextBlock.TextProperty] = new Binding(nameof(EnvironmentsViewModel.Notice));
 
         var left = new DockPanel { Margin = new Thickness(0, 0, 10, 0) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { import, globals } };
+        // Import and Globals share the row equally, so together they are as wide as New Environment.
+        var buttons = new Grid { ColumnDefinitions = new ColumnDefinitions("*,4,*"), Margin = new Thickness(0, 6, 0, 0), Children = { import, globals } };
+        Grid.SetColumn(globals, 2);
         DockPanel.SetDock(buttons, Dock.Bottom);
         DockPanel.SetDock(notice, Dock.Bottom);
+        DockPanel.SetDock(create, Dock.Top);
         DockPanel.SetDock(emptyHint, Dock.Top);
-        left.Children.AddRange([buttons, notice, emptyHint, list]);
+        left.Children.AddRange([create, buttons, notice, emptyHint, list]);
 
         var grid = new VariablesGrid { Name = "EnvironmentVariables" };
         grid[!VariablesGrid.ItemsSourceProperty] = new Binding("Editing.Vars");
@@ -138,7 +158,7 @@ public sealed class EnvironmentsView : UserControl
             Children =
             {
                 new TextBlock { Text = "No environment selected", FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center },
-                Muted("Select an environment on the left to edit its variables, or create one from the sidebar."),
+                Muted("Select an environment on the left to edit its variables, or create a new one."),
             },
         };
         emptyState[!IsVisibleProperty] = new Binding(nameof(EnvironmentsViewModel.Editing)) { Converter = ObjectConverters.IsNull };
