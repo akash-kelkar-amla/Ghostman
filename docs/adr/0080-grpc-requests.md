@@ -1,6 +1,6 @@
 # ADR 0080: gRPC requests
 
-Status: proposed (2026-12-09; product gaps #60)
+Status: accepted (2026-12-21, #249; proposed 2026-12-09, product gaps #60). Amended below under "Accepted with".
 
 ## Context
 Postman can call gRPC services: pick a service and method from server reflection or a `.proto`, write the request
@@ -56,3 +56,31 @@ the descriptors. Core may reference only Jint today (ADR 0035), so any package h
 - `.proto` text files are not supported in the first release; users export a descriptor set or enable reflection.
 - Tests (Core.Tests): codec round-trips against generated types; reflection and descriptor-set loading against an
   in-process test server (ASP.NET Core test host in the test project only); status, deadline and metadata handling.
+
+## Accepted with (2026-12-21, #249)
+Reviewed against the code before accepting; these points refine the decision above.
+- **Versions:** `Google.Protobuf` 3.37.1, `Grpc.Net.Client` 2.85.0, `Grpc.Reflection` 2.85.0. `PackageIsolationTests` now
+  lists Core's packages exactly (Jint plus these three), so any other package fails the build's tests.
+- **`RequestKind` lands here:** ADR 0079 (WebSocket) is not built, so this ADR adds `RequestKind { Http, Grpc }` and
+  `RequestDef.Kind`, stored only when it is not `Http` (like the other null-when-empty fields), so HTTP requests save
+  and hash exactly as before. ADR 0079 adds its value to the same enum.
+- **Model fields:** `GrpcMethod` (full name, `package.Service/Method`), `GrpcMessage` (JSON text) and
+  `GrpcDescriptorSet` (a `.protoset` path; null means server reflection) instead of a separate `GrpcService` and a
+  `Reflection` marker string. Schema version 27 (ADR 0028) with an empty migration step.
+- **One call path:** every method kind is invoked as a duplex call of `byte[]` messages; the wire format is the same
+  for all four, so unary and server streaming are a duplex call that sends one message and completes.
+- **Reflection:** `grpc.reflection.v1`, falling back to `v1alpha` when the server answers Unimplemented; both use the
+  `v1alpha` message types from `Grpc.Reflection`, which are wire-identical. A dependency the server does not return is
+  taken from the well-known types compiled into `Google.Protobuf`.
+- **Codec limits:** nesting deeper than 64 is refused; `google.protobuf.Any` is refused with a clear message (it needs
+  a type registry). Other well-known types go through `Google.Protobuf`'s own JSON parser and formatter.
+- **Names:** the schema loader is `GrpcSchema` (`FromReflectionAsync`, `FromDescriptorSet`, `FindMethod`), not
+  `GrpcSchemaLoader`; calls are `GrpcCaller.InvokeAsync` (send all, collect all) and `GrpcCaller.Start` (an open
+  `GrpcCall` for messages sent over time).
+- **Delivery:** PR 1 is Core only (model, schema loading, codec, caller, tests); PR 2 adds `GrpcViewModel`, the tab,
+  the per-host schema cache, the example-message generator and the export warning. In PR 1 the Postman exporter
+  leaves gRPC requests out.
+- **Test server:** Kestrel on a loopback port with HTTP/2 without TLS, `Grpc.AspNetCore` and
+  `Grpc.AspNetCore.Server.Reflection`, test `.proto` compiled by `Grpc.Tools`. These are packages of the test project
+  only.
+

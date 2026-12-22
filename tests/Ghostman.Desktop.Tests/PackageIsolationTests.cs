@@ -37,10 +37,11 @@ public class PackageIsolationTests
 
         var doc = XDocument.Load(coreCsproj);
 
-        // Package references: only Jint allowed per ADR 0035
+        // Package references: exactly Jint (ADR 0035) and the gRPC packages (ADR 0080)
         var packageRefs = doc.Descendants("PackageReference")
             .Select(x => x.Attribute("Include")?.Value ?? "")
             .ToList();
+        Assert.Equal(new[] { "Google.Protobuf", "Grpc.Net.Client", "Grpc.Reflection", "Jint" }, packageRefs.Order());
 
         Assert.All(packageRefs, pkg =>
         {

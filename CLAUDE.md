@@ -23,7 +23,7 @@ Postman clone on .NET 10: a cross-platform Avalonia desktop app (`src/Ghostman.D
 A PR is ready only when steps 0, 2–3, and 6 are done, and 1/4 when they apply.
 
 ## Structure (see ADR 0001)
-- `src/Ghostman.Core` – UI-free logic, reusable by any front end: `Models`, `Variables`, `Http` (request building and execution), `Scripting`, `Storage`, `Sharing` (sign-in, sync engines, and team models), `Security`, `Postman`, `Ai` (`GeminiClient`, `DocumentationComposer`, `DocumentationGenerator`, `TestSuiteGenerator`). No UI references.
+- `src/Ghostman.Core` – UI-free logic, reusable by any front end: `Models`, `Variables`, `Http` (request building and execution), `Scripting`, `Storage`, `Sharing` (sign-in, sync engines, and team models), `Security`, `Postman`, `Grpc` (`GrpcSchema`, `DynamicProtoCodec`, `GrpcCaller`, ADR 0080), `Ai` (`GeminiClient`, `DocumentationComposer`, `DocumentationGenerator`, `TestSuiteGenerator`). No UI references.
 - `src/Ghostman.Presentation` – UI logic for the front end (ADR 0032): `ViewModels` (all UI logic, one per feature) powered by `CommunityToolkit.Mvvm` (ADR 0045). Plain net10.0. Dialogs, file pickers and the clipboard are reached through delegates the view sets.
 - `src/Ghostman.Server` – ASP.NET Core sharing / sync server (JSON file or PostgreSQL store, ADR 0046). Runs on any OS.
 - `src/Ghostman.Desktop` – Cross-platform Avalonia desktop app (ADR 0058). `Shell.cs` (composition root), `Views`, `Themes`, `Storage` (the key stores: DPAPI, Keychain, Secret Service, ADR 0063), `UiDriver` (cross-platform test driver, ADR 0065); no feature logic.
@@ -34,5 +34,5 @@ A PR is ready only when steps 0, 2–3, and 6 are done, and 1/4 when they apply.
 Adding a feature: logic goes in Core (or a ViewModel in Presentation if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
 
 ## Stack notes
-- Packages in src are strictly controlled by ADR: Jint in Core (ADR 0035, the only one there); CommunityToolkit.Mvvm in Presentation (ADR 0045); JwtBearer, Npgsql, and Casbin.NET in Server (ADRs 0020, 0046, 0074), plus a security version pin of Microsoft.Bcl.Cryptography (ADR 0085); Avalonia, AvaloniaEdit, and Microsoft.Extensions.DependencyInjection in Desktop (ADRs 0058, 0092), WebView2 in Desktop for the Edge fallback (ADR 0064). Anything else needs a new ADR.
+- Packages in src are strictly controlled by ADR: Jint in Core (ADR 0035) and Google.Protobuf, Grpc.Net.Client and Grpc.Reflection for gRPC requests (ADR 0080); CommunityToolkit.Mvvm in Presentation (ADR 0045); JwtBearer, Npgsql, and Casbin.NET in Server (ADRs 0020, 0046, 0074), plus a security version pin of Microsoft.Bcl.Cryptography (ADR 0085); Avalonia, AvaloniaEdit, and Microsoft.Extensions.DependencyInjection in Desktop (ADRs 0058, 0092), WebView2 in Desktop for the Edge fallback (ADR 0064). Anything else needs a new ADR.
 - Data lives in `%APPDATA%\Ghostman\data.json` (the local profile); each signed-in account has its own folder under `%APPDATA%\Ghostman\accounts\` (ADR 0034).
