@@ -80,7 +80,7 @@ jobs:
 
   package-macos:
     needs: resolve-version
-    runs-on: macos-latest
+    runs-on: macos-26-intel # builds both rids; macos-latest (arm64) had no free runners on 2026-12-22
     strategy:
       matrix:
         rid: [osx-arm64, osx-x64]
