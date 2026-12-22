@@ -173,7 +173,9 @@ public class GraphQLViewTests
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("\"n\": 1", workspace.FindControl<CodeEditor>("StreamMessageBox")!.Text);
 
+        tab.Response.Notice = "1 GraphQL error: x";
         tab.Response.BeginSend();
+        Assert.Equal("", tab.Response.Notice);
         Dispatcher.UIThread.RunJobs();
         Assert.Same(workspace.FindControl<TabItem>("ResponseBodyTab"), tabs.SelectedItem);
         window.Close();

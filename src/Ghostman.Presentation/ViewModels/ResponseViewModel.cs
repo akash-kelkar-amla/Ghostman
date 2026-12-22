@@ -401,6 +401,7 @@ public partial class ResponseViewModel : ObservableObject
     public void BeginSend()
     {
         Status = "Sending...";
+        Notice = "";   // it was about the last response
         ClearStream();
     }
 
