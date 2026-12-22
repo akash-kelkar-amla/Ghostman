@@ -7,7 +7,7 @@ using Ghostman.ViewModels;
 namespace Ghostman.Desktop.Views;
 
 /// <summary>Shares a collection, lists its members, invites and removes them (ADR 0020, 0033), as the WPF ShareDialog.</summary>
-public partial class ShareDialog : Window
+public partial class ShareDialog : DialogWindow
 {
     public ShareDialog() : this(null!) { } // for the XAML loader and previewer
 

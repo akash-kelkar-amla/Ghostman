@@ -493,7 +493,7 @@ public partial class TeamsViewModel : ObservableObject
         await LoadSelectedTeamDetailsAsync(SelectedTeam.Id);
     }
 
-    static bool IsValidEmail(string email)
+    internal static bool IsValidEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email) || email.Length is < 3 or > 254)
             return false;

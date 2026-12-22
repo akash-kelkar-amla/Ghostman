@@ -28,7 +28,6 @@ public partial class SharingMembershipViewModel : ObservableObject
     string dialogMessage = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(InviteCommand))]
     string newInvite = "";
 
     [ObservableProperty]
@@ -62,7 +61,7 @@ public partial class SharingMembershipViewModel : ObservableObject
 
         SignInCommand = new(SignInAsync, () => IsConfigured && !IsSignedIn);
         ShareCommand = new(() => RunAsync(ShareTargetAsync), () => IsConfigured && Target is { IsShared: false });
-        InviteCommand = new(() => RunAsync(InviteAsync), () => Target is { IsShared: true } && IsOwner && NewInvite.Trim() != "");
+        InviteCommand = new(() => RunAsync(InviteAsync), () => Target is { IsShared: true } && IsOwner);
         RemoveMemberCommand = new(o => { if (o is Member m) _ = RunAsync(() => RemoveMemberAsync(m)); }, o => o is Member);
         StopSharingCommand = new(() => RunAsync(StopSharingAsync), () => Target is { IsShared: true } && IsOwner);
         LeaveCommand = new(() => RunAsync(LeaveAsync), () => CanLeave);
@@ -264,7 +263,13 @@ public partial class SharingMembershipViewModel : ObservableObject
 
     async Task InviteAsync()
     {
-        await client!.InviteAsync(Target!.SharedId!, NewInvite.Trim());
+        var email = NewInvite.Trim();
+        if (!TeamsViewModel.IsValidEmail(email))
+        {
+            DialogMessage = email == "" ? "Email address is required." : "Enter a valid email address.";
+            return;
+        }
+        await client!.InviteAsync(Target!.SharedId!, email);
         NewInvite = "";
         await RefreshMembersAsync();
     }

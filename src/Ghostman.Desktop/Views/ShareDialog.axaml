@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+<views:DialogWindow xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Ghostman.ViewModels"
         xmlns:views="using:Ghostman.Desktop.Views"
@@ -6,7 +6,6 @@
         x:Class="Ghostman.Desktop.Views.ShareDialog"
         x:DataType="vm:SharingMembershipViewModel"
         Title="Share collection" Width="440" SizeToContent="Height" MaxHeight="620" CanResize="False" CanMinimize="False" CanMaximize="False"
-        WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WindowBackground}"
         Foreground="{DynamicResource TextBrush}">
     <!-- Share a collection (ADR 0020, 0033), as the WPF ShareDialog. Esc or Close closes it. -->
@@ -17,6 +16,7 @@
             <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
     </Window.Styles>
+    <ScrollViewer>
     <StackPanel Margin="14">
         <TextBlock Name="ShareTitle" Text="{Binding Target.Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
         <TextBlock Name="ShareMessage" Text="{Binding DialogMessage}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource MissingVariableBrush}"
@@ -93,4 +93,5 @@
 
         <Button Name="CloseButton" Content="Close" MinWidth="64" HorizontalContentAlignment="Center" Margin="0,12,0,0" HorizontalAlignment="Right" IsCancel="True"/>
     </StackPanel>
-</Window>
+    </ScrollViewer>
+</views:DialogWindow>

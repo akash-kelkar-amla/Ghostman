@@ -16,7 +16,7 @@ namespace Ghostman.Desktop.Views;
 /// <summary>
 /// Dialog asking for request name and target collection / folder (ADR 0060).
 /// </summary>
-public sealed class SaveRequestDialog : Window
+public sealed class SaveRequestDialog : DialogWindow
 {
     bool confirmed;
     readonly SaveRequestViewModel vm;
@@ -29,17 +29,18 @@ public sealed class SaveRequestDialog : Window
         Width = 400;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
-        CanMinimize = false;
         CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var nameLabel = new TextBlock { Text = "Request name", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
-        var nameBox = new TextBox { Name = "NameBox", Margin = new Thickness(0, 0, 0, 12) };
+        var nameBox = new TextBox { Name = "NameBox" };
         AutomationProperties.SetName(nameBox, "Request name");
         nameBox.Bind(TextBox.TextProperty, new Binding(nameof(SaveRequestViewModel.Name)) { Mode = BindingMode.TwoWay });
 
-        var colLabel = new TextBlock { Text = "Save to collection", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
+        var nameError = ErrorText("NameError");
+        nameError.Bind(TextBlock.TextProperty, new Binding(nameof(SaveRequestViewModel.NameError)));
+
+        var colLabel = new TextBlock { Text = "Save to collection", Margin = new Thickness(0, 12, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var colList = new ListBox { Name = "CollectionList", Height = 120, Margin = new Thickness(0, 0, 0, 12) };
         AutomationProperties.SetName(colList, "Collection");
         colList.Bind(ItemsControl.ItemsSourceProperty, new Binding(nameof(SaveRequestViewModel.Collections)));
@@ -57,9 +58,12 @@ public sealed class SaveRequestDialog : Window
             new TextBlock { Text = f?.Label ?? "", VerticalAlignment = VerticalAlignment.Center });
 
         var newColLabel = new TextBlock { Text = "Or create a new collection (used instead of the selection)", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
-        var newColBox = new TextBox { Name = "NewCollectionBox", Margin = new Thickness(0, 0, 0, 16) };
+        var newColBox = new TextBox { Name = "NewCollectionBox" };
         AutomationProperties.SetName(newColBox, "New collection name");
         newColBox.Bind(TextBox.TextProperty, new Binding(nameof(SaveRequestViewModel.NewCollectionName)) { Mode = BindingMode.TwoWay });
+
+        var collectionError = ErrorText("CollectionError");
+        collectionError.Bind(TextBlock.TextProperty, new Binding(nameof(SaveRequestViewModel.CollectionError)));
 
         var saveButton = new Button
         {
@@ -70,8 +74,15 @@ public sealed class SaveRequestDialog : Window
             Classes = { "accent" },
             HorizontalContentAlignment = HorizontalAlignment.Center
         };
-        saveButton.Bind(InputElement.IsEnabledProperty, new Binding(nameof(SaveRequestViewModel.CanSave)));
-        saveButton.Click += (_, _) => { confirmed = true; Close(); };
+        saveButton.Click += (_, _) =>
+        {
+            if (vm.Validate())
+            {
+                confirmed = true;
+                Close();
+            }
+            else (vm.NameError != "" ? nameBox : newColBox).Focus();
+        };
 
         var cancelButton = new Button
         {
@@ -88,6 +99,7 @@ public sealed class SaveRequestDialog : Window
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0),
             Children = { saveButton, cancelButton }
         };
 
@@ -96,10 +108,10 @@ public sealed class SaveRequestDialog : Window
             Margin = new Thickness(16),
             Children =
             {
-                nameLabel, nameBox,
+                nameLabel, nameBox, nameError,
                 colLabel, colList,
                 folderLabel, folderPicker,
-                newColLabel, newColBox,
+                newColLabel, newColBox, collectionError,
                 buttonBar
             }
         };

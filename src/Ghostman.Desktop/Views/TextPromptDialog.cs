@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -9,8 +10,9 @@ namespace Ghostman.Desktop.Views;
 
 /// <summary>
 /// Modal dialog asking for a single line of text (e.g. rename a saved response, collection, or folder).
+/// A blank answer shows an error and keeps the dialog open.
 /// </summary>
-public sealed class TextPromptDialog : Window
+public sealed class TextPromptDialog : DialogWindow
 {
     string? answer;
     readonly TextBox input;
@@ -18,20 +20,22 @@ public sealed class TextPromptDialog : Window
     public TextPromptDialog(string title, string prompt, string initial)
     {
         Title = title;
-        SizeToContent = SizeToContent.WidthAndHeight;
+        SizeToContent = SizeToContent.Height;
         Width = 420;
         CanResize = false;
-        CanMinimize = false;
         CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         input = new TextBox
         {
             Text = initial,
             Name = "PromptInput",
-            Margin = new Thickness(0, 4, 0, 16)
+            Margin = new Thickness(0, 4, 0, 0)
         };
+        AutomationProperties.SetName(input, prompt);
+
+        var error = ErrorText("PromptError");
+        input.TextChanged += (_, _) => { if (!string.IsNullOrWhiteSpace(input.Text)) error.Text = ""; };
 
         var okButton = new Button
         {
@@ -41,7 +45,17 @@ public sealed class TextPromptDialog : Window
             IsDefault = true,
             Name = "OkButton"
         };
-        okButton.Click += (_, _) => { answer = input.Text; Close(); };
+        okButton.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(input.Text))
+            {
+                error.Text = $"{prompt} is required.";
+                input.Focus();
+                return;
+            }
+            answer = input.Text;
+            Close();
+        };
 
         var cancelButton = new Button
         {
@@ -58,6 +72,7 @@ public sealed class TextPromptDialog : Window
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0),
             Children = { okButton, cancelButton }
         };
 
@@ -68,6 +83,7 @@ public sealed class TextPromptDialog : Window
             {
                 new TextBlock { Text = prompt, FontWeight = FontWeight.SemiBold },
                 input,
+                error,
                 buttons
             }
         };

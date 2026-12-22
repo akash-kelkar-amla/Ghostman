@@ -240,6 +240,37 @@ public class EnvironmentsTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task New_environment_prompt_rejects_a_blank_name_and_stays_open(string blank)
+    {
+        var (window, vm) = Shown();
+        var count = vm.Environments.Items.Count;
+        vm.Environments.NewEnvironmentCommand.Execute(null);
+        var prompt = Dialog<TextPromptDialog>(window);
+        var error = Named<TextBlock>(prompt, "PromptError");
+        Assert.Contains(prompt.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Environment Name");
+        Assert.Equal(420, prompt.Bounds.Width);
+        Assert.Equal(WindowStartupLocation.CenterScreen, prompt.WindowStartupLocation);
+        Assert.False(error.IsVisible);
+
+        await Answer(window, blank);
+        Assert.Same(prompt, Dialog<TextPromptDialog>(window));
+        Assert.True(error.IsVisible);
+        Assert.Equal("Environment Name is required.", error.Text);
+        Assert.Equal(count, vm.Environments.Items.Count);
+
+        Named<TextBox>(prompt, "PromptInput").Text = "S";
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(error.IsVisible);
+
+        await Answer(window, "Staging");
+        Assert.Empty(window.OwnedWindows);
+        Assert.Single(vm.Environments.Items, e => e.Name == "Staging");
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Row_menu_renames_and_delete_asks_first()
     {

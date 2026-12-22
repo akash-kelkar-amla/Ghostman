@@ -301,17 +301,25 @@ public class CollectionsTreeTests
         var deleteBtn = dialog.FindControl<Button>("DeleteButton")!;
         var cancelBtn = dialog.FindControl<Button>("CancelButton")!;
 
-        Assert.False(deleteBtn.IsEnabled, "Delete button must be disabled initially");
+        var error = dialog.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "InputError");
+        Assert.False(error.IsVisible);
 
-        // Typing wrong text keeps it disabled
-        input.Text = "prod";
-        Dispatcher.UIThread.RunJobs();
-        Assert.False(deleteBtn.IsEnabled);
+        // A blank or wrong name deletes nothing: the dialog stays open and says why
+        foreach (var (text, message) in new[] { ("", "Collection name is required."), ("prod", "The name does not match the collection name."), ("production api", "The name does not match the collection name.") })
+        {
+            input.Text = text;
+            Dispatcher.UIThread.RunJobs();
+            Click(deleteBtn);
+            Assert.True(dialog.IsVisible);
+            Assert.Null(dialog.Value);
+            Assert.True(error.IsVisible);
+            Assert.Equal(message, error.Text);
+        }
 
-        // Typing exact name enables it
+        // Typing clears the error
         input.Text = "Production API";
         Dispatcher.UIThread.RunJobs();
-        Assert.True(deleteBtn.IsEnabled);
+        Assert.False(error.IsVisible);
 
         // Clicking Delete sets Value
         Click(deleteBtn);
