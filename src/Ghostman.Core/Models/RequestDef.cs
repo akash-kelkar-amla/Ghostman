@@ -66,6 +66,24 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         set { if (folderId != value) { folderId = value; PropertyChanged?.Invoke(this, new(nameof(FolderId))); } }
     }
 
+    /// <summary>HTTP or gRPC (ADR 0080). Not stored while Http, so HTTP requests serialize and hash as before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public RequestKind Kind { get; set; }
+
+    string? grpcMethod, grpcMessage, grpcDescriptorSet;
+
+    /// <summary>The gRPC method as <c>package.Service/Method</c> (ADR 0080). Null when empty so HTTP requests hash identically.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrpcMethod { get => grpcMethod; set => grpcMethod = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>The gRPC request message as JSON text (ADR 0080). Null when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrpcMessage { get => grpcMessage; set => grpcMessage = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Path of a descriptor set (<c>.protoset</c>) holding the schema; null asks the server by reflection (ADR 0080).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrpcDescriptorSet { get => grpcDescriptorSet; set => grpcDescriptorSet = string.IsNullOrEmpty(value) ? null : value; }
+
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";
     public ObservableCollection<KeyValue> Params { get; set; } = new();
@@ -153,6 +171,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             SyncedHash = SyncedHash,
             FolderId = FolderId,
             CollectionId = CollectionId,
+            Kind = Kind,
+            GrpcMethod = GrpcMethod,
+            GrpcMessage = GrpcMessage,
+            GrpcDescriptorSet = GrpcDescriptorSet,
             Method = Method,
             Url = Url,
             Body = Body,
@@ -227,6 +249,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Name = o.Name;
         FolderId = o.FolderId;
         CollectionId = o.CollectionId;
+        Kind = o.Kind;
+        GrpcMethod = o.GrpcMethod;
+        GrpcMessage = o.GrpcMessage;
+        GrpcDescriptorSet = o.GrpcDescriptorSet;
         Method = o.Method;
         Url = o.Url;
         Params = o.Params;

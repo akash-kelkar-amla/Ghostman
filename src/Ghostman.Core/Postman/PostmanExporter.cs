@@ -68,7 +68,8 @@ public static class PostmanExporter
             WriteScripts(w, folder.PreRequestScript, folder.PostResponseScript);
             w.WriteEndObject();
         }
-        foreach (var request in layout.RequestsIn(parent)) WriteItem(w, request);
+        // gRPC requests have no Postman v2.1 form (ADR 0080); they are left out.
+        foreach (var request in layout.RequestsIn(parent).Where(r => r.Kind == RequestKind.Http)) WriteItem(w, request);
     }
 
     static void WriteItem(Utf8JsonWriter w, RequestDef r)
