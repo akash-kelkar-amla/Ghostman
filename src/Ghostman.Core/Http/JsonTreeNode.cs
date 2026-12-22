@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Ghostman.Core.Http;
 
 /// <summary>One line of the JSON tree view: an object, an array, or a primitive value.</summary>
-public class JsonTreeNode(string label, JsonValueKind kind, string? value = null) : INotifyPropertyChanged
+public class JsonTreeNode(string label, JsonValueKind kind, string? value = null) : ITreeLine, INotifyPropertyChanged
 {
     bool isExpanded, isMatch, isCurrentMatch;
 
@@ -55,6 +55,8 @@ public class JsonTreeNode(string label, JsonValueKind kind, string? value = null
     public int Depth { get; internal set; }
 
     public bool HasChildren => Children.Count > 0;
+    ITreeLine? ITreeLine.Parent => Parent;
+    ITreeLine? ITreeLine.FirstChild => Children.FirstOrDefault();
 
     /// <summary>Notifies so expand/collapse-all from code shows in the tree.</summary>
     public bool IsExpanded

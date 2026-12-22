@@ -14,6 +14,10 @@ public interface IWorkspacePrompts
     Task<string?> AskBinaryFilePathAsync();
     /// <summary>A certificate or key file for Settings (ADR 0076); <paramref name="title"/> says which.</summary>
     Task<string?> AskCertificateFilePathAsync(string title);
+    /// <summary>A gRPC descriptor set (<c>.protoset</c>) for a gRPC tab's schema (ADR 0080).</summary>
+    Task<string?> AskDescriptorSetPathAsync();
+    /// <summary>A GraphQL schema file: SDL or introspection JSON (ADR 0094).</summary>
+    Task<string?> AskGraphQLSchemaPathAsync();
     IReadOnlyList<string>? AskFormFilePaths();
     void SetClipboardText(string text);
     Task<string?> AskExportResponsePathAsync(string suggestedName);
@@ -47,6 +51,8 @@ public sealed class NullWorkspacePrompts : IWorkspacePrompts
     public Task<string?> AskDataFilePathAsync() => Task.FromResult<string?>(null);
     public Task<string?> AskBinaryFilePathAsync() => Task.FromResult<string?>(null);
     public Task<string?> AskCertificateFilePathAsync(string title) => Task.FromResult<string?>(null);
+    public Task<string?> AskDescriptorSetPathAsync() => Task.FromResult<string?>(null);
+    public Task<string?> AskGraphQLSchemaPathAsync() => Task.FromResult<string?>(null);
     public IReadOnlyList<string>? AskFormFilePaths() => null;
     public void SetClipboardText(string text) { }
     public Task<string?> AskExportResponsePathAsync(string suggestedName) => Task.FromResult<string?>(null);

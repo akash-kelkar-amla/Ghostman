@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Models;
 using Ghostman.Core.Postman;
+using Ghostman.Core.Storage;
 
 namespace Ghostman.ViewModels;
 
@@ -11,6 +12,7 @@ public partial class CollectionsViewModel : ObservableObject
 {
     readonly CollectionTreeFilter treeFilter;
     readonly CollectionOrganizer organizer;
+    readonly IFileSystem fileSystem;
     Collection? current;         // collection that Save writes into
     Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
 
@@ -37,9 +39,10 @@ public partial class CollectionsViewModel : ObservableObject
         treeFilter.Filter = value;
     }
 
-    public CollectionsViewModel(ObservableCollection<Collection> items)
+    public CollectionsViewModel(ObservableCollection<Collection> items, IFileSystem? fileSystem = null)
     {
         Items = items;
+        this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
         treeFilter = new CollectionTreeFilter(items);
         treeFilter.TreeChanged += () => TreeChanged?.Invoke();
         treeFilter.FilterStateChanged += () =>
@@ -70,6 +73,7 @@ public partial class CollectionsViewModel : ObservableObject
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
         RunCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) RunRequested?.Invoke(owner, parent); });
         ViewDocumentationCommand = new(() => RequestDocumentation(autoGenerate: false));
+        OpenMockServerCommand = new(RequestMockServer);
         GenerateDocumentationCommand = new(() => RequestDocumentation(autoGenerate: true));
         OpenAiTestRunnerCommand = new(() => RequestAiTests(autoGenerate: false));
         GenerateAiTestsCommand = new(() => RequestAiTests(autoGenerate: true));
@@ -136,6 +140,18 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Opens the Collection Runner for the selected collection or folder.</summary>
     public RelayCommand RunCommand { get; }
     public event Action<Collection, IRequestParent>? RunRequested;
+
+    /// <summary>Opens the local mock server tab for the selected collection (ADR 0081).</summary>
+    public RelayCommand OpenMockServerCommand { get; }
+    public event Action<Collection>? MockServerRequested;
+
+    void RequestMockServer()
+    {
+        if (Selected is Collection col)
+            MockServerRequested?.Invoke(col);
+        else if (Selected != null && OwnerOf(Selected) is { } owner)
+            MockServerRequested?.Invoke(owner);
+    }
 
     /// <summary>Opens or AI-generates documentation for the selected collection, folder, or request.</summary>
     public RelayCommand ViewDocumentationCommand { get; }
@@ -298,13 +314,24 @@ public partial class CollectionsViewModel : ObservableObject
         return collection;
     }
 
+    /// <summary>Adds a collection made by the app under a name that is free, and opens it in the tree. Returns the name it got.</summary>
+    public string Add(Collection collection)
+    {
+        collection.Name = UniqueName(collection.Name);
+        Items.Add(collection);
+        current = collection;
+        collection.IsExpanded = true;
+        CollectionCreated?.Invoke(collection);
+        return collection.Name;
+    }
+
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;
         if (path == null) return;
         try
         {
-            var result = PostmanImporter.Import(File.ReadAllText(path));
+            var result = PostmanImporter.Import(fileSystem.ReadAllText(path));
             result.Collection.Name = UniqueName(result.Collection.Name);
             Items.Add(result.Collection);
             current = result.Collection;
@@ -326,9 +353,12 @@ public partial class CollectionsViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            using var file = File.Create(path);
+            using var file = fileSystem.Create(path);
             PostmanExporter.Export(collection, file);
-            Notice = $"Exported \"{collection.Name}\" to {path}";
+            var grpc = collection.Requests.Count(r => r.Kind == RequestKind.Grpc);   // Postman v2.1 has no gRPC form (ADR 0080)
+            Notice = $"Exported \"{collection.Name}\" to {path}" + (grpc == 0 ? "" : $". Left out {grpc} gRPC request{(grpc == 1 ? "" : "s")}: Postman v2.1 has no gRPC form.");
+            var graphQL = collection.Requests.Count(PostmanExporter.LosesGraphQLSettings);
+            if (graphQL > 0) Notice += $". {graphQL} GraphQL request{(graphQL == 1 ? "" : "s")} went without upload files, schema source and subscription or persisted query settings: Postman v2.1 has no place for them.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

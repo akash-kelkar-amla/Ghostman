@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.WebSockets;
 using System.Text;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Models;
 using static Ghostman.Core.Variables.VariableResolver;
 
@@ -167,19 +169,56 @@ public class RequestExecutor : IDisposable
     /// <summary>The settings a request is sent with, attached to each message for <see cref="Browser"/>.</summary>
     public static readonly HttpRequestOptionsKey<RequestSettings> SettingsOption = new("Ghostman.RequestSettings");
 
-    public async Task<ResponseResult> ExecuteAsync(RequestDef request, EnvironmentSet? env, RequestSettings? settings = null, CancellationToken ct = default)
+    /// <param name="progress">Told what arrives on a GraphQL subscription or a deferred query while it runs (ADR 0094). A
+    /// subscription sent without it ends at the timeout, since nobody is there to stop it.</param>
+    public async Task<ResponseResult> ExecuteAsync(RequestDef request, EnvironmentSet? env, RequestSettings? settings = null, CancellationToken ct = default,
+        Action<StreamEvent>? progress = null)
     {
         settings = (settings ?? new()).For(request);   // the request's own Settings tab wins (ADR 0086)
         var sw = Stopwatch.StartNew();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (settings.TimeoutSeconds > 0) limit.CancelAfter(TimeSpan.FromSeconds(settings.TimeoutSeconds));
         Uri? sent = null;
+        var leases = new List<HttpClientPool.Lease>();   // held to the end: a streamed answer is still read after it was sent
         try
         {
             if (ChosenFiles.FirstNotChosen(request, env, settings) is { } notChosen)
                 return new(0, "", sw.ElapsedMilliseconds, 0, "", "",
                     $"Not sent: the file '{notChosen}' was not chosen on this computer. Choose it again with the file button to upload it.");
-            using var message = RequestBuilder.Build(request, env);   // disposing it also releases any uploaded file streams
+            if (GraphQLPayload.IsSubscription(request, env))
+                return await new GraphQLSubscription(Client(), request, env, limit, ct, progress).RunAsync(async r =>
+                {
+                    sent = r.RequestMessage?.RequestUri;
+                    return Result(r, await Read(r), false);
+                });
+
+            // A persisted query goes as its hash first, and in full only when the server does not know it. With files the
+            // hash alone would upload them twice.
+            var step = request.IsGraphQL && request.GraphQLPersisted && request.GraphQLFiles.Count == 0 ? GraphQLPersistStep.HashOnly : GraphQLPersistStep.HashAndQuery;
+            var result = await Attempt(step);
+            if (step == GraphQLPersistStep.HashOnly && result.Body.Contains("PersistedQueryNot", StringComparison.Ordinal))
+                result = await Attempt(result.Body.Contains("PersistedQueryNotSupported", StringComparison.Ordinal) ? GraphQLPersistStep.QueryOnly : GraphQLPersistStep.HashAndQuery);
+            return result;
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        {
+            var error = ct.IsCancellationRequested ? "Request cancelled." : $"No response within {settings.TimeoutSeconds} s. Change the timeout in {(request.TimeoutSeconds != null ? "the request's Settings tab" : "Settings")}.";
+            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", error);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
+                                 or FormatException or IOException or UnauthorizedAccessException
+                                 or NotSupportedException or ArgumentException or WebSocketException)   // a bad URL or path must never end the app (#113, #114)
+        {
+            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", Explain(e), ErrorDetail: Detail(e));
+        }
+        finally
+        {
+            foreach (var lease in leases) pool!.Release(lease);
+        }
+
+        async Task<ResponseResult> Attempt(GraphQLPersistStep step)
+        {
+            using var message = RequestBuilder.Build(request, env, step);   // disposing it also releases any uploaded file streams
             sent = message.RequestUri!;
             var host = sent.Host;
             // The browser engine cannot use a manual proxy or a client certificate (ADR 0076).
@@ -191,16 +230,16 @@ public class RequestExecutor : IDisposable
                 var digestHeader = FindDigestChallenge(res);
                 if (digestHeader != null)
                 {
-                    using var digestMsg = RequestBuilder.Build(request, env);
+                    using var digestMsg = RequestBuilder.Build(request, env, step);
                     if (AuthSigner.TryApplyDigest(digestMsg, request.Auth, env, digestHeader))
                     {
                         using var digestRes = await Send(digestMsg, false);
-                        var digestBytes = await digestRes.Content.ReadAsByteArrayAsync(limit.Token);
+                        var digestBytes = await Read(digestRes);
                         return Result(digestRes, digestBytes, false);
                     }
                 }
             }
-            var bytes = await res.Content.ReadAsByteArrayAsync(limit.Token);
+            var bytes = await Read(res);
             if (viaBrowser || !BotCheck.IsChallenge(res, bytes)) return Result(res, bytes, viaBrowser);
             if (!browserOn) return Result(res, bytes, false) with { BotCheckBlocked = true }; // shown as the check page, with a notice why
 
@@ -208,20 +247,9 @@ public class RequestExecutor : IDisposable
             // content is spent, so the request is built again.
             var hosts = settings.BrowserHosts;
             lock (hosts) if (!hosts.Contains(host, StringComparer.OrdinalIgnoreCase)) hosts.Add(host);
-            using var again = RequestBuilder.Build(request, env);
+            using var again = RequestBuilder.Build(request, env, step);
             using var retried = await Send(again, true);
-            return Result(retried, await retried.Content.ReadAsByteArrayAsync(limit.Token), true);
-        }
-        catch (OperationCanceledException) when (limit.IsCancellationRequested)
-        {
-            var error = ct.IsCancellationRequested ? "Request cancelled." : $"No response within {settings.TimeoutSeconds} s. Change the timeout in {(request.TimeoutSeconds != null ? "the request's Settings tab" : "Settings")}.";
-            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", error);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or UriFormatException or InvalidOperationException
-                                 or FormatException or IOException or UnauthorizedAccessException
-                                 or NotSupportedException or ArgumentException)   // a bad URL or path must never end the app (#113, #114)
-        {
-            return new(0, "", sw.ElapsedMilliseconds, 0, "", "", Explain(e), ErrorDetail: Detail(e));
+            return Result(retried, await Read(retried), true);
         }
 
         async Task<HttpResponseMessage> Send(HttpRequestMessage message, bool viaBrowser)
@@ -231,9 +259,13 @@ public class RequestExecutor : IDisposable
                 message.Options.Set(SettingsOption, settings);
                 return await browserClient!.SendAsync(message, limit.Token);
             }
-            if (customClient != null)
-                return await customClient.SendAsync(AddDefaultHeaders(message), limit.Token);
+            // A GraphQL answer may come in parts (@defer), shown as they arrive.
+            return await Client().SendAsync(AddDefaultHeaders(message, request), request.IsGraphQL ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, limit.Token);
+        }
 
+        HttpClient Client()
+        {
+            if (customClient != null) return customClient;
             var isNtlm = request.Auth.Type == AuthType.Ntlm;
             var lease = pool!.Acquire(
                 settings,
@@ -241,15 +273,14 @@ public class RequestExecutor : IDisposable
                 isNtlm ? Resolve(request.Auth.Pass, env) : null,
                 isNtlm ? Resolve(request.Auth.NtlmDomain, env) : null,
                 CreateHandler);
-            try
-            {
-                return await lease.Client.SendAsync(AddDefaultHeaders(message), limit.Token);
-            }
-            finally
-            {
-                pool.Release(lease);
-            }
+            leases.Add(lease);
+            return lease.Client;
         }
+
+        async Task<byte[]> Read(HttpResponseMessage res) =>
+            request.IsGraphQL && GraphQLIncremental.Boundary(res.Content.Headers.ContentType) is { } boundary
+                ? await GraphQLIncremental.ReadAsync(await res.Content.ReadAsStreamAsync(limit.Token), boundary, progress, limit.Token)
+                : await res.Content.ReadAsByteArrayAsync(limit.Token);
 
         static string? FindDigestChallenge(HttpResponseMessage res) =>
             res.Headers.TryGetValues("WWW-Authenticate", out var values)
@@ -309,19 +340,27 @@ public class RequestExecutor : IDisposable
     // Like Postman, a User-Agent and Accept: */* go with every request that does not set its own (#36): some APIs
     // (api.github.com) refuse a request without a User-Agent. Accept-Encoding comes from the handler's decompression.
     // Added here, not in RequestBuilder, so the code dialog shows only what the user set, as Postman's snippets do.
-    static HttpRequestMessage AddDefaultHeaders(HttpRequestMessage message)
+    static HttpRequestMessage AddDefaultHeaders(HttpRequestMessage message, RequestDef request)
     {
         if (!message.Headers.Contains("User-Agent")) message.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-        if (!message.Headers.Contains("Accept")) message.Headers.TryAddWithoutValidation("Accept", "*/*");
+        if (!message.Headers.Contains("Accept")) message.Headers.TryAddWithoutValidation("Accept", request.IsGraphQL ? GraphQLAccept(request) : "*/*");
+        // Apollo Server refuses a GET or an upload without this: it takes them for a cross-site form.
+        if (request.IsGraphQL && (request.Method == "GET" || message.Content is MultipartContent) && !message.Headers.Contains("GraphQL-Require-Preflight"))
+            message.Headers.TryAddWithoutValidation("Apollo-Require-Preflight", "true");
         return message;
     }
+
+    // Both names of the multipart answer: servers send it only to a client that asks for the version they speak.
+    static string GraphQLAccept(RequestDef r) =>
+        (r.GraphQLQuery?.Contains("@defer") == true || r.GraphQLQuery?.Contains("@stream") == true ? "multipart/mixed;deferSpec=20220824, multipart/mixed, " : "")
+        + "application/graphql-response+json, application/json;q=0.9, */*;q=0.8";
 
     static bool IsBrowserHost(RequestSettings settings, string host)
     {
         lock (settings.BrowserHosts) return settings.BrowserHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
     }
 
-    static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders)
+    internal static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders)
     {
         var sb = new StringBuilder();
         Append(responseHeaders, sb);

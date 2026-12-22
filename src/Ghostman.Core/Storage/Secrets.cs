@@ -108,6 +108,7 @@ public static class Secrets
             if (headers)
                 foreach (var header in DataMigrations.Objects(request["Headers"]))
                     if (DataMigrations.Text(header["Key"])?.Trim() is { } key && CredentialHeaders.Contains(key)) Field(header, "Value");
+            Field(request, "GraphQLConnectionParams");   // connection_init usually carries a token (ADR 0094)
             if (request["Auth"] is not JsonObject auth) return;
             foreach (var name in AuthFields) Field(auth, name);
         }
@@ -127,6 +128,14 @@ public static class Secrets
         if (root["Settings"] is JsonObject settings)
         {
             Field(settings, "GeminiApiKey");
+            if (settings["Ai"] is JsonObject ai && ai["Providers"] is JsonObject providers)
+            {
+                foreach (var entry in providers)
+                {
+                    if (entry.Value is JsonObject providerConfig)
+                        Field(providerConfig, "ApiKey");
+                }
+            }
             if (settings["Proxy"] is JsonObject proxy) Field(proxy, "Password");
             foreach (var cert in DataMigrations.Objects(settings["ClientCertificates"])) Field(cert, "Passphrase");
         }

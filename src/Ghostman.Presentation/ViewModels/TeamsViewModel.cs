@@ -257,10 +257,25 @@ public partial class TeamsViewModel : ObservableObject
         CreateTeamCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>Profiles (ADR 0034): after a sign-in, true when the window is leaving for the account's profile or the user cancelled.</summary>
+    public Func<Task<bool>>? SignedIn { get; set; }
+
+    /// <summary>True while deciding whether to move to the account's profile, so background sync waits.</summary>
+    public bool IsMoving { get; private set; }
+
     async Task SignInHereAsync()
     {
         if (signIn == null) return;
         await signIn.SignInAsync();
+        if (SignedIn != null)
+        {
+            IsMoving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
+            try
+            {
+                if (await SignedIn()) return;
+            }
+            finally { IsMoving = false; }
+        }
         NotifyAuthChanged();
         await RefreshStatusAndTeamsAsync();
         await syncAsync();
@@ -478,7 +493,7 @@ public partial class TeamsViewModel : ObservableObject
         await LoadSelectedTeamDetailsAsync(SelectedTeam.Id);
     }
 
-    static bool IsValidEmail(string email)
+    internal static bool IsValidEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email) || email.Length is < 3 or > 254)
             return false;

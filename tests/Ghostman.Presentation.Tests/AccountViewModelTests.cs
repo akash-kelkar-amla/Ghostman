@@ -439,6 +439,49 @@ public class AccountViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task TeamsSignInCommand_MovingAway_DoesNotSyncHere()
+    {
+        var client = new CountingClient();
+        var account = Account(ask: () => false);
+        var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+
+        await vm.Sharing.Teams.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, restarts);
+        Assert.Equal(0, client.Calls);
+        Assert.False(File.Exists(profiles.DataPath(AnnKey)));
+    }
+
+    [Fact]
+    public async Task TeamsSignInCommand_SyncTicksWhileAskingCopy_DoesNotSyncHere()
+    {
+        var client = new CountingClient();
+        var account = Account();
+        var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+        account.AskCopyLocal = async () => { await vm.Sharing.SyncAsync(); return false; };
+
+        await vm.Sharing.Teams.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, client.Calls);
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
+    public async Task TeamsSignInCommand_Cancelled_StaysLocalAndDoesNotSync()
+    {
+        var client = new CountingClient();
+        var account = Account(ask: () => null);
+        var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()), client, signIn, account);
+
+        await vm.Sharing.Teams.SignInCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, restarts);
+        Assert.Equal(0, client.Calls);
+        Assert.False(vm.Sharing.Teams.IsSignedIn);
+        Assert.Empty(profiles.Accounts);
+    }
+
+    [Fact]
     public async Task ExportAccount_when_cancelled_does_not_call_client_or_write_file()
     {
         var client = new CountingClient();

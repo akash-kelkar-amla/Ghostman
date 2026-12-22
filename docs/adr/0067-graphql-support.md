@@ -1,6 +1,6 @@
 # ADR 0067: GraphQL Request Body Support
 
-Status: accepted (2026-11-27)
+Status: accepted (2026-11-27); extended by ADR 0094 (2026-12-22): schema, validation, subscriptions, uploads and an editor of its own. A request with method GET sends the query in the URL instead of a body.
 
 ## Context
 

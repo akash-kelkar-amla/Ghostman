@@ -1,6 +1,6 @@
 # ADR 0081: Mock server
 
-Status: proposed (2026-12-09; product gaps #60)
+Status: accepted (2026-12-20; #250)
 
 ## Context
 Postman can serve a collection's examples from a mock URL, so a front end can be built against an API that does not
@@ -43,6 +43,12 @@ listens and answers with them.
 1. The mock is reachable only from the same machine.
 2. A mock never sends a request to a real API and never runs collection scripts.
 3. Collections without a mock serialize exactly as today.
+
+## Amendment (2026-12-22, ADR 0094)
+GraphQL requests share one path, so among routes that fit equally well by path the one with the same operation (name, then
+query text, then variables) wins, before the query string is compared. A named operation never gets another named operation's answer,
+and a request without a matching name never gets the answer of one that shares none of its first fields. A saved 1xx (a WebSocket
+subscription has 101) is answered as 200, because a 1xx never ends a reply.
 
 ## Consequences
 - No new package. Teams get local mocks now; a shared URL needs the hosted follow-up.

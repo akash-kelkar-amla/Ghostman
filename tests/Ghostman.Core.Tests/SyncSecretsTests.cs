@@ -180,4 +180,93 @@ public class SyncSecretsTests
         Assert.Equal("F2", a.Collections[0].Folders[0].Name);
         Assert.Equal(Marker + "HawkKey", a.Collections[0].Folders[0].Auth!.HawkKey);
     }
+
+    [Fact]
+    public async Task CollectionSync_CollectionAuthAndScripts_SyncWithoutSecretsAndKeepLocal()
+    {
+        var server = new FakeWorkspaceServer();
+        var mine = Shared();
+        mine.Auth = SecretAuth(AuthType.OAuth2);
+        mine.PreRequestScript = "console.log('pre');";
+        mine.PostResponseScript = "console.log('post');";
+
+        await CollectionSync.SyncAsync(mine, server);
+
+        var sent = Assert.Single(server.LastPushedChanges);
+        Assert.DoesNotContain(Marker, Wire(server.LastPushedChanges));
+        Assert.Equal(AuthType.OAuth2, sent.Collection!.Auth!.Type);
+        Assert.Equal("console.log('pre');", sent.Collection.PreRequestScript);
+        Assert.Equal("console.log('post');", sent.Collection.PostResponseScript);
+        Assert.Equal(Marker + "OAuth2ClientSecret", mine.Auth.OAuth2ClientSecret);
+
+        // Editing only a secret on the collection auth is not a sync change.
+        mine.Auth.OAuth2ClientSecret = "another-secret";
+        Assert.Equal(0, CollectionSync.Unsynced(mine));
+
+        // Teammate pulls, never sees the secret, edits scripts, and pushes.
+        var theirs = Shared();
+        await CollectionSync.SyncAsync(theirs, server);
+        Assert.Equal("", theirs.Auth!.OAuth2ClientSecret);
+        Assert.Equal("console.log('pre');", theirs.PreRequestScript);
+        theirs.PreRequestScript = "console.log('pre-v2');";
+        await CollectionSync.SyncAsync(theirs, server);
+
+        // Pulling teammate's edit updates the script while keeping our local secret.
+        await CollectionSync.SyncAsync(mine, server);
+        Assert.Equal("console.log('pre-v2');", mine.PreRequestScript);
+        Assert.Equal("console.log('post');", mine.PostResponseScript);
+        Assert.Equal("another-secret", mine.Auth.OAuth2ClientSecret);
+        Assert.Equal(0, CollectionSync.Unsynced(mine));
+    }
+
+    [Fact]
+    public async Task WorkspaceSync_CollectionAuthAndScripts_SyncWithoutSecretsAndKeepLocal()
+    {
+        var server = new FakeWorkspaceServer();
+        var a = new AppData();
+        var col = new Collection
+        {
+            Name = "Mine",
+            Auth = SecretAuth(AuthType.Basic),
+            PreRequestScript = "pre()",
+            PostResponseScript = "post()",
+            Documentation = "# Mine",
+        };
+        a.Collections.Add(col);
+        await WorkspaceSync.SyncAsync(a, server);
+
+        Assert.DoesNotContain(Marker, Wire(server.LastPushedChanges));
+        var pushed = Assert.Single(server.LastPushedChanges).Collection!;
+        Assert.Equal(AuthType.Basic, pushed.Auth!.Type);
+        Assert.Equal("alice", pushed.Auth.User);
+        Assert.Equal("pre()", pushed.PreRequestScript);
+        Assert.Equal("post()", pushed.PostResponseScript);
+        Assert.Equal(col.ContentHash(), pushed.ContentHash());
+
+        var b = new AppData();
+        await WorkspaceSync.SyncAsync(b, server);
+        Assert.Equal("", b.Collections[0].Auth!.Pass);
+        Assert.Equal("pre()", b.Collections[0].PreRequestScript);
+        b.Collections[0].PostResponseScript = "post2()";
+        await WorkspaceSync.SyncAsync(b, server);
+
+        await WorkspaceSync.SyncAsync(a, server);
+        Assert.Equal("post2()", a.Collections[0].PostResponseScript);
+        Assert.Equal(Marker + "Pass", a.Collections[0].Auth!.Pass);
+        Assert.Equal("# Mine", a.Collections[0].Documentation);
+    }
+
+    [Fact]
+    public void ContentHash_CollectionWithoutAuthOrScripts_MatchesSnapshotHash()
+    {
+        var plain = new Collection { Name = "Plain" };
+        Assert.Equal(plain.ContentHash(), plain.Snapshot().ContentHash());
+
+        var withDoc = new Collection { Name = "Docs", Documentation = "# Overview" };
+        Assert.Equal(withDoc.ContentHash(), withDoc.Snapshot().ContentHash());
+
+        var withAuth = new Collection { Name = "Auth", Auth = SecretAuth(AuthType.Bearer), PreRequestScript = "x()" };
+        Assert.Equal(withAuth.ContentHash(), SyncSecrets.ForUpload(withAuth).ContentHash());
+        Assert.Equal(withAuth.ContentHash(), withAuth.Snapshot().ContentHash());
+    }
 }

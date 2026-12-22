@@ -14,6 +14,9 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <!-- gRPC tab tests (ADR 0080): the Core tests' in-process gRPC server and schema. Test-only. -->
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="Grpc.AspNetCore.Server.Reflection" Version="2.85.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +29,9 @@
     <!-- Shared with the Core test project: the stub sign-in for the in-process server, and the fixed device key. -->
     <Compile Include="..\Ghostman.Core.Tests\TestAuth.cs" Link="TestAuth.cs" />
     <Compile Include="..\Ghostman.Core.Tests\TestKeys.cs" Link="TestKeys.cs" />
+    <Compile Include="..\Ghostman.Core.Tests\EchoGrpcServer.cs" Link="EchoGrpcServer.cs" />
+    <Compile Include="..\Ghostman.Core.Tests\GraphQLTestServer.cs" Link="GraphQLTestServer.cs" />
+    <Protobuf Include="..\Ghostman.Core.Tests\Protos\echo.proto" Link="Protos\echo.proto" GrpcServices="Server" />
     <!-- A data.json as each past version wrote it; see DataCorpusAppTests. -->
     <None Include="..\Ghostman.Core.Tests\Corpus\*.json" Link="Corpus\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

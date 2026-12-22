@@ -108,6 +108,7 @@ public static class WorkspaceSync
                 col = new Collection { Id = item.Id };
                 data.Collections.Add(col);
             }
+            else SyncSecrets.KeepLocal(cDef, col);
             col.CopyFrom(cDef);
             stored = col;
         }
@@ -166,10 +167,18 @@ public static class WorkspaceSync
 
     public static bool IsDirty(ISyncItem i) => SyncEngine.IsDirty(i);
 
-    public static string ContentHash(this CollectionDef c) =>
-        c.Documentation == null
-            ? HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = NonSecretVars(c.Variables) })
-            : HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = NonSecretVars(c.Variables), c.Documentation });
+    public static string ContentHash(this CollectionDef c)
+    {
+        var vars = NonSecretVars(c.Variables);
+        var auth = SyncSecrets.Blank(c.Auth);
+        return auth == null && c.PreRequestScript == null && c.PostResponseScript == null
+            ? (c.Documentation == null
+                ? HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = vars })
+                : HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = vars, c.Documentation }))
+            : (c.Documentation == null
+                ? HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = vars, Auth = auth, c.PreRequestScript, c.PostResponseScript })
+                : HashVariables(new { c.Id, c.Name, c.OrderKey, Variables = vars, c.Documentation, Auth = auth, c.PreRequestScript, c.PostResponseScript }));
+    }
 
     public static string ContentHash(this EnvironmentDef e) =>
         HashVariables(new { e.Id, e.Name, Variables = NonSecretVars(e.Variables) });
@@ -322,7 +331,7 @@ public static class WorkspaceSync
             foreach (var c in data.Collections.Where(c => !c.IsShared && IsDirty(c)).ToList())
             {
                 sent[c.Id] = (c, c.ContentHash());
-                changes.Add(new ItemChange(c.Id, c.Revision, null, null, c.Snapshot()));
+                changes.Add(new ItemChange(c.Id, c.Revision, null, null, SyncSecrets.ForUpload(c)));
             }
 
             foreach (var c in data.Collections.Where(c => !c.IsShared))

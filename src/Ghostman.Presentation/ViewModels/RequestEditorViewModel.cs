@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -63,10 +64,10 @@ public partial class RequestEditorViewModel : ObservableObject
     public RawLanguage RawLanguage { get => Request.RawLanguage; set { Request.RawLanguage = value; OnPropertyChanged(); RaiseBodyColoured(); } }
 
     /// <summary>JavaScript run before the request is sent (ADR 0035). The empty text means no script.</summary>
-    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PreRequestScriptColoured)); } }
+    public string PreRequestScript { get => Request.PreRequestScript ?? ""; set { Request.PreRequestScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasPreRequestScript)); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PreRequestScriptColoured)); } }
 
     /// <summary>JavaScript run after the response arrives (Postman's Tests).</summary>
-    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PostResponseScriptColoured)); } }
+    public string PostResponseScript { get => Request.PostResponseScript ?? ""; set { Request.PostResponseScript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasPostResponseScript)); OnPropertyChanged(nameof(HasScripts)); OnPropertyChanged(nameof(PostResponseScriptColoured)); } }
 
     /// <summary>Markdown documentation for this request (ADR 0087). Empty text means no documentation.</summary>
     public string Documentation
@@ -83,8 +84,14 @@ public partial class RequestEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>True when either script has text; the Scripts tab marks itself so a script is not forgotten.</summary>
-    public bool HasScripts => Request.PreRequestScript != null || Request.PostResponseScript != null;
+    /// <summary>True when the pre-request script has non-whitespace content; the Pre-request tab marks itself.</summary>
+    public bool HasPreRequestScript => !string.IsNullOrWhiteSpace(Request.PreRequestScript);
+
+    /// <summary>True when the post-response script has non-whitespace content; the Post-response tab marks itself.</summary>
+    public bool HasPostResponseScript => !string.IsNullOrWhiteSpace(Request.PostResponseScript);
+
+    /// <summary>True when either script has content; the Scripts tab marks itself so a script is not forgotten.</summary>
+    public bool HasScripts => HasPreRequestScript || HasPostResponseScript;
 
     /// <summary>True when the request has documentation; the Docs tab marks itself.</summary>
     public bool HasDocumentation => !string.IsNullOrWhiteSpace(Request.Documentation);
@@ -139,7 +146,8 @@ public partial class RequestEditorViewModel : ObservableObject
     static bool? ValueOf(int choice) => choice switch { 1 => true, 2 => false, _ => null };
 
     /// <summary>True when the request overrides any global setting; the Settings tab marks itself, so an override (TLS off) is seen.</summary>
-    public bool HasSettings => Request.TimeoutSeconds != null || Request.FollowRedirects != null || Request.VerifyTls != null;
+    public bool HasSettings => Request.TimeoutSeconds != null || Request.FollowRedirects != null || Request.VerifyTls != null
+        || IsGraphQLBody && (GraphQLPersisted || GraphQLTransportChoice != 0 || GraphQLSubscriptionUrl != "" || GraphQLConnectionParams != "");
 
     // The other request tabs mark themselves the same way when they hold something.
     public bool HasParams => Params.Any(HasKey) || PathVariables.Count > 0;
@@ -161,7 +169,7 @@ public partial class RequestEditorViewModel : ObservableObject
     /// </summary>
     void Watch()
     {
-        Watch(Params, syncUrl: true); Watch(PathVariables); Watch(Headers); Watch(UrlEncodedFields); Watch(FormDataFields);
+        Watch(Params, syncUrl: true); Watch(PathVariables); Watch(Headers); Watch(UrlEncodedFields); Watch(FormDataFields); Watch(GraphQLFiles);
         Auth.PropertyChanged += (_, _) => { RaiseContent(); RefreshParentAuthSummary(); };
         Request.PropertyChanged += (_, e) => { if (e?.PropertyName is nameof(RequestDef.FolderId) or "" or null) RefreshParentAuthSummary(); };
     }
@@ -462,6 +470,8 @@ public partial class RequestEditorViewModel : ObservableObject
             OnPropertyChanged(nameof(IsBinaryBody));
             OnPropertyChanged(nameof(ShowBeautify));
             OnPropertyChanged(nameof(HasBody));
+            OnPropertyChanged(nameof(HasSettings));
+            OnPropertyChanged(nameof(BodyTabTitle));
         }
     }
 
@@ -471,6 +481,8 @@ public partial class RequestEditorViewModel : ObservableObject
     public bool IsFormDataBody => BodyType == BodyType.FormData;
     public bool IsGraphQLBody => BodyType == BodyType.GraphQL;
     public bool IsBinaryBody => BodyType == BodyType.Binary;
+    /// <summary>A GraphQL request's body is its query (ADR 0094).</summary>
+    public string BodyTabTitle => IsGraphQLBody ? "Query" : "Body";
     public bool ShowBeautify => IsRawBody || IsGraphQLBody;
 
     public string BinaryFilePath
@@ -494,7 +506,7 @@ public partial class RequestEditorViewModel : ObservableObject
     public string GraphQLQuery
     {
         get => Request.GraphQLQuery ?? "";
-        set { if (GraphQLQuery == value) return; Request.GraphQLQuery = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasBody)); }
+        set { if (GraphQLQuery == value) return; Request.GraphQLQuery = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasBody)); BeautifyMessage = ""; }
     }
 
     public string GraphQLVariables
@@ -507,6 +519,52 @@ public partial class RequestEditorViewModel : ObservableObject
         BodyHighlighter.Tokenize(GraphQLVariables, RawLanguage.Json) is { Count: > 0 } tokens
             ? new(GraphQLVariables, VariableScanner.Flag(tokens, GraphQLVariables, IsKnownVariable ?? (_ => true)))
             : null;
+
+    // ---- the rest of a GraphQL request (ADR 0094) ----
+
+    /// <summary>The operation to run when the query has several; empty when that is not chosen.</summary>
+    public string GraphQLOperation
+    {
+        get => Request.GraphQLOperation ?? "";
+        set { if (GraphQLOperation == value) return; Request.GraphQLOperation = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>A schema file or URL; empty asks the server (introspection).</summary>
+    public string GraphQLSchemaSource
+    {
+        get => Request.GraphQLSchemaSource ?? "";
+        set { if (GraphQLSchemaSource == value) return; Request.GraphQLSchemaSource = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Upload rows: the key is the variable's path, the value the file.</summary>
+    public ObservableCollection<FormField> GraphQLFiles => Request.GraphQLFiles;
+
+    /// <summary>The picker's labels, in the order of <see cref="GraphQLTransport"/>.</summary>
+    public static IReadOnlyList<string> GraphQLTransports { get; } = ["Automatic", "WebSocket (graphql-transport-ws)", "WebSocket, legacy (graphql-ws)", "Server-sent events"];
+    public int GraphQLTransportChoice
+    {
+        get => (int)Request.GraphQLTransport;
+        set { if (value < 0) return; Request.GraphQLTransport = (GraphQLTransport)value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
+
+    public string GraphQLSubscriptionUrl
+    {
+        get => Request.GraphQLSubscriptionUrl ?? "";
+        set { Request.GraphQLSubscriptionUrl = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
+
+    /// <summary>JSON sent as the payload of connection_init; often holds a token, so it is kept like a password.</summary>
+    public string GraphQLConnectionParams
+    {
+        get => Request.GraphQLConnectionParams ?? "";
+        set { Request.GraphQLConnectionParams = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
+
+    public bool GraphQLPersisted
+    {
+        get => Request.GraphQLPersisted;
+        set { Request.GraphQLPersisted = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSettings)); }
+    }
 
     public ObservableCollection<KeyValue> UrlEncodedFields => Request.UrlEncodedFields;
     public ObservableCollection<FormField> FormDataFields => Request.FormDataFields;
@@ -556,9 +614,14 @@ public partial class RequestEditorViewModel : ObservableObject
     {
         if (IsGraphQLBody)
         {
-            var result = BodyBeautifier.Beautify(GraphQLVariables, RawLanguage.Json, BeautifyIndent?.Invoke() ?? 2);
-            if (result.Text != GraphQLVariables) GraphQLVariables = result.Text;
-            BeautifyMessage = result.Message;
+            var indent = BeautifyIndent?.Invoke() ?? 2;
+            var query = GraphQLDocuments.Prettify(GraphQLQuery, indent);
+            var variables = BodyBeautifier.Beautify(GraphQLVariables, RawLanguage.Json, indent);
+            GraphQLQuery = query.Text;
+            GraphQLVariables = variables.Text;
+            BeautifyMessage = string.IsNullOrWhiteSpace(GraphQLVariables) ? query.Message
+                : string.IsNullOrWhiteSpace(GraphQLQuery) ? "Variables: " + variables.Message
+                : $"{query.Message} Variables: {variables.Message}";
             return;
         }
         var raw = BodyBeautifier.Beautify(Body, RawLanguage, BeautifyIndent?.Invoke() ?? 2);

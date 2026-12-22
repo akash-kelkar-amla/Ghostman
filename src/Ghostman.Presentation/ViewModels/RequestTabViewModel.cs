@@ -6,7 +6,7 @@ using Ghostman.Core.Models;
 
 namespace Ghostman.ViewModels;
 
-public enum TabKind { Request, Environments, Settings, Teams, ParentSettings, Runner, Documentation, AiTestRunner }
+public enum TabKind { Request, Environments, Settings, Teams, ParentSettings, Runner, Documentation, AiTestRunner, MockServer }
 
 /// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
 public sealed record TabHost(
@@ -20,7 +20,9 @@ public sealed record TabHost(
     Action<string>? OpenHtmlInBrowser = null,
     Func<RequestSettings>? GlobalSettings = null,
     Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateDocumentationAsync = null,
-    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateTestsAsync = null);
+    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateTestsAsync = null,
+    Func<RequestTabViewModel, RequestDef, GrpcViewModel>? CreateGrpc = null,
+    Func<RequestTabViewModel, GraphQLViewModel>? CreateGraphQL = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -36,7 +38,8 @@ public partial class RequestTabViewModel : ObservableObject
 
     public RequestTabViewModel(Func<RequestTabViewModel, CancellationToken, Task> send, Func<RequestTabViewModel, Task> close,
         RequestDef? request = null, RequestDef? origin = null, TabKind kind = TabKind.Request, ParentSettingsViewModel? parentSettings = null,
-        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, AiTestRunnerViewModel? aiTestRunner = null, TabHost? host = null)
+        CollectionRunnerViewModel? runner = null, DocumentationViewModel? documentation = null, AiTestRunnerViewModel? aiTestRunner = null,
+        MockServerViewModel? mockServer = null, TabHost? host = null)
     {
         this.host = host;
         Kind = kind;
@@ -44,9 +47,11 @@ public partial class RequestTabViewModel : ObservableObject
         Runner = runner;
         Documentation = documentation;
         AiTestRunner = aiTestRunner;
+        MockServer = mockServer;
         if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
         if (documentation != null) documentation.PropertyChanged += OnDocumentationPropertyChanged;
         if (aiTestRunner != null) aiTestRunner.PropertyChanged += OnAiTestRunnerPropertyChanged;
+        if (mockServer != null) mockServer.PropertyChanged += OnMockServerPropertyChanged;
         Editor = new();
         if (host != null)
         {
@@ -84,6 +89,18 @@ public partial class RequestTabViewModel : ObservableObject
         {
             if (this.origin != null && e.PropertyName is nameof(RequestEditorViewModel.Request) or "" or null)
                 Editor.Request.FolderId = this.origin.FolderId;
+            if (e.PropertyName is nameof(RequestEditorViewModel.Request) or "" or null)
+            {
+                OnPropertyChanged(nameof(IsGrpc));
+                OnPropertyChanged(nameof(IsHttp));
+                OnPropertyChanged(nameof(Grpc));
+            }
+            if (e.PropertyName is nameof(RequestEditorViewModel.BodyType) or "" or null)
+            {
+                OnPropertyChanged(nameof(IsGraphQL));
+                OnPropertyChanged(nameof(GraphQL));
+                OnPropertyChanged(nameof(Protocol));
+            }
             RaiseTitle();
             OnPropertyChanged(nameof(IsDirty));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) OnPropertyChanged(nameof(Name));
@@ -97,6 +114,7 @@ public partial class RequestTabViewModel : ObservableObject
     public CollectionRunnerViewModel? Runner { get; }
     public DocumentationViewModel? Documentation { get; }
     public AiTestRunnerViewModel? AiTestRunner { get; }
+    public MockServerViewModel? MockServer { get; }
     public bool IsRequest => Kind == TabKind.Request;
     public bool IsEnvironments => Kind == TabKind.Environments;
     public bool IsSettings => Kind == TabKind.Settings;
@@ -105,6 +123,43 @@ public partial class RequestTabViewModel : ObservableObject
     public bool IsRunner => Kind == TabKind.Runner;
     public bool IsDocumentation => Kind == TabKind.Documentation;
     public bool IsAiTestRunner => Kind == TabKind.AiTestRunner;
+    public bool IsMockServer => Kind == TabKind.MockServer;
+    /// <summary>A request tab editing a gRPC request (ADR 0080): the view shows the gRPC panel instead of the HTTP editor.</summary>
+    public bool IsGrpc => IsRequest && Editor.Request.Kind == RequestKind.Grpc;
+    /// <summary>A request tab editing an HTTP request.</summary>
+    public bool IsHttp => IsRequest && !IsGrpc;
+
+    /// <summary>A request tab editing an HTTP request with a GraphQL body (ADR 0094).</summary>
+    public bool IsGraphQL => IsRequest && Editor.Request.IsGraphQL;
+    /// <summary>The word beside the request's name.</summary>
+    public string Protocol => IsGraphQL ? "GraphQL" : "HTTP";
+
+    GraphQLViewModel? graphQL;
+
+    /// <summary>The operations, problems and schema of a GraphQL request; null for any other.</summary>
+    public GraphQLViewModel? GraphQL => IsGraphQL ? graphQL ??= host?.CreateGraphQL?.Invoke(this) : null;
+
+    GrpcViewModel? grpc;
+
+    /// <summary>The gRPC editor for <see cref="RequestEditorViewModel.Request"/>, made again when the editor loads another request.</summary>
+    public GrpcViewModel? Grpc
+    {
+        get
+        {
+            if (!IsGrpc || host?.CreateGrpc == null) return null;
+            if (grpc?.Request == Editor.Request) return grpc;
+            if (grpc != null) { grpc.PropertyChanged -= OnGrpcPropertyChanged; grpc.Dispose(); }
+            grpc = host.CreateGrpc(this, Editor.Request);
+            grpc.PropertyChanged += OnGrpcPropertyChanged;
+            return grpc;
+        }
+    }
+
+    void OnGrpcPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        RaiseTitle();
+        OnPropertyChanged(nameof(IsDirty));
+    }
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -166,10 +221,16 @@ public partial class RequestTabViewModel : ObservableObject
         if (e.PropertyName is nameof(AiTestRunnerViewModel.TargetName) or "" or null) RaiseTitle();
     }
 
+    void OnMockServerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MockServerViewModel.TargetName) or nameof(MockServerViewModel.IsRunning) or "" or null) RaiseTitle();
+    }
+
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
     public void Unhook()
     {
         unhooked = true;
+        sending?.Cancel();   // nothing is left to show the answer in, or to stop a subscription with
         if (origin != null) origin.PropertyChanged -= OnOriginPropertyChanged;
         if (example != null) example.PropertyChanged -= OnExampleRenamed;
         if (ParentSettings != null)
@@ -181,6 +242,17 @@ public partial class RequestTabViewModel : ObservableObject
         {
             Documentation.PropertyChanged -= OnDocumentationPropertyChanged;
             Documentation.Unhook();
+        }
+        if (MockServer != null)
+        {
+            MockServer.PropertyChanged -= OnMockServerPropertyChanged;
+            MockServer.Dispose();
+        }
+        graphQL?.CancelLoadCommand.Execute(null);
+        if (grpc != null)
+        {
+            grpc.PropertyChanged -= OnGrpcPropertyChanged;
+            grpc.Dispose();
         }
         if (AiTestRunner != null)
         {
@@ -272,6 +344,7 @@ public partial class RequestTabViewModel : ObservableObject
         TabKind.Runner => $"Run: {Runner?.TargetName ?? "Collection"}",
         TabKind.Documentation => $"Docs: {Documentation?.TargetName ?? "Collection"}",
         TabKind.AiTestRunner => $"Tests: {AiTestRunner?.TargetName ?? "Collection"}",
+        TabKind.MockServer => MockServer?.IsRunning == true ? $"Mock (live): {MockServer.TargetName}" : $"Mock: {MockServer?.TargetName ?? "Collection"}",
         _ => $"{Badge} {example?.Name ?? (Editor.Name != "" ? Editor.Name : Editor.Url != "" ? Editor.Url : "New request")}",
     };
 
@@ -279,7 +352,7 @@ public partial class RequestTabViewModel : ObservableObject
     public override string ToString() => FullTitle;
 
     /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
-    public string Badge => !IsRequest ? "" : example != null ? "e.g." : Editor.Method;
+    public string Badge => !IsRequest ? "" : example != null ? "e.g." : IsGrpc || IsGraphQL ? Editor.Request.Badge : Editor.Method;
 
     /// <summary>The rest of <see cref="Title"/> after the <see cref="Badge"/>.</summary>
     public string Label => Badge == "" ? Title : Title[(Badge.Length + 1)..];

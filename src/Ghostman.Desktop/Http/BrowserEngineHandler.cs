@@ -214,7 +214,7 @@ public sealed class BrowserEngineHandler(string userDataFolder) : HttpMessageHan
     }
 
     /// <summary>Shows the engine to the user while a check needs them; closing it gives up on the request.</summary>
-    sealed class CheckWindow : Window
+    sealed class CheckWindow : Views.DialogWindow
     {
         readonly CoreWebView2Controller controller;
         readonly IntPtr hiddenParent;
@@ -228,8 +228,6 @@ public sealed class BrowserEngineHandler(string userDataFolder) : HttpMessageHan
             Title = $"Bot check: {hostName}";
             Width = 560;
             Height = 680;
-            CanMinimize = false;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
             this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
             var hint = new TextBlock
             {

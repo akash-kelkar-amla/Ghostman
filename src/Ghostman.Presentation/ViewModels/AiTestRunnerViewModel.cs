@@ -30,7 +30,7 @@ public sealed partial class AiTestRunnerRequestItem : ObservableObject
 public sealed partial class AiTestRunnerViewModel : ObservableObject
 {
     readonly RequestSettings settings;
-    readonly GeminiClient client;
+    readonly IGeminiClient client;
     readonly Func<Collection, IReadOnlyList<RequestDef>, CollectionRunOptions, IProgress<RunStepResult>, CancellationToken, Task<CollectionRunResult>> executeRun;
     readonly Action? onChanged;
     CancellationTokenSource? activeCts;
@@ -109,7 +109,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         Collection owner,
         Folder? folder,
         RequestSettings settings,
-        GeminiClient? client,
+        IGeminiClient? client,
         Func<Collection, IReadOnlyList<RequestDef>, CollectionRunOptions, IProgress<RunStepResult>, CancellationToken, Task<CollectionRunResult>> executeRun,
         Action? onChanged = null)
     {
@@ -265,7 +265,9 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         var apiKey = GeminiClient.ResolveApiKey(settings);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            ErrorMessage = "Gemini API key is not configured. Add it in Settings > Gemini AI or set GEMINI_API_KEY.";
+            var descriptor = AiProviderFactory.Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
+            var envHint = string.IsNullOrEmpty(descriptor.ApiKeyEnvVar) ? "" : $" or set {descriptor.ApiKeyEnvVar}";
+            ErrorMessage = $"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName}{envHint}.";
             return false;
         }
 

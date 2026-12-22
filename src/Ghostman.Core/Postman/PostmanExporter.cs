@@ -23,11 +23,17 @@ public static class PostmanExporter
         w.Flush();
     }
 
+    /// <summary>Whether <paramref name="r"/> has GraphQL settings Postman v2.1 has no place for (ADR 0094); the export leaves those out.</summary>
+    public static bool LosesGraphQLSettings(RequestDef r) => r.IsGraphQL &&
+        (r.GraphQLFiles.Count > 0 || r.GraphQLPersisted || r.GraphQLTransport != GraphQLTransport.Auto
+        || r.GraphQLSubscriptionUrl != null || r.GraphQLConnectionParams != null || r.GraphQLSchemaSource != null);
+
     static void WriteCollection(Utf8JsonWriter w, Collection collection)
     {
         w.WriteStartObject();
         w.WriteStartObject("info");
         w.WriteString("name", collection.Name);
+        if (!string.IsNullOrEmpty(collection.Documentation)) w.WriteString("description", collection.Documentation);
         w.WriteString("schema", SchemaUrl);
         w.WriteEndObject();
 
@@ -59,6 +65,7 @@ public static class PostmanExporter
         {
             w.WriteStartObject();
             w.WriteString("name", folder.Name);
+            if (!string.IsNullOrEmpty(folder.Documentation)) w.WriteString("description", folder.Documentation);
             w.WriteStartArray("item");
             WriteLevel(w, layout, folder.Id);
             w.WriteEndArray();
@@ -66,7 +73,8 @@ public static class PostmanExporter
             WriteScripts(w, folder.PreRequestScript, folder.PostResponseScript);
             w.WriteEndObject();
         }
-        foreach (var request in layout.RequestsIn(parent)) WriteItem(w, request);
+        // gRPC requests have no Postman v2.1 form (ADR 0080); they are left out.
+        foreach (var request in layout.RequestsIn(parent).Where(r => r.Kind == RequestKind.Http)) WriteItem(w, request);
     }
 
     static void WriteItem(Utf8JsonWriter w, RequestDef r)
@@ -76,6 +84,7 @@ public static class PostmanExporter
 
         w.WriteStartObject("request");
         w.WriteString("method", r.Method);
+        if (!string.IsNullOrEmpty(r.Documentation)) w.WriteString("description", r.Documentation);
         WriteHeaders(w, r.Headers);
         WriteBody(w, r);
         WriteAuth(w, r.Auth);
@@ -152,6 +161,7 @@ public static class PostmanExporter
                 w.WriteStartObject("graphql");
                 w.WriteString("query", r.GraphQLQuery ?? "");
                 w.WriteString("variables", r.GraphQLVariables ?? "");
+                if (r.GraphQLOperation != null) w.WriteString("operationName", r.GraphQLOperation);
                 w.WriteEndObject();
                 w.WriteEndObject();
                 break;

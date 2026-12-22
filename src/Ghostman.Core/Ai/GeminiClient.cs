@@ -17,11 +17,69 @@ public sealed record GeneratedRequest(
     string Body,
     RawLanguage RawLanguage);
 
+/// <summary>Abstraction for Gemini AI operations so ViewModels and generators stay loosely coupled (ADR 0092).</summary>
+public interface IGeminiClient
+{
+    Task<string> ExplainResponseAsync(
+        RequestDef request,
+        ResponseResult response,
+        string? question,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default);
+
+    Task<string> GenerateTestsAsync(
+        RequestDef request,
+        ResponseResult response,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default);
+
+    Task<string> GenerateRequestTestsAsync(
+        RequestDef request,
+        ResponseResult? response,
+        string? instructions,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default,
+        bool includeExistingTestsToAvoid = true);
+
+    Task<string> GenerateRequestDocumentationAsync(
+        RequestDef request,
+        ResponseResult? response,
+        string? instructions,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default);
+
+    Task<string> GenerateFolderOverviewAsync(
+        Folder folder,
+        IReadOnlyList<string> childSummaries,
+        string? instructions,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default);
+
+    Task<string> GenerateCollectionOverviewAsync(
+        Collection collection,
+        IReadOnlyList<string> sectionSummaries,
+        string? instructions,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default);
+
+    Task<GeneratedRequest> BuildRequestFromPromptAsync(
+        string prompt,
+        string apiKey,
+        string model = GeminiClient.DefaultModel,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Calls the Gemini Interactions API (v1) to explain HTTP responses, generate Ghostman post-response tests,
 /// and build structured HTTP requests from natural-language prompts.
 /// </summary>
-public sealed class GeminiClient : IDisposable
+public sealed class GeminiClient : IGeminiClient, IDisposable
 {
     public const string DefaultModel = "gemini-4-hydrogen";
     public const string DefaultEndpoint = "https://generativelanguage.googleapis.com/v1/interactions";
@@ -512,19 +570,7 @@ public sealed class GeminiClient : IDisposable
             }
         }
 
-        if (request.BodyType == BodyType.GraphQL)
-        {
-            if (!string.IsNullOrWhiteSpace(request.GraphQLQuery))
-            {
-                sb.AppendLine("GraphQL Query:");
-                sb.AppendLine(Truncate(request.GraphQLQuery, MaxBodyPreviewChars));
-            }
-            if (!string.IsNullOrWhiteSpace(request.GraphQLVariables))
-            {
-                sb.AppendLine("GraphQL Variables:");
-                sb.AppendLine(Truncate(request.GraphQLVariables, MaxBodyPreviewChars));
-            }
-        }
+        if (request.BodyType == BodyType.GraphQL) AiPrompts.AppendGraphQL(sb, request);
         else if (request.BodyType == BodyType.UrlEncoded)
         {
             AppendKeyValues(sb, "Form UrlEncoded Fields", request.UrlEncodedFields);

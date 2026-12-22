@@ -152,7 +152,7 @@ public class ResponseViewerTests
 
         var viewModePicker = window.FindControl<ComboBox>("ViewModePicker")!;
         var richEditor = window.FindControl<CodeEditor>("ResponseBody")!;
-        var tree = window.FindControl<JsonTreeList>("ResponseTree")!;
+        var tree = window.FindControl<TreeLineList>("ResponseTree")!;
         var copyBtn = window.FindControl<Button>("CopyResponseButton")!;
 
         // Default is Pretty view: text is formatted with indentation and coloured tokens exist
@@ -304,6 +304,39 @@ public class ResponseViewerTests
         cookiesVm.ClearCommand.Execute(null);
         Assert.Empty(cookiesVm.Items);
         Assert.Equal("Cookies", cookiesVm.Header);
+    }
+
+    [AvaloniaFact]
+    public void Cookies_tab_adds_and_edits_a_cookie_by_hand()
+    {
+        var (window, vm) = Shown();
+        window.FindControl<TabItem>("ResponseCookiesTab")!.IsSelected = true;
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.FindControl<Border>("CookieEditor")!;
+        Assert.False(editor.IsVisible);
+
+        Click(window.FindControl<Button>("AddCookieButton")!);
+        Assert.True(editor.IsEffectivelyVisible);
+        window.FindControl<TextBox>("CookieDomainBox")!.Text = "app.test";
+        window.FindControl<TextBox>("CookieTextBox")!.Text = "sid=1; Domain=other.test";
+        Click(window.FindControl<Button>("SaveCookieButton")!);
+        Assert.True(window.FindControl<TextBlock>("CookieEditError")!.IsEffectivelyVisible);   // the reason, editor still open
+
+        window.FindControl<TextBox>("CookieTextBox")!.Text = "sid=1; Path=/";
+        Click(window.FindControl<Button>("SaveCookieButton")!);
+        Assert.False(editor.IsVisible);
+        Assert.Equal("Cookies (1)", vm.Cookies.Header);
+
+        var list = window.FindControl<ListBox>("CookieList")!;
+        list.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+        Click(window.FindControl<Button>("EditCookieButton")!);
+        Assert.Equal("sid=1; Path=/", window.FindControl<TextBox>("CookieTextBox")!.Text);
+        window.FindControl<TextBox>("CookieTextBox")!.Text = "sid=2; Path=/";
+        Click(window.FindControl<Button>("SaveCookieButton")!);
+
+        Assert.Equal("2", Assert.Single(vm.Cookies.Items).Value);
+        window.Close();
     }
 
     [AvaloniaFact]

@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Ghostman.ViewModels;assembly=Ghostman.Presentation"
+             xmlns:views="clr-namespace:Ghostman.Desktop.Views"
+             xmlns:models="clr-namespace:Ghostman.Core.Models;assembly=Ghostman.Core"
+             x:Class="Ghostman.Desktop.Views.GrpcView"
+             x:DataType="vm:GrpcViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="GrpcPairTemplate" x:DataType="models:KeyValue">
+            <Grid ColumnDefinitions="200,*" ColumnSpacing="8" Margin="0,3">
+                <SelectableTextBlock Grid.Column="0" Text="{Binding Key}" FontWeight="SemiBold" FontSize="12"/>
+                <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{DynamicResource EditorFont}" FontSize="12"
+                                     TextWrapping="Wrap"/>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel Margin="12">
+        <!-- Server, schema source, invoke -->
+        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="60,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="gRPC" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource AccentBrush}"/>
+                <TextBox Grid.Column="1" Name="GrpcUrlBox" Text="{Binding Url}" Watermark="localhost:50051 (grpc:// for plaintext)"
+                         FontFamily="{DynamicResource EditorFont}" VerticalContentAlignment="Center"
+                         AutomationProperties.Name="Server URL"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Name="GrpcInvokeButton" Content="Invoke" Classes="accent" Command="{Binding InvokeCommand}"
+                            IsVisible="{Binding !IsCalling}"/>
+                    <Button Name="GrpcCancelButton" Content="Cancel" Classes="danger" Command="{Binding CancelCommand}"
+                            IsVisible="{Binding IsCalling}"/>
+                </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="60,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="Method" VerticalAlignment="Center" FontSize="12"/>
+                <ComboBox Grid.Column="1" Name="GrpcMethodBox" ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}"
+                          HorizontalAlignment="Stretch" PlaceholderText="Load the schema to pick a method"
+                          AutomationProperties.Name="Method"/>
+                <TextBlock Grid.Column="2" Text="{Binding MethodKind}" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{DynamicResource MutedBrush}"/>
+            </Grid>
+            <Grid ColumnDefinitions="60,*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="Schema" VerticalAlignment="Center" FontSize="12"/>
+                <!-- A Grid, not a StackPanel, so a long status is trimmed instead of running under the buttons. -->
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                    <TextBlock Name="GrpcSchemaSource" Text="{Binding SchemaSource}" VerticalAlignment="Center" FontSize="12"/>
+                    <TextBlock Grid.Column="1" Name="GrpcSchemaStatus" Text="{Binding SchemaStatus}" VerticalAlignment="Center" FontSize="12"
+                               Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding SchemaStatus}"/>
+                </Grid>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Name="GrpcLoadSchemaButton" Content="Load schema" Classes="quiet" Command="{Binding LoadSchemaCommand}"/>
+                    <Button Name="GrpcDescriptorSetButton" Content="Use .protoset..." Classes="quiet" Command="{Binding ChooseDescriptorSetCommand}"/>
+                    <Button Name="GrpcReflectionButton" Content="Use reflection" Classes="quiet" Command="{Binding UseReflectionCommand}"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,12,*">
+            <!-- Request: message and metadata -->
+            <TabControl Grid.Column="0" Name="GrpcRequestTabs">
+                <TabItem Header="Message">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+                            <Button Name="GrpcExampleButton" Content="Example message" Classes="quiet" Command="{Binding ExampleMessageCommand}"/>
+                            <Button Name="GrpcSendButton" Content="Send" Command="{Binding SendMessageCommand}" IsVisible="{Binding IsStreamOpen}"/>
+                            <Button Name="GrpcEndButton" Content="End stream" Command="{Binding EndStreamCommand}" IsVisible="{Binding IsStreamOpen}"/>
+                        </StackPanel>
+                        <views:CodeEditor Name="GrpcMessageBox" AutomationProperties.Name="Request message" TextBinding="{Binding Message}"/>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="Metadata">
+                    <views:KeyValueGrid Name="GrpcMetadataGrid" ItemsSource="{Binding Metadata}" Kind="Standard" AddText="+ Add metadata"/>
+                </TabItem>
+                <TabItem Header="Authorization" AutomationProperties.Name="Authorization">
+                    <DockPanel>
+                        <!-- gRPC carries only header-shaped auth (ADR 0080); the other kinds say why here and at Invoke. -->
+                        <TextBlock DockPanel.Dock="Top" Name="GrpcAuthWarning" Text="{Binding AuthWarning}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MissingVariableBrush}" Margin="0,0,0,8"
+                                   IsVisible="{Binding AuthWarning, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                        <!-- Half a pane is narrower than the editor's fields: scroll sideways rather than clip them. -->
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto">
+                            <!-- The tab's request editor keeps Auth.ParentAuthSummary current for Inherit. -->
+                            <views:AuthEditor Name="GrpcAuthEditor" DataContext="{Binding Request.Auth}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+
+            <!-- Response: status, messages, metadata, trailers -->
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Bottom" Name="GrpcStatusText" Text="{Binding Status}" FontWeight="SemiBold" Margin="0,8,0,0" MinHeight="32" Padding="0,14,0,0"
+                           TextWrapping="Wrap" Classes.error="{Binding IsError}">
+                    <TextBlock.Styles>
+                        <Style Selector="TextBlock.error">
+                            <Setter Property="Foreground" Value="{DynamicResource MissingVariableBrush}"/>
+                        </Style>
+                    </TextBlock.Styles>
+                </TextBlock>
+                <TabControl Name="GrpcResponseTabs">
+                    <TabItem Header="{Binding Responses.Count, StringFormat='Messages ({0})'}">
+                        <ScrollViewer>
+                            <ItemsControl Name="GrpcResponsesList" ItemsSource="{Binding Responses}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,0,0,1" Padding="0,6">
+                                            <SelectableTextBlock Text="{Binding}" FontFamily="{DynamicResource EditorFont}" FontSize="12"
+                                                                 TextWrapping="Wrap"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="Metadata">
+                        <ScrollViewer>
+                            <ItemsControl Name="GrpcResponseMetadataList" ItemsSource="{Binding ResponseMetadata}"
+                                          ItemTemplate="{StaticResource GrpcPairTemplate}"/>
+                        </ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="Trailers">
+                        <ScrollViewer>
+                            <ItemsControl Name="GrpcTrailersList" ItemsSource="{Binding Trailers}"
+                                          ItemTemplate="{StaticResource GrpcPairTemplate}"/>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

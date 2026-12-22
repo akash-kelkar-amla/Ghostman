@@ -35,3 +35,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## Bundled Script Modules (`require`)
+
+The following MIT-licensed JavaScript libraries are bundled in `src/Ghostman.Core/Scripting/Vendor/` for use inside the sandboxed script engine via `require(...)` (ADR 0091):
+
+- **lodash** 4.18.1 — MIT License — https://lodash.com/ (`lodash.js`)
+- **moment** 2.31.0 — MIT License — https://github.com/moment/moment (`moment.js`)
+- **crypto-js** 4.2.0 — MIT License — https://github.com/brix/crypto-js (`crypto-js.js`)
+- **uuid** 14.0.3 — MIT License — https://github.com/uuidjs/uuid (`uuid.js`)
+- **cheerio** 1.2.0 (`cheerio/slim`) — MIT License — https://github.com/cheeriojs/cheerio (`cheerio.js`)
+
+All five are distributed under the MIT License (same terms as above): permission is granted to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the software subject to inclusion of the copyright notice and license disclaimer, provided "AS IS" without warranty.

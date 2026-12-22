@@ -66,7 +66,35 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         set { if (folderId != value) { folderId = value; PropertyChanged?.Invoke(this, new(nameof(FolderId))); } }
     }
 
+    /// <summary>HTTP or gRPC (ADR 0080). Not stored while Http, so HTTP requests serialize and hash as before.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public RequestKind Kind { get; set; }
+
+    string? grpcMethod, grpcMessage, grpcDescriptorSet;
+
+    /// <summary>The gRPC method as <c>package.Service/Method</c> (ADR 0080). Null when empty so HTTP requests hash identically.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrpcMethod { get => grpcMethod; set => grpcMethod = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>The gRPC request message as JSON text (ADR 0080). Null when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrpcMessage { get => grpcMessage; set => grpcMessage = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Path of a descriptor set (<c>.protoset</c>) holding the schema; null asks the server by reflection (ADR 0080).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrpcDescriptorSet { get => grpcDescriptorSet; set => grpcDescriptorSet = string.IsNullOrEmpty(value) ? null : value; }
+
     public string Method { get; set; } = "GET";
+
+    /// <summary>What the tree and history show before the name: "gRPC" for a gRPC request, "GQL" for a GraphQL one, else the HTTP method. Not stored.</summary>
+    [JsonIgnore] public string Badge => Kind == RequestKind.Grpc ? "gRPC" : IsGraphQL ? "GQL" : Method;
+
+    /// <summary>An HTTP request with a GraphQL body: it gets the GraphQL editor (ADR 0094). Not stored.</summary>
+    [JsonIgnore] public bool IsGraphQL => Kind == RequestKind.Http && BodyType == BodyType.GraphQL;
+
+    /// <summary>The schema types the query uses, as SDL, while the tab knows the schema: context for the AI prompts. Neither stored nor copied.</summary>
+    [JsonIgnore] public string? GraphQLTypes { get; set; }
+
     public string Url { get; set; } = "";
     public ObservableCollection<KeyValue> Params { get; set; } = new();
 
@@ -101,6 +129,46 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>GraphQL variables JSON sent when <see cref="BodyType"/> is GraphQL. Null when empty so non-GraphQL requests hash identically.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GraphQLVariables { get => graphQLVariables; set => graphQLVariables = string.IsNullOrEmpty(value) ? null : value; }
+
+    string? graphQLOperation, graphQLSchemaSource, graphQLSubscriptionUrl, graphQLConnectionParams;
+
+    /// <summary>The operation to run when the query holds several (<c>operationName</c>, ADR 0094). Null when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GraphQLOperation { get => graphQLOperation; set => graphQLOperation = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Where the GraphQL schema comes from: a file path or an http(s) URL; null asks the server by introspection (ADR 0094).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GraphQLSchemaSource { get => graphQLSchemaSource; set => graphQLSchemaSource = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>Files uploaded with a GraphQL request: Key is the variable's path (<c>input.avatar</c>), Value the file (ADR 0094).</summary>
+    [JsonIgnore] public ObservableCollection<FormField> GraphQLFiles { get; set; } = new();
+
+    /// <summary><see cref="GraphQLFiles"/> as stored: left out while empty, so other requests hash as before.</summary>
+    [JsonPropertyName("GraphQLFiles"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ObservableCollection<FormField>? StoredGraphQLFiles
+    {
+        get => GraphQLFiles.Count == 0 ? null : GraphQLFiles;
+        set => GraphQLFiles = value ?? new();
+    }
+
+    /// <summary>Sends the query's hash first and the query only when the server does not know it (automatic persisted queries, ADR 0094).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GraphQLPersisted { get; set; }
+
+    /// <summary>How a subscription connects (ADR 0094). Not stored while Auto.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public GraphQLTransport GraphQLTransport { get; set; }
+
+    /// <summary>The URL subscriptions connect to when it is not the request's own (ADR 0094). Null when empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GraphQLSubscriptionUrl { get => graphQLSubscriptionUrl; set => graphQLSubscriptionUrl = string.IsNullOrEmpty(value) ? null : value; }
+
+    /// <summary>
+    /// The <c>connection_init</c> payload of a WebSocket subscription as JSON (ADR 0094). It usually carries a token, so it
+    /// is encrypted when saved and never synced, like an auth secret.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GraphQLConnectionParams { get => graphQLConnectionParams; set => graphQLConnectionParams = string.IsNullOrEmpty(value) ? null : value; }
 
     /// <summary>File path sent raw when <see cref="BodyType"/> is Binary. Null when empty so non-Binary requests hash identically.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -153,6 +221,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             SyncedHash = SyncedHash,
             FolderId = FolderId,
             CollectionId = CollectionId,
+            Kind = Kind,
+            GrpcMethod = GrpcMethod,
+            GrpcMessage = GrpcMessage,
+            GrpcDescriptorSet = GrpcDescriptorSet,
             Method = Method,
             Url = Url,
             Body = Body,
@@ -160,6 +232,12 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
             RawLanguage = RawLanguage,
             GraphQLQuery = GraphQLQuery,
             GraphQLVariables = GraphQLVariables,
+            GraphQLOperation = GraphQLOperation,
+            GraphQLSchemaSource = GraphQLSchemaSource,
+            GraphQLPersisted = GraphQLPersisted,
+            GraphQLTransport = GraphQLTransport,
+            GraphQLSubscriptionUrl = GraphQLSubscriptionUrl,
+            GraphQLConnectionParams = GraphQLConnectionParams,
             BinaryFilePath = BinaryFilePath,
             PreRequestScript = PreRequestScript,
             PostResponseScript = PostResponseScript,
@@ -186,6 +264,9 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
 
         foreach (var f in FormDataFields)
             copy.FormDataFields.Add(new FormField { Key = f.Key, Value = f.Value, Enabled = f.Enabled, IsFile = f.IsFile, Description = f.Description });
+
+        foreach (var f in GraphQLFiles)
+            copy.GraphQLFiles.Add(new FormField { Key = f.Key, Value = f.Value, Enabled = f.Enabled, IsFile = f.IsFile, Description = f.Description });
 
         return copy;
     }
@@ -227,6 +308,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         Name = o.Name;
         FolderId = o.FolderId;
         CollectionId = o.CollectionId;
+        Kind = o.Kind;
+        GrpcMethod = o.GrpcMethod;
+        GrpcMessage = o.GrpcMessage;
+        GrpcDescriptorSet = o.GrpcDescriptorSet;
         Method = o.Method;
         Url = o.Url;
         Params = o.Params;
@@ -237,6 +322,13 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
         RawLanguage = o.RawLanguage;
         GraphQLQuery = o.GraphQLQuery;
         GraphQLVariables = o.GraphQLVariables;
+        GraphQLOperation = o.GraphQLOperation;
+        GraphQLSchemaSource = o.GraphQLSchemaSource;
+        GraphQLPersisted = o.GraphQLPersisted;
+        GraphQLTransport = o.GraphQLTransport;
+        GraphQLSubscriptionUrl = o.GraphQLSubscriptionUrl;
+        GraphQLConnectionParams = o.GraphQLConnectionParams;
+        GraphQLFiles = o.GraphQLFiles;
         BinaryFilePath = o.BinaryFilePath;
         UrlEncodedFields = o.UrlEncodedFields;
         FormDataFields = o.FormDataFields;
@@ -280,7 +372,7 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
                             else if (prop.Name == nameof(SavedResponses)) prop.Get = _ => NoResponses;
                         }
                         for (var i = type.Properties.Count - 1; i >= 0; i--)
-                            if (type.Properties[i].Name == nameof(ChangedBy)) type.Properties.RemoveAt(i); // local marker, not content
+                            if (type.Properties[i].Name is nameof(ChangedBy) or nameof(GraphQLConnectionParams)) type.Properties.RemoveAt(i); // a local marker and a secret, not content
                     }
                 },
             },

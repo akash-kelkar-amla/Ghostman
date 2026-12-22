@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Ghostman.ViewModels;assembly=Ghostman.Presentation"
+             xmlns:mock="clr-namespace:Ghostman.Core.Mock;assembly=Ghostman.Core"
+             x:Class="Ghostman.Desktop.Views.MockServerView"
+             x:DataType="vm:MockServerViewModel">
+    <DockPanel Margin="16">
+        <!-- Header & Controls -->
+        <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="{Binding TargetName, StringFormat='Mock server: {0}'}" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Name="MockStatusText" Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Name="MockCopyUrlButton" Content="Copy URL" Classes="quiet" Command="{Binding CopyUrlCommand}"/>
+                    <Button Name="MockCreateEnvVarButton" Content="Save {{mockUrl}}" Classes="quiet" Command="{Binding CreateMockUrlVariableCommand}"/>
+                    <Button Name="MockReloadButton" Content="Reload routes" Classes="quiet" Command="{Binding ReloadCommand}"/>
+                    <Button Name="MockStartButton" Content="Start" Classes="accent" Command="{Binding StartCommand}" IsVisible="{Binding IsNotRunning}"/>
+                    <Button Name="MockStopButton" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Configuration Bar -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrushX}"
+                    BorderThickness="1" CornerRadius="6" Padding="10">
+                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="Port" VerticalAlignment="Center" FontSize="12"/>
+                        <NumericUpDown Name="MockPortBox" Minimum="1" Maximum="65535" Increment="1" FormatString="0"
+                                       Value="{Binding Port}" IsEnabled="{Binding IsNotRunning}" MinWidth="110"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="Delay (ms)" VerticalAlignment="Center" FontSize="12"/>
+                        <NumericUpDown Name="MockDelayBox" Minimum="0" Maximum="60000" Increment="50" FormatString="0"
+                                       Value="{Binding DelayMs}" MinWidth="110"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Url}" VerticalAlignment="Center" FontFamily="{DynamicResource EditorFont}" FontSize="12"
+                               Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Error Banner -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource DangerBrush}"
+                    BorderThickness="1" CornerRadius="4" Padding="8" IsVisible="{Binding HasError}">
+                <TextBlock Name="MockErrorText" Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" FontSize="12"/>
+            </Border>
+        </StackPanel>
+
+        <!-- Routes & Request Log -->
+        <Grid ColumnDefinitions="*,12,*">
+            <Border Grid.Column="0" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="10">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Routes.Count, StringFormat='Mock routes ({0})'}"
+                               FontWeight="SemiBold" FontSize="13" Margin="0,0,0,8"/>
+                    <ListBox Name="MockRoutesList" ItemsSource="{Binding Routes}" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="mock:MockRoute">
+                                <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="8">
+                                    <TextBlock Grid.Column="0" Text="{Binding Method}" FontWeight="SemiBold" FontSize="11"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Path}" FontFamily="{DynamicResource EditorFont}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Request.SavedResponses.Count, StringFormat='{}{0} resp'}"
+                                               Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="2" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="6" Padding="10">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBlock Grid.Column="0" Text="{Binding Log.Count, StringFormat='Request log ({0})'}"
+                                   FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Name="MockClearLogButton" Content="Clear" Classes="quiet" Command="{Binding ClearLogCommand}"/>
+                    </Grid>
+                    <ListBox Name="MockLogList" ItemsSource="{Binding Log}" Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="mock:MockHit">
+                                <Grid ColumnDefinitions="44,44,*,Auto" ColumnSpacing="8">
+                                    <TextBlock Grid.Column="0" Text="{Binding Status}" FontWeight="SemiBold" FontSize="11"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Method}" FontSize="11"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Path}" FontFamily="{DynamicResource EditorFont}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding MatchedResponseName}" Foreground="{DynamicResource MutedBrush}" FontSize="11"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

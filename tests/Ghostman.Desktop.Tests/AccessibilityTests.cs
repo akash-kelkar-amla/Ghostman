@@ -122,12 +122,12 @@ public class AccessibilityTests
         vm.Response.Show(new ResponseResult(200, "OK", 5, json.Length, "Content-Type: application/json", json, null));
         vm.Response.ViewMode = ResponseView.Tree;
         Dispatcher.UIThread.RunJobs();
-        var list = window.FindControl<JsonTreeList>("ResponseTree")!;
+        var list = window.FindControl<TreeLineList>("ResponseTree")!;
         list.UpdateLayout();
         Assert.Equal(AutomationControlType.Tree, Peer(list).GetAutomationControlType());
 
         var tags = vm.Response.JsonTree[0].Children[0].Children[1];
-        var row = (JsonTreeRow)list.ContainerFromItem(tags)!;
+        var row = (TreeLineRow)list.ContainerFromItem(tags)!;
         var peer = Peer(row);
         Assert.Equal("tags [1]", peer.GetName());
         Assert.Equal(AutomationControlType.TreeItem, peer.GetAutomationControlType());

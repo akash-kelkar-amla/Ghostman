@@ -56,7 +56,7 @@ does not virtualize nested items, so Tree view blocked for 3–6 s on the 5,000-
   body with such rows is not coloured.
 - **Tree (#214):** section 3 is replaced. `ResponseViewModel.TreeRows` holds the visible lines in order (a node, then
   its children while expanded), kept in step with `JsonTreeNode.IsExpanded` by removing and inserting only the changed
-  run of lines. `JsonTreeList` (a `ListBox`, so virtualized) shows them, indented by `JsonTreeNode.Depth`, with an
+  run of lines. `TreeLineList` (a `ListBox`, so virtualized) shows them, indented by `JsonTreeNode.Depth`, with an
   expand toggle per line. It keeps the tree semantics: the list is a Tree and each line a TreeItem with
   ExpandCollapse for screen readers, Left/Right collapse, expand or move to the parent or first child, and Enter/Space
   toggles. Find scrolls the current match into view. Building the nodes and the 5,000-node cap are unchanged.

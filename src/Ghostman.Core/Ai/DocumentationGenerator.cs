@@ -28,9 +28,9 @@ public sealed record DocumentationGenerationResult(
 /// </summary>
 public sealed class DocumentationGenerator
 {
-    readonly GeminiClient client;
+    readonly IGeminiClient client;
 
-    public DocumentationGenerator(GeminiClient client)
+    public DocumentationGenerator(IGeminiClient client)
     {
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }

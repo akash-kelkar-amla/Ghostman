@@ -11,7 +11,7 @@ namespace Ghostman.Desktop.Views;
 /// <summary>
 /// Modal dialog for collection or folder authorization, scripts, and collection variables (ADR 0036).
 /// </summary>
-public sealed class ParentSettingsDialog : Window
+public sealed class ParentSettingsDialog : DialogWindow
 {
     readonly ParentSettingsViewModel settings;
     readonly CodeEditor preRequestEditor;
@@ -34,8 +34,6 @@ public sealed class ParentSettingsDialog : Window
         Height = 520;
         MinWidth = 560;
         MinHeight = 360;
-        CanMinimize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         tabs = new TabControl { Name = "SettingsTabs" };

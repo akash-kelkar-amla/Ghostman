@@ -1,11 +1,11 @@
 # Ghostman – handover
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
-Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-20 against `dev`
-at `72b6404` (Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
+Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-22 against `dev`
+at `64ab633` (GraphQL client ADR 0094, gRPC requests ADR 0080, multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
-90 ADRs (92 files), 2,519+ tests.
+94 ADRs (96 files), 2,896 tests. Latest release: **v1.3.0** (2026-12-22).
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -23,17 +23,18 @@ dotnet build
 dotnet test                                 # all three test projects
 ```
 
-| Test project | Count (2026-12-18) | Runs on |
+| Test project | Count (2026-12-22) | Runs on |
 |---|---|---|
-| `tests/Ghostman.Core.Tests` (Core + Server) | 1567 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 727 | Windows, Linux, macOS |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 225 | Windows, Linux, macOS |
+| `tests/Ghostman.Core.Tests` (Core + Server) | 1853 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 780 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 263 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
   `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
   Each test uses its own schema and drops it.
-- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on three OSes. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
+- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on three OSes. macOS CI and packaging use `macos-26-intel`, because `macos-latest` (arm64) had no free runners on 2026-12-22; Apple silicon is therefore not tested in CI until that is switched back. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
+- **Release**: merge `dev` into `main` through a pull request (CI runs there), then push an annotated `vX.Y.Z` tag on `main`. The tag sets the version, and `release.yml` publishes the packages, `SHA256SUMS.txt` and the changelog.
 - Real-window checks and manual runs: point `GHOSTMAN_DATA` (one data file, profiles off) or `GHOSTMAN_HOME`
   (a scratch profile root) at a scratch folder so autosave never touches your own data. `GHOSTMAN_SHARING` points
   at a `sharing.json`.
@@ -41,15 +42,15 @@ dotnet test                                 # all three test projects
 ## 2. Solution layout
 
 ```
-src/Ghostman.Core          net10.0  UI-free logic. Package: Jint (ADR 0035), nothing else.
-  Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/
+src/Ghostman.Core          net10.0  UI-free logic. Packages: Jint (ADR 0035), Google.Protobuf, Grpc.Net.Client, Grpc.Reflection (ADR 0080), GraphQL-Parser (ADR 0094).
+  Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/  Grpc/  GraphQL/  Mock/
 src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: CommunityToolkit.Mvvm (ADR 0045).
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, stores, `Migrations/001..008`). Packages: JwtBearer, Npgsql, Casbin.NET (ADR 0074), Microsoft.Bcl.Cryptography (ADR 0085).
 src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors (`CodeEditor`, `VariableTextBox`, `MarkdownView`),
-                                    `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2 (ADRs 0058, 0059, 0064).
+                                    `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2, Microsoft.Extensions.DependencyInjection (ADRs 0058, 0059, 0064, 0092).
 packaging/                 Windows (Inno Setup), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
 tests/…                    see the table in section 1
-docs/adr/                  0001..0090 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/adr/                  0001..0094 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/deploy/               azure.md – Azure App Service & PostgreSQL deployment runbook (ADR 0070)
 docs/plans/                cloud-sync-accounts.md (roadmap) and remaining-requirements.md (requirements & milestones)
 docs/legal/                terms of service and privacy policy (ADR 0052, served at `/legal/terms` & `/legal/privacy`)
@@ -60,8 +61,16 @@ qa/                        CHARTER.md, tools (ui.ps1, echo-server.ps1, issues.ps
 Rules of thumb (ADR 0001, 0032): logic goes in **Core**, UI state in a **view model** in Presentation (one per
 feature, wired in `MainViewModel`, which holds no feature logic). Views stay thin. Dialogs, file pickers and the
 clipboard reach view models as **delegates the window sets** (`Ask…`, `Confirm…`, `SetClipboardText`); tests set
-fakes. Depend on an interface only at an I/O boundary (`IAppDataStore`, `ISharingClient`, `ISharedStore`).
+fakes. Depend on an interface only at an I/O boundary (`IAppDataStore`, `ISharingClient`, `ISharedStore`,
+`IGeminiClient`, `IAiProvider`, `IOAuth2TokenClient`, `IFileSystem`, `IMockServer`).
 New packages in `src` need an ADR.
+
+**Wiring (ADR 0092).** Desktop's `Shell.cs` builds one `ServiceCollection` that registers every I/O service
+(`IAppDataStore`, `RequestExecutor`, `ISignIn`, `ISharingClient`, the AI client and providers, `IUpdateChecker`,
+`IOAuth2TokenClient`, `IFileSystem`, `CookieJarStore`, `Func<Collection, IMockServer>`, `PreviewFiles`, `MainViewModel`);
+`Shell.Dispose()` disposes the provider, then releases `DataLock`. Core and Presentation take constructor arguments
+only and reference no DI package. View models must not `new` a service that owns an `HttpClient`; take it from the
+root. The server registers `ISharedStore` and the issuer list in `builder.Services` and injects them into routes.
 
 ## 3. How it fits together
 
@@ -110,6 +119,24 @@ subject. Casbin.NET RBAC for team roles (`TeamRbac`), optional SMTP invites (`In
 `GET /v1/status`, kill switch, account export (`GET /v1/account/export`) and delete with ownership transfer
 (`DELETE /v1/account`). CLI: `backup <file>`, `restore <file>`, `import <store.json>` (JSON store into an empty PostgreSQL database, ADR 0046), `compact-tombstones [--days n]`.
 
+**AI (ADRs 0087, 0088, 0093).** Two layers in `Core/Ai`. `AiClient` (`IAiClient`) owns the seven tasks (explain
+response, generate tests, request tests, request docs, folder and collection overviews, request from a prompt), the
+prompts (`AiPrompts`), header masking and `TokenScanner.Redact`, so nothing secret reaches any provider. An
+`IAiProvider` only sends a prompt and returns text: `GeminiProvider` (falls back to another model on 429/503),
+`OpenAiCompatibleProvider` (`/v1/chat/completions` with a base URL: OpenAI, Ollama, OpenRouter, Groq, DeepSeek,
+LM Studio, vLLM) and `AnthropicProvider` share the root `HttpClient`; `CliAgentProvider` runs `claude`, `gemini`,
+`codex` or a custom command through `IAiCliRunner` (`ProcessStartInfo.ArgumentList`, never a shell; prompt on stdin; `claude` runs with `--safe-mode`;
+timeout and cancellation). `AiProviderFactory` picks the provider from `AiSettings.ActiveProvider`. `AiSettings`
+replaces `GeminiApiKey` / `GeminiModel` (migrated on load); every key is encrypted at rest, and `GEMINI_API_KEY`,
+`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is saved. `IGeminiClient` stays as the facade the older
+view models call. Settings > AI Provider has the picker and "Test connection" (`GeminiViewModel`).
+
+**Script modules (ADR 0091).** `require` accepts only `lodash`, `moment`, `crypto-js`, `uuid` and `cheerio` (slim),
+bundled as ESM under `Core/Scripting/Vendor/` and embedded. Each is parsed once per process and imported only when a
+script asks for it, with a per-run cache. `uuid` and `crypto-js` get random bytes from a private `ghostman:rng` module
+(`RandomNumberGenerator`, 1 MB per run); there is no global `crypto`. Anything else throws a clear "not supported"
+error with the line number.
+
 **Editors (ADR 0019, 0042, 0058).** Multi-line editors are AvaloniaEdit (`CodeEditor`); colours come from Core / Presentation tokens
 (`JsonHighlighter`, `ScriptSyntax`, `ColouredText`) painted by `SpanColorizer`. Single-line fields with
 `{{variables}}` use `VariableTextBox` in `Ghostman.Desktop`, and Markdown documentation renders in `MarkdownView`.
@@ -118,11 +145,11 @@ subject. Casbin.NET RBAC for team roles (`TeamRbac`), optional SMTP invites (`In
 
 The user-facing list is in [`README.md`](README.md); the QA view, with Postman's behaviour as baseline, in
 [`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (URL ↔ params two-way sync, headers, bulk edit, path variables,
-body types incl. multipart files, binary, and GraphQL, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
+body types incl. multipart files and binary, GraphQL client ADR 0094, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
 inheritance, variable scopes + dynamic `{{$...}}` variables with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
-alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), Gemini AI assistant (explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json` ADR 0077),
+alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, `require` of `lodash` / `moment` / `crypto-js` / `uuid` / `cheerio` ADR 0091, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), multi-provider AI assistant (HTTP APIs & local CLI agents, ADR 0093; explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json`, added or edited by hand, ADR 0077),
 code generation, cURL paste, Postman collection and environment import / export, a default environment picked at every start, folders with drag and drop,
-history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, Gemini AI, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & Casbin RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
+history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, AI Provider ADR 0093, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & Casbin RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
 accounts and personal sync (server-side feature flag, ADR 0068).
 
 ## 5. Data model – things that are easy to get wrong
@@ -186,6 +213,10 @@ accounts and personal sync (server-side feature flag, ADR 0068).
     `Views/Accessibility.cs` adds them (#185); new controls need a check through UI Automation, not only a headless test.
 12. Layout tests must let the window lay out between steps the user does one after another (open a tab, then type
     into it): a test that does everything before the first layout pass hid #184 in both apps.
+13. `ScriptRunner.DepthLimit` is 64, not 256: `cheerio`'s selector parser recurses deeply and overflowed the thread
+    stack before Jint's limit was reached (ADR 0091). Do not raise it without a cheerio stress test.
+14. `client ?? new GeminiClient()` in a view model leaked an `HttpClient` per instance. Services that own sockets come
+    from `Shell.cs` and are disposed with the `ServiceProvider` (ADR 0092).
 
 ## 9. What is left
 
@@ -200,7 +231,7 @@ stacked / side-by-side layout, placement and split remembered, and a real reques
 (ADR 0060): Params, Headers, Path Variables grids (`KeyValueGrid`), Bulk edit, Authorization tab (Inherit context note, Basic password Show toggle), Body tab (Raw, Beautify, UrlEncoded, FormData with file picker), Scripts tab (Pre-request, Post-response `CodeEditor`s), Save (Ctrl+S, silent overwrite for stored) and Save As (Ctrl+Shift+S, collection/folder dialog), breadcrumb with inline name edit, and cURL paste in the URL box. **5.3 response viewer is done**
 (ADR 0061): Status line coloured by HTTP status class and 'via Edge' notice, Body with Pretty/Raw/Tree views, syntax colouring, Copy, Export, Find in body with wrap/count/next/prev, collapsible JSON tree (capped at 5,000 nodes), Headers tab, Cookies tab (session jar with count badge, delete selected, delete all), Test results tab (PASS/FAIL badges, script error notice), Console tab (warn/error log colouring), saved responses (save, rename via modal prompt, delete), virtualized 5 MB rendering in sub-second, and screen-reader live announcements (#142). **5.3 collections tree and history is done**
 (ADR 0062): Sidebar Collections tab with real-time case-insensitive filtering, auto-expanding matches, count summary, Esc to clear; Collections TreeView with heterogeneous DataTemplates for collections (shared badge), nested folders, requests with HTTP method colour (MethodBrush), and saved responses (e.g. badge); full context menus for every node type (new folder, rename, duplicate, sort requests, settings, share, export, delete with confirmation #47); DeleteCollectionDialog requiring exact name typing; native drag-and-drop (TreeDragDrop) reordering and moving requests/folders; "+ New" drop-down menu with Request, Folder in... (per collection), Collection, Environment; Postman v2.0/v2.1 import/export; History tab listing newest first (cap 100) and opening requests in tabs; ParentSettingsDialog and VariablesGrid for collection/folder auth, scripts, and variables (ADR 0036); and empty states for collections, filtered collections, and history.
-**5.3 environments and variables is done**: the sidebar picker (x goes back to "No environment", #55), Quick Look
+**5.3 environments and variables is done**: the sidebar picker (x goes back to "No environment", #55; its drop-down ends with Environment Settings, whose tab has a New Environment button above the list), Quick Look
 (three scopes, secrets masked, copy), the Environments dialog (Set as default, Rename / Export / Delete, Import, Globals, Esc closes; the default environment, `AppData.DefaultEnvId` from data version 22, wins over the last active one at start) and a
 variables dialog for globals and collection variables (`MainWindow.Environments.cs`, `EnvironmentDialog`, `VariablesDialog`).
 **5.3 settings is done**: `SettingsDialog` (General and Appearance, as WPF) from the ⚙ beside the theme picker; editor
@@ -233,13 +264,14 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 - **Desktop differences from WPF** (cosmetic): title-bar icon, Settings Close button, "No response yet", Dark fold
   markers and the collapse-sidebar button are **done** (PRs #222–#226). The look itself now follows WPF (`Themes/Styles.axaml`: tonal buttons, palette accent,
   underline tabs, ruled tables; outline icons are `Views/Icon.cs` geometries, since macOS / Linux have no Segoe icon
-  font). The theme is picked in Settings only, as in WPF. Fluent reads the system accent statically, so the accent
+  font). Every menu and submenu item has an icon (`Icon.Named` in code; `MenuIconTests.AllHaveIcons` checks it), also Cut / Copy / Paste
+  on text boxes. The theme is picked in Settings only, as in WPF. Fluent reads the system accent statically, so the accent
   of each control is set by a style there, not by a `SystemAccentColor` resource.
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
-Product gaps vs Postman: #60 is closed and split into issues #240–#252. Shipped from that list: proxy & certificates (#240 / PR #239, ADR 0076), per-request settings (#241, ADR 0086: timeout, redirects, SSL), dynamic variables (#242: core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), persistent cookies (#244, ADR 0077 `CookieJarStore`; adding cookies by hand not), HTML Preview (#237 / #245, ADR 0075; Visualizer not), Markdown / AI documentation (#252, ADR 0087), binary bodies, URL ↔ Query Params two-way sync, the collection runner, and `gm.sendRequest`. Still open: initial vs current values (#243), `require` (#246), SSE (#247, ADR 0078), WebSocket (#248, ADR 0079), gRPC (#249, ADR 0080), mock server (#250, ADR 0081), and collection-level auth/scripts sync (#251).
-Also shipped: AI Test Generator & Runner (ADR 0088) and Teams + Casbin RBAC + SMTP invites + live in-app team switcher (ADRs 0071–0074, 0089).
+Product gaps vs Postman: #60 is closed and split into issues #240–#252. Shipped from that list: proxy & certificates (#240 / PR #239, ADR 0076), per-request settings (#241, ADR 0086: timeout, redirects, SSL), dynamic variables (#242: core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), persistent and hand-added cookies (#244, ADR 0077 `CookieJarStore`, `ManualCookies`), HTML Preview (#237 / #245, ADR 0075; Visualizer not), common script modules via `require` (#246, ADR 0091: `lodash`, `moment`, `crypto-js`, `uuid`, `cheerio`), local mock server (#250, ADR 0081), collection-level auth & scripts sync (#251, `b40983c`), Markdown / AI documentation (#252, ADR 0087, Postman round-trip in `ca9261c`), binary bodies, URL ↔ Query Params two-way sync, the collection runner, and `gm.sendRequest`. Still open: initial vs current values (#243), SSE (#247, ADR 0078), and WebSocket (#248, ADR 0079). Shipped since: gRPC (#249, ADR 0080): the Core engine `Ghostman.Core.Grpc` (schema version 27) and the gRPC tab (`GrpcViewModel`, `GrpcView`, **New > Request > gRPC**; the Auth tab sends Bearer, Basic, API key and OAuth 2.0 as metadata; `.proto` text files and saved responses deferred), and the GraphQL client (ADR 0094): `Ghostman.Core.GraphQL` (schema version 28, `GraphQL-Parser`), `GraphQLViewModel` and `GraphQLView`; its WebSocket and SSE code serves GraphQL subscriptions only, so #247 and #248 stay open.
+Also shipped: multi-provider AI with local CLI agents (ADR 0093), dependency injection at the composition roots (ADR 0092), AI Test Generator & Runner (ADR 0088) and Teams + Casbin RBAC + SMTP invites + live in-app team switcher (ADRs 0071–0074, 0089).
 Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #253–#261).
 
 ## 10. Where to look for…
@@ -247,13 +279,14 @@ Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #2
 | I want to change… | Start here |
 |---|---|
 | how a request is turned into HTTP | `Core/Http/RequestBuilder.cs`, `RequestExecutor.cs` |
-| scripts and tests | `Core/Scripting/ScriptRunner.cs`, `ScriptedRequest.cs` |
+| scripts and tests | `Core/Scripting/ScriptRunner.cs`, `ScriptedRequest.cs`; `require` modules: `ScriptContextBridge.cs`, `ScriptCompletion.cs`, `Vendor/` (ADR 0091) |
+| service wiring and disposal | `Desktop/Shell.cs` (`ServiceCollection`), `Server/ServerApp.cs` (`builder.Services`), ADR 0092 |
 | `{{variable}}` rules and scopes | `Core/Variables/VariableResolver.cs`, `VariableScope.cs` |
 | what is persisted, migrations, secrets | `Core/Models/*`, `Core/Storage/JsonAppDataStore.cs`, `DataMigrations.cs`, `Secrets.cs` |
 | profiles, accounts, sign-in | `Core/Storage/Profiles.cs`, `Core/Sharing/OidcSignIn.cs`, `Presentation/ViewModels/AccountViewModel.cs` |
 | sync engines | `Core/Sharing/CollectionSync.cs`, `WorkspaceSync.cs`, `HttpSharingClient.cs` |
 | sync UI, conflicts, status, teams | `Presentation/ViewModels/SharingViewModel.cs`, `TeamsViewModel.cs`, `Desktop/Views/MainWindow.Sharing.cs`, `TeamsView.axaml` |
-| Gemini AI, docs, test runner | `Core/Ai/GeminiClient.cs`, `DocumentationComposer.cs`, `DocumentationGenerator.cs`, `TestSuiteGenerator.cs`, `Presentation/ViewModels/GeminiViewModel.cs`, `DocumentationViewModel.cs`, `AiTestRunnerViewModel.cs` |
+| Multi-provider AI, docs, test runner | `Core/Ai/` (`IAiProvider.cs`, `IAiClient.cs`, `AiPrompts.cs`, `AiProviderFactory.cs`, `GeminiProvider.cs`, `OpenAiCompatibleProvider.cs`, `AnthropicProvider.cs`, `IAiCliRunner.cs`, `CliAgentProvider.cs`, `GeminiClient.cs`, `DocumentationComposer.cs`, `DocumentationGenerator.cs`, `TestSuiteGenerator.cs`), `Core/Models/AiSettings.cs`, `Presentation/ViewModels/GeminiViewModel.cs`, `DocumentationViewModel.cs`, `AiTestRunnerViewModel.cs` |
 | the server | `Server/ServerApp.cs` (routes), `LegalPages.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, `PgSharedStore.cs`, `SharedStore.cs`, `Program.cs` (CLI) |
 | Postman mapping | `Core/Postman/*` |
 | response views | `Presentation/ViewModels/ResponseViewModel.cs` |

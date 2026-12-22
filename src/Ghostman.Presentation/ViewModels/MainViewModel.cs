@@ -3,6 +3,7 @@ using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ghostman.Core.Ai;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -20,22 +21,32 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
-    readonly GeminiClient geminiClient;
+    readonly IGeminiClient geminiClient;
+    readonly IAiClient? aiClient;
+    readonly IOAuth2TokenClient? oauth2TokenClient;
+    readonly IFileSystem fileSystem;
+    readonly Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, GeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
-        CookieJarStore? cookieJar = null)
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, IGeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
+        CookieJarStore? cookieJar = null, IFileSystem? fileSystem = null, IOAuth2TokenClient? oauth2TokenClient = null,
+        Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory = null,
+        IAiClient? aiClient = null, IAiProviderFactory? aiProviderFactory = null, IAiCliRunner? aiCliRunner = null)
     {
         Account = account;
         this.store = store;
         this.executor = executor;
         this.cookieJar = cookieJar;
         this.geminiClient = geminiClient ?? new GeminiClient();
+        this.aiClient = aiClient;
+        this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
+        this.oauth2TokenClient = oauth2TokenClient;
+        this.mockServerFactory = mockServerFactory;
         data = store.Load();
 
-        Collections = new(data.Collections);
+        Collections = new(data.Collections, this.fileSystem);
         History = new(data.History);
-        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId);
+        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem);
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
             () => Chosen(AskFilePaths?.Invoke()),
@@ -48,11 +59,26 @@ public partial class MainViewModel : ObservableObject
             html => OpenHtmlInBrowser?.Invoke(html),
             () => Settings,
             (tab, instructions, ct) => GenerateRequestDocAsync(tab, instructions, ct),
-            (tab, instructions, ct) => GenerateRequestTestsAsync(tab, instructions, ct)));
+            (tab, instructions, ct) => GenerateRequestTestsAsync(tab, instructions, ct),
+            (tab, request) => new GrpcViewModel(request, new GrpcHost(
+                text => VariableResolver.Resolve(text, ScopeOf(tab)),
+                r => data.Settings.For(r),
+                this.fileSystem.ReadAllBytes,
+                async () => Chosen(await (AskDescriptorSetPathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
+                grpcSchemas,
+                sent => History.Add(sent),
+                r => RequestParents.EffectiveAuth(CollectionOf(tab), r))),
+            tab => new GraphQLViewModel(tab.Editor, new GraphQLHost(
+                (r, ct) => GraphQLSchemaLoader.LoadAsync(executor, RequestParents.Resolve(CollectionOf(tab), r), ScopeOf(tab), data.Settings, ct),
+                r => GraphQLSchemaLoader.Key(r, ScopeOf(tab)),
+                graphQLSchemas,
+                async () => Chosen(await (AskGraphQLSchemaPathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
+                (schema, r) => Collections.Add(GraphQLCollection.Create(r.Name != "" ? r.Name : "GraphQL API", schema, r, RequestParents.EffectiveAuth(CollectionOf(tab), r)))))));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
             Sharing.Membership.SignedIn = account.SignedIn;
+            Sharing.Teams.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
             account.ForgetSession = () => Cookies?.ClearCommand.Execute(null);   // the close that follows saves the empty jar: the file goes
         }
@@ -61,7 +87,7 @@ public partial class MainViewModel : ObservableObject
         Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
-        Gemini = new(data.Settings, () => Tabs.Selected, this.geminiClient) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+        Gemini = new(data.Settings, () => Tabs.Selected, this.geminiClient, this.aiClient, aiProviderFactory, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
@@ -81,6 +107,7 @@ public partial class MainViewModel : ObservableObject
         Collections.RunRequested += OpenRunner;
         Collections.DocumentationRequested += OpenDocumentation;
         Collections.AiTestsRequested += OpenAiTestRunner;
+        Collections.MockServerRequested += OpenMockServer;
         Collections.RequestRenamed += OnRequestRenamed;
         Collections.TreeChanged += FollowSelectedTab;
         Collections.ShareRequested += Sharing.Open;
@@ -125,6 +152,8 @@ public partial class MainViewModel : ObservableObject
         AskSaveTarget = prompts.AskSaveTargetAsync;
         AskDataFilePathAsync = prompts.AskDataFilePathAsync;
         AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
+        AskDescriptorSetPathAsync = prompts.AskDescriptorSetPathAsync;
+        AskGraphQLSchemaPathAsync = prompts.AskGraphQLSchemaPathAsync;
         Network.AskCertificateFile = prompts.AskCertificateFilePathAsync;
         AskFilePaths = prompts.AskFormFilePaths;
         SetClipboardText = prompts.SetClipboardText;
@@ -330,6 +359,17 @@ public partial class MainViewModel : ObservableObject
     public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
     /// <summary>Set by the view to pick a single binary file asynchronously; null when cancelled.</summary>
     public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
+    /// <summary>Asks for a gRPC descriptor set file (ADR 0080).</summary>
+    public Func<Task<string?>>? AskDescriptorSetPathAsync { get; set; }
+
+    /// <summary>Asks for a GraphQL schema file (ADR 0094).</summary>
+    public Func<Task<string?>>? AskGraphQLSchemaPathAsync { get; set; }
+
+    /// <summary>GraphQL schemas by address or source, shared by every tab until one refreshes (ADR 0094).</summary>
+    readonly Dictionary<string, GraphQLSchema> graphQLSchemas = new();
+
+    /// <summary>gRPC schemas by server or file, shared by every gRPC tab until one refreshes (ADR 0080).</summary>
+    readonly Dictionary<string, Ghostman.Core.Grpc.GrpcSchema> grpcSchemas = new();
     /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
     public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
@@ -524,10 +564,11 @@ public partial class MainViewModel : ObservableObject
     async Task SendAsync(RequestTabViewModel tab, CancellationToken ct)
     {
         var request = tab.Editor.Request;
-        tab.Response.Status = "Sending...";
+        tab.Response.BeginSend();
         var sent = request.Clone();   // taken now: the user may edit the tab while the request is in flight (#115)
-        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab));
-        tab.Response.Show(result.Response);
+        var result = await ScriptedRequest.SendAsync(executor, request, Variables.ScriptScopesFor(CollectionOf(tab)), data.Settings, ct, CollectionOf(tab), progress: tab.Response.ReceiveStream());
+        tab.Response.ShowArrived();   // what came last, before the response takes over
+        tab.Response.Show(result.Response, sent.IsGraphQL);
         tab.Response.ShowScripts(result.PreRequest, result.PostResponse);
         Cookies.Refresh();   // the response's Cookies tab shows what the jar holds now
         History.Add(sent);
@@ -598,6 +639,7 @@ public partial class MainViewModel : ObservableObject
     {
         Variables.Collection = CollectionOf(Tabs.Selected);
         Tabs.Selected?.Editor.RefreshParentAuthSummary();
+        Tabs.Selected?.GraphQL?.FollowSchema();   // another tab may have loaded it
         Cookies?.Refresh();   // its caption follows Settings' "Keep cookies between runs"
         OnPropertyChanged(nameof(Breadcrumb));
     }
@@ -651,21 +693,27 @@ public partial class MainViewModel : ObservableObject
 
     (string ApiKey, string Model) ResolveGeminiConfig()
     {
+        var kind = data.Settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini;
+        var descriptor = AiProviderFactory.Describe(kind);
         var apiKey = Core.Ai.GeminiClient.ResolveApiKey(data.Settings);
         if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException("Gemini API key is not configured. Add it in Settings > Gemini AI or set GEMINI_API_KEY.");
+            throw new InvalidOperationException($"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName} or set {descriptor.ApiKeyEnvVar}.");
         var model = string.IsNullOrWhiteSpace(data.Settings.GeminiModel) ? Core.Ai.GeminiClient.DefaultModel : data.Settings.GeminiModel;
         return (apiKey, model);
     }
 
     async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
     {
+        if (aiClient != null)
+            return await aiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
         var (apiKey, model) = ResolveGeminiConfig();
         return await geminiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
     }
 
     async Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
     {
+        if (aiClient != null)
+            return await aiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
         var (apiKey, model) = ResolveGeminiConfig();
         return await geminiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
     }
@@ -707,6 +755,74 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Posts work from background threads (e.g. mock server hit log) onto the UI thread.</summary>
+    public Action<Action>? PostToUi { get; set; }
+
+    public bool IsAnyMockRunning => Tabs.Items.Any(t => t.MockServer?.IsRunning == true);
+
+    public string RunningMockSummary
+    {
+        get
+        {
+            var running = Tabs.Items.Where(t => t.MockServer?.IsRunning == true).Select(t => t.MockServer!).ToList();
+            if (running.Count == 0) return "";
+            if (running.Count == 1) return $"Mock running: {running[0].TargetName} ({running[0].Url})";
+            return $"{running.Count} mock servers running";
+        }
+    }
+
+    public CommunityToolkit.Mvvm.Input.RelayCommand StopAllMocksCommand => stopAllMocksCommand ??= new(StopAllMocks);
+    CommunityToolkit.Mvvm.Input.RelayCommand? stopAllMocksCommand;
+
+    public void StopAllMocks()
+    {
+        foreach (var tab in Tabs.Items)
+            tab.MockServer?.Stop();
+        RaiseMockStatus();
+    }
+
+    void RaiseMockStatus()
+    {
+        OnPropertyChanged(nameof(IsAnyMockRunning));
+        OnPropertyChanged(nameof(RunningMockSummary));
+    }
+
+    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> when configured (ADR 0092).</summary>
+    public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, EnvironmentSet? env = null, CancellationToken ct = default) =>
+        oauth2TokenClient != null
+            ? oauth2TokenClient.RequestTokenAsync(auth, env, ct: ct)
+            : OAuth2TokenClient.RequestTokenAsync(auth, env, ct: ct);
+
+    void OpenMockServer(Collection collection)
+    {
+        Tabs.OpenMockServer(collection, () => new MockServerViewModel(
+            collection,
+            postToUi: action => (PostToUi ?? (a => a()))(action),
+            onStateChanged: _ => RaiseMockStatus(),
+            serverFactory: mockServerFactory)
+        {
+            CopyToClipboard = text => SetClipboardText?.Invoke(text),
+            SetMockUrlVariable = url =>
+            {
+                if (Environments.Selected is not { } env)
+                    return "Select an active environment first to save {{mockUrl}}.";
+                var existing = env.Vars.FirstOrDefault(v => string.Equals(v.Key, "mockUrl", StringComparison.Ordinal));
+                if (existing != null)
+                {
+                    existing.Value = url;
+                    existing.Enabled = true;
+                }
+                else
+                {
+                    env.Vars.Add(new Variable { Key = "mockUrl", Value = url, Enabled = true, Description = $"Local mock for {collection.Name}" });
+                }
+                Sharing.SyncSoon();
+                return $"Saved {{{{mockUrl}}}} = {url} in \"{env.Name}\".";
+            },
+        });
+        RaiseMockStatus();
+    }
+
     void OpenDocumentation(Collection owner, object target, bool autoGenerate)
     {
         if (target is RequestDef req)
@@ -732,7 +848,7 @@ public partial class MainViewModel : ObservableObject
                     if (Prompts == null) return;
                     var path = await Prompts.AskExportResponsePathAsync(fileName);
                     if (!string.IsNullOrWhiteSpace(path))
-                        await File.WriteAllTextAsync(path, content);
+                        await fileSystem.WriteAllTextAsync(path, content);
                 },
             });
             if (autoGenerate)

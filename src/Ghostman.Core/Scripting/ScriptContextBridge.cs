@@ -61,13 +61,14 @@ internal sealed class ScriptContextBridge
         }
     }
 
-    public void Bind(Engine engine, JsValue chaiExpect, JsValue chaiUse)
+    public void Bind(Engine engine, JsValue chaiExpect, JsValue chaiUse, Func<string, JsValue> loadModule)
     {
         var req = _input.Request;
         var r = _input.Response;
+        var supportedModules = string.Join(", ", ScriptRunner.SupportedModules);
         var bridge = engine.Invoke(
             engine.Evaluate(Prelude, "ghostman"),
-            chaiExpect, chaiUse,
+            chaiExpect, chaiUse, loadModule, supportedModules,
             (Action<int>)SetLastLine, (Action)OnResponseTo,
             (Func<int, string, string?>)Get, (Func<int, string, string, bool>)Set, (Action<int, string>)Unset,
             (Func<string, string?>)GetData, (Func<string>)GetDataJson, (Action<string?>)SetNextRequest,
@@ -268,6 +269,7 @@ internal sealed class ScriptContextBridge
                         {
                             if (gql.TryGetProperty("query", out var qEl)) def.GraphQLQuery = JsonText(qEl);
                             if (gql.TryGetProperty("variables", out var vEl)) def.GraphQLVariables = vEl.ValueKind == JsonValueKind.String ? vEl.GetString() : vEl.GetRawText();
+                            if (gql.TryGetProperty("operationName", out var oEl) && oEl.ValueKind == JsonValueKind.String) def.GraphQLOperation = oEl.GetString();
                         }
                         break;
                     case "file":
@@ -351,7 +353,7 @@ internal sealed class ScriptContextBridge
     /// of being silently undefined (ADR 0035, point 6, amended by ADR 0047).
     /// </summary>
     private const string Prelude = """
-        (function (chaiExpect, chaiUse, setLastLine, onResponseTo, get, set, unset, getData, getDataJson, setNextRequest, log, test, replaceIn, request, convert, hash, enqueueSendRequest, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName, iteration, iterationCount) {
+        (function (chaiExpect, chaiUse, loadModule, supportedModules, setLastLine, onResponseTo, get, set, unset, getData, getDataJson, setNextRequest, log, test, replaceIn, request, convert, hash, enqueueSendRequest, hasRequest, hasResponse, code, reason, time, headers, body, eventName, requestName, iteration, iterationCount) {
           'use strict';
           var g = globalThis;
           function show(v) {
@@ -582,7 +584,20 @@ internal sealed class ScriptContextBridge
           };
           function out(level) { return function () { log(level, Array.prototype.map.call(arguments, show).join(' ')); }; }
           g.console = { log: out('log'), info: out('info'), warn: out('warn'), error: out('error') };
-          ['require', 'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval'].forEach(function (n) {
+          var moduleCache = Object.create(null);
+          g.require = function (name) {
+            if (typeof name !== 'string' || !name) {
+              throw new Error('require expects a non-empty module name.');
+            }
+            if (name in moduleCache) return moduleCache[name];
+            var mod = loadModule(name);
+            if (mod === undefined) {
+              throw new Error("Module '" + name + "' is not supported by Ghostman yet. Supported modules: " + supportedModules + '.');
+            }
+            moduleCache[name] = mod;
+            return mod;
+          };
+          ['setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval'].forEach(function (n) {
             g[n] = function () { throw new Error(n + ' is not supported by Ghostman yet.'); };
           });
           return {

@@ -16,6 +16,8 @@ public partial class TabsViewModel : ObservableObject
         this.send = send;
         this.host = host;
         NewCommand = new(() => Open());
+        NewGrpcCommand = new(() => Open(new RequestDef { Kind = RequestKind.Grpc }));
+        NewGraphQLCommand = new(() => Open(new RequestDef { Method = "POST", BodyType = BodyType.GraphQL }));
         SelectCommand = new(o => { if (o is RequestTabViewModel tab) Selected = tab; }, o => o is RequestTabViewModel);
         DuplicateCommand = new(o => { if (o is RequestTabViewModel tab) Selected = Add(tab.Editor.Request, null); }, o => o is RequestTabViewModel);
         ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) CloseImmediate(tab); }, o => o is RequestTabViewModel);
@@ -27,6 +29,10 @@ public partial class TabsViewModel : ObservableObject
 
     public ObservableCollection<RequestTabViewModel> Items { get; } = new();
     public RelayCommand NewCommand { get; }
+    /// <summary>Opens a new, unsaved gRPC request (ADR 0080).</summary>
+    public RelayCommand NewGrpcCommand { get; }
+    /// <summary>Opens a new, unsaved GraphQL request (ADR 0094).</summary>
+    public RelayCommand NewGraphQLCommand { get; }
     /// <summary>Switches to the given open tab (the open-tabs list).</summary>
     public RelayCommand<object?> SelectCommand { get; }
 
@@ -155,6 +161,27 @@ public partial class TabsViewModel : ObservableObject
     public void CloseAiTestRunner(IRequestParent target)
     {
         foreach (var tab in Items.Where(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target).ToList())
+            CloseImmediate(tab);
+    }
+
+    /// <summary>Opens a Mock Server tab for <paramref name="collection"/>, or selects and refreshes it if already open (ADR 0081).</summary>
+    public RequestTabViewModel OpenMockServer(Collection collection, Func<MockServerViewModel> create)
+    {
+        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.MockServer && t.MockServer?.Collection == collection);
+        if (existing != null)
+        {
+            existing.MockServer?.Reload();
+            return Selected = existing;
+        }
+        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.MockServer, mockServer: create());
+        Items.Add(tab);
+        return Selected = tab;
+    }
+
+    /// <summary>Closes any open Mock Server tab for <paramref name="collection"/> (e.g. when deleted).</summary>
+    public void CloseMockServer(Collection collection)
+    {
+        foreach (var tab in Items.Where(t => t.Kind == TabKind.MockServer && t.MockServer?.Collection == collection).ToList())
             CloseImmediate(tab);
     }
 

@@ -41,7 +41,7 @@ public static class CollectionSync
     static IEnumerable<ISyncItem> Items(Collection c)
     {
         IEnumerable<ISyncItem> items = c.Requests.Cast<ISyncItem>().Concat(c.Folders);
-        if (c.Variables.Count > 0 || c.Revision > 0)
+        if (c.Variables.Count > 0 || c.Auth != null || c.PreRequestScript != null || c.PostResponseScript != null || c.Documentation != null || c.Revision > 0)
             items = items.Append(c);
         return items;
     }
@@ -53,7 +53,7 @@ public static class CollectionSync
     {
         RequestDef r => new(r.Id, r.Revision, SyncSecrets.ForUpload(r)),
         Folder f => new(f.Id, f.Revision, null, SyncSecrets.ForUpload(f)),
-        Collection col => new(col.Id, col.Revision, null, null, col.Snapshot()),
+        Collection col => new(col.Id, col.Revision, null, null, SyncSecrets.ForUpload(col)),
         _ => throw new NotSupportedException(item.GetType().Name),
     };
 
@@ -82,6 +82,7 @@ public static class CollectionSync
         }
         else
         {
+            SyncSecrets.KeepLocal(item.Collection!, c);
             c.CopyFrom(item.Collection!);
             stored = c;
         }

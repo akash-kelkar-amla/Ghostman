@@ -90,14 +90,14 @@ public class ScriptCompletionTests
         var result = At("var token;\n|", invoked: true);
 
         Assert.Equal(new ScriptSuggestion("token", "declared in this script"), result!.Items[0]);
-        Assert.Equal(7, result.Items.Count);
+        Assert.Equal(8, result.Items.Count);
     }
 
     [Fact]
     public void Ctrl_space_offers_the_top_level_names_on_an_empty_line()
     {
         Assert.Null(At("x;\n|"));
-        Assert.Equal(["gm", "console", "JSON", "CryptoJS", "btoa", "atob"], At("x;\n|", invoked: true)!.Items.Select(i => i.Text));
+        Assert.Equal(["gm", "console", "JSON", "CryptoJS", "btoa", "atob", "require"], At("x;\n|", invoked: true)!.Items.Select(i => i.Text));
     }
 
     [Theory]
@@ -213,5 +213,45 @@ public class ScriptCompletionTests
         var report = ScriptRunner.Run(script, new("test", "r", null), new(new(), new(), new()));
 
         Assert.Null(report.Error);
+    }
+
+    [Theory]
+    [InlineData("require('|", new[] { "lodash", "moment", "crypto-js", "uuid", "cheerio" })]
+    [InlineData("require(\"lo|", new[] { "lodash" })]
+    [InlineData("const u = require( 'u|", new[] { "uuid" })]
+    [InlineData("req|", new[] { "require" })]
+    public void Require_and_module_names_are_offered(string marked, string[] expected)
+    {
+        Assert.Equal(expected, Offered(marked));
+    }
+
+    [Theory]
+    [InlineData("const _ = require('lodash');\n_.ch|", new[] { "chunk" })]
+    [InlineData("let m = require('moment');\nm.u|", new[] { "utc", "unix" })]
+    [InlineData("var c = require('crypto-js');\nc.enc.B|", new[] { "Base64", "Base64url" })]
+    [InlineData("const crypto = require('crypto-js');\ncrypto.lib.|", new[] { "WordArray" })]
+    [InlineData("const id = require('uuid');\nid.v|", new[] { "v1", "v3", "v4", "v5", "v6", "v7", "validate", "version" })]
+    [InlineData("const cheerio = require('cheerio');\ncheerio.l|", new[] { "load" })]
+    public void Required_module_members_are_offered_on_assigned_variables(string marked, string[] expected)
+    {
+        Assert.Equal(expected, Offered(marked));
+    }
+
+    [Fact]
+    public void Every_module_completion_member_exists_in_the_runner()
+    {
+        // One script per entry: all modules in one came close to the runner's 5 s limit on a busy machine.
+        foreach (var (path, items) in ScriptCompletion.ModuleMembers)
+        {
+            var dot = path.IndexOf('.');
+            var mod = dot < 0 ? path : path[..dot];
+            var rest = dot < 0 ? "" : path[dot..];
+            var lines = items.Select(item => $"console.log('{path}.{item.Text}', typeof m{rest}.{item.Text});").Prepend($"var m = require('{mod}');");
+
+            var report = ScriptRunner.Run(string.Join("\n", lines), new("test", "r", null), new(new(), new(), new()));
+
+            Assert.Null(report.Error);
+            Assert.All(report.Console, line => Assert.DoesNotContain("undefined", line.Text));
+        }
     }
 }

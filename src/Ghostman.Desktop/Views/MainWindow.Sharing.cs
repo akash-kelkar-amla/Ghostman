@@ -64,7 +64,7 @@ public partial class MainWindow
         details.Children.Add(new TextBlock { Name = "AccountName", Text = accountName, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
         if (sharing is { IsConfigured: true })
             details.Children.Add(new TextBlock { Name = "SharingStatus", Text = sharing.Status, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" } });
-        menu.Items.Add(new MenuItem { Header = details, IsEnabled = false });
+        menu.Items.Add(new MenuItem { Icon = Views.Icon.Named("UserIcon"), Header = details, IsEnabled = false });
         menu.Items.Add(new Separator());
         var hasAccountInSwitchTo = account != null && account.Choices.Any(c => c.Key != null);
         var showSwitchTo = account != null && (account.IsAccount || hasAccountInSwitchTo);
@@ -73,6 +73,7 @@ public partial class MainWindow
             var signInItem = new MenuItem
             {
                 Name = "SignInMenuItem",
+                Icon = Views.Icon.Named("SignInIcon"),
                 Header = "Sign in",
                 Command = sharing.Membership.SignInCommand,
             };
@@ -83,12 +84,12 @@ public partial class MainWindow
         }
         if (showSwitchTo && account != null)
         {
-            var switchTo = new MenuItem { Name = "SwitchAccountMenuItem", Header = "Switch to" };
+            var switchTo = new MenuItem { Name = "SwitchAccountMenuItem", Icon = Views.Icon.Named("SwitchIcon"), Header = "Switch to" };
             foreach (var choice in account.Choices)
             {
                 if (choice.Key == null)
                 {
-                    switchTo.Items.Add(new MenuItem { Header = choice.Label, Command = account.SwitchCommand, CommandParameter = choice });
+                    switchTo.Items.Add(new MenuItem { Icon = Views.Icon.Named("ComputerIcon"), Header = choice.Label, Command = account.SwitchCommand, CommandParameter = choice });
                     continue;
                 }
                 var row = new Grid
@@ -134,6 +135,7 @@ public partial class MainWindow
                 row.Children.Add(removeSection);
                 switchTo.Items.Add(new MenuItem
                 {
+                    Icon = Views.Icon.Named("UserIcon"),
                     Header = row,
                     Classes = { "account-row" },
                     Command = account.SwitchCommand,
@@ -142,19 +144,19 @@ public partial class MainWindow
             }
             if (switchTo.Items.Count > 0)
                 switchTo.Items.Add(new Separator());
-            switchTo.Items.Add(new MenuItem { Name = "AddAccountMenuItem", Header = "Add account", Command = account.AddAccountCommand });
+            switchTo.Items.Add(new MenuItem { Name = "AddAccountMenuItem", Icon = Views.Icon.Named("UserPlusIcon"), Header = "Add account", Command = account.AddAccountCommand });
             menu.Items.Add(switchTo);
         }
         if (sharing is { IsConfigured: true })
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Header = "Terms of Service", Command = sharing.Membership.OpenTermsCommand });
-            menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Header = "Privacy Policy", Command = sharing.Membership.OpenPrivacyCommand });
+            menu.Items.Add(new MenuItem { Name = "TermsOfServiceMenuItem", Icon = Views.Icon.Named("DocumentIcon"), Header = "Terms of Service", Command = sharing.Membership.OpenTermsCommand });
+            menu.Items.Add(new MenuItem { Name = "PrivacyPolicyMenuItem", Icon = Views.Icon.Named("ShieldIcon"), Header = "Privacy Policy", Command = sharing.Membership.OpenPrivacyCommand });
         }
         if (account is { IsAccount: true })
         {
             menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Header = "Sign out", Command = account.SignOutCommand });
+            menu.Items.Add(new MenuItem { Name = "SignOutMenuItem", Icon = Views.Icon.Named("SignOutIcon"), Header = "Sign out", Command = account.SignOutCommand });
         }
     }
 
@@ -163,29 +165,30 @@ public partial class MainWindow
     {
         menu.Items.Clear();
         var active = teams.ActiveTeamId;
-        menu.Items.Add(TeamSwitchItem("AllTeamsMenuItem", "All workspaces", string.IsNullOrEmpty(active), null, teams));
-        menu.Items.Add(TeamSwitchItem("PersonalTeamMenuItem", "Personal", active == TeamsViewModel.PersonalScopeId, TeamsViewModel.PersonalScopeId, teams));
+        menu.Items.Add(TeamSwitchItem("GridIcon", "AllTeamsMenuItem", "All workspaces", string.IsNullOrEmpty(active), null, teams));
+        menu.Items.Add(TeamSwitchItem("UserIcon", "PersonalTeamMenuItem", "Personal", active == TeamsViewModel.PersonalScopeId, TeamsViewModel.PersonalScopeId, teams));
 
         if (teams.Teams.Count > 0)
         {
             menu.Items.Add(new Separator());
             foreach (var team in teams.Teams)
-                menu.Items.Add(TeamSwitchItem(null, team.Name, active == team.Id, team.Id, teams));
+                menu.Items.Add(TeamSwitchItem("UsersIcon", null, team.Name, active == team.Id, team.Id, teams));
         }
 
         if (openTeams != null)
         {
             menu.Items.Add(new Separator());
-            var manage = new MenuItem { Name = "ManageTeamsMenuItem", Header = "Manage teams" };
+            var manage = new MenuItem { Name = "ManageTeamsMenuItem", Icon = Views.Icon.Named("GearIcon"), Header = "Manage teams" };
             manage.Click += (_, _) => openTeams();
             menu.Items.Add(manage);
         }
     }
 
-    static MenuItem TeamSwitchItem(string? name, string label, bool isActive, string? targetId, TeamsViewModel teams)
+    static MenuItem TeamSwitchItem(string icon, string? name, string label, bool isActive, string? targetId, TeamsViewModel teams)
     {
         var item = new MenuItem
         {
+            Icon = Views.Icon.Named(icon),
             Header = isActive ? $"✓ {label}" : label,
             Command = teams.SwitchTeamCommand,
             CommandParameter = targetId,

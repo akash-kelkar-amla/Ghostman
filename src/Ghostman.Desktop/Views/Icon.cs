@@ -18,6 +18,12 @@ public class Icon : Viewbox
 
     public Geometry? Data { get => GetValue(DataProperty); set => SetValue(DataProperty, value); }
 
+    /// <summary>The icon of a *Icon resource, for menus built in code. Every menu and submenu item has one.</summary>
+    public static Icon Named(string key) => new()
+    {
+        Data = Application.Current?.FindResource(key) as Geometry ?? throw new ArgumentException($"No icon resource '{key}'.", nameof(key)),
+    };
+
     public Icon()
     {
         Width = Height = 16;

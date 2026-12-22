@@ -54,19 +54,33 @@ public class ScriptsViewModelTests
     {
         var vm = Vm();
         var tab = vm.Tabs.Selected;
+        Assert.False(vm.Editor.HasPreRequestScript);
+        Assert.False(vm.Editor.HasPostResponseScript);
         Assert.False(vm.Editor.HasScripts);
 
         vm.Editor.PostResponseScript = "gm.test('x', function () {});";
 
         Assert.True(tab.IsDirty);
+        Assert.False(vm.Editor.HasPreRequestScript);
+        Assert.True(vm.Editor.HasPostResponseScript);
         Assert.True(vm.Editor.HasScripts);
         Assert.Equal("gm.test('x', function () {});", vm.Editor.Request.PostResponseScript);
 
         vm.Editor.PostResponseScript = "";
 
+        Assert.False(vm.Editor.HasPostResponseScript);
         Assert.False(vm.Editor.HasScripts);
         Assert.Null(vm.Editor.Request.PostResponseScript);
         Assert.False(tab.IsDirty);
+
+        vm.Editor.PreRequestScript = "console.log('pre');";
+        Assert.True(vm.Editor.HasPreRequestScript);
+        Assert.False(vm.Editor.HasPostResponseScript);
+        Assert.True(vm.Editor.HasScripts);
+
+        vm.Editor.PreRequestScript = "   ";
+        Assert.False(vm.Editor.HasPreRequestScript);
+        Assert.False(vm.Editor.HasScripts);
     }
 
     [Fact]

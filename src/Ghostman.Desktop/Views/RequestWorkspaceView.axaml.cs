@@ -31,6 +31,8 @@ public partial class RequestWorkspaceView : UserControl
         UrlBox.ImportCurl = text => viewModel.Editor.ImportCurl(text);
         // The global values beside the request's overrides change in the Settings dialog: re-read them on showing the tab.
         RequestTabs.SelectionChanged += (_, _) => { if (RequestTabs.SelectedItem == RequestSettingsTab) viewModel.Editor.RefreshGlobals(); };
+        ScriptKindTabs.SelectionChanged += (_, _) => UpdateGenerateTestsButtonVisibility();
+        UpdateGenerateTestsButtonVisibility();
         // Enter sends, as in Postman (#212). Enter that picks a {{variable}} suggestion is handled by the box first.
         UrlBox.KeyDown += (_, e) =>
         {
@@ -76,6 +78,29 @@ public partial class RequestWorkspaceView : UserControl
 
     public void FocusUrlBox() => UrlBox.Focus();
 
+    void UpdateGenerateTestsButtonVisibility() =>
+        GenerateTestsFlyoutButton.IsVisible = ScriptKindTabs.SelectedItem == PostResponseScriptTab;
+
+    void CloseGenerateTestsFlyout_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        Dispatcher.UIThread.Post(() => GenerateTestsFlyoutButton.Flyout?.Hide());
+    }
+
+    void TestInstructionsBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && vm?.Editor.GenerateTestsCommand is { } generate && generate.CanExecute(null))
+        {
+            generate.Execute(null);
+            GenerateTestsFlyoutButton.Flyout?.Hide();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            GenerateTestsFlyoutButton.Flyout?.Hide();
+            e.Handled = true;
+        }
+    }
+
     internal void WatchResponse()
     {
         if (vm == null) return;
@@ -84,6 +109,16 @@ public partial class RequestWorkspaceView : UserControl
         watchedResponse.PropertyChanged += OnResponseChanged;
         ApplyStatusClass();
         ApplyPaneLayout();
+        ShowMessagesTab();
+        // A GraphQL request opens on its query, which Params would hide.
+        if (vm.Tabs.Selected.IsGraphQL && RequestTabs.SelectedIndex == 0) RequestTabs.SelectedItem = RequestBodyTab;
+    }
+
+    // A stream brings its messages up; without one the tab is hidden, so it must not stay the selected one.
+    void ShowMessagesTab()
+    {
+        if (vm!.Response.IsStream) ResponseTabs.SelectedItem = ResponseMessagesTab;
+        else if (ResponseTabs.SelectedItem == ResponseMessagesTab) ResponseTabs.SelectedItem = ResponseBodyTab;
     }
 
     void ApplyStatusClass()
@@ -110,6 +145,10 @@ public partial class RequestWorkspaceView : UserControl
     void OnResponseChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (vm == null) return;
+        if (e.PropertyName == nameof(ResponseViewModel.IsStream)) ShowMessagesTab();
+        // Follow a stream until the user picks a message to read.
+        if (e.PropertyName == nameof(ResponseViewModel.MessagesHeader) && vm!.Response is { SelectedMessage: null, Messages.Count: > 0 and var count })
+            StreamMessagesList.ScrollIntoView(count - 1);
         if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
         if (e.PropertyName == nameof(ResponseViewModel.CurrentTreeMatch) && vm.Response.CurrentTreeMatch is { } match)
             Dispatcher.UIThread.Post(() => ResponseTree.ScrollIntoView(match));   // after the list has the expanded lines

@@ -102,6 +102,23 @@ public class CollectionsPostmanTests : IDisposable
     }
 
     [Fact]
+    public void Export_leaves_out_gRPC_requests_and_says_so()
+    {
+        var vm = Vm("Mixed");
+        var col = vm.Items[0];
+        col.Requests.Add(new RequestDef { Name = "http", Url = "http://x" });
+        col.Requests.Add(new RequestDef { Name = "grpc", Kind = RequestKind.Grpc, Url = "localhost:5001" });
+        vm.OnSelectionChanged(col);
+        var path = Path.Combine(dir, "mixed.json");
+        vm.AskExportPath = _ => Task.FromResult<string?>(path);
+
+        vm.ExportCommand.Execute(null);
+
+        Assert.Equal("http", PostmanImporter.Import(File.ReadAllText(path)).Collection.Requests.Single().Name);
+        Assert.EndsWith("Left out 1 gRPC request: Postman v2.1 has no gRPC form.", vm.Notice);
+    }
+
+    [Fact]
     public void Export_uses_the_parent_collection_when_a_request_is_selected()
     {
         var vm = Vm("a", "b");

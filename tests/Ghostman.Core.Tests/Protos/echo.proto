@@ -1,0 +1,88 @@
+// Test schema for the gRPC client (ADR 0080): every field kind the codec handles, and a service with each call kind.
+syntax = "proto3";
+
+package ghostman.test;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+option csharp_namespace = "Ghostman.Core.Tests.GrpcTest";
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  RED = 1;
+  GREEN = 2;
+}
+
+message Inner {
+  string label = 1;
+  repeated int32 numbers = 2;
+}
+
+message Node {
+  Node child = 1;
+}
+
+message Everything {
+  double d = 1;
+  float f = 2;
+  int64 i64 = 3;
+  uint64 u64 = 4;
+  int32 i32 = 5;
+  fixed64 fx64 = 6;
+  fixed32 fx32 = 7;
+  bool b = 8;
+  string s = 9;
+  bytes by = 10;
+  uint32 u32 = 11;
+  Color color = 12;
+  sfixed32 sfx32 = 13;
+  sfixed64 sfx64 = 14;
+  sint32 si32 = 15;
+  sint64 si64 = 16;
+  Inner inner = 17;
+  repeated Inner inners = 18;
+  repeated int64 packed_longs = 19;
+  repeated string names = 20;
+  repeated Color colors = 21;
+  map<string, int32> counts = 22;
+  map<int64, Inner> by_id = 23;
+  map<bool, string> flags = 24;
+  oneof choice {
+    string text = 25;
+    Inner nested = 26;
+  }
+  google.protobuf.Timestamp at = 27;
+  google.protobuf.Duration took = 28;
+  google.protobuf.Struct extra = 29;
+  google.protobuf.Int32Value maybe = 30;
+  google.protobuf.Value any_json = 31;
+  optional int32 opt = 32;
+  repeated int32 unpacked = 33 [packed = false];
+  google.protobuf.FieldMask mask = 34;
+  repeated double ratios = 35;
+}
+
+message Ping {
+  string text = 1;
+  int32 count = 2;
+}
+
+message Pong {
+  string text = 1;
+  int32 index = 2;
+}
+
+service Echo {
+  rpc Unary(Ping) returns (Pong);
+  rpc ServerStream(Ping) returns (stream Pong);
+  rpc ClientStream(stream Ping) returns (Pong);
+  rpc Bidi(stream Ping) returns (stream Pong);
+  rpc Fail(Ping) returns (Pong);
+  rpc Slow(Ping) returns (Pong);
+  rpc Mirror(Everything) returns (Everything);
+  rpc Deep(Node) returns (Node);
+}

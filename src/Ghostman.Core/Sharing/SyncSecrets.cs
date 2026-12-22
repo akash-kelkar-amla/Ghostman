@@ -31,6 +31,7 @@ public static class SyncSecrets
         copy.Revision = 0;
         copy.SyncedHash = "";
         copy.Auth = Blank(copy.Auth)!;
+        copy.GraphQLConnectionParams = null;
         return copy;
     }
 
@@ -42,15 +43,22 @@ public static class SyncSecrets
         return copy;
     }
 
+    /// <summary>The copy of <paramref name="c"/> that goes on the wire: its shared fields, no secrets.</summary>
+    public static CollectionDef ForUpload(Collection c) => c.Snapshot() with { Auth = Blank(c.Auth) };
+
     /// <summary>Before a pulled request replaces <paramref name="local"/>: it takes over the local secret values and saved responses.</summary>
     public static void KeepLocal(RequestDef incoming, RequestDef local)
     {
         KeepLocal(incoming.Auth, local.Auth);
         incoming.SavedResponses = local.SavedResponses;
+        incoming.GraphQLConnectionParams = local.GraphQLConnectionParams;
     }
 
     /// <summary>Before a pulled folder replaces <paramref name="local"/>: it takes over the local secret values.</summary>
     public static void KeepLocal(Folder incoming, Folder local) => KeepLocal(incoming.Auth, local.Auth);
+
+    /// <summary>Before a pulled collection replaces <paramref name="local"/>: it takes over the local secret values.</summary>
+    public static void KeepLocal(CollectionDef incoming, Collection local) => KeepLocal(incoming.Auth, local.Auth);
 
     static void KeepLocal(AuthDef? incoming, AuthDef? local)
     {

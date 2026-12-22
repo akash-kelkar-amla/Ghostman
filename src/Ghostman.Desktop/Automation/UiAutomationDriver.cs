@@ -201,7 +201,7 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
             case TreeViewItem tvi:
                 tvi.IsExpanded = expand;
                 return true;
-            case JsonTreeRow { DataContext: Ghostman.Core.Http.JsonTreeNode node }:
+            case TreeLineRow { DataContext: Ghostman.Core.Http.ITreeLine node }:
                 node.IsExpanded = expand;
                 return true;
             case Expander exp:
@@ -391,8 +391,8 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         ComboBox => "ComboBox",
         TabControl => "TabControl",
         TabItem => "TabItem",
-        TreeView or JsonTreeList => "Tree",
-        TreeViewItem or JsonTreeRow => "TreeItem",
+        TreeView or TreeLineList => "Tree",
+        TreeViewItem or TreeLineRow => "TreeItem",
         ListBox => "List",
         ListBoxItem => "ListItem",
         MenuItem => "MenuItem",
@@ -407,7 +407,7 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         return c switch
         {
             AccessibleTreeViewItem tvi => AccessibleTreeViewItem.NameOf(tvi.DataContext),
-            JsonTreeRow row => AccessibleTreeViewItem.NameOf(row.DataContext),
+            TreeLineRow row => AccessibleTreeViewItem.NameOf(row.DataContext),
             HeaderedContentControl hcc => hcc.Header?.ToString() ?? ExtractText(hcc.Header as Control),
             ContentControl cc when cc is not Window => ItemText(cc.Content),
             TextBlock tb => tb.Text ?? "",
@@ -470,7 +470,7 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
             c.IsEffectivelyVisible,
             (c as ToggleButton)?.IsChecked,
             (c as SelectingItemsControl)?.SelectedIndex,
-            (c as TreeViewItem)?.IsExpanded ?? ((c as JsonTreeRow)?.DataContext as Ghostman.Core.Http.JsonTreeNode)?.IsExpanded ?? (c as Expander)?.IsExpanded ?? (c as ComboBox)?.IsDropDownOpen,
+            (c as TreeViewItem)?.IsExpanded ?? ((c as TreeLineRow)?.DataContext as Ghostman.Core.Http.ITreeLine)?.IsExpanded ?? (c as Expander)?.IsExpanded ?? (c as ComboBox)?.IsDropDownOpen,
             (c as ListBoxItem)?.IsSelected ?? (c as TabItem)?.IsSelected ?? (c as TreeViewItem)?.IsSelected,
             windowIndex,
             new UiBounds(origin?.X ?? 0, origin?.Y ?? 0, c.Bounds.Width, c.Bounds.Height));

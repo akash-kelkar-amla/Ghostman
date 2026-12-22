@@ -43,7 +43,7 @@
     </UserControl.Styles>
 
     <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0"
-          IsVisible="{Binding Tabs.Selected.IsRequest}">
+          IsVisible="{Binding Tabs.Selected.IsHttp}">
         <!-- Request -->
         <Border Name="RequestPane" Grid.Row="0" Grid.Column="0"
                 IsVisible="{Binding Tabs.Selected.IsRequest}"
@@ -68,7 +68,7 @@
                     <Button Name="SaveButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0"
                             Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+S)" AutomationProperties.Name="Save request"><views:Icon Data="{StaticResource SaveIcon}"/></Button>
                     <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="3" Padding="4,1" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock Text="HTTP" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock Name="ProtocolLabel" Text="{Binding Tabs.Selected.Protocol}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/>
                     </Border>
                     <ItemsControl Name="Breadcrumb" DockPanel.Dock="Left" ItemsSource="{Binding Breadcrumb}" VerticalAlignment="Center">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -98,7 +98,7 @@
                         <Button Name="SendButton" Content="Send" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 Classes="accent" Command="{Binding Tabs.Selected.SendCommand}"
                                 IsVisible="{Binding !Tabs.Selected.IsSending}" ToolTip.Tip="Send (Ctrl+Enter)"/>
-                        <Button Name="CancelSendButton" Content="Cancel" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        <Button Name="CancelSendButton" Content="{Binding Response.CancelText}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                 Command="{Binding Tabs.Selected.CancelCommand}" IsVisible="{Binding Tabs.Selected.IsSending}"/>
                     </Panel>
                     <Button Name="CodeButton" Grid.Column="3" Classes="quiet" Width="40" Margin="4,0,0,0"
@@ -195,15 +195,14 @@
                     </TabItem>
 
                     <!-- Body Tab -->
-                    <TabItem AutomationProperties.Name="Body">
+                    <TabItem Name="RequestBodyTab" AutomationProperties.Name="{Binding Editor.BodyTabTitle}">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="Body"/>
+                                <TextBlock Text="{Binding Editor.BodyTabTitle}"/>
                                 <Ellipse Name="BodyDot" Width="6" Height="6" VerticalAlignment="Center"
                                          Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasBody}"/>
                             </StackPanel>
                         </TabItem.Header>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <DockPanel Margin="0,4,0,0">
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
                                     <ComboBox Name="BodyTypePicker" Width="180"
@@ -226,6 +225,12 @@
                                               SelectedItem="{Binding Editor.RawLanguage}"
                                               IsVisible="{Binding Editor.IsRawBody}"
                                               AutomationProperties.Name="Raw body language"/>
+                                    <ComboBox Name="GraphQLOperationPicker" MinWidth="140" MaxWidth="260" PlaceholderText="Choose operation"
+                                              ItemsSource="{Binding Tabs.Selected.GraphQL.OperationNames, FallbackValue={x:Null}}"
+                                              SelectedItem="{Binding Tabs.Selected.GraphQL.SelectedOperation, FallbackValue={x:Null}}"
+                                              IsVisible="{Binding Tabs.Selected.GraphQL.HasOperationChoice, FallbackValue=False}"
+                                              ToolTip.Tip="The operation Send runs; the query has several"
+                                              AutomationProperties.Name="Operation to run"/>
                                     <Button Name="BeautifyButton" Content="Beautify"
                                             Command="{Binding Editor.BeautifyCommand}"
                                             IsVisible="{Binding Editor.ShowBeautify}"
@@ -234,6 +239,12 @@
                                                Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                                IsVisible="{Binding Editor.ShowBeautify}"/>
                                 </StackPanel>
+                                <Panel>
+                                <!-- Not in the scroll viewer: the query, its problems and the schema explorer scroll by themselves -->
+                                <Panel IsVisible="{Binding Editor.IsGraphQLBody}">
+                                    <views:GraphQLView Name="GraphQLPanel" DataContext="{Binding Tabs.Selected.GraphQL}"/>
+                                </Panel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Editor.IsGraphQLBody}">
                                 <Panel>
                                     <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4"
                                             IsVisible="{Binding Editor.IsRawBody}">
@@ -255,27 +266,6 @@
                                                         Kind="FormData"
                                                         AddText="+ Add field"
                                                         IsVisible="{Binding Editor.IsFormDataBody}"/>
-                                    <Grid Name="GraphQLPanel" ColumnDefinitions="2*,8,*" IsVisible="{Binding Editor.IsGraphQLBody}">
-                                        <DockPanel Grid.Column="0">
-                                            <TextBlock DockPanel.Dock="Top" Classes="caption" Text="QUERY" Margin="0,0,0,4"/>
-                                            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
-                                                <views:CodeEditor Name="GraphQLQueryBox"
-                                                                  AutomationProperties.Name="GraphQL query"
-                                                                  TextBinding="{Binding Editor.GraphQLQuery}"
-                                                                  EnableVariableCompletion="True"/>
-                                            </Border>
-                                        </DockPanel>
-                                        <DockPanel Grid.Column="2">
-                                            <TextBlock DockPanel.Dock="Top" Classes="caption" Text="GRAPHQL VARIABLES" Margin="0,0,0,4"/>
-                                            <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
-                                                <views:CodeEditor Name="GraphQLVariablesBox"
-                                                                  AutomationProperties.Name="GraphQL variables"
-                                                                  TextBinding="{Binding Editor.GraphQLVariables}"
-                                                                  ColouredText="{Binding Editor.GraphQLVariablesColoured}"
-                                                                  EnableVariableCompletion="True"/>
-                                            </Border>
-                                        </DockPanel>
-                                    </Grid>
                                     <StackPanel Name="BinaryPanel" Spacing="8" IsVisible="{Binding Editor.IsBinaryBody}">
                                         <Grid ColumnDefinitions="*,Auto,Auto">
                                             <TextBox Name="BinaryFilePathBox" Grid.Column="0"
@@ -302,8 +292,9 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Panel>
+                                </ScrollViewer>
+                                </Panel>
                             </DockPanel>
-                        </ScrollViewer>
                     </TabItem>
 
                     <!-- Scripts Tab -->
@@ -315,63 +306,122 @@
                                          Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasScripts}"/>
                             </StackPanel>
                         </TabItem.Header>
-                        <TabControl Name="ScriptKindTabs" Margin="0,4,0,0">
-                            <TabItem Header="Pre-request" Name="PreRequestScriptTab"
-                                     ToolTip.Tip="Runs before the request is sent; variables it sets are used by this request.">
-                                <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
-                                    <views:CodeEditor Name="PreRequestScriptBox"
-                                                      AutomationProperties.Name="Pre-request script"
-                                                      DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                      TextBinding="{Binding PreRequestScript}"
-                                                      ColouredText="{Binding PreRequestScriptColoured}"
-                                                      EnableVariableCompletion="True"
-                                                      EnableScriptCompletion="True"/>
-                                </Border>
-                            </TabItem>
-                            <TabItem Header="Post-response" Name="PostResponseScriptTab"
-                                     ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
-                                <DockPanel Margin="0,8,0,0">
-                                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8"
-                                                DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBox Grid.Column="0" Name="TestInstructionsBox"
-                                                     Watermark="Optional instructions for this request's tests..."
-                                                     Text="{Binding TestInstructions}" Margin="0,0,8,0"/>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                                                <Button Name="GenerateRequestTestsButton" Classes="accent"
-                                                        Command="{Binding GenerateTestsCommand}"
-                                                        AutomationProperties.Name="Generate tests"
-                                                        IsVisible="{Binding IsNotGeneratingTests}">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                        <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
-                                                        <TextBlock Text="Generate" VerticalAlignment="Center"/>
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Name="CancelGenerateRequestTestsButton" Content="Cancel"
-                                                        Command="{Binding CancelGenerateTestsCommand}"
-                                                        IsVisible="{Binding IsGeneratingTests}"/>
-                                            </StackPanel>
-                                        </Grid>
-                                        <StackPanel Name="RequestTestsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingTests}">
-                                            <ProgressBar IsIndeterminate="True" Height="4"/>
-                                            <TextBlock Text="Generating tests..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                        <Panel Margin="0,4,0,0">
+                            <TabControl Name="ScriptKindTabs">
+                                <TabItem Name="PreRequestScriptTab"
+                                         ToolTip.Tip="Runs before the request is sent; variables it sets are used by this request.">
+                                    <TabItem.Header>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Pre-request" VerticalAlignment="Center"/>
+                                            <Ellipse Name="PreRequestScriptDot" Width="6" Height="6" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasPreRequestScript}"/>
                                         </StackPanel>
-                                        <TextBlock Name="TestsErrorText" Text="{Binding TestsErrorMessage}"
-                                                   Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap"
-                                                   IsVisible="{Binding HasTestsError}"/>
-                                    </StackPanel>
-                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
-                                        <views:CodeEditor Name="PostResponseScriptBox"
-                                                          AutomationProperties.Name="Post-response script"
+                                    </TabItem.Header>
+                                    <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4" Margin="0,8,0,0">
+                                        <views:CodeEditor Name="PreRequestScriptBox"
+                                                          AutomationProperties.Name="Pre-request script"
                                                           DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                          TextBinding="{Binding PostResponseScript}"
-                                                          ColouredText="{Binding PostResponseScriptColoured}"
+                                                          TextBinding="{Binding PreRequestScript}"
+                                                          ColouredText="{Binding PreRequestScriptColoured}"
                                                           EnableVariableCompletion="True"
                                                           EnableScriptCompletion="True"/>
                                     </Border>
-                                </DockPanel>
-                            </TabItem>
-                        </TabControl>
+                                </TabItem>
+                                <TabItem Name="PostResponseScriptTab"
+                                         ToolTip.Tip="Runs after the response arrives: gm.test(...) results show under Test Results, console.log(...) under Console.">
+                                    <TabItem.Header>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Post-response" VerticalAlignment="Center"/>
+                                            <Ellipse Name="PostResponseScriptDot" Width="6" Height="6" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource AccentBrush}" IsVisible="{Binding Editor.HasPostResponseScript}"/>
+                                        </StackPanel>
+                                    </TabItem.Header>
+                                    <DockPanel Margin="0,8,0,0">
+                                        <StackPanel Name="RequestTestsProgressPanel" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6"
+                                                    DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                    IsVisible="{Binding IsGeneratingTests}">
+                                            <DockPanel>
+                                                <Button Name="CancelGenerateRequestTestsButton" DockPanel.Dock="Right"
+                                                        Classes="quiet" Content="Cancel" Padding="6,2"
+                                                        Command="{Binding CancelGenerateTestsCommand}"
+                                                        AutomationProperties.Name="Cancel test generation"/>
+                                                <TextBlock Text="Generating tests..." FontSize="11"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                            <ProgressBar IsIndeterminate="True" Height="3"/>
+                                        </StackPanel>
+                                        <Border DockPanel.Dock="Top" Margin="0,0,0,6" Padding="8,4" CornerRadius="4"
+                                                BorderThickness="1" BorderBrush="{DynamicResource MissingVariableBrush}"
+                                                DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                IsVisible="{Binding HasTestsError}">
+                                            <TextBlock Name="TestsErrorText" Text="{Binding TestsErrorMessage}"
+                                                       Foreground="{DynamicResource MissingVariableBrush}" FontSize="12" TextWrapping="Wrap"/>
+                                        </Border>
+                                        <Border BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="1" CornerRadius="4">
+                                            <views:CodeEditor Name="PostResponseScriptBox"
+                                                              AutomationProperties.Name="Post-response script"
+                                                              DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                                              TextBinding="{Binding PostResponseScript}"
+                                                              ColouredText="{Binding PostResponseScriptColoured}"
+                                                              EnableVariableCompletion="True"
+                                                              EnableScriptCompletion="True"/>
+                                        </Border>
+                                    </DockPanel>
+                                </TabItem>
+                            </TabControl>
+
+                            <!-- Quiet AI test generator trigger overlaid right-aligned on the script tab strip -->
+                            <Button Name="GenerateTestsFlyoutButton"
+                                    Classes="quiet"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    VerticalContentAlignment="Center"
+                                    Margin="0,6,0,0"
+                                    Padding="12,0"
+                                    MinHeight="34"
+                                    Height="34"
+                                    DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
+                                    IsVisible="False"
+                                    IsEnabled="{Binding IsNotGeneratingTests}"
+                                    ToolTip.Tip="Generate post-response tests with AI"
+                                    AutomationProperties.Name="Generate tests">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Generate tests" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <StackPanel Width="320" Spacing="10"
+                                                    DataContext="{Binding}" x:DataType="vm:RequestEditorViewModel">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"
+                                                            TextElement.Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Generate post-response tests"
+                                                           FontWeight="SemiBold" FontSize="13"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBox Name="TestInstructionsBox"
+                                                     Watermark="Optional instructions (e.g. check 200 &amp; schema)..."
+                                                     Text="{Binding TestInstructions}"
+                                                     KeyDown="TestInstructionsBox_KeyDown"
+                                                     AutomationProperties.Name="Test generation instructions"/>
+                                            <DockPanel>
+                                                <Button Name="GenerateRequestTestsButton" DockPanel.Dock="Right"
+                                                        Classes="accent"
+                                                        Content="Generate"
+                                                        Command="{Binding GenerateTestsCommand}"
+                                                        Click="CloseGenerateTestsFlyout_Click"
+                                                        IsVisible="{Binding IsNotGeneratingTests}"
+                                                        AutomationProperties.Name="Generate"/>
+                                                <TextBlock Text="Appends to script" FontSize="11"
+                                                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Panel>
                     </TabItem>
 
                     <!-- Settings Tab: this request's own timeout, redirects and TLS (ADR 0086) -->
@@ -445,6 +495,53 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
+                                <!-- GraphQL requests only (ADR 0094) -->
+                                <StackPanel Name="GraphQLSettings" IsVisible="{Binding IsGraphQLBody}">
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <ComboBox Name="GraphQLTransportPicker" DockPanel.Dock="Right" Width="260" VerticalAlignment="Center"
+                                                      ItemsSource="{x:Static vm:RequestEditorViewModel.GraphQLTransports}"
+                                                      SelectedIndex="{Binding GraphQLTransportChoice}"
+                                                      AutomationProperties.Name="Subscription transport"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Subscription transport"/>
+                                                <TextBlock Classes="help" Text="Automatic offers the server both WebSocket protocols and falls back to server-sent events."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <views:VariableTextBox Name="GraphQLSubscriptionUrlBox" DockPanel.Dock="Right" Width="260" VerticalAlignment="Center"
+                                                                   Text="{Binding GraphQLSubscriptionUrl}" Watermark="Same as the request"
+                                                                   AutomationProperties.Name="Subscription URL"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Subscription URL"/>
+                                                <TextBlock Classes="help" Text="When subscriptions have their own address, such as wss://api.example.com/graphql."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <views:VariableTextBox Name="GraphQLConnectionParamsBox" DockPanel.Dock="Right" Width="260" MinHeight="60" AcceptsReturn="True"
+                                                                   Text="{Binding GraphQLConnectionParams}" Watermark="{}{ &quot;authorization&quot;: &quot;...&quot; }"
+                                                                   AutomationProperties.Name="Connection parameters"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Connection parameters"/>
+                                                <TextBlock Classes="help" Text="JSON sent when a WebSocket opens (connection_init), often a token. Kept encrypted on this computer and never shared with your team."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Classes="row">
+                                        <DockPanel>
+                                            <CheckBox Name="GraphQLPersistedBox" DockPanel.Dock="Right" VerticalAlignment="Center" IsChecked="{Binding GraphQLPersisted}"
+                                                      AutomationProperties.Name="Persisted query"/>
+                                            <StackPanel>
+                                                <TextBlock Classes="name" Text="Persisted query"/>
+                                                <TextBlock Classes="help" Text="Send the query's SHA-256 hash first, and the whole query only when the server does not know it."/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
@@ -648,36 +745,13 @@
 
                                 <!-- Tree View (JSON Tree) -->
                                 <Grid IsVisible="{Binding Response.IsTreeView}">
-                                    <!-- A virtualized list of the visible lines, not a TreeView: see JsonTreeList (#214). -->
-                                    <views:JsonTreeList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
+                                    <!-- A virtualized list of the visible lines, not a TreeView: see TreeLineList (#214). -->
+                                    <views:TreeLineList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
                                               IsVisible="{Binding Response.IsTreeView}"
                                               Background="Transparent"
                                               FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                               AutomationProperties.Name="JSON tree">
-                                        <views:JsonTreeList.Styles>
-                                            <Style Selector="ListBoxItem">
-                                                <Setter Property="Padding" Value="4,0"/>
-                                                <Setter Property="MinHeight" Value="0"/>
-                                            </Style>
-                                            <Style Selector="ToggleButton.treeToggle">
-                                                <Setter Property="Content" Value="▸"/>
-                                                <Setter Property="Width" Value="16"/>
-                                                <Setter Property="Padding" Value="0"/>
-                                                <Setter Property="MinHeight" Value="0"/>
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="BorderThickness" Value="0"/>
-                                                <Setter Property="Focusable" Value="False"/>
-                                            </Style>
-                                            <Style Selector="ToggleButton.treeToggle:checked">
-                                                <Setter Property="Content" Value="▾"/>
-                                            </Style>
-                                            <!-- a plain chevron in every state, not the theme's filled checked button -->
-                                            <Style Selector="ToggleButton.treeToggle /template/ ContentPresenter#PART_ContentPresenter">
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                                            </Style>
-                                        </views:JsonTreeList.Styles>
-                                        <views:JsonTreeList.ItemTemplate>
+                                        <views:TreeLineList.ItemTemplate>
                                             <DataTemplate x:DataType="http:JsonTreeNode">
                                                 <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
                                                     <Panel Width="16">
@@ -692,14 +766,45 @@
                                                     </Border>
                                                 </StackPanel>
                                             </DataTemplate>
-                                        </views:JsonTreeList.ItemTemplate>
-                                    </views:JsonTreeList>
+                                        </views:TreeLineList.ItemTemplate>
+                                    </views:TreeLineList>
                                     <TextBlock Name="TreeMessageText" Text="{Binding Response.TreeMessage}"
                                                Foreground="{DynamicResource MutedBrush}" Margin="8" IsHitTestVisible="False"
                                                IsVisible="{Binding Response.TreeMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                                 </Grid>
                             </Grid>
                         </DockPanel>
+                    </TabItem>
+
+                    <!-- Messages of a GraphQL subscription or deferred query, live (ADR 0094) -->
+                    <TabItem Header="{Binding Response.MessagesHeader}" Name="ResponseMessagesTab" IsVisible="{Binding Response.IsStream}"
+                             AutomationProperties.Name="{Binding Response.MessagesHeader, StringFormat='Response {0} tab'}">
+                        <Grid RowDefinitions="*,Auto,*">
+                            <ListBox Name="StreamMessagesList" ItemsSource="{Binding Response.Messages}" SelectedItem="{Binding Response.SelectedMessage}"
+                                     Background="Transparent" AutomationProperties.Name="Messages received">
+                                <ListBox.Styles>
+                                    <Style Selector="ListBoxItem">
+                                        <Setter Property="Padding" Value="8,3"/>
+                                        <Setter Property="MinHeight" Value="0"/>
+                                    </Style>
+                                    <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource FailBrush}"/></Style>
+                                </ListBox.Styles>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:StreamMessageViewModel">
+                                        <Grid ColumnDefinitions="90,80,*">
+                                            <TextBlock Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Kind}" FontSize="12" Classes.error="{Binding IsError}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Preview}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                       FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <GridSplitter Grid.Row="1" Height="6" ResizeDirection="Rows"/>
+                            <views:CodeEditor Name="StreamMessageBox" Grid.Row="2" IsReadOnly="True" AutomationProperties.Name="Selected message"
+                                              TextBinding="{Binding Response.SelectedMessageText, Mode=OneWay}"
+                                              ColouredText="{Binding Response.SelectedMessageColoured}"/>
+                        </Grid>
                     </TabItem>
 
                     <!-- Headers Tab -->
@@ -715,6 +820,16 @@
                         <DockPanel Margin="0,4,0,0">
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                    <Button Name="AddCookieButton" Classes="quiet" Content="Add"
+                                            Command="{Binding Cookies.AddCommand}"
+                                            CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
+                                            ToolTip.Tip="Add a cookie by hand"
+                                            AutomationProperties.Name="Add cookie"/>
+                                    <Button Name="EditCookieButton" Classes="quiet" Content="Edit"
+                                            Command="{Binding Cookies.EditCommand}"
+                                            CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
+                                            ToolTip.Tip="Edit the selected cookie"
+                                            AutomationProperties.Name="Edit selected cookie"/>
                                     <Button Name="DeleteCookieButton" Classes="quiet" Content="Delete"
                                             Command="{Binding Cookies.DeleteCommand}"
                                             CommandParameter="{Binding SelectedItem, ElementName=CookieList}"
@@ -728,6 +843,39 @@
                                 <TextBlock Name="CookiesLifetimeText" Text="{Binding Cookies.Lifetime}"
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                             </DockPanel>
+
+                            <!-- Cookie editor (#244): a domain and the cookie as a Set-Cookie line -->
+                            <Border Name="CookieEditor" DockPanel.Dock="Top" IsVisible="{Binding Cookies.IsEditing}"
+                                    Background="{DynamicResource SurfaceBrush}" Padding="8" CornerRadius="3" Margin="0,0,0,6">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,200,Auto,*" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="Domain" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Name="CookieDomainBox" Text="{Binding Cookies.EditDomain}"
+                                                 Watermark="example.com" AutomationProperties.Name="Cookie domain"/>
+                                        <TextBlock Grid.Column="2" Text="Cookie" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="3" Name="CookieTextBox" Text="{Binding Cookies.EditText}"
+                                                 FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                                 Watermark="name=value; Path=/; Expires=Fri, 31 Dec 2027 23:59:59 GMT; Secure; HttpOnly"
+                                                 AutomationProperties.Name="Cookie, as a Set-Cookie line">
+                                            <TextBox.KeyBindings>
+                                                <KeyBinding Gesture="Enter" Command="{Binding Cookies.SaveEditCommand}"/>
+                                                <KeyBinding Gesture="Escape" Command="{Binding Cookies.CancelEditCommand}"/>
+                                            </TextBox.KeyBindings>
+                                        </TextBox>
+                                    </Grid>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                            <Button Name="SaveCookieButton" Content="Save"
+                                                    Command="{Binding Cookies.SaveEditCommand}" AutomationProperties.Name="Save cookie"/>
+                                            <Button Name="CancelCookieButton" Classes="quiet" Content="Cancel"
+                                                    Command="{Binding Cookies.CancelEditCommand}" AutomationProperties.Name="Cancel cookie edit"/>
+                                        </StackPanel>
+                                        <TextBlock Name="CookieEditError" Text="{Binding Cookies.EditError}" TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" Foreground="{DynamicResource FailBrush}"
+                                                   IsVisible="{Binding Cookies.EditError, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
 
                             <Grid>
                                 <!-- Empty state -->
@@ -826,8 +974,8 @@
                         </Grid>
                     </TabItem>
 
-                    <!-- Gemini Tab -->
-                    <TabItem Name="GeminiTab" AutomationProperties.Name="Gemini tab">
+                    <!-- AI Assistant Tab -->
+                    <TabItem Name="GeminiTab" AutomationProperties.Name="{Binding Gemini.ProviderDisplayName}">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Viewbox Width="13" Height="13" VerticalAlignment="Center">
@@ -841,18 +989,26 @@
                                         </Path.Fill>
                                     </Path>
                                 </Viewbox>
-                                <TextBlock Text="Gemini" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Gemini.ProviderDisplayName}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TabItem.Header>
                         <DockPanel Margin="0,8,0,0">
                             <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                                        <ComboBox Name="AiProviderPicker" Width="185"
+                                                  ItemsSource="{Binding Gemini.Providers}"
+                                                  SelectedValue="{Binding Gemini.SelectedProvider}"
+                                                  SelectedValueBinding="{Binding Kind}"
+                                                  DisplayMemberBinding="{Binding DisplayName}"
+                                                  IsEnabled="{Binding Gemini.IsNotBusy}"
+                                                  AutomationProperties.Name="AI provider"/>
                                         <ComboBox Name="GeminiModelPicker" Width="165"
                                                   ItemsSource="{Binding Gemini.Models}"
                                                   SelectedItem="{Binding Gemini.SelectedModel}"
+                                                  IsVisible="{Binding Gemini.HasPresetModels}"
                                                   IsEnabled="{Binding Gemini.IsNotBusy}"
-                                                  AutomationProperties.Name="Gemini model"/>
+                                                  AutomationProperties.Name="AI model"/>
                                         <Button Name="GeminiCopyButton" Content="Copy"
                                                 Command="{Binding Gemini.CopyResultCommand}"
                                                 IsEnabled="{Binding Gemini.HasResult}"/>
@@ -879,7 +1035,7 @@
                                          Watermark="Optional question about the response, or describe an HTTP request to build..."
                                          Text="{Binding Gemini.Prompt}"
                                          IsEnabled="{Binding Gemini.IsNotBusy}"
-                                         AutomationProperties.Name="Gemini prompt"/>
+                                         AutomationProperties.Name="AI prompt"/>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button Name="GeminiExplainButton" Content="Explain response" Margin="0,0,6,0"
                                             Command="{Binding Gemini.ExplainResponseCommand}"
@@ -901,7 +1057,7 @@
                             <TextBox Name="GeminiResultBox" IsReadOnly="True" TextWrapping="Wrap"
                                      FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
                                      Text="{Binding Gemini.ResultText, Mode=OneWay}"
-                                     AutomationProperties.Name="Gemini output"/>
+                                     AutomationProperties.Name="AI output"/>
                         </DockPanel>
                     </TabItem>
                 </TabControl>

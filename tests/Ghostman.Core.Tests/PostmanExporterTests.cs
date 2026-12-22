@@ -256,4 +256,31 @@ public class PostmanExporterTests
         Assert.Equal("Header desc", item.GetProperty("header")[0].GetProperty("description").GetString());
         Assert.Equal("Var desc", root.GetProperty("variable")[0].GetProperty("description").GetString());
     }
+
+    [Fact]
+    public void Export_writes_and_round_trips_documentation_on_collection_folder_and_request()
+    {
+        var col = new Collection { Name = "Docs", Documentation = "# Docs\nCollection overview." };
+        var folder = col.AddFolder("Users");
+        folder.Documentation = "Folder **overview**.";
+        var documented = new RequestDef { Name = "Get", FolderId = folder.Id, Method = "GET", Url = "http://x.test/users/1", Documentation = "Fetches one user." };
+        var plain = new RequestDef { Name = "Ping", Method = "GET", Url = "http://x.test/ping" };
+        col.Requests.Add(documented);
+        col.Requests.Add(plain);
+
+        var json = PostmanExporter.Export(col);
+        var root = JsonDocument.Parse(json).RootElement;
+
+        Assert.Equal("# Docs\nCollection overview.", root.GetProperty("info").GetProperty("description").GetString());
+        var folderItem = root.GetProperty("item")[0];
+        Assert.Equal("Folder **overview**.", folderItem.GetProperty("description").GetString());
+        Assert.Equal("Fetches one user.", folderItem.GetProperty("item")[0].GetProperty("request").GetProperty("description").GetString());
+        Assert.False(root.GetProperty("item")[1].GetProperty("request").TryGetProperty("description", out _));
+
+        var back = PostmanImporter.Import(json).Collection;
+        Assert.Equal(col.Documentation, back.Documentation);
+        Assert.Equal(folder.Documentation, Assert.Single(back.Folders).Documentation);
+        Assert.Equal(documented.Documentation, Assert.Single(back.Requests, r => r.Name == "Get").Documentation);
+        Assert.Null(Assert.Single(back.Requests, r => r.Name == "Ping").Documentation);
+    }
 }

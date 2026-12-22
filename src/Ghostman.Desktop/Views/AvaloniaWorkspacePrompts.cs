@@ -44,6 +44,38 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    public async Task<string?> AskDescriptorSetPathAsync()
+    {
+        if (!window.StorageProvider.CanOpen) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select a gRPC descriptor set (protoc --descriptor_set_out)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Descriptor sets") { Patterns = ["*.protoset", "*.pb", "*.desc", "*.bin"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    public async Task<string?> AskGraphQLSchemaPathAsync()
+    {
+        if (!window.StorageProvider.CanOpen) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select a GraphQL schema (SDL or introspection JSON)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("GraphQL schemas") { Patterns = ["*.graphql", "*.graphqls", "*.gql", "*.sdl", "*.json"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public async Task<string?> AskCertificateFilePathAsync(string title)
     {
         if (!window.StorageProvider.CanOpen) return null;
@@ -93,7 +125,7 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
         MessageDialog.Show(window, $"\"{tab.FullTitle}\" has unsaved changes. Close it anyway?", yesNo: true);
 
     public Task<string?> AskEnvironmentNameAsync() =>
-        TextPromptDialog.Ask(Top, "New environment", "Name", "New environment");
+        TextPromptDialog.Ask(Top, "New environment", "Environment Name", "New environment");
 
     public Task<string?> AskRenameEnvironmentAsync(string currentName) =>
         TextPromptDialog.Ask(Top, "Rename environment", "Name", currentName);
