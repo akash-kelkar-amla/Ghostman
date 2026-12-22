@@ -37,6 +37,37 @@ public static class GraphQLQueryEdits
         }
     }
 
+    /// <summary>The types the chosen operation touches, as SDL: the root with the fields used, then each type on the way and
+    /// those of the arguments. Null when no operation is chosen or it names nothing the schema has.</summary>
+    public static string? UsedTypes(string query, string? operationName, GraphQLSchema schema)
+    {
+        if (GraphQLDocuments.Chosen(query, operationName) is not { } chosen || schema.Root(chosen.Type) is not { } root) return null;
+        var top = new List<string>();
+        var types = new List<GqlType>();
+        void Use(string name)
+        {
+            if (schema.Type(name) is { Kind: not GqlKind.Scalar } t && t != root && !types.Contains(t)) types.Add(t);
+        }
+        foreach (var key in Selected(query, operationName, chosen.Type).Where(k => !k.EndsWith(')')))
+        {
+            GqlType? at = root;
+            foreach (var name in key.Split('/'))
+            {
+                if (at?.Field(name) is not { } field) break;
+                if (at == root && !top.Contains(field.ToString())) top.Add(field.ToString());
+                Use(field.Type.Named);
+                foreach (var a in field.Args) Use(a.Type.Named);
+                at = schema.Type(field.Type.Named);
+            }
+        }
+        if (top.Count == 0) return null;
+        return string.Join("\n", types.Select(t => t.Kind == GqlKind.Union ? $"union {t.Name} = {string.Join(" | ", t.PossibleTypes)}"
+            : Sdl(t.Kind == GqlKind.Object ? "type" : t.Kind.ToString().ToLowerInvariant(), t.Name,
+                [.. t.Fields.Select(f => f.ToString()), .. t.Inputs.Select(i => i.ToString()), .. t.Values.Select(v => v.Name)])).Prepend(Sdl("type", root.Name, top)));
+
+        static string Sdl(string kind, string name, IEnumerable<string> lines) => $"{kind} {name} {{\n  {string.Join("\n  ", lines)}\n}}";
+    }
+
     /// <summary>
     /// Puts the field at <paramref name="path"/> (or its argument) into the query, or takes it out when it is there. Null
     /// when the query has a syntax error, or the schema does not hold the path.

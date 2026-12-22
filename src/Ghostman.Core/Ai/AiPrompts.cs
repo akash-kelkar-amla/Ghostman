@@ -257,6 +257,20 @@ public static class AiPrompts
 
     public static string StripCodeFences(string text) => GeminiClient.StripCodeFences(text);
 
+    internal static void AppendGraphQL(StringBuilder sb, RequestDef request)
+    {
+        void Part(string title, string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            sb.Append(title).AppendLine(":");
+            sb.AppendLine(Truncate(text, MaxBodyPreviewChars));
+        }
+        if (request.GraphQLOperation != null) sb.Append("GraphQL Operation to run: ").AppendLine(request.GraphQLOperation);
+        Part("GraphQL Query", request.GraphQLQuery);
+        Part("GraphQL Variables", request.GraphQLVariables);
+        Part("GraphQL schema types the query uses", request.GraphQLTypes);
+    }
+
     static string FormatRequestForDocumentation(RequestDef request, ResponseResult? response)
     {
         var sb = new StringBuilder();
@@ -280,19 +294,7 @@ public static class AiPrompts
             }
         }
 
-        if (request.BodyType == BodyType.GraphQL)
-        {
-            if (!string.IsNullOrWhiteSpace(request.GraphQLQuery))
-            {
-                sb.AppendLine("GraphQL Query:");
-                sb.AppendLine(Truncate(request.GraphQLQuery, MaxBodyPreviewChars));
-            }
-            if (!string.IsNullOrWhiteSpace(request.GraphQLVariables))
-            {
-                sb.AppendLine("GraphQL Variables:");
-                sb.AppendLine(Truncate(request.GraphQLVariables, MaxBodyPreviewChars));
-            }
-        }
+        if (request.BodyType == BodyType.GraphQL) AppendGraphQL(sb, request);
         else if (request.BodyType == BodyType.UrlEncoded)
         {
             AppendKeyValues(sb, "Form UrlEncoded Fields", request.UrlEncodedFields);

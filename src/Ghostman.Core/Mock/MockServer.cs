@@ -170,7 +170,8 @@ public sealed class MockServer : IMockServer
                 await Task.Delay(delay, ct).ConfigureAwait(false);
 
             var currentRoutes = routes;
-            var match = MockMatcher.Match(currentRoutes, method, rawPath, headers: headers);
+            var match = MockMatcher.Match(currentRoutes, method, rawPath, headers: headers,
+                body: req.HasEntityBody && currentRoutes.Any(r => r.GraphQL != null) ? await new StreamReader(req.InputStream, Encoding.UTF8).ReadToEndAsync(ct).ConfigureAwait(false) : null);
 
             if (match != null)
             {

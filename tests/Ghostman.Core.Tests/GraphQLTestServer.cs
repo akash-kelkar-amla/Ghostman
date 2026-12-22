@@ -145,7 +145,7 @@ public sealed class GraphQLTestServer : IAsyncLifetime
         if (mode == "error") { await Send("""{"id":"1","type":"error","payload":[{"message":"no such field"}]}"""); await Next(); return; }
         for (var i = 1; i <= 2; i++) await Send("{\"id\":\"1\",\"type\":\"" + (legacy ? "data" : "next") + "\",\"payload\":{\"data\":{\"n\":" + i + "}}}");
         if (mode == "garbage") { await Send("hello"); await Next(); return; }
-        if (mode == "drop") { c.Abort(); return; }
+        if (mode == "drop") { await Task.Delay(300); c.Abort(); return; }   // a reset throws away what the client has not read yet
         if (mode != "forever") await Send("""{"id":"1","type":"complete"}""");
         while (await Next()) { }
         await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, default);

@@ -131,6 +131,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         if (operations.Count > 1 && GraphQLDocuments.Chosen(query, operation) == null) lines.Add(new("Choose which operation to run.", null));
         lines.AddRange(GraphQLValidator.CheckVariables(query, operation, Editor.GraphQLVariables, Schema).Select(p => new GraphQLProblemLine("Variables: " + p, null)));
         if (!lines.SequenceEqual(ProblemLines)) ProblemLines = lines;
+        Editor.Request.GraphQLTypes = Schema == null ? null : GraphQLQueryEdits.UsedTypes(query, operation, Schema);
         RefreshChecks();
     }
 

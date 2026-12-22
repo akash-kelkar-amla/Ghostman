@@ -28,12 +28,7 @@ sealed class GraphQLSubscription(HttpClient client, RequestDef request, Environm
     {
         if (request.Auth.Type == AuthType.Digest) throw new NotSupportedException("Digest auth cannot be used with a GraphQL subscription. Use another auth type.");
         if (request.GraphQLFiles.Any(f => f.Enabled && f.Key.Trim() != "")) throw new NotSupportedException("A subscription cannot upload files. Remove them from the Files list.");
-        request = request.Clone();
-        if (request.GraphQLSubscriptionUrl is { } url)
-        {
-            request.Url = url;
-            request.Params.Clear();   // those belong to the request's own URL
-        }
+        request = ToSend(request);
         if (request.GraphQLTransport == GraphQLTransport.ServerSentEvents) return (await EventsAsync(plain, fallback: false))!;
 
         var (socket, refused) = await ConnectAsync();
@@ -42,6 +37,16 @@ sealed class GraphQLSubscription(HttpClient client, RequestDef request, Environm
         // Auto: a server that answers but does not upgrade may stream events instead.
         return (request.GraphQLTransport == GraphQLTransport.Auto ? await EventsAsync(plain, fallback: true) : null)
             ?? throw new HttpRequestException($"The server did not accept a WebSocket connection (HTTP {refused}). Check the subscription URL and transport in the Settings tab.");
+    }
+
+    /// <summary>A copy of <paramref name="request"/> aimed at the address its subscriptions use.</summary>
+    internal static RequestDef ToSend(RequestDef request)
+    {
+        request = request.Clone();
+        if (request.GraphQLSubscriptionUrl is not { } url) return request;
+        request.Url = url;
+        request.Params.Clear();   // those belong to the request's own URL
+        return request;
     }
 
     // ---- WebSocket ----

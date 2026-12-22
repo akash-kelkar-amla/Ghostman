@@ -92,6 +92,9 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     /// <summary>An HTTP request with a GraphQL body: it gets the GraphQL editor (ADR 0094). Not stored.</summary>
     [JsonIgnore] public bool IsGraphQL => Kind == RequestKind.Http && BodyType == BodyType.GraphQL;
 
+    /// <summary>The schema types the query uses, as SDL, while the tab knows the schema: context for the AI prompts. Neither stored nor copied.</summary>
+    [JsonIgnore] public string? GraphQLTypes { get; set; }
+
     public string Url { get; set; } = "";
     public ObservableCollection<KeyValue> Params { get; set; } = new();
 

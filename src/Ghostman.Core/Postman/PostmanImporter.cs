@@ -190,6 +190,7 @@ public static class PostmanImporter
                 def.BodyType = BodyType.GraphQL;
                 def.GraphQLQuery = Str(gql, "query");
                 def.GraphQLVariables = Str(gql, "variables");
+                def.GraphQLOperation = Str(gql, "operationName");
                 break;
             case "file":
                 def.BodyType = BodyType.Binary;

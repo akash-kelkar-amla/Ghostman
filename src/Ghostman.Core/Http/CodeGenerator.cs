@@ -1,3 +1,4 @@
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Http;
@@ -15,14 +16,26 @@ public static class CodeGenerator
     /// the other languages a comment that they are not applied.</param>
     public static string Generate(string language, RequestDef r, EnvironmentSet? env, RequestSettings? settings = null)
     {
+        var events = GraphQLPayload.IsSubscription(r, env);
+        if (events)
+        {
+            var comment = language is "cURL" or "PowerShell" ? "#" : "//";
+            if (r.GraphQLTransport != GraphQLTransport.ServerSentEvents)
+                return $"{comment} A GraphQL subscription over a WebSocket has no HTTP request to write as code.\n"
+                     + $"{comment} If the server supports server-sent events, choose that transport in the Settings tab.";
+            r = GraphQLSubscription.ToSend(r);
+            r.GraphQLPersisted = false;   // as sent: a subscription goes with its whole query
+        }
         var p = RequestBuilder.Resolve(r, env);
+        if (events && !p.Headers.Any(h => h.Name.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
+            p = p with { Headers = [new("Accept", "text/event-stream", false), .. p.Headers] };
         var network = settings == null ? [] : CurlNetworkOptions(settings, p.Url);
         return language switch
         {
-            "cURL" => Curl(p, network),
-            "PowerShell" => Note("#", network) + PowerShell(p),
-            "C# HttpClient" => Note("//", network) + CSharp(p),
-            "JavaScript fetch" => Note("//", network) + Fetch(p),
+            "cURL" => Curl(p, events ? ["--no-buffer", .. network] : network),
+            "PowerShell" => Note("#", network) + (events ? "# Invoke-RestMethod shows the events once the stream ends.\n" : "") + PowerShell(p, r.IsGraphQL),
+            "C# HttpClient" => Note("//", network) + CSharp(p, events),
+            "JavaScript fetch" => Note("//", network) + Fetch(p, events),
             _ => throw new ArgumentOutOfRangeException(nameof(language), language, null),
         };
     }
@@ -87,7 +100,7 @@ public static class CodeGenerator
 
     static string Ps(string s) => "'" + s.Replace("'", "''") + "'";
 
-    static string PowerShell(ResolvedRequest p)
+    static string PowerShell(ResolvedRequest p, bool ordered)
     {
         var lines = new List<string>();
         var args = $"Invoke-RestMethod -Uri {Ps(p.Url)} -Method {p.Method}";
@@ -112,7 +125,7 @@ public static class CodeGenerator
         {
             string Value(ResolvedFormField f) => f.IsFile ? $"(Get-Item -LiteralPath {Ps(f.Value)})" : Ps(f.Value);
             lines.Add("# -Form needs PowerShell 7 or later");
-            lines.Add("$form = @{");
+            lines.Add(ordered ? "$form = [ordered]@{" : "$form = @{");   // a GraphQL upload needs its parts in order
             lines.AddRange(p.Form.GroupBy(f => f.Name).Select(g => $"    {Ps(g.Key)} = " + (g.Count() == 1 ? Value(g.First()) : "@(" + string.Join(", ", g.Select(Value)) + ")")));
             lines.Add("}");
             args += " -Form $form";
@@ -126,7 +139,7 @@ public static class CodeGenerator
 
     static string Str(string s) => ReadableJson.Serialize(s);
 
-    static string CSharp(ResolvedRequest p)
+    static string CSharp(ResolvedRequest p, bool events)
     {
         var lines = new List<string>
         {
@@ -154,12 +167,13 @@ public static class CodeGenerator
                 : $"form.Add(new StringContent({Str(f.Value)}), {Str(f.Name)});"));
             lines.Add("request.Content = form;");
         }
-        lines.Add("using var response = await client.SendAsync(request);");
-        lines.Add("Console.WriteLine(await response.Content.ReadAsStringAsync());");
+        lines.AddRange(events
+            ? ["using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);", "await response.Content.CopyToAsync(Console.OpenStandardOutput());   // each event as it arrives"]
+            : ["using var response = await client.SendAsync(request);", "Console.WriteLine(await response.Content.ReadAsStringAsync());"]);
         return Lines(lines);
     }
 
-    static string Fetch(ResolvedRequest p)
+    static string Fetch(ResolvedRequest p, bool events)
     {
         var lines = new List<string>();
         var options = new List<string> { $"method: {Str(p.Method)}" };
@@ -189,8 +203,10 @@ public static class CodeGenerator
         }
         if (lines.Count > 0) lines.Add("");
         lines.Add($"fetch({Str(p.Url)}, {{ {string.Join(", ", options)} }})");
-        lines.Add("  .then(response => response.text())");
-        lines.Add("  .then(console.log)");
+        lines.AddRange(events
+            ? ["  .then(async response => {", "    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();",
+               "    for (let part; !(part = await reader.read()).done;) console.log(part.value); // each event as it arrives", "  })"]
+            : ["  .then(response => response.text())", "  .then(console.log)"]);
         lines.Add("  .catch(console.error);");
         return Lines(lines);
     }

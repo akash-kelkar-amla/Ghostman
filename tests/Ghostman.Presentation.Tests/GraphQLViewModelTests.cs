@@ -107,6 +107,18 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
     }
 
     [Fact]
+    public async Task The_types_a_query_uses_follow_it_for_the_AI_prompts()
+    {
+        var vm = Vm();
+        editor.GraphQLQuery = "{ old }";
+        Assert.Null(editor.Request.GraphQLTypes);
+        await vm.LoadSchemaCommand.ExecuteAsync(null);
+        Assert.Equal("type Query {\n  old: Int\n}", editor.Request.GraphQLTypes);
+        editor.GraphQLQuery = "{ users { id } }";
+        Assert.Contains("type User {", editor.Request.GraphQLTypes);
+    }
+
+    [Fact]
     public async Task Search_finds_fields_and_the_types_that_have_them()
     {
         var vm = Vm();

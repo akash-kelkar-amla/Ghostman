@@ -269,6 +269,7 @@ internal sealed class ScriptContextBridge
                         {
                             if (gql.TryGetProperty("query", out var qEl)) def.GraphQLQuery = JsonText(qEl);
                             if (gql.TryGetProperty("variables", out var vEl)) def.GraphQLVariables = vEl.ValueKind == JsonValueKind.String ? vEl.GetString() : vEl.GetRawText();
+                            if (gql.TryGetProperty("operationName", out var oEl) && oEl.ValueKind == JsonValueKind.String) def.GraphQLOperation = oEl.GetString();
                         }
                         break;
                     case "file":
