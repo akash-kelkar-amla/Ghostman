@@ -34,4 +34,24 @@ public class GrpcViewTests
         Assert.False(grpcView.IsEffectivelyVisible);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void New_menu_Request_submenu_offers_HTTP_then_gRPC()
+    {
+        var window = TestShell.NewWindow(out var vm);
+        window.Show();
+        var button = window.FindControl<Button>("SidebarNewButton")!;
+        var flyout = (MenuFlyout)button.Flyout!;
+        flyout.ShowAt(button);
+        var request = flyout.Items.OfType<MenuItem>().First();
+        request.IsSubMenuOpen = true;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Request", request.Header);
+        var kinds = request.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(["HTTP", "gRPC"], kinds.Select(i => (string)i.Header!));
+        Assert.Same(vm.Tabs.NewCommand, kinds[0].Command);
+        Assert.Same(vm.Tabs.NewGrpcCommand, kinds[1].Command);
+        window.Close();
+    }
 }

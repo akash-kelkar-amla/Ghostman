@@ -303,8 +303,10 @@
                     </StackPanel>
                     <Button.Flyout>
                         <MenuFlyout>
-                            <MenuItem Name="NewRequestMenuItem" Header="Request" InputGesture="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
-                            <MenuItem Name="NewGrpcRequestMenuItem" Header="gRPC request" Command="{Binding Tabs.NewGrpcCommand}"/>
+                            <MenuItem Name="NewRequestMenuItem" Header="Request">
+                                <MenuItem Name="NewHttpRequestMenuItem" Header="HTTP" InputGesture="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
+                                <MenuItem Name="NewGrpcRequestMenuItem" Header="gRPC" Command="{Binding Tabs.NewGrpcCommand}"/>
+                            </MenuItem>
                             <MenuItem Name="NewFolderMenuItem" Header="Folder in"/>
                             <MenuItem Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
                             <MenuItem Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}"/>
