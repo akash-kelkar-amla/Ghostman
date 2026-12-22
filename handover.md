@@ -124,7 +124,7 @@ prompts (`AiPrompts`), header masking and `TokenScanner.Redact`, so nothing secr
 `IAiProvider` only sends a prompt and returns text: `GeminiProvider` (falls back to another model on 429/503),
 `OpenAiCompatibleProvider` (`/v1/chat/completions` with a base URL: OpenAI, Ollama, OpenRouter, Groq, DeepSeek,
 LM Studio, vLLM) and `AnthropicProvider` share the root `HttpClient`; `CliAgentProvider` runs `claude`, `gemini`,
-`codex` or a custom command through `IAiCliRunner` (`ProcessStartInfo.ArgumentList`, never a shell; prompt on stdin;
+`codex` or a custom command through `IAiCliRunner` (`ProcessStartInfo.ArgumentList`, never a shell; prompt on stdin; `claude` runs with `--safe-mode`;
 timeout and cancellation). `AiProviderFactory` picks the provider from `AiSettings.ActiveProvider`. `AiSettings`
 replaces `GeminiApiKey` / `GeminiModel` (migrated on load); every key is encrypted at rest, and `GEMINI_API_KEY`,
 `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is saved. `IGeminiClient` stays as the facade the older

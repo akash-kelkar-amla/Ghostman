@@ -107,6 +107,8 @@ public sealed class CliAgentProvider : IAiProvider
                 args.Add("-p");
                 args.Add("--output-format");
                 args.Add("text");
+                // The user's plugins, hooks and MCP servers add about a minute per call and can write into the answer.
+                args.Add("--safe-mode");
                 if (!string.IsNullOrWhiteSpace(model))
                 {
                     args.Add("--model");
