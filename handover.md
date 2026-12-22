@@ -5,7 +5,7 @@ Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); 
 at `64ab633` (GraphQL client ADR 0094, gRPC requests ADR 0080, multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
-94 ADRs (96 files), 2,881 tests.
+94 ADRs (96 files), 2,896 tests. Latest release: **v1.3.0** (2026-12-22).
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -27,13 +27,14 @@ dotnet test                                 # all three test projects
 |---|---|---|
 | `tests/Ghostman.Core.Tests` (Core + Server) | 1853 | Windows, Linux, macOS |
 | `tests/Ghostman.Presentation.Tests` (view models) | 780 | Windows, Linux, macOS |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 248 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 263 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
   `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
   Each test uses its own schema and drops it.
 - **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on three OSes. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
+- **Release**: merge `dev` into `main` through a pull request (CI runs there), then push an annotated `vX.Y.Z` tag on `main`. The tag sets the version, and `release.yml` publishes the packages, `SHA256SUMS.txt` and the changelog.
 - Real-window checks and manual runs: point `GHOSTMAN_DATA` (one data file, profiles off) or `GHOSTMAN_HOME`
   (a scratch profile root) at a scratch folder so autosave never touches your own data. `GHOSTMAN_SHARING` points
   at a `sharing.json`.

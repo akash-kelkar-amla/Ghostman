@@ -39,7 +39,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
         var result = await GrpcCaller.InvokeAsync(server.Url, Method("Unary"), ["""{ "text": "hi", "count": 4 }"""],
             [new KeyValue { Key = "X-Echo", Value = "back" }, new KeyValue { Key = "x-off", Value = "no", Enabled = false }], Settings);
 
-        Assert.Equal(StatusCode.OK, result.Status);
+        Assert.True(result.Status == StatusCode.OK, $"{result.Status}: {result.Detail}");
         var message = Assert.Single(result.Messages);
         Assert.Equal("hi", Text(message));
         Assert.Equal(4, Index(message));
