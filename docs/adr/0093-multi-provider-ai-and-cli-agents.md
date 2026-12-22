@@ -44,6 +44,7 @@ Users want to choose which AI backend powers Ghostman:
 3. **Local CLI agent providers (Phase 2):**
    - `IAiCliRunner` abstracts executable detection on `PATH` and safe `Process` execution using `ProcessStartInfo.ArgumentList` (never shell interpolation), passing the redacted prompt via stdin, capturing stdout, and honoring timeout + `CancellationToken`.
    - Planned adapters: `ClaudeCodeProvider`, `GeminiCliProvider`, `CodexCliProvider`, and `CustomCliProvider`.
+   - Claude Code runs with `--safe-mode` (added 2026-12-22): the user's plugins, hooks, skills, MCP servers and CLAUDE.md are not loaded. They took the same prompt from 6-9 s to 70-108 s, close to the 2 minute timeout, and a plugin's notice could end up in the answer. Sign-in still works. A Claude Code version without the flag has to be updated.
 
 4. **Settings and secret storage:**
    - Add `AiSettings` on `RequestSettings` (keeping `GeminiApiKey` / `GeminiModel` for backward compatibility and migrating them into `AiSettings` when present).

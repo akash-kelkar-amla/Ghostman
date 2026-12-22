@@ -44,7 +44,7 @@ public class CliAgentProviderTests
 
         Assert.Equal("Claude output", result);
         Assert.Equal("/usr/local/bin/claude", runner.LastExecutable);
-        Assert.Equal(["-p", "--output-format", "text", "--model", "sonnet"], runner.LastArgs);
+        Assert.Equal(["-p", "--output-format", "text", "--safe-mode", "--model", "sonnet"], runner.LastArgs);
         Assert.Contains("sys prompt", runner.LastStdin);
         Assert.Contains("user prompt", runner.LastStdin);
     }
