@@ -1,9 +1,11 @@
 name: CI
 
+# Only for main: pushes to main and pull requests into main. Merges into dev and feature branches skip CI.
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
