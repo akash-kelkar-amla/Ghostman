@@ -96,6 +96,7 @@ public class SharingAccountTests
         Assert.True(accountButton.IsVisible);
         var menu = (MenuFlyout)accountButton.Flyout!;
         MainWindow.FillAccountMenu(menu, vm.Account, vm.Sharing);
+        MenuIconTests.AllHaveIcons(menu.Items);
         var signInItem = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SignInMenuItem");
         Assert.Equal("Sign in", signInItem.Header);
         Assert.True(window.FindControl<StackPanel>("AccountRegion")!.IsVisible);
@@ -105,6 +106,7 @@ public class SharingAccountTests
         Dispatcher.UIThread.RunJobs();
 
         MainWindow.FillAccountMenu(menu, vm.Account, vm.Sharing);
+        MenuIconTests.AllHaveIcons(menu.Items);
         Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SignInMenuItem");
         var invites = window.FindControl<ItemsControl>("InvitationList")!;
         var row = invites.ContainerFromIndex(0)!;
@@ -182,6 +184,7 @@ public class SharingAccountTests
 
         var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
         MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+        MenuIconTests.AllHaveIcons(menu.Items);
         var header = (StackPanel)menu.Items.OfType<MenuItem>().First().Header!;
         Assert.Equal("me@x.com", header.Children.OfType<TextBlock>().First(t => t.Name == "AccountName").Text);
         Assert.Equal(vm.Sharing.Status, header.Children.OfType<TextBlock>().First(t => t.Name == "SharingStatus").Text);
@@ -225,6 +228,7 @@ public class SharingAccountTests
 
             var menu = (MenuFlyout)accountButton.Flyout!;
             MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            MenuIconTests.AllHaveIcons(menu.Items);
             var header = (StackPanel)menu.Items.OfType<MenuItem>().First().Header!;
             Assert.Equal("Local only", header.Children.OfType<TextBlock>().First(t => t.Name == "AccountName").Text);
             var items = menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).ToArray();
@@ -256,6 +260,7 @@ public class SharingAccountTests
 
             var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
             MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            MenuIconTests.AllHaveIcons(menu.Items);
             Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "SignInMenuItem");
             var switchTo = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SwitchAccountMenuItem");
             Assert.Contains(switchTo.Items.OfType<MenuItem>(), i => i.Classes.Contains("account-row"));
@@ -285,6 +290,7 @@ public class SharingAccountTests
 
             var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
             MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            MenuIconTests.AllHaveIcons(menu.Items);
             Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), i => i.Name == "RemoveAccountMenuItem");
             var switchTo = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SwitchAccountMenuItem");
             var rowItem = switchTo.Items.OfType<MenuItem>().Single(i => i.Classes.Contains("account-row"));
@@ -312,6 +318,7 @@ public class SharingAccountTests
             Assert.True(profiles.Exists(annKey));
 
             MainWindow.FillAccountMenu(menu, account, vm.Sharing);
+            MenuIconTests.AllHaveIcons(menu.Items);
             switchTo = menu.Items.OfType<MenuItem>().Single(i => i.Name == "SwitchAccountMenuItem");
             Assert.DoesNotContain(switchTo.Items.OfType<MenuItem>(), i => i.Classes.Contains("account-row"));
             window.Close();

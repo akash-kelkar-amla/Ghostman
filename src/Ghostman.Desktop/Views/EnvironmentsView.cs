@@ -167,12 +167,12 @@ public sealed class EnvironmentsView : UserControl
     /// <summary>Set default / Rename / Export / Delete for the environment of one list row (WPF: the item's context menu).</summary>
     internal static ContextMenu ItemMenu(EnvironmentsViewModel vm, Control row)
     {
-        MenuItem Item(string header, System.Windows.Input.ICommand command) =>
-            new() { Header = header, Command = command, [!MenuItem.CommandParameterProperty] = new Binding(nameof(DataContext)) { Source = row } };
-        var setDefault = Item("Set as default", vm.SetDefaultCommand);
+        MenuItem Item(string icon, string header, System.Windows.Input.ICommand command) =>
+            new() { Icon = Icon.Named(icon), Header = header, Command = command, [!MenuItem.CommandParameterProperty] = new Binding(nameof(DataContext)) { Source = row } };
+        var setDefault = Item("StarIcon", "Set as default", vm.SetDefaultCommand);
         var menu = new ContextMenu
         {
-            Items = { setDefault, new Separator(), Item("Rename", vm.RenameCommand), Item("Export", vm.ExportCommand), new Separator(), Item("Delete", vm.DeleteCommand) },
+            Items = { setDefault, new Separator(), Item("RenameIcon", "Rename", vm.RenameCommand), Item("ExportIcon", "Export", vm.ExportCommand), new Separator(), Item("DeleteIcon", "Delete", vm.DeleteCommand) },
         };
         menu.Opening += (_, _) => setDefault.Header = ReferenceEquals(row.DataContext, vm.DefaultEnvironment) ? "Clear default" : "Set as default";
         return menu;

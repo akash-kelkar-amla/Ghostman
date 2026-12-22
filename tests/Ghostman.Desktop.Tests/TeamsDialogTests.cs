@@ -310,6 +310,7 @@ public class TeamsDialogTests
             var teamFlyout = Assert.IsType<MenuFlyout>(btn.Flyout);
             MainWindow.FillTeamSwitcherMenu(teamFlyout, vm.Sharing.Teams, () => vm.Tabs.OpenTeams());
             var menuItems = teamFlyout.Items.OfType<MenuItem>().ToList();
+            MenuIconTests.AllHaveIcons(teamFlyout.Items);
             Assert.Contains(menuItems, i => (string?)i.Header == "✓ All workspaces");
             Assert.Contains(menuItems, i => (string?)i.Header == "Personal");
             Assert.Contains(menuItems, i => (string?)i.Header == "Platform");

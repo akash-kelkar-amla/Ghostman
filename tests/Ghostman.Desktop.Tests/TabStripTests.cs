@@ -139,6 +139,7 @@ public class TabStripTests
         Assert.Equal(["New Request", "Duplicate Tab", "Close Tab", "Force Close Tab", "Close Other Tabs", "Close All Tabs", "Force Close All Tabs"],
                      menu.Items.OfType<MenuItem>().Select(i => (string)i.Header!));
 
+        MenuIconTests.AllHaveIcons(menu.Items);
         var closeOthers = menu.Items.OfType<MenuItem>().Single(i => (string)i.Header! == "Close Other Tabs");
         Assert.Same(keep, closeOthers.CommandParameter);
         closeOthers.Command!.Execute(closeOthers.CommandParameter);

@@ -43,7 +43,10 @@ public sealed class EchoGrpcServer : IAsyncLifetime
         public override async Task<Pong> Unary(Ping request, ServerCallContext context)
         {
             var echo = context.RequestHeaders.GetValue("x-echo") ?? "";
-            await context.WriteResponseHeadersAsync(new Metadata { { "x-echo", echo } });
+            var headers = new Metadata { { "x-echo", echo } };
+            // The auth a client sent, so tests can see it arrive (gRPC requests' auth, ADR 0080).
+            if (context.RequestHeaders.GetValue("authorization") is { } authorization) headers.Add("x-authorization", authorization);
+            await context.WriteResponseHeadersAsync(headers);
             context.ResponseTrailers.Add("x-trailer", "done");
             return new Pong { Text = request.Text, Index = request.Count };
         }

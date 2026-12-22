@@ -15,14 +15,15 @@ public class GrpcViewModelTests(EchoGrpcServer server) : IClassFixture<EchoGrpcS
     readonly List<RequestDef> sent = new();
 
     GrpcViewModel Vm(RequestDef? request = null, Func<string, byte[]>? readFile = null, Func<Task<string?>>? ask = null,
-        Dictionary<string, GrpcSchema>? cache = null, RequestSettings? settings = null) =>
+        Dictionary<string, GrpcSchema>? cache = null, RequestSettings? settings = null, Func<RequestDef, AuthDef>? effectiveAuth = null) =>
         new(request ?? new RequestDef { Kind = RequestKind.Grpc, Url = "{{host}}" }, new GrpcHost(
             text => text.Replace("{{host}}", server.Url),
             _ => settings ?? new RequestSettings(),
             readFile ?? (_ => throw new IOException("no file")),
             ask ?? (() => Task.FromResult<string?>(null)),
             cache ?? new(),
-            sent.Add));
+            sent.Add,
+            effectiveAuth));
 
     [Fact]
     public async Task Loading_the_schema_by_reflection_lists_the_methods_and_picks_the_first()
@@ -54,6 +55,37 @@ public class GrpcViewModelTests(EchoGrpcServer server) : IClassFixture<EchoGrpcS
         Assert.Contains(vm.ResponseMetadata, m => m.Key == "x-echo" && m.Value == "hi");
         Assert.Contains(vm.Trailers, m => m.Key == "x-trailer");
         Assert.Equal("{{host}}", Assert.Single(sent).Url);   // history keeps what was written
+    }
+
+    [Fact]
+    public async Task Inherited_auth_is_sent_as_metadata_and_replaces_a_typed_authorization_row()
+    {
+        var request = new RequestDef { Kind = RequestKind.Grpc, Url = "{{host}}", GrpcMethod = "ghostman.test.Echo/Unary" };   // Auth: Inherit
+        request.Headers.Add(new KeyValue { Key = "Authorization", Value = "Bearer typed" });
+        var folderAuth = new AuthDef { Type = AuthType.Bearer, Token = "from-folder" };
+        var vm = Vm(request, effectiveAuth: _ => folderAuth);
+
+        await vm.InvokeCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("OK", vm.Status);
+        Assert.Equal("Bearer from-folder", Assert.Single(vm.ResponseMetadata, m => m.Key == "x-authorization").Value);
+    }
+
+    [Fact]
+    public async Task An_auth_kind_gRPC_cannot_carry_stops_the_call_with_a_message()
+    {
+        var request = new RequestDef { Kind = RequestKind.Grpc, Url = "{{host}}", GrpcMethod = "ghostman.test.Echo/Unary" };
+        var vm = Vm(request);
+        await vm.LoadSchemaCommand.ExecuteAsync(null);
+        Assert.Null(vm.AuthWarning);
+
+        request.Auth.Type = AuthType.Aws;
+        await vm.InvokeCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("AWS Signature auth cannot be sent with gRPC", vm.AuthWarning);
+        Assert.True(vm.IsError);
+        Assert.Equal(vm.AuthWarning, vm.Status);
+        Assert.Empty(sent);   // nothing went out
     }
 
     [Fact]
