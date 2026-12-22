@@ -121,7 +121,8 @@ public static class GrpcCaller
         return metadata;
     }
 
-    internal static bool IsSetupError(Exception e) => e is UriFormatException or IOException or ArgumentException or InvalidOperationException;
+    /// <summary>An exception <see cref="Start"/> throws for settings that cannot be used (address, certificate, metadata).</summary>
+    public static bool IsSetupError(Exception e) => e is UriFormatException or IOException or ArgumentException or InvalidOperationException;
 
     static GrpcResult Failed(StatusCode status, string detail) => new(status, detail, [], [], [], 0);
 

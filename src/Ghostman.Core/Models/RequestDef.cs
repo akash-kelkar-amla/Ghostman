@@ -85,6 +85,10 @@ public class RequestDef : INotifyPropertyChanged, ISyncItem
     public string? GrpcDescriptorSet { get => grpcDescriptorSet; set => grpcDescriptorSet = string.IsNullOrEmpty(value) ? null : value; }
 
     public string Method { get; set; } = "GET";
+
+    /// <summary>What the tree and history show before the name: "gRPC" for a gRPC request, else the HTTP method. Not stored.</summary>
+    [JsonIgnore] public string Badge => Kind == RequestKind.Grpc ? "gRPC" : Method;
+
     public string Url { get; set; } = "";
     public ObservableCollection<KeyValue> Params { get; set; } = new();
 

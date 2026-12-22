@@ -228,6 +228,9 @@
             <Panel IsVisible="{Binding Tabs.Selected.IsMockServer}">
                 <views:MockServerView Name="MockServerTabView" DataContext="{Binding Tabs.Selected.MockServer}"/>
             </Panel>
+            <Panel IsVisible="{Binding Tabs.Selected.IsGrpc}">
+                <views:GrpcView Name="GrpcTabView" DataContext="{Binding Tabs.Selected.Grpc}"/>
+            </Panel>
             </Panel>
         </DockPanel>
     </Grid>

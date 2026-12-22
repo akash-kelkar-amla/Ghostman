@@ -43,7 +43,7 @@
     </UserControl.Styles>
 
     <Grid Name="WorkspaceGrid" RowDefinitions="2*,Auto,*" ColumnDefinitions="*,Auto,0"
-          IsVisible="{Binding Tabs.Selected.IsRequest}">
+          IsVisible="{Binding Tabs.Selected.IsHttp}">
         <!-- Request -->
         <Border Name="RequestPane" Grid.Row="0" Grid.Column="0"
                 IsVisible="{Binding Tabs.Selected.IsRequest}"
