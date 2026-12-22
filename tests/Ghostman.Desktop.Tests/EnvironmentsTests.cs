@@ -241,6 +241,52 @@ public class EnvironmentsTests
     }
 
     [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task New_environment_button_in_the_settings_tab_creates_and_opens_one(bool hasEnvironments)
+    {
+        var (window, vm) = Shown();
+        if (!hasEnvironments) vm.Environments.Items.Clear();
+        OpenEnvironmentSettings(window);
+        var tabs = vm.Tabs.Items.Count;
+        var active = vm.Environments.Selected;
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
+        var button = Named<Button>(view, "NewEnvButton");
+        Assert.True(button.IsEffectivelyVisible);
+        Assert.Contains(button.GetVisualDescendants(), c => c is Icon { Data: not null });
+
+        Click(button);
+        await Answer(window, "Staging");
+
+        var created = vm.Environments.Items.Single(e => e.Name == "Staging");
+        Assert.Same(created, Named<ListBox>(view, "EnvironmentList").SelectedItem);
+        Assert.Same(created.Vars, Named<VariablesGrid>(view, "EnvironmentVariables").ItemsSource);
+        Assert.Same(active, vm.Environments.Selected);
+        Assert.Equal(tabs, vm.Tabs.Items.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Import_and_globals_together_are_as_wide_as_new_environment()
+    {
+        var (window, _) = Shown();
+        OpenEnvironmentSettings(window);
+        var view = window.FindControl<EnvironmentsView>("EnvironmentsTabView")!;
+        Rect Area(string name)
+        {
+            var button = Named<Button>(view, name);
+            return new Rect(button.TranslatePoint(default, view)!.Value, button.Bounds.Size);
+        }
+        var (create, import, globals) = (Area("NewEnvButton"), Area("ImportEnvButton"), Area("GlobalsButton"));
+
+        Assert.Equal(create.Left, import.Left, 0.5);
+        Assert.Equal(create.Right, globals.Right, 0.5);
+        Assert.Equal(import.Width, globals.Width, 1.0);
+        Assert.Equal(import.Top, globals.Top, 0.5);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
     [InlineData("")]
     [InlineData("   ")]
     public async Task New_environment_prompt_rejects_a_blank_name_and_stays_open(string blank)
