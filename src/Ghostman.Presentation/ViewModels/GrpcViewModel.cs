@@ -7,14 +7,18 @@ using Google.Protobuf.Reflection;
 
 namespace Ghostman.ViewModels;
 
-/// <summary>What a gRPC tab needs from the app (ADR 0080): variables, settings, files, history and the shared schema cache.</summary>
+/// <summary>
+/// What a gRPC tab needs from the app (ADR 0080): variables, settings, files, history, the shared schema cache, and
+/// the auth the request is sent with (its own, or inherited from its folder or collection).
+/// </summary>
 public sealed record GrpcHost(
     Func<string, string> Resolve,
     Func<RequestDef, RequestSettings> Settings,
     Func<string, byte[]> ReadFile,
     Func<Task<string?>> AskDescriptorSetPathAsync,
     Dictionary<string, GrpcSchema> SchemaCache,
-    Action<RequestDef>? Sent = null);
+    Action<RequestDef>? Sent = null,
+    Func<RequestDef, AuthDef>? EffectiveAuth = null);
 
 /// <summary>
 /// One gRPC request tab (ADR 0080): server URL, schema (reflection or a descriptor set), method, metadata and a JSON
@@ -43,7 +47,10 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         SendMessageCommand = new(SendMessageAsync, () => streamOpen);
         EndStreamCommand = new(EndStreamAsync, () => streamOpen);
         CancelCommand = new(() => cts?.Cancel(), () => call != null);
+        request.Auth.PropertyChanged += OnAuthChanged;
     }
+
+    void OnAuthChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => OnPropertyChanged(nameof(AuthWarning));
 
     public RequestDef Request { get; }
 
@@ -61,6 +68,9 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
 
     /// <summary>Metadata sent with the call: the request's header rows.</summary>
     public ObservableCollection<KeyValue> Metadata => Request.Headers;
+
+    /// <summary>Why the auth the request is sent with cannot go over gRPC (OAuth 1.0, AWS, query string...); null when it can.</summary>
+    public string? AuthWarning => GrpcAuth.Metadata(EffectiveAuth(), text => text).Error;
 
     /// <summary>Where the schema comes from, for the view.</summary>
     public string SchemaSource => Request.GrpcDescriptorSet is { } path ? Path.GetFileName(path) : "Server reflection";
@@ -116,8 +126,21 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
 
     string CacheKey() => Request.GrpcDescriptorSet is { } path ? $"file:{path}" : $"reflection:{host.Resolve(Url).Trim()}";
 
-    IEnumerable<KeyValue> ResolvedMetadata() =>
-        Metadata.Select(m => new KeyValue { Key = host.Resolve(m.Key), Value = host.Resolve(m.Value), Enabled = m.Enabled });
+    AuthDef EffectiveAuth() => host.EffectiveAuth?.Invoke(Request) ?? Request.Auth;
+
+    /// <summary>
+    /// What goes out with the call and with reflection: the metadata rows, then the auth's entries, which replace a row
+    /// of the same name (as the HTTP auth replaces an Authorization header); or why the auth cannot be sent.
+    /// </summary>
+    (IReadOnlyList<KeyValue> Metadata, string? Error) CallMetadata()
+    {
+        var (auth, error) = GrpcAuth.Metadata(EffectiveAuth(), host.Resolve);
+        if (error != null) return ([], error);
+        var rows = Metadata.Where(m => m.Enabled)
+            .Select(m => new KeyValue { Key = host.Resolve(m.Key), Value = host.Resolve(m.Value) })
+            .Where(m => !auth.Any(a => a.Key.Equals(m.Key.Trim(), StringComparison.OrdinalIgnoreCase)));
+        return ([.. rows, .. auth], null);
+    }
 
     /// <summary>Loads the schema (from the cache unless <paramref name="refresh"/>); false and a status when it cannot.</summary>
     async Task<bool> LoadSchemaAsync(bool refresh)
@@ -132,9 +155,14 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         using var timeout = new CancellationTokenSource(wait);
         try
         {
-            var loaded = Request.GrpcDescriptorSet is { } path
-                ? GrpcSchema.FromDescriptorSet(host.ReadFile(path))
-                : await GrpcSchema.FromReflectionAsync(host.Resolve(Url), ResolvedMetadata(), settings, timeout.Token);
+            GrpcSchema loaded;
+            if (Request.GrpcDescriptorSet is { } path) loaded = GrpcSchema.FromDescriptorSet(host.ReadFile(path));
+            else
+            {
+                var (metadata, authError) = CallMetadata();   // servers that guard reflection want the same auth
+                if (authError != null) return SchemaFailed(authError);
+                loaded = await GrpcSchema.FromReflectionAsync(host.Resolve(Url), metadata, settings, timeout.Token);
+            }
             host.SchemaCache[key] = loaded;
             return Use(loaded);
         }
@@ -194,8 +222,11 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
 
     async Task InvokeAsync()
     {
+        if (AuthWarning is { } refused) { Show(refused, error: true); return; }   // before the schema, which would fail the same way
         if (schema == null && !await LoadSchemaAsync(refresh: false)) { Show(SchemaStatus, error: true); return; }
         if (Descriptor() is not { } method) { Show("Choose a method.", error: true); return; }
+        var (metadata, authError) = CallMetadata();
+        if (authError != null) { Show(authError, error: true); return; }
 
         Responses.Clear();
         ResponseMetadata.Clear();
@@ -205,7 +236,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         TimeSpan? timeout = !method.IsClientStreaming && settings.TimeoutSeconds > 0 ? TimeSpan.FromSeconds(settings.TimeoutSeconds) : null;
         cts = new CancellationTokenSource();
         GrpcCall started;
-        try { started = GrpcCaller.Start(host.Resolve(Url), method, ResolvedMetadata(), settings, timeout, cts.Token); }
+        try { started = GrpcCaller.Start(host.Resolve(Url), method, metadata, settings, timeout, cts.Token); }
         catch (Exception e) when (GrpcCaller.IsSetupError(e)) { Show(e.Message, error: true); Reset(); return; }
         call = started;
         Show("Calling...", error: false);
@@ -273,5 +304,9 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Ends a call still running when the tab closes.</summary>
-    public void Dispose() => cts?.Cancel();
+    public void Dispose()
+    {
+        Request.Auth.PropertyChanged -= OnAuthChanged;
+        cts?.Cancel();
+    }
 }

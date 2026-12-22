@@ -65,7 +65,8 @@ public partial class MainViewModel : ObservableObject
                 this.fileSystem.ReadAllBytes,
                 async () => Chosen(await (AskDescriptorSetPathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
                 grpcSchemas,
-                sent => History.Add(sent)))));
+                sent => History.Add(sent),
+                r => RequestParents.EffectiveAuth(CollectionOf(tab), r)))));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {

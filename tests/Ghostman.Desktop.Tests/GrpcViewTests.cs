@@ -24,6 +24,9 @@ public class GrpcViewTests
         Assert.True(grpcView.IsEffectivelyVisible);
         Assert.Same(vm.Tabs.Selected.Grpc, grpcView.DataContext);
         Assert.NotNull(grpcView.FindControl<Button>("GrpcInvokeButton"));
+        grpcView.FindControl<TabControl>("GrpcRequestTabs")!.SelectedIndex = 2;   // Authorization
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Same(vm.Tabs.Selected.Editor.Request.Auth, grpcView.FindControl<AuthEditor>("GrpcAuthEditor")!.DataContext);
         Assert.Equal("gRPC", vm.Tabs.Selected.Badge);
 
         vm.Tabs.NewCommand.Execute(null);   // back to an HTTP tab

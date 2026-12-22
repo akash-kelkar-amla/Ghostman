@@ -84,8 +84,15 @@ Reviewed against the code before accepting; these points refine the decision abo
   composition root gives it a `GrpcHost` (variable resolver, effective settings, file reader, `.protoset` picker, the
   per-host schema cache keyed `reflection:<url>` or `file:<path>`, and history). `GrpcView` replaces the HTTP editor
   while `RequestTabViewModel.IsGrpc`. Schema loading is bounded by the request timeout (30 s without one).
-  `RequestDef.Badge` (not stored) shows `gRPC` in tabs, tree and history. Not done here: the Auth tab is not applied
-  (send an `authorization` metadata row), responses are not saved as examples, `.proto` text files are not read.
+  `RequestDef.Badge` (not stored) shows `gRPC` in tabs, tree and history. Not done here: responses are not saved as
+  examples, `.proto` text files are not read.
+- **Auth (follow-up to PR 2):** `GrpcAuth.Metadata` turns the effective auth (`RequestParents.EffectiveAuth`, so
+  Inherit works) into metadata for the header-shaped kinds only: Bearer and OAuth 2.0 as `authorization` (a typed
+  prefix is not doubled), Basic, and an API key in a header under its lower-cased name. These replace a metadata row
+  of the same name, as HTTP auth replaces an `Authorization` header, and go with reflection too. OAuth 1.0, AWS SigV4
+  and Hawk sign an HTTP method, URL and body that a gRPC call does not have; Digest and NTLM need challenge round
+  trips; query-string options have no query string to go in. Those are refused with a message in the Auth tab and
+  at Invoke, rather than sent wrong.
 - **Test server:** Kestrel on a loopback port with HTTP/2 without TLS, `Grpc.AspNetCore` and
   `Grpc.AspNetCore.Server.Reflection`, test `.proto` compiled by `Grpc.Tools`. These are packages of the test project
   only.
