@@ -152,6 +152,7 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 - Verify: sensitive headers (`Authorization`, `Cookie`, `X-Api-Key`, `X-Goog-Api-Key`) and tokens are redacted as `[redacted]` before sending context; generated tests insert/append into `PostResponseScript`; drafted requests apply to the active request editor; API key is encrypted (`v1:`) on disk.
 
 ### 20. gRPC requests (ADR 0080)
+- Menus: every item, submenu items included, shows a relevant icon before its text (New, tree, tab, open-tabs, environment, account, team and text box menus); a disabled item's icon is dimmed.
 - **New > Request** is a submenu: **HTTP** (Ctrl+T) opens a new HTTP tab, **gRPC** comes after it.
 - **New > Request > gRPC** opens a tab badged `gRPC` (tab, tree and history), with `GrpcView` in place of the HTTP editor; switching back to an HTTP tab shows the HTTP editor again.
 - Schema: server reflection (v1, falling back to v1alpha) against a server with reflection; **Use .protoset...** loads a descriptor set and names the file; **Use reflection** switches back; **Load schema** reloads; an unreachable server, a bad file and a server that never answers (stops after the request timeout, 30 s without one) each show a message, never a hang or a crash.

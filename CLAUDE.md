@@ -14,6 +14,7 @@ Postman clone on .NET 10: a cross-platform Avalonia desktop app (`src/Ghostman.D
 2. **Development**: invoke `/ponytail:ponytail` while writing code (smallest working change, reuse before adding) – inside the structure below, not instead of it.
 3. **Tests and verification**: invoke `/csharp-xunit` to write the test cases (in the test project that matches the code, see Structure) and verify the outcome before opening the PR. `dotnet test` must pass; UI paths are also verified by driving the real window.
 4. **UI/design changes** (layout, styling, XAML): invoke `/wpf-best-practices`.
+   - **Every menu item has a relevant icon before its text**, submenu items included: `MenuItem.Icon` with a `*Icon` geometry from `Themes/Styles.axaml` (`Icon.Named("...")` in code). Check each new menu with `MenuIconTests.AllHaveIcons`.
 
 5. **Release / big-batch check**: run the `qa-engineer` agent (`qa/CHARTER.md`); fix or consciously defer what it reports, and keep the charter current when a feature ships.
 6. **Post-implementation updates** (after every implementation):

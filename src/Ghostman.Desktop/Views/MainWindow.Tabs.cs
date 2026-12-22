@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Ghostman.Core.Models;
 using Ghostman.Desktop.Themes;
 using Ghostman.ViewModels;
 
@@ -68,35 +69,48 @@ public partial class MainWindow
         header.Inlines!.Add(badge);
         header.Inlines.Add(new Avalonia.Controls.Documents.Run(" "));
         header.Inlines.Add(new Avalonia.Controls.Documents.Run(tab.Label));
-        var item = new MenuItem { Header = header, Command = vm.Tabs.SelectCommand, CommandParameter = tab };
+        var item = new MenuItem { Icon = Views.Icon.Named(TabIcon(tab)), Header = header, Command = vm.Tabs.SelectCommand, CommandParameter = tab };
         ToolTip.SetTip(item, tab.FullTitle);
         return item;
     }).ToArray();
+
+    static string TabIcon(RequestTabViewModel tab) => tab.Kind switch
+    {
+        TabKind.Environments => "EnvironmentIcon",
+        TabKind.Settings => "GearIcon",
+        TabKind.Teams => "UsersIcon",
+        TabKind.ParentSettings => tab.ParentSettings?.Target is Collection ? "CollectionIcon" : "FolderIcon",
+        TabKind.Runner => "PlayIcon",
+        TabKind.Documentation => "DocumentIcon",
+        TabKind.AiTestRunner => "TestIcon",
+        TabKind.MockServer => "ServerIcon",
+        _ => tab.IsGrpc ? "GrpcIcon" : "GlobeIcon",
+    };
 
     // Right-click a tab: the tab context menu, acting on the tab that was clicked (its container's DataContext).
     ContextMenu TabMenu(Control container)
     {
         var tabs = vm.Tabs;
-        MenuItem Item(string header, System.Windows.Input.ICommand? command, string? gesture = null, bool forTab = true)
+        MenuItem Item(string icon, string header, System.Windows.Input.ICommand? command, string? gesture = null, bool forTab = true)
         {
-            var item = new MenuItem { Header = header, Command = command, InputGesture = gesture == null ? null : KeyGesture.Parse(gesture) };
+            var item = new MenuItem { Icon = Views.Icon.Named(icon), Header = header, Command = command, InputGesture = gesture == null ? null : KeyGesture.Parse(gesture) };
             if (forTab) item.Bind(MenuItem.CommandParameterProperty, new Binding(nameof(DataContext)) { Source = container });
             return item;
         }
-        var close = Item("Close Tab", null, "Ctrl+W", forTab: false); // the tab's own Close: it asks about unsaved edits
+        var close = Item("CloseIcon", "Close Tab", null, "Ctrl+W", forTab: false); // the tab's own Close: it asks about unsaved edits
         close.Bind(MenuItem.CommandProperty, new Binding($"{nameof(DataContext)}.{nameof(RequestTabViewModel.CloseCommand)}") { Source = container });
         return new ContextMenu
         {
             Items =
             {
-                Item("New Request", tabs.NewCommand, "Ctrl+T", forTab: false),
-                Item("Duplicate Tab", tabs.DuplicateCommand),
+                Item("PlusIcon", "New Request", tabs.NewCommand, "Ctrl+T", forTab: false),
+                Item("CopyIcon", "Duplicate Tab", tabs.DuplicateCommand),
                 new Separator(),
                 close,
-                Item("Force Close Tab", tabs.ForceCloseCommand, "Ctrl+Alt+W"),
-                Item("Close Other Tabs", tabs.CloseOthersCommand),
-                Item("Close All Tabs", tabs.CloseAllCommand, forTab: false),
-                Item("Force Close All Tabs", tabs.ForceCloseAllCommand, forTab: false),
+                Item("ForceCloseIcon", "Force Close Tab", tabs.ForceCloseCommand, "Ctrl+Alt+W"),
+                Item("CloseOthersIcon", "Close Other Tabs", tabs.CloseOthersCommand),
+                Item("CloseAllIcon", "Close All Tabs", tabs.CloseAllCommand, forTab: false),
+                Item("ForceCloseAllIcon", "Force Close All Tabs", tabs.ForceCloseAllCommand, forTab: false),
             },
         };
     }

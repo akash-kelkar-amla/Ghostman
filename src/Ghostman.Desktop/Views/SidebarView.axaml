@@ -304,14 +304,27 @@
                     <Button.Flyout>
                         <MenuFlyout>
                             <MenuItem Name="NewRequestMenuItem" Header="Request">
-                                <MenuItem Name="NewHttpRequestMenuItem" Header="HTTP" InputGesture="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
-                                <MenuItem Name="NewGrpcRequestMenuItem" Header="gRPC" Command="{Binding Tabs.NewGrpcCommand}"/>
+                                <MenuItem.Icon><views:Icon Data="{StaticResource RequestIcon}"/></MenuItem.Icon>
+                                <MenuItem Name="NewHttpRequestMenuItem" Header="HTTP" InputGesture="Ctrl+T" Command="{Binding Tabs.NewCommand}">
+                                    <MenuItem.Icon><views:Icon Data="{StaticResource GlobeIcon}"/></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Name="NewGrpcRequestMenuItem" Header="gRPC" Command="{Binding Tabs.NewGrpcCommand}">
+                                    <MenuItem.Icon><views:Icon Data="{StaticResource GrpcIcon}"/></MenuItem.Icon>
+                                </MenuItem>
                             </MenuItem>
-                            <MenuItem Name="NewFolderMenuItem" Header="Folder in"/>
-                            <MenuItem Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
-                            <MenuItem Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}"/>
+                            <MenuItem Name="NewFolderMenuItem" Header="Folder in">
+                                <MenuItem.Icon><views:Icon Data="{StaticResource FolderPlusIcon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}">
+                                <MenuItem.Icon><views:Icon Data="{StaticResource CollectionIcon}"/></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}">
+                                <MenuItem.Icon><views:Icon Data="{StaticResource EnvironmentIcon}"/></MenuItem.Icon>
+                            </MenuItem>
                             <Separator/>
-                            <MenuItem Name="ImportButton" Header="Import" Command="{Binding Collections.ImportCommand}" ToolTip.Tip="Import a collection (v2.0/v2.1 JSON)"/>
+                            <MenuItem Name="ImportButton" Header="Import" Command="{Binding Collections.ImportCommand}" ToolTip.Tip="Import a collection (v2.0/v2.1 JSON)">
+                                <MenuItem.Icon><views:Icon Data="{StaticResource ImportIcon}"/></MenuItem.Icon>
+                            </MenuItem>
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>

@@ -263,7 +263,8 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 - **Desktop differences from WPF** (cosmetic): title-bar icon, Settings Close button, "No response yet", Dark fold
   markers and the collapse-sidebar button are **done** (PRs #222–#226). The look itself now follows WPF (`Themes/Styles.axaml`: tonal buttons, palette accent,
   underline tabs, ruled tables; outline icons are `Views/Icon.cs` geometries, since macOS / Linux have no Segoe icon
-  font). The theme is picked in Settings only, as in WPF. Fluent reads the system accent statically, so the accent
+  font). Every menu and submenu item has an icon (`Icon.Named` in code; `MenuIconTests.AllHaveIcons` checks it), also Cut / Copy / Paste
+  on text boxes. The theme is picked in Settings only, as in WPF. Fluent reads the system accent statically, so the accent
   of each control is set by a style there, not by a `SystemAccentColor` resource.
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
