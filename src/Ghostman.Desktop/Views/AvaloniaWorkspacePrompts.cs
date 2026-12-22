@@ -44,6 +44,22 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window) : IWorkspacePr
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    public async Task<string?> AskDescriptorSetPathAsync()
+    {
+        if (!window.StorageProvider.CanOpen) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select a gRPC descriptor set (protoc --descriptor_set_out)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Descriptor sets") { Patterns = ["*.protoset", "*.pb", "*.desc", "*.bin"] },
+                FilePickerFileTypes.All,
+            ],
+        });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public async Task<string?> AskCertificateFilePathAsync(string title)
     {
         if (!window.StorageProvider.CanOpen) return null;

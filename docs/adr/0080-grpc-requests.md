@@ -80,6 +80,12 @@ Reviewed against the code before accepting; these points refine the decision abo
 - **Delivery:** PR 1 is Core only (model, schema loading, codec, caller, tests); PR 2 adds `GrpcViewModel`, the tab,
   the per-host schema cache, the example-message generator and the export warning. In PR 1 the Postman exporter
   leaves gRPC requests out.
+- **PR 2 (the tab):** `GrpcViewModel` (Presentation) is created per gRPC tab through `TabHost.CreateGrpc`; the
+  composition root gives it a `GrpcHost` (variable resolver, effective settings, file reader, `.protoset` picker, the
+  per-host schema cache keyed `reflection:<url>` or `file:<path>`, and history). `GrpcView` replaces the HTTP editor
+  while `RequestTabViewModel.IsGrpc`. Schema loading is bounded by the request timeout (30 s without one).
+  `RequestDef.Badge` (not stored) shows `gRPC` in tabs, tree and history. Not done here: the Auth tab is not applied
+  (send an `authorization` metadata row), responses are not saved as examples, `.proto` text files are not read.
 - **Test server:** Kestrel on a loopback port with HTTP/2 without TLS, `Grpc.AspNetCore` and
   `Grpc.AspNetCore.Server.Reflection`, test `.proto` compiled by `Grpc.Tools`. These are packages of the test project
   only.

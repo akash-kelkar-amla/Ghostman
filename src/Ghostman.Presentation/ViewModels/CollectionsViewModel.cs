@@ -344,7 +344,8 @@ public partial class CollectionsViewModel : ObservableObject
         {
             using var file = fileSystem.Create(path);
             PostmanExporter.Export(collection, file);
-            Notice = $"Exported \"{collection.Name}\" to {path}";
+            var grpc = collection.Requests.Count(r => r.Kind == RequestKind.Grpc);   // Postman v2.1 has no gRPC form (ADR 0080)
+            Notice = $"Exported \"{collection.Name}\" to {path}" + (grpc == 0 ? "" : $". Left out {grpc} gRPC request{(grpc == 1 ? "" : "s")}: Postman v2.1 has no gRPC form.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -58,7 +58,14 @@ public partial class MainViewModel : ObservableObject
             html => OpenHtmlInBrowser?.Invoke(html),
             () => Settings,
             (tab, instructions, ct) => GenerateRequestDocAsync(tab, instructions, ct),
-            (tab, instructions, ct) => GenerateRequestTestsAsync(tab, instructions, ct)));
+            (tab, instructions, ct) => GenerateRequestTestsAsync(tab, instructions, ct),
+            (tab, request) => new GrpcViewModel(request, new GrpcHost(
+                text => VariableResolver.Resolve(text, ScopeOf(tab)),
+                r => data.Settings.For(r),
+                this.fileSystem.ReadAllBytes,
+                async () => Chosen(await (AskDescriptorSetPathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
+                grpcSchemas,
+                sent => History.Add(sent)))));
         Sharing = new(data.Collections, sharingClient, signIn, data, store);
         if (account != null)
         {
@@ -137,6 +144,7 @@ public partial class MainViewModel : ObservableObject
         AskSaveTarget = prompts.AskSaveTargetAsync;
         AskDataFilePathAsync = prompts.AskDataFilePathAsync;
         AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
+        AskDescriptorSetPathAsync = prompts.AskDescriptorSetPathAsync;
         Network.AskCertificateFile = prompts.AskCertificateFilePathAsync;
         AskFilePaths = prompts.AskFormFilePaths;
         SetClipboardText = prompts.SetClipboardText;
@@ -342,6 +350,11 @@ public partial class MainViewModel : ObservableObject
     public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
     /// <summary>Set by the view to pick a single binary file asynchronously; null when cancelled.</summary>
     public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
+    /// <summary>Asks for a gRPC descriptor set file (ADR 0080).</summary>
+    public Func<Task<string?>>? AskDescriptorSetPathAsync { get; set; }
+
+    /// <summary>gRPC schemas by server or file, shared by every gRPC tab until one refreshes (ADR 0080).</summary>
+    readonly Dictionary<string, Ghostman.Core.Grpc.GrpcSchema> grpcSchemas = new();
     /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
     public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 

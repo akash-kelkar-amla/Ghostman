@@ -222,8 +222,8 @@
                                         <!-- Request -->
                                         <TreeDataTemplate DataType="core:RequestDef" ItemsSource="{Binding SavedResponses}">
                                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
-                                                <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
-                                                           Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                                                <TextBlock Text="{Binding Badge}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
+                                                           Foreground="{Binding Badge, Converter={x:Static views:MethodBrush.Instance}}"/>
                                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
                                                 <TextBlock Text="●" FontSize="9" Margin="2,0,0,0" VerticalAlignment="Center"
                                                            Foreground="{DynamicResource AccentBrush}"
@@ -276,8 +276,8 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="core:RequestDef">
                                         <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
-                                            <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
-                                                       Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                                            <TextBlock Text="{Binding Badge}" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"
+                                                       Foreground="{Binding Badge, Converter={x:Static views:MethodBrush.Instance}}"/>
                                             <TextBlock Text="{Binding Url}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </DataTemplate>
@@ -304,6 +304,7 @@
                     <Button.Flyout>
                         <MenuFlyout>
                             <MenuItem Name="NewRequestMenuItem" Header="Request" InputGesture="Ctrl+T" Command="{Binding Tabs.NewCommand}"/>
+                            <MenuItem Name="NewGrpcRequestMenuItem" Header="gRPC request" Command="{Binding Tabs.NewGrpcCommand}"/>
                             <MenuItem Name="NewFolderMenuItem" Header="Folder in"/>
                             <MenuItem Name="NewCollectionMenuItem" Header="Collection" Command="{Binding Collections.NewCollectionCommand}"/>
                             <MenuItem Name="NewEnvironmentMenuItem" Header="Environment" Command="{Binding Environments.NewEnvironmentCommand}"/>

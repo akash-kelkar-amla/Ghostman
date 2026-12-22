@@ -4,6 +4,7 @@ namespace Ghostman.Core.Storage;
 public interface IFileSystem
 {
     string ReadAllText(string path);
+    byte[] ReadAllBytes(string path);
     void WriteAllText(string path, string contents);
     Task WriteAllTextAsync(string path, string contents, CancellationToken ct = default);
     Stream Create(string path);
@@ -15,6 +16,8 @@ public sealed class PhysicalFileSystem : IFileSystem
     public static readonly PhysicalFileSystem Instance = new();
 
     public string ReadAllText(string path) => File.ReadAllText(path);
+
+    public byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
 
     public void WriteAllText(string path, string contents) => File.WriteAllText(path, contents);
 

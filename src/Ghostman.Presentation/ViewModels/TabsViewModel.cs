@@ -16,6 +16,7 @@ public partial class TabsViewModel : ObservableObject
         this.send = send;
         this.host = host;
         NewCommand = new(() => Open());
+        NewGrpcCommand = new(() => Open(new RequestDef { Kind = RequestKind.Grpc }));
         SelectCommand = new(o => { if (o is RequestTabViewModel tab) Selected = tab; }, o => o is RequestTabViewModel);
         DuplicateCommand = new(o => { if (o is RequestTabViewModel tab) Selected = Add(tab.Editor.Request, null); }, o => o is RequestTabViewModel);
         ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) CloseImmediate(tab); }, o => o is RequestTabViewModel);
@@ -27,6 +28,8 @@ public partial class TabsViewModel : ObservableObject
 
     public ObservableCollection<RequestTabViewModel> Items { get; } = new();
     public RelayCommand NewCommand { get; }
+    /// <summary>Opens a new, unsaved gRPC request (ADR 0080).</summary>
+    public RelayCommand NewGrpcCommand { get; }
     /// <summary>Switches to the given open tab (the open-tabs list).</summary>
     public RelayCommand<object?> SelectCommand { get; }
 

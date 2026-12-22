@@ -26,6 +26,74 @@ public static class DynamicProtoCodec
         Int32Value.Descriptor, UInt32Value.Descriptor, BoolValue.Descriptor, StringValue.Descriptor, BytesValue.Descriptor,
     }.ToDictionary(d => d.FullName);
 
+    // ---------------------------------------------------------------- example
+
+    /// <summary>
+    /// An example message as indented JSON: every field with a placeholder value of its type, one entry in each list
+    /// and map, the first member of each oneof. A message type met again inside itself is <c>{}</c>, so recursive
+    /// schemas end. What it writes is accepted by <see cref="FromJson"/>.
+    /// </summary>
+    public static string Example(MessageDescriptor type)
+    {
+        var output = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = true }))
+            WriteExample(writer, type, []);
+        return Encoding.UTF8.GetString(output.ToArray());
+    }
+
+    static void WriteExample(Utf8JsonWriter writer, MessageDescriptor type, List<string> open)
+    {
+        if (type.FullName == Value.Descriptor.FullName) { writer.WriteNullValue(); return; }
+        if (WellKnown.TryGetValue(type.FullName, out var known))
+        {
+            writer.WriteRawValue(JsonFormatter.Default.Format(known.Parser.ParseFrom(Array.Empty<byte>())), skipInputValidation: true);
+            return;
+        }
+        writer.WriteStartObject();
+        if (!open.Contains(type.FullName) && type.FullName != Any.Descriptor.FullName)
+        {
+            open.Add(type.FullName);
+            foreach (var field in type.Fields.InDeclarationOrder())
+            {
+                if (field.FieldType == FieldType.Group) continue;
+                if (field.RealContainingOneof is { } oneof && oneof.Fields[0] != field) continue;
+                if (field.FieldType == FieldType.Message && field.MessageType.FullName == Any.Descriptor.FullName) continue;   // FromJson refuses Any
+                writer.WritePropertyName(field.JsonName);
+                if (field.IsMap)
+                {
+                    writer.WriteStartObject();
+                    var key = field.MessageType.FindFieldByNumber(1);
+                    writer.WritePropertyName(key.FieldType switch { FieldType.String => "key", FieldType.Bool => "true", _ => "0" });
+                    WriteExampleValue(writer, field.MessageType.FindFieldByNumber(2), open);
+                    writer.WriteEndObject();
+                }
+                else if (field.IsRepeated)
+                {
+                    writer.WriteStartArray();
+                    WriteExampleValue(writer, field, open);
+                    writer.WriteEndArray();
+                }
+                else WriteExampleValue(writer, field, open);
+            }
+            open.Remove(type.FullName);
+        }
+        writer.WriteEndObject();
+    }
+
+    static void WriteExampleValue(Utf8JsonWriter writer, FieldDescriptor field, List<string> open)
+    {
+        switch (field.FieldType)
+        {
+            case FieldType.Message: WriteExample(writer, field.MessageType, open); break;
+            case FieldType.Enum: writer.WriteStringValue(field.EnumType.Values[0].Name); break;
+            case FieldType.String: writer.WriteStringValue(""); break;
+            case FieldType.Bytes: writer.WriteStringValue(""); break;
+            case FieldType.Bool: writer.WriteBooleanValue(false); break;
+            case FieldType.Int64 or FieldType.SInt64 or FieldType.SFixed64 or FieldType.UInt64 or FieldType.Fixed64: writer.WriteStringValue("0"); break;
+            default: writer.WriteNumberValue(0); break;
+        }
+    }
+
     // ---------------------------------------------------------------- JSON -> bytes
 
     /// <summary>The message written as JSON, as wire bytes. Empty text is an empty message.</summary>

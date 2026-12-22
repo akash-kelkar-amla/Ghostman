@@ -20,7 +20,8 @@ public sealed record TabHost(
     Action<string>? OpenHtmlInBrowser = null,
     Func<RequestSettings>? GlobalSettings = null,
     Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateDocumentationAsync = null,
-    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateTestsAsync = null);
+    Func<RequestTabViewModel, string?, CancellationToken, Task<string>>? GenerateTestsAsync = null,
+    Func<RequestTabViewModel, RequestDef, GrpcViewModel>? CreateGrpc = null);
 
 /// <summary>One open workspace tab: a request (its editor, last response, and origin), Environments, or Settings.</summary>
 public partial class RequestTabViewModel : ObservableObject
@@ -87,6 +88,12 @@ public partial class RequestTabViewModel : ObservableObject
         {
             if (this.origin != null && e.PropertyName is nameof(RequestEditorViewModel.Request) or "" or null)
                 Editor.Request.FolderId = this.origin.FolderId;
+            if (e.PropertyName is nameof(RequestEditorViewModel.Request) or "" or null)
+            {
+                OnPropertyChanged(nameof(IsGrpc));
+                OnPropertyChanged(nameof(IsHttp));
+                OnPropertyChanged(nameof(Grpc));
+            }
             RaiseTitle();
             OnPropertyChanged(nameof(IsDirty));
             if (example == null && e.PropertyName is nameof(RequestEditorViewModel.Name) or "" or null) OnPropertyChanged(nameof(Name));
@@ -110,6 +117,32 @@ public partial class RequestTabViewModel : ObservableObject
     public bool IsDocumentation => Kind == TabKind.Documentation;
     public bool IsAiTestRunner => Kind == TabKind.AiTestRunner;
     public bool IsMockServer => Kind == TabKind.MockServer;
+    /// <summary>A request tab editing a gRPC request (ADR 0080): the view shows the gRPC panel instead of the HTTP editor.</summary>
+    public bool IsGrpc => IsRequest && Editor.Request.Kind == RequestKind.Grpc;
+    /// <summary>A request tab editing an HTTP request.</summary>
+    public bool IsHttp => IsRequest && !IsGrpc;
+
+    GrpcViewModel? grpc;
+
+    /// <summary>The gRPC editor for <see cref="RequestEditorViewModel.Request"/>, made again when the editor loads another request.</summary>
+    public GrpcViewModel? Grpc
+    {
+        get
+        {
+            if (!IsGrpc || host?.CreateGrpc == null) return null;
+            if (grpc?.Request == Editor.Request) return grpc;
+            if (grpc != null) { grpc.PropertyChanged -= OnGrpcPropertyChanged; grpc.Dispose(); }
+            grpc = host.CreateGrpc(this, Editor.Request);
+            grpc.PropertyChanged += OnGrpcPropertyChanged;
+            return grpc;
+        }
+    }
+
+    void OnGrpcPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        RaiseTitle();
+        OnPropertyChanged(nameof(IsDirty));
+    }
     public RequestEditorViewModel Editor { get; }
     public ResponseViewModel Response { get; }
     public AsyncRelayCommand SendCommand { get; }
@@ -196,6 +229,11 @@ public partial class RequestTabViewModel : ObservableObject
         {
             MockServer.PropertyChanged -= OnMockServerPropertyChanged;
             MockServer.Dispose();
+        }
+        if (grpc != null)
+        {
+            grpc.PropertyChanged -= OnGrpcPropertyChanged;
+            grpc.Dispose();
         }
         if (AiTestRunner != null)
         {
@@ -295,7 +333,7 @@ public partial class RequestTabViewModel : ObservableObject
     public override string ToString() => FullTitle;
 
     /// <summary>The first word of the title, which the view colours by method: the HTTP method, or "e.g." in an example tab.</summary>
-    public string Badge => !IsRequest ? "" : example != null ? "e.g." : Editor.Method;
+    public string Badge => !IsRequest ? "" : example != null ? "e.g." : IsGrpc ? "gRPC" : Editor.Method;
 
     /// <summary>The rest of <see cref="Title"/> after the <see cref="Badge"/>.</summary>
     public string Label => Badge == "" ? Title : Title[(Badge.Length + 1)..];

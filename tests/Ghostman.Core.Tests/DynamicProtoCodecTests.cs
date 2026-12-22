@@ -94,6 +94,26 @@ public class DynamicProtoCodecTests
     }
 
     [Fact]
+    public void The_example_message_names_every_field_and_is_accepted_back()
+    {
+        var example = DynamicProtoCodec.Example(Type("Mirror"));
+
+        var parsed = Everything.Parser.ParseFrom(DynamicProtoCodec.FromJson(Type("Mirror"), example));
+        var json = JsonNode.Parse(example)!.AsObject();
+        Assert.Contains("packedLongs", json.Select(p => p.Key));
+        Assert.Contains("text", json.Select(p => p.Key));
+        Assert.DoesNotContain("nested", json.Select(p => p.Key));   // only the first member of a oneof
+        Assert.Single(parsed.Inners);
+        Assert.Single(parsed.Counts);
+    }
+
+    [Fact]
+    public void The_example_of_a_recursive_message_ends()
+    {
+        Assert.Equal("{\n  \"child\": {}\n}", DynamicProtoCodec.Example(Type("Deep")).Replace("\r\n", "\n"));
+    }
+
+    [Fact]
     public void Null_for_a_Value_field_is_a_JSON_null_not_a_missing_field()
     {
         var parsed = Everything.Parser.ParseFrom(DynamicProtoCodec.FromJson(Type("Mirror"), """{ "any_json": null }"""));

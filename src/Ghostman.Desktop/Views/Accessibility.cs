@@ -61,7 +61,7 @@ public sealed class AccessibleTreeViewItem : TreeViewItem
     {
         Collection c => c.Name,
         Folder f => $"Folder {f.Name}",
-        RequestDef r => $"{r.Method} {r.Name}",
+        RequestDef r => $"{r.Badge} {r.Name}",
         SavedResponse s => $"Example {s.Name}",
         Ghostman.Core.Http.JsonTreeNode n => n.Display,
         _ => item?.ToString() ?? "",
