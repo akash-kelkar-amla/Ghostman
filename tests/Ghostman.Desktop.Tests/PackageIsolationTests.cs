@@ -37,11 +37,11 @@ public class PackageIsolationTests
 
         var doc = XDocument.Load(coreCsproj);
 
-        // Package references: exactly Jint (ADR 0035) and the gRPC packages (ADR 0080)
+        // Package references: exactly Jint (ADR 0035), the gRPC packages (ADR 0080) and the GraphQL parser (ADR 0094)
         var packageRefs = doc.Descendants("PackageReference")
             .Select(x => x.Attribute("Include")?.Value ?? "")
             .ToList();
-        Assert.Equal(new[] { "Google.Protobuf", "Grpc.Net.Client", "Grpc.Reflection", "Jint" }, packageRefs.Order());
+        Assert.Equal(new[] { "Google.Protobuf", "GraphQL-Parser", "Grpc.Net.Client", "Grpc.Reflection", "Jint" }, packageRefs.Order());
 
         Assert.All(packageRefs, pkg =>
         {

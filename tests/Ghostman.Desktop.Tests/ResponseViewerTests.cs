@@ -152,7 +152,7 @@ public class ResponseViewerTests
 
         var viewModePicker = window.FindControl<ComboBox>("ViewModePicker")!;
         var richEditor = window.FindControl<CodeEditor>("ResponseBody")!;
-        var tree = window.FindControl<JsonTreeList>("ResponseTree")!;
+        var tree = window.FindControl<TreeLineList>("ResponseTree")!;
         var copyBtn = window.FindControl<Button>("CopyResponseButton")!;
 
         // Default is Pretty view: text is formatted with indentation and coloured tokens exist

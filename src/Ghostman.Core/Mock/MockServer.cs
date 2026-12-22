@@ -170,16 +170,18 @@ public sealed class MockServer : IMockServer
                 await Task.Delay(delay, ct).ConfigureAwait(false);
 
             var currentRoutes = routes;
-            var match = MockMatcher.Match(currentRoutes, method, rawPath, headers: headers);
+            var match = MockMatcher.Match(currentRoutes, method, rawPath, headers: headers,
+                body: req.HasEntityBody && currentRoutes.Any(r => r.GraphQL != null) ? await new StreamReader(req.InputStream, Encoding.UTF8).ReadToEndAsync(ct).ConfigureAwait(false) : null);
 
             if (match != null)
             {
                 var saved = match.Response;
-                res.StatusCode = saved.Status > 0 ? saved.Status : 200;
-                if (!string.IsNullOrWhiteSpace(saved.Reason))
+                res.StatusCode = saved.Status >= 200 ? saved.Status : 200;   // a 1xx never ends a reply: a saved subscription has 101
+                if (saved.Status >= 200 && !string.IsNullOrWhiteSpace(saved.Reason))
                     res.StatusDescription = saved.Reason;
 
-                ApplyHeaders(res, saved.Headers);
+                if (saved.Status >= 200) ApplyHeaders(res, saved.Headers);
+                else res.ContentType = "application/json; charset=utf-8";   // the headers were those of the handshake
 
                 var bytes = Encoding.UTF8.GetBytes(saved.Body ?? "");
                 res.ContentLength64 = bytes.LongLength;

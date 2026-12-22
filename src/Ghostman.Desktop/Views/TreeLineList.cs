@@ -8,35 +8,40 @@ using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Ghostman.Core.Http;
+using Ghostman.ViewModels;
 
 namespace Ghostman.Desktop.Views;
 
 /// <summary>
-/// The response's JSON tree as a virtualized list of its visible lines (<c>ResponseViewModel.TreeRows</c>): only the
+/// A tree as a virtualized list of its visible lines (the JSON response's <c>TreeRows</c>, the GraphQL schema explorer's <c>Rows</c>): only the
 /// lines on screen get a container, where a TreeView made one for each of up to 5,000 nodes and froze for seconds (#214).
 /// Keyboard and screen readers still get a tree: Left/Right collapse and expand, and each line is a tree item.
 /// </summary>
-public sealed class JsonTreeList : ListBox
+public sealed class TreeLineList : ListBox
 {
     protected override Type StyleKeyOverride => typeof(ListBox);
-    protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey) => new JsonTreeRow();
-    protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey) => NeedsContainer<JsonTreeRow>(item, out recycleKey);
+    protected override Control CreateContainerForItemOverride(object? item, int index, object? recycleKey) => new TreeLineRow();
+    protected override bool NeedsContainerOverride(object? item, int index, out object? recycleKey) => NeedsContainer<TreeLineRow>(item, out recycleKey);
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (SelectedItem is JsonTreeNode node && e.KeyModifiers == KeyModifiers.None)
+        if (SelectedItem is ITreeLine node && e.KeyModifiers == KeyModifiers.None)
         {
             switch (e.Key)
             {
+                case Key.Space when node is GraphQLExplorerNode { CanCheck: true } check:
+                    check.IsChecked = !check.IsChecked;
+                    e.Handled = true;
+                    return;
                 case Key.Right when node.HasChildren && !node.IsExpanded:
                 case Key.Left when node.IsExpanded:
                 case Key.Enter or Key.Space when node.HasChildren:
                     node.IsExpanded = !node.IsExpanded;
                     e.Handled = true;
                     return;
-                case Key.Right when node.IsExpanded:
-                    Select(node.Children[0]);
+                case Key.Right when node.IsExpanded && node.FirstChild is { } first:
+                    Select(first);
                     e.Handled = true;
                     return;
                 case Key.Left when node.Parent != null:
@@ -48,28 +53,28 @@ public sealed class JsonTreeList : ListBox
         base.OnKeyDown(e);
     }
 
-    void Select(JsonTreeNode node)
+    void Select(ITreeLine node)
     {
         SelectedItem = node;
         ScrollIntoView(node);
         ContainerFromItem(node)?.Focus(NavigationMethod.Directional);
     }
 
-    sealed class Peer(JsonTreeList owner) : SelectingItemsControlAutomationPeer(owner)
+    sealed class Peer(TreeLineList owner) : SelectingItemsControlAutomationPeer(owner)
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Tree;
     }
 }
 
-/// <summary>One line of <see cref="JsonTreeList"/>: a tree item that expands and collapses its node.</summary>
-public sealed class JsonTreeRow : ListBoxItem
+/// <summary>One line of <see cref="TreeLineList"/>: a tree item that expands and collapses its node.</summary>
+public sealed class TreeLineRow : ListBoxItem
 {
     protected override Type StyleKeyOverride => typeof(ListBoxItem);
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
-    sealed class Peer(JsonTreeRow owner) : ListItemAutomationPeer(owner), IExpandCollapseProvider
+    sealed class Peer(TreeLineRow owner) : ListItemAutomationPeer(owner), IExpandCollapseProvider
     {
-        JsonTreeNode? Node => owner.DataContext as JsonTreeNode;
+        ITreeLine? Node => owner.DataContext as ITreeLine;
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.TreeItem;
         protected override string? GetNameCore() => Node?.Display ?? base.GetNameCore();
 

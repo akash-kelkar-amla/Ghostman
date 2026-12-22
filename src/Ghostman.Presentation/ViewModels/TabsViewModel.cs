@@ -17,6 +17,7 @@ public partial class TabsViewModel : ObservableObject
         this.host = host;
         NewCommand = new(() => Open());
         NewGrpcCommand = new(() => Open(new RequestDef { Kind = RequestKind.Grpc }));
+        NewGraphQLCommand = new(() => Open(new RequestDef { Method = "POST", BodyType = BodyType.GraphQL }));
         SelectCommand = new(o => { if (o is RequestTabViewModel tab) Selected = tab; }, o => o is RequestTabViewModel);
         DuplicateCommand = new(o => { if (o is RequestTabViewModel tab) Selected = Add(tab.Editor.Request, null); }, o => o is RequestTabViewModel);
         ForceCloseCommand = new(o => { if (o is RequestTabViewModel tab) CloseImmediate(tab); }, o => o is RequestTabViewModel);
@@ -30,6 +31,8 @@ public partial class TabsViewModel : ObservableObject
     public RelayCommand NewCommand { get; }
     /// <summary>Opens a new, unsaved gRPC request (ADR 0080).</summary>
     public RelayCommand NewGrpcCommand { get; }
+    /// <summary>Opens a new, unsaved GraphQL request (ADR 0094).</summary>
+    public RelayCommand NewGraphQLCommand { get; }
     /// <summary>Switches to the given open tab (the open-tabs list).</summary>
     public RelayCommand<object?> SelectCommand { get; }
 

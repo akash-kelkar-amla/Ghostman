@@ -1,4 +1,7 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Mock;
@@ -9,7 +12,59 @@ public sealed record MockRoute(
     string Path,
     string[] Segments,
     Dictionary<string, string> Query,
-    RequestDef Request);
+    RequestDef Request)
+{
+    /// <summary>What a GraphQL request asks for; null for any other (ADR 0094).</summary>
+    public MockGraphQL? GraphQL { get; } = Request.IsGraphQL ? MockGraphQL.Of(Request.GraphQLQuery, Request.GraphQLOperation, Request.GraphQLVariables) : null;
+}
+
+/// <summary>The part of a GraphQL request that tells it from the others sent to the same address.</summary>
+public sealed record MockGraphQL(string? Operation, string Query, JsonNode? Variables)
+{
+    // The fields the operation starts with; null when that cannot be told (no text, or a fragment).
+    HashSet<string>? Roots { get; init; }
+
+    public static MockGraphQL Of(string? query, string? operation, string? variables)
+    {
+        JsonNode? values = null;
+        try { values = string.IsNullOrWhiteSpace(variables) ? null : JsonNode.Parse(variables, null, GraphQLValidator.NoRepeats); }
+        catch (JsonException) { }   // {{variables}} outside quotes: not compared
+        query ??= "";
+        var name = GraphQLDocuments.Chosen(query, operation)?.Name;
+        if (string.IsNullOrEmpty(name)) name = operation;   // a persisted query comes without its text
+        return new(string.IsNullOrEmpty(name) ? null : name, GraphQLDocuments.Prettify(query, 2).Text.Trim(), values) { Roots = GraphQLQueryEdits.RootFields(query, operation) };
+    }
+
+    /// <summary>From a JSON or multipart (upload) body, or from the query string of a GET; null when it is not GraphQL.</summary>
+    internal static MockGraphQL? Read(string? body, Dictionary<string, string> query)
+    {
+        if (string.IsNullOrEmpty(body))
+            return query.ContainsKey("query") || query.ContainsKey("operationName")
+                ? Of(query.GetValueOrDefault("query"), query.GetValueOrDefault("operationName"), query.GetValueOrDefault("variables")) : null;
+        var start = body.IndexOf('{');   // in an upload the JSON is the first part, after its headers
+        if (start < 0) return null;
+        try
+        {
+            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(body[start..]));
+            using var doc = JsonDocument.ParseValue(ref reader);
+            string? Text(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null ? v.ToString() : null;
+            return Text("query") == null && Text("operationName") == null ? null : Of(Text("query"), Text("operationName"), Text("variables"));
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>How well a request fits this route: -1 when it runs another operation, which the names tell, or else the fields it starts with.</summary>
+    internal int Score(MockGraphQL? asked)
+    {
+        if (asked == null) return 0;
+        if (Operation != null && asked.Operation != null && Operation != asked.Operation) return -1;
+        var named = Operation != null && Operation == asked.Operation;
+        var roots = Roots != null && asked.Roots != null && Roots.Overlaps(asked.Roots);
+        if (!named && !roots && Roots != null && asked.Roots != null) return -1;
+        var score = (named ? 8 : 0) + (Query != "" && Query == asked.Query ? 4 : 0) + (roots ? 2 : 0);
+        return score > 0 && JsonNode.DeepEquals(Variables, asked.Variables) ? score + 1 : score;
+    }
+}
 
 /// <summary>Result of matching an incoming request against a collection's mock routes.</summary>
 public sealed record MockMatchResult(MockRoute Route, SavedResponse Response);
@@ -39,14 +94,16 @@ public static class MockMatcher
 
     /// <summary>
     /// Matches method + path (+ query tie-breaking) against <paramref name="routes"/>.
-    /// Ordering (ADR 0081): method + exact path, then method + wildcard path (fewest wildcards), then best query match.
+    /// Ordering (ADR 0081): method + exact path, then method + wildcard path (fewest wildcards), then the GraphQL operation
+    /// in <paramref name="body"/> (ADR 0094: they all share one path), then best query match.
     /// </summary>
     public static MockMatchResult? Match(
         IReadOnlyList<MockRoute> routes,
         string method,
         string rawPath,
         IReadOnlyDictionary<string, string>? queryParams = null,
-        IReadOnlyDictionary<string, string>? headers = null)
+        IReadOnlyDictionary<string, string>? headers = null,
+        string? body = null)
     {
         var normMethod = method.Trim().ToUpperInvariant();
         var (path, parsedQuery) = SplitPathAndQuery(rawPath);
@@ -56,6 +113,7 @@ public static class MockMatcher
         MockRoute? best = null;
         int bestWildcards = int.MaxValue;
         int bestQueryScore = -1;
+        var asked = routes.Any(r => r.GraphQL != null) ? MockGraphQL.Read(body, query) : null;
 
         foreach (var route in routes)
         {
@@ -79,7 +137,9 @@ public static class MockMatcher
             }
             if (!matched) continue;
 
-            var queryScore = ScoreQuery(route.Query, query);
+            var operationScore = route.GraphQL?.Score(asked) ?? 0;
+            if (operationScore < 0) continue;
+            var queryScore = operationScore * 1000 + ScoreQuery(route.Query, query);   // the operation comes first
             if (wildcards < bestWildcards || (wildcards == bestWildcards && queryScore > bestQueryScore))
             {
                 best = route;

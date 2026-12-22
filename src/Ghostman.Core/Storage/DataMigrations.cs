@@ -40,10 +40,11 @@ public static class DataMigrations
         _ => { }, // 24 -> 25: UiState.ActiveTeamId (ADR 0089); an older file has none and gets null (All workspaces)
         _ => { }, // 25 -> 26: Settings.Ai (ADR 0093); an older file has none and gets Gemini with no providers; the AI view model copies GeminiApiKey / GeminiModel in
         _ => { }, // 26 -> 27: RequestDef.Kind, GrpcMethod, GrpcMessage and GrpcDescriptorSet (ADR 0080); an older file has none, so every request is HTTP
+        _ => { }, // 27 -> 28: RequestDef.GraphQLOperation, GraphQLSchemaSource, GraphQLFiles, GraphQLPersisted, GraphQLTransport, GraphQLSubscriptionUrl and GraphQLConnectionParams (ADR 0094); an older file has none
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 27;
+    public const int Current = 28;
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active

@@ -13,6 +13,7 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Folding;
 using AvaloniaEdit.Rendering;
 using AvaloniaEdit.Search;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Scripting;
 using Ghostman.Core.Variables;
 using Ghostman.ViewModels;
@@ -28,6 +29,7 @@ public class CodeEditor : TextEditor
 {
     readonly SpanColorizer colorizer;
     readonly BracketHighlightRenderer bracketRenderer;
+    readonly ProblemRenderer problemRenderer;
     readonly FoldingManager foldingManager;
     readonly JsonXmlFoldingStrategy foldingStrategy;
     readonly SearchPanel searchPanel;
@@ -59,6 +61,38 @@ public class CodeEditor : TextEditor
         get => GetValue(EnableScriptCompletionProperty);
         set => SetValue(EnableScriptCompletionProperty, value);
     }
+
+    /// <summary>What to offer at the caret (text, caret, asked for with Ctrl+Space); replaces the script suggestions.</summary>
+    public static readonly StyledProperty<Func<string, int, bool, ScriptCompletionResult?>?> CompletionSourceProperty =
+        AvaloniaProperty.Register<CodeEditor, Func<string, int, bool, ScriptCompletionResult?>?>(nameof(CompletionSource));
+
+    public Func<string, int, bool, ScriptCompletionResult?>? CompletionSource
+    {
+        get => GetValue(CompletionSourceProperty);
+        set => SetValue(CompletionSourceProperty, value);
+    }
+
+    /// <summary>What to say about the text at an offset when the mouse rests there; null says nothing.</summary>
+    public static readonly StyledProperty<Func<string, int, string?>?> DescribeSourceProperty =
+        AvaloniaProperty.Register<CodeEditor, Func<string, int, string?>?>(nameof(DescribeSource));
+
+    public Func<string, int, string?>? DescribeSource
+    {
+        get => GetValue(DescribeSourceProperty);
+        set => SetValue(DescribeSourceProperty, value);
+    }
+
+    /// <summary>What is wrong with the text: underlined, and explained under the mouse.</summary>
+    public static readonly StyledProperty<IReadOnlyList<GqlProblem>?> ProblemsProperty =
+        AvaloniaProperty.Register<CodeEditor, IReadOnlyList<GqlProblem>?>(nameof(Problems));
+
+    public IReadOnlyList<GqlProblem>? Problems
+    {
+        get => GetValue(ProblemsProperty);
+        set => SetValue(ProblemsProperty, value);
+    }
+
+    bool Completes => EnableScriptCompletion || CompletionSource != null;
 
     public static readonly StyledProperty<string?> TextBindingProperty =
         AvaloniaProperty.Register<CodeEditor, string?>(nameof(TextBinding), defaultBindingMode: BindingMode.TwoWay);
@@ -105,6 +139,9 @@ public class CodeEditor : TextEditor
         bracketRenderer = new BracketHighlightRenderer(this);
         TextArea.TextView.BackgroundRenderers.Add(bracketRenderer);
 
+        problemRenderer = new ProblemRenderer(this);
+        TextArea.TextView.BackgroundRenderers.Add(problemRenderer);
+
         foldingManager = FoldingManager.Install(TextArea);
         foldingStrategy = new JsonXmlFoldingStrategy();
 
@@ -137,7 +174,7 @@ public class CodeEditor : TextEditor
         TextArea.TextEntered += OnTextEntered;
         TextArea.KeyDown += (_, e) =>
         {
-            if (EnableScriptCompletion && e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
+            if (Completes && e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
             {
                 SuggestScripts(invoked: true);
                 e.Handled = true;
@@ -221,6 +258,11 @@ public class CodeEditor : TextEditor
             TextArea.TextView.Redraw();
             UpdateFoldings();
         }
+        else if (change.Property == ProblemsProperty)
+        {
+            problemRenderer.Problems = Problems ?? [];
+            TextArea.TextView.InvalidateLayer(problemRenderer.Layer);
+        }
         else if (change.Property == HighlightSpanProperty)
         {
             var span = HighlightSpan is { } h && lineBreaks.Length > 0
@@ -302,12 +344,12 @@ public class CodeEditor : TextEditor
     {
         // Every character: "{{" may offer nothing yet (no environment) and "{{$" the dynamic names (QA-069).
         if (EnableVariableCompletion) SuggestVariables();
-        if (EnableScriptCompletion && variableCompletionWindow == null) SuggestScripts(invoked: false);
+        if (Completes && variableCompletionWindow == null) SuggestScripts(invoked: false);
     }
 
     public void SuggestScripts(bool invoked = false)
     {
-        var result = ScriptCompletion.Suggest(
+        var result = CompletionSource != null ? CompletionSource(Text ?? "", CaretOffset, invoked) : ScriptCompletion.Suggest(
             Text ?? "",
             CaretOffset,
             _ => VariableTextBox.GetSource(this)?.Names("") ?? [],
@@ -332,6 +374,7 @@ public class CodeEditor : TextEditor
             data.Add(new ScriptCompletionData(item, result.Start));
 
         scriptCompletionWindow.Show();
+        scriptCompletionWindow.CompletionList.SelectedItem ??= data[0];   // so Enter and Tab take the first one right away
     }
 
     public void SuggestVariables()
@@ -395,6 +438,18 @@ public class CodeEditor : TextEditor
         return VariableAt(offset);
     }
 
+    // The problems there, then what the language knows about the name.
+    string? AboutPoint(Point pos)
+    {
+        if (DescribeSource == null && Problems is not { Count: > 0 } || Document == null || TextArea.TextView.GetPosition(pos) is not { } at) return null;
+        var text = AboutOffset(Document.GetOffset(at.Location));
+        return text == "" ? null : text;
+    }
+
+    internal string AboutOffset(int offset) =>
+        string.Join("\n\n", (Problems ?? []).Where(p => offset >= p.Start && offset < p.Start + Math.Max(1, p.Length)).Select(p => p.Message)
+            .Append(DescribeSource?.Invoke(Text, offset) ?? "").Where(t => t != ""));
+
     public object? TipFor(string name)
     {
         if (VariableTextBox.GetSource(this) is not { } source) return null;
@@ -421,15 +476,17 @@ public class CodeEditor : TextEditor
     public void UpdateHover(Point pos)
     {
         var name = VariableAtPoint(pos);
-        if (name == hovered && name != null) return;
-        hovered = name;
-        if (name == null)
+        var about = name == null ? AboutPoint(pos) : null;
+        var over = name ?? about;
+        if (over == hovered && over != null) return;
+        hovered = over;
+        if (over == null)
         {
             ResetHover();
             return;
         }
 
-        var card = TipFor(name);
+        var card = name != null ? TipFor(name) : new TextBlock { Text = about, MaxWidth = 420, TextWrapping = TextWrapping.Wrap };
         ToolTip.SetTip(this, card);
         ToolTip.SetIsOpen(this, card != null);
     }

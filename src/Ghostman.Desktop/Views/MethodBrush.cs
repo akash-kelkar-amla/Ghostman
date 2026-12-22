@@ -22,6 +22,7 @@ public sealed class MethodBrush : IValueConverter
         ["PATCH"] = new ImmutableSolidColorBrush(Color.FromRgb(0x8E, 0x5C, 0xF7)),
         ["DELETE"] = new ImmutableSolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)),
         ["GRPC"] = new ImmutableSolidColorBrush(Color.FromRgb(0x24, 0x9E, 0x9A)),   // gRPC requests (ADR 0080)
+        ["GQL"] = new ImmutableSolidColorBrush(Color.FromRgb(0xE1, 0x00, 0x98)),   // GraphQL requests (ADR 0094)
     };
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>

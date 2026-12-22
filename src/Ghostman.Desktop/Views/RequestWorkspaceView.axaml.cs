@@ -109,6 +109,16 @@ public partial class RequestWorkspaceView : UserControl
         watchedResponse.PropertyChanged += OnResponseChanged;
         ApplyStatusClass();
         ApplyPaneLayout();
+        ShowMessagesTab();
+        // A GraphQL request opens on its query, which Params would hide.
+        if (vm.Tabs.Selected.IsGraphQL && RequestTabs.SelectedIndex == 0) RequestTabs.SelectedItem = RequestBodyTab;
+    }
+
+    // A stream brings its messages up; without one the tab is hidden, so it must not stay the selected one.
+    void ShowMessagesTab()
+    {
+        if (vm!.Response.IsStream) ResponseTabs.SelectedItem = ResponseMessagesTab;
+        else if (ResponseTabs.SelectedItem == ResponseMessagesTab) ResponseTabs.SelectedItem = ResponseBodyTab;
     }
 
     void ApplyStatusClass()
@@ -135,6 +145,10 @@ public partial class RequestWorkspaceView : UserControl
     void OnResponseChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (vm == null) return;
+        if (e.PropertyName == nameof(ResponseViewModel.IsStream)) ShowMessagesTab();
+        // Follow a stream until the user picks a message to read.
+        if (e.PropertyName == nameof(ResponseViewModel.MessagesHeader) && vm!.Response is { SelectedMessage: null, Messages.Count: > 0 and var count })
+            StreamMessagesList.ScrollIntoView(count - 1);
         if (e.PropertyName == nameof(ResponseViewModel.HasResponse)) Dispatcher.UIThread.Post(ApplyPaneLayout);
         if (e.PropertyName == nameof(ResponseViewModel.CurrentTreeMatch) && vm.Response.CurrentTreeMatch is { } match)
             Dispatcher.UIThread.Post(() => ResponseTree.ScrollIntoView(match));   // after the list has the expanded lines

@@ -570,19 +570,7 @@ public sealed class GeminiClient : IGeminiClient, IDisposable
             }
         }
 
-        if (request.BodyType == BodyType.GraphQL)
-        {
-            if (!string.IsNullOrWhiteSpace(request.GraphQLQuery))
-            {
-                sb.AppendLine("GraphQL Query:");
-                sb.AppendLine(Truncate(request.GraphQLQuery, MaxBodyPreviewChars));
-            }
-            if (!string.IsNullOrWhiteSpace(request.GraphQLVariables))
-            {
-                sb.AppendLine("GraphQL Variables:");
-                sb.AppendLine(Truncate(request.GraphQLVariables, MaxBodyPreviewChars));
-            }
-        }
+        if (request.BodyType == BodyType.GraphQL) AiPrompts.AppendGraphQL(sb, request);
         else if (request.BodyType == BodyType.UrlEncoded)
         {
             AppendKeyValues(sb, "Form UrlEncoded Fields", request.UrlEncodedFields);

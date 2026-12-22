@@ -18,6 +18,11 @@
     <PackageReference Include="Grpc.Reflection" Version="2.85.0" />
   </ItemGroup>
 
+  <!-- GraphQL lexer, parser and syntax tree (ADR 0094). No dependencies. Pinned. -->
+  <ItemGroup>
+    <PackageReference Include="GraphQL-Parser" Version="9.5.1" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Scripting\Vendor\chai.js" />
     <EmbeddedResource Include="Scripting\Vendor\lodash.js" />

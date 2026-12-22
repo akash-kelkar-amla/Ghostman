@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Http;
@@ -114,7 +116,46 @@ public static class CurlImporter
 
         if (r.FormDataFields.Count > 0) r.BodyType = BodyType.FormData;
         else if (data.Count > 0) SetData(r, string.Join("&", data));
+        if (r.BodyType == BodyType.Raw && r.Method == "POST") ReadGraphQL(r);
         return r;
+    }
+
+    // A JSON body with a GraphQL document as its "query" becomes a GraphQL request (ADR 0094), but only when nothing of the
+    // body would be lost: a batch, another member or a "query" in some other language stays a raw body.
+    static void ReadGraphQL(RequestDef r)
+    {
+        var type = r.Headers.FirstOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
+        if (type == null || !type.Value.StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) return;
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(r.Body); }
+        catch (JsonException) { return; }
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("query", out var q) || q.ValueKind != JsonValueKind.String) return;
+            var query = q.GetString()!;
+            if (GraphQLDocuments.Parse(query) is not (_, null) || GraphQLDocuments.Operations(query).Count == 0) return;
+            string? variables = null, operation = null;
+            var persisted = false;
+            foreach (var p in root.EnumerateObject())
+                switch (p.Name, p.Value.ValueKind)
+                {
+                    case ("query", _) or (_, JsonValueKind.Null): break;
+                    case ("variables", JsonValueKind.Object): variables = p.Value.GetRawText(); break;
+                    case ("operationName", JsonValueKind.String): operation = p.Value.GetString(); break;
+                    case ("extensions", JsonValueKind.Object) when p.Value.EnumerateObject().All(e => e.Name == "persistedQuery"):
+                        persisted = p.Value.EnumerateObject().Any();
+                        break;
+                    default: return;
+                }
+            r.BodyType = BodyType.GraphQL;
+            r.Body = "";
+            r.GraphQLQuery = query;
+            r.GraphQLVariables = variables is null or "{}" ? null : BodyBeautifier.Beautify(variables, RawLanguage.Json, 2).Text;
+            r.GraphQLOperation = operation;
+            r.GraphQLPersisted = persisted;
+            if (type.Value.Equals("application/json", StringComparison.OrdinalIgnoreCase)) r.Headers.Remove(type);   // sent anyway
+        }
     }
 
     // curl sends -d data as application/x-www-form-urlencoded unless a Content-Type header says otherwise.

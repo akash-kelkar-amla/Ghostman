@@ -23,6 +23,11 @@ public static class PostmanExporter
         w.Flush();
     }
 
+    /// <summary>Whether <paramref name="r"/> has GraphQL settings Postman v2.1 has no place for (ADR 0094); the export leaves those out.</summary>
+    public static bool LosesGraphQLSettings(RequestDef r) => r.IsGraphQL &&
+        (r.GraphQLFiles.Count > 0 || r.GraphQLPersisted || r.GraphQLTransport != GraphQLTransport.Auto
+        || r.GraphQLSubscriptionUrl != null || r.GraphQLConnectionParams != null || r.GraphQLSchemaSource != null);
+
     static void WriteCollection(Utf8JsonWriter w, Collection collection)
     {
         w.WriteStartObject();
@@ -156,6 +161,7 @@ public static class PostmanExporter
                 w.WriteStartObject("graphql");
                 w.WriteString("query", r.GraphQLQuery ?? "");
                 w.WriteString("variables", r.GraphQLVariables ?? "");
+                if (r.GraphQLOperation != null) w.WriteString("operationName", r.GraphQLOperation);
                 w.WriteEndObject();
                 w.WriteEndObject();
                 break;

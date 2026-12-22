@@ -26,14 +26,20 @@ public static class ChosenFiles
                 if (!list.Contains(path, Same)) list.Add(path);
     }
 
+    /// <summary>True when the user picked this file on this machine.</summary>
+    public static bool IsChosen(string path, RequestSettings settings)
+    {
+        var list = settings.ChosenFiles;
+        lock (list) return list.Contains(Full(path), Same);
+    }
+
     /// <summary>The first file the request would upload that the user has not chosen on this machine; null when none.</summary>
     public static string? FirstNotChosen(RequestDef request, EnvironmentSet? env, RequestSettings settings)
     {
-        if (request.BodyType is not (BodyType.Binary or BodyType.FormData)) return null;
+        if (request.BodyType is not (BodyType.Binary or BodyType.FormData) && !(request.IsGraphQL && request.GraphQLFiles.Count > 0)) return null;
         var plan = RequestBuilder.Resolve(request, env);
         var files = (plan.Form ?? []).Where(f => f.IsFile).Select(f => f.Value).Append(plan.BinaryFile ?? "")
             .Where(p => !string.IsNullOrWhiteSpace(p));   // an empty file field is reported by the builder
-        var list = settings.ChosenFiles;
-        lock (list) return files.FirstOrDefault(p => !list.Contains(Full(p), Same));
+        return files.FirstOrDefault(p => !IsChosen(p, settings));
     }
 }

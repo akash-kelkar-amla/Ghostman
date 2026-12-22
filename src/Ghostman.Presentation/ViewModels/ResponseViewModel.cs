@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -361,12 +363,100 @@ public partial class ResponseViewModel : ObservableObject
     // ---- showing responses ----
 
     /// <summary>Shows a live response; script results of an earlier send are cleared (<see cref="ShowScripts"/> adds this send's).</summary>
-    public void Show(ResponseResult r)
+    /// <param name="graphQL">The request was a GraphQL one: a 200 that carries <c>errors</c> is said to have failed (ADR 0094).</param>
+    public void Show(ResponseResult r, bool graphQL = false)
     {
         SetSelectedSaved(null);
         ClearScripts();
-        Display(r, Describe(r));
-        Notice = r.ViaBrowser ? ViaBrowserNotice : r.BotCheckBlocked ? BotCheckNotice : "";
+        Display(r, r.Streamed ? $"Closed   {MessagesText}   {r.ElapsedMs} ms   {r.SizeBytes} B" : Describe(r));
+        var errors = graphQL && r.IsHttpResponse ? GraphQLErrors.Read(r.Body) : [];
+        Notice = r.ViaBrowser ? ViaBrowserNotice : r.BotCheckBlocked ? BotCheckNotice
+            : errors.Count > 0 ? $"{errors.Count} GraphQL error{(errors.Count == 1 ? "" : "s")}: {errors[0]}"
+            : !r.Streamed && r.IsHttpResponse && Messages is [.., { Kind: nameof(StreamEventKind.Closed) } end] ? $"Incomplete: {end.Text}" : "";
+    }
+
+    // ---- live messages of a GraphQL subscription or a deferred query (ADR 0094) ----
+
+    public ObservableCollection<StreamMessageViewModel> Messages { get; } = new();
+    int messageCount;   // Messages also has the lines that say what the connection did
+    public string MessagesHeader => $"Messages ({messageCount})";
+    string MessagesText => $"{messageCount} message{(messageCount == 1 ? "" : "s")}";
+
+    /// <summary>True while the response shown is, or was, a stream: the Messages tab is there.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CancelText))]
+    bool isStream;
+
+    /// <summary>What stops the send: a stream keeps what arrived, any other request is given up.</summary>
+    public string CancelText => IsStream ? "Stop" : "Cancel";
+
+    /// <summary>The message whose text is shown whole under the list.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedMessageText))]
+    [NotifyPropertyChangedFor(nameof(SelectedMessageColoured))]
+    StreamMessageViewModel? selectedMessage;
+
+    public string SelectedMessageText => SelectedMessage is { } m ? BodyFormatter.Pretty(m.Text, IndentSize?.Invoke() ?? 2) : "";
+    public ColouredText? SelectedMessageColoured => SelectedMessageText is { Length: > 0 and <= MaxRichChars } t ? new(t, JsonHighlighter.Tokenize(t)) : null;
+
+    /// <summary>A send begins: what the last one streamed goes.</summary>
+    public void BeginSend()
+    {
+        Status = "Sending...";
+        Notice = "";   // it was about the last response
+        ClearStream();
+    }
+
+    readonly ConcurrentQueue<StreamEvent> arrived = new();
+    int showScheduled;
+
+    /// <summary>
+    /// Takes what a stream reports, from whatever thread it reads on, and shows it here on the thread this is called on.
+    /// It is shown a few times a second, not per message: a server can send thousands at once.
+    /// </summary>
+    public Action<StreamEvent> ReceiveStream()
+    {
+        var ui = SynchronizationContext.Current;
+        return e =>
+        {
+            arrived.Enqueue(e);
+            if (Interlocked.Exchange(ref showScheduled, 1) == 1) return;
+            _ = Task.Delay(50).ContinueWith(_ =>
+            {
+                if (ui != null) ui.Post(_ => ShowArrived(), null); else ShowArrived();
+            }, TaskScheduler.Default);
+        };
+    }
+
+    /// <summary>Shows what has arrived and is not on screen yet.</summary>
+    public void ShowArrived()
+    {
+        lock (arrived)
+        {
+            showScheduled = 0;   // first: what arrives from here on asks for its own round
+            var kind = StreamEventKind.Closed;
+            var any = false;
+            while (arrived.TryDequeue(out var e))
+            {
+                any = true;
+                kind = e.Kind;
+                Messages.Add(new(e));
+                if (Messages[^1].IsMessage) messageCount++;
+            }
+            if (!any) return;
+            IsStream = true;
+            Status = $"{(kind == StreamEventKind.Closed ? "Closed" : "Receiving...")}   {MessagesText}";
+            OnPropertyChanged(nameof(MessagesHeader));
+        }
+    }
+
+    void ClearStream()
+    {
+        SelectedMessage = null;
+        Messages.Clear();
+        messageCount = 0;
+        IsStream = false;
+        OnPropertyChanged(nameof(MessagesHeader));
     }
 
     /// <summary>Says why the response is a bot-check page and not the API's answer (ADR 0064).</summary>
@@ -381,6 +471,7 @@ public partial class ResponseViewModel : ObservableObject
     {
         SetSelectedSaved(saved);
         ClearScripts();
+        ClearStream();
         var shown = ResponseResult.FromSaved(saved);
         Display(shown, Describe(shown));   // which example it is shows in the collection tree, not here
         Notice = "";
@@ -390,6 +481,7 @@ public partial class ResponseViewModel : ObservableObject
     {
         SetSelectedSaved(null);
         ClearScripts();
+        ClearStream();
         Last = null;
         Status = Empty;
         OnPropertyChanged(nameof(StatusToolTip));
@@ -461,18 +553,24 @@ public partial class ResponseViewModel : ObservableObject
     {
         var rows = new List<JsonTreeNode>();
         foreach (var root in JsonTree) Add(root);
-        var same = 0;
-        while (same < rows.Count && same < TreeRows.Count && rows[same] == TreeRows[same]) same++;
-        var tail = 0;
-        while (tail < rows.Count - same && tail < TreeRows.Count - same && rows[^(tail + 1)] == TreeRows[^(tail + 1)]) tail++;
-        for (var i = TreeRows.Count - tail - 1; i >= same; i--) TreeRows.RemoveAt(i);
-        for (var i = same; i < rows.Count - tail; i++) TreeRows.Insert(i, rows[i]);
+        SyncRows(TreeRows, rows);
 
         void Add(JsonTreeNode node)
         {
             rows.Add(node);
             if (node.IsExpanded) foreach (var child in node.Children) Add(child);
         }
+    }
+
+    /// <summary>Makes <paramref name="shown"/> equal to <paramref name="rows"/> by replacing only the run of lines that differs.</summary>
+    internal static void SyncRows<T>(ObservableCollection<T> shown, List<T> rows) where T : class
+    {
+        var same = 0;
+        while (same < rows.Count && same < shown.Count && rows[same] == shown[same]) same++;
+        var tail = 0;
+        while (tail < rows.Count - same && tail < shown.Count - same && rows[^(tail + 1)] == shown[^(tail + 1)]) tail++;
+        for (var i = shown.Count - tail - 1; i >= same; i--) shown.RemoveAt(i);
+        for (var i = same; i < rows.Count - tail; i++) shown.Insert(i, rows[i]);
     }
 
     void SetExpanded(bool expanded)

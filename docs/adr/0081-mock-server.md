@@ -44,6 +44,12 @@ listens and answers with them.
 2. A mock never sends a request to a real API and never runs collection scripts.
 3. Collections without a mock serialize exactly as today.
 
+## Amendment (2026-12-22, ADR 0094)
+GraphQL requests share one path, so among routes that fit equally well by path the one with the same operation (name, then
+query text, then variables) wins, before the query string is compared. A named operation never gets another named operation's answer,
+and a request without a matching name never gets the answer of one that shares none of its first fields. A saved 1xx (a WebSocket
+subscription has 101) is answered as 200, because a 1xx never ends a reply.
+
 ## Consequences
 - No new package. Teams get local mocks now; a shared URL needs the hosted follow-up.
 - Dynamic responses (templating with request values, Postman's `{{$randomX}}` in examples) are out of scope; the body

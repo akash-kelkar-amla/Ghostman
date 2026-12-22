@@ -24,7 +24,9 @@ public enum KeyValueGridKind
     Standard,
     Headers,
     PathVariables,
-    FormData
+    FormData,
+    /// <summary>Form fields that are always files: the uploads of a GraphQL request (ADR 0094).</summary>
+    Files
 }
 
 /// <summary>
@@ -146,19 +148,19 @@ public class KeyValueGrid : UserControl
             var val = Col("Value"); Grid.SetColumn(val, 1); headerGrid.Children.Add(val);
             var desc = Col("Description"); Grid.SetColumn(desc, 2); headerGrid.Children.Add(desc);
         }
-        else if (Kind == KeyValueGridKind.FormData)
+        else if (Kind is KeyValueGridKind.FormData or KeyValueGridKind.Files)
         {
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));  // Checkbox
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));  // Key
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(36, GridUnitType.Pixel));  // File checkbox
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(Kind == KeyValueGridKind.Files ? 0 : 36, GridUnitType.Pixel));  // File checkbox
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));  // Value
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition(32, GridUnitType.Pixel));  // Browse button
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));  // Description
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));  // Delete
 
-            var key = Col("Key"); Grid.SetColumn(key, 1); headerGrid.Children.Add(key);
-            var file = Col("File"); Grid.SetColumn(file, 2); headerGrid.Children.Add(file);
-            var val = Col("Value / file path"); Grid.SetColumn(val, 3); headerGrid.Children.Add(val);
+            var key = Col(Kind == KeyValueGridKind.Files ? "Variable" : "Key"); Grid.SetColumn(key, 1); headerGrid.Children.Add(key);
+            var file = Col("File"); file.IsVisible = Kind != KeyValueGridKind.Files; Grid.SetColumn(file, 2); headerGrid.Children.Add(file);
+            var val = Col(Kind == KeyValueGridKind.Files ? "File path" : "Value / file path"); Grid.SetColumn(val, 3); headerGrid.Children.Add(val);
             var desc = Col("Description"); Grid.SetColumn(desc, 5); headerGrid.Children.Add(desc);
         }
         else
@@ -233,11 +235,11 @@ public class KeyValueGrid : UserControl
             Grid.SetColumn(descBox, 2);
             rowGrid.Children.Add(descBox);
         }
-        else if (Kind == KeyValueGridKind.FormData && item is FormField formField)
+        else if (Kind is KeyValueGridKind.FormData or KeyValueGridKind.Files && item is FormField formField)
         {
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(36, GridUnitType.Pixel));
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(Kind == KeyValueGridKind.Files ? 0 : 36, GridUnitType.Pixel));
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition(32, GridUnitType.Pixel));
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
@@ -261,6 +263,7 @@ public class KeyValueGrid : UserControl
 
             var fileCheck = new CheckBox
             {
+                IsVisible = Kind != KeyValueGridKind.Files,
                 Margin = new Thickness(2, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -273,7 +276,7 @@ public class KeyValueGrid : UserControl
             var valBox = new VariableTextBox
             {
                 Margin = new Thickness(2, 0),
-                Watermark = "Value or file path"
+                Watermark = Kind == KeyValueGridKind.Files ? "File path" : "Value or file path"
             };
             AutomationProperties.SetName(valBox, "Value");
             valBox.Bind(TextBox.TextProperty, new Binding(nameof(FormField.Value)) { Mode = BindingMode.TwoWay });
@@ -391,7 +394,7 @@ public class KeyValueGrid : UserControl
     {
         if (ItemsSource is ObservableCollection<FormField> forms)
         {
-            forms.Add(new FormField { Enabled = true, Key = "", Value = "" });
+            forms.Add(new FormField { Enabled = true, Key = "", Value = "", IsFile = Kind == KeyValueGridKind.Files });
         }
         else if (ItemsSource is ObservableCollection<KeyValue> kvs)
         {
@@ -413,7 +416,7 @@ public class KeyValueGrid : UserControl
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Choose files to upload",
-            AllowMultiple = true
+            AllowMultiple = Kind != KeyValueGridKind.Files   // each file of a GraphQL upload names its own variable
         });
 
         if (files is { Count: > 0 } && ItemsSource is ObservableCollection<FormField> forms)

@@ -314,6 +314,17 @@ public partial class CollectionsViewModel : ObservableObject
         return collection;
     }
 
+    /// <summary>Adds a collection made by the app under a name that is free, and opens it in the tree. Returns the name it got.</summary>
+    public string Add(Collection collection)
+    {
+        collection.Name = UniqueName(collection.Name);
+        Items.Add(collection);
+        current = collection;
+        collection.IsExpanded = true;
+        CollectionCreated?.Invoke(collection);
+        return collection.Name;
+    }
+
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;
@@ -346,6 +357,8 @@ public partial class CollectionsViewModel : ObservableObject
             PostmanExporter.Export(collection, file);
             var grpc = collection.Requests.Count(r => r.Kind == RequestKind.Grpc);   // Postman v2.1 has no gRPC form (ADR 0080)
             Notice = $"Exported \"{collection.Name}\" to {path}" + (grpc == 0 ? "" : $". Left out {grpc} gRPC request{(grpc == 1 ? "" : "s")}: Postman v2.1 has no gRPC form.");
+            var graphQL = collection.Requests.Count(PostmanExporter.LosesGraphQLSettings);
+            if (graphQL > 0) Notice += $". {graphQL} GraphQL request{(graphQL == 1 ? "" : "s")} went without upload files, schema source and subscription or persisted query settings: Postman v2.1 has no place for them.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

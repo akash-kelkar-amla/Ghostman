@@ -5,7 +5,7 @@ Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); 
 at `a0168e0` (multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
-93 ADRs (95 files), 2,607 tests.
+94 ADRs (96 files), 2,881 tests.
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -23,11 +23,11 @@ dotnet build
 dotnet test                                 # all three test projects
 ```
 
-| Test project | Count (2026-12-21) | Runs on |
+| Test project | Count (2026-12-22) | Runs on |
 |---|---|---|
-| `tests/Ghostman.Core.Tests` (Core + Server) | 1629 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 744 | Windows, Linux, macOS |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 234 | Windows, Linux, macOS |
+| `tests/Ghostman.Core.Tests` (Core + Server) | 1853 | Windows, Linux, macOS |
+| `tests/Ghostman.Presentation.Tests` (view models) | 780 | Windows, Linux, macOS |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 248 | Windows, Linux, macOS |
 
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
@@ -49,7 +49,7 @@ src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` comp
                                     `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2, Microsoft.Extensions.DependencyInjection (ADRs 0058, 0059, 0064, 0092).
 packaging/                 Windows (Inno Setup), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
 tests/…                    see the table in section 1
-docs/adr/                  0001..0093 (0039 and 0040 each have two files: numbers collided, both are valid)
+docs/adr/                  0001..0094 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/deploy/               azure.md – Azure App Service & PostgreSQL deployment runbook (ADR 0070)
 docs/plans/                cloud-sync-accounts.md (roadmap) and remaining-requirements.md (requirements & milestones)
 docs/legal/                terms of service and privacy policy (ADR 0052, served at `/legal/terms` & `/legal/privacy`)
@@ -144,7 +144,7 @@ error with the line number.
 
 The user-facing list is in [`README.md`](README.md); the QA view, with Postman's behaviour as baseline, in
 [`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (URL ↔ params two-way sync, headers, bulk edit, path variables,
-body types incl. multipart files, binary, and GraphQL, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
+body types incl. multipart files and binary, GraphQL client ADR 0094, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
 inheritance, variable scopes + dynamic `{{$...}}` variables with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
 alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, `require` of `lodash` / `moment` / `crypto-js` / `uuid` / `cheerio` ADR 0091, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), multi-provider AI assistant (HTTP APIs & local CLI agents, ADR 0093; explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json`, added or edited by hand, ADR 0077),
 code generation, cURL paste, Postman collection and environment import / export, a default environment picked at every start, folders with drag and drop,
@@ -269,7 +269,7 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
-Product gaps vs Postman: #60 is closed and split into issues #240–#252. Shipped from that list: proxy & certificates (#240 / PR #239, ADR 0076), per-request settings (#241, ADR 0086: timeout, redirects, SSL), dynamic variables (#242: core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), persistent and hand-added cookies (#244, ADR 0077 `CookieJarStore`, `ManualCookies`), HTML Preview (#237 / #245, ADR 0075; Visualizer not), common script modules via `require` (#246, ADR 0091: `lodash`, `moment`, `crypto-js`, `uuid`, `cheerio`), local mock server (#250, ADR 0081), collection-level auth & scripts sync (#251, `b40983c`), Markdown / AI documentation (#252, ADR 0087, Postman round-trip in `ca9261c`), binary bodies, URL ↔ Query Params two-way sync, the collection runner, and `gm.sendRequest`. Still open: initial vs current values (#243), SSE (#247, ADR 0078), and WebSocket (#248, ADR 0079). Shipped since: gRPC (#249, ADR 0080): the Core engine `Ghostman.Core.Grpc` (schema version 27) and the gRPC tab (`GrpcViewModel`, `GrpcView`, **New > Request > gRPC**; the Auth tab sends Bearer, Basic, API key and OAuth 2.0 as metadata; `.proto` text files and saved responses deferred).
+Product gaps vs Postman: #60 is closed and split into issues #240–#252. Shipped from that list: proxy & certificates (#240 / PR #239, ADR 0076), per-request settings (#241, ADR 0086: timeout, redirects, SSL), dynamic variables (#242: core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), persistent and hand-added cookies (#244, ADR 0077 `CookieJarStore`, `ManualCookies`), HTML Preview (#237 / #245, ADR 0075; Visualizer not), common script modules via `require` (#246, ADR 0091: `lodash`, `moment`, `crypto-js`, `uuid`, `cheerio`), local mock server (#250, ADR 0081), collection-level auth & scripts sync (#251, `b40983c`), Markdown / AI documentation (#252, ADR 0087, Postman round-trip in `ca9261c`), binary bodies, URL ↔ Query Params two-way sync, the collection runner, and `gm.sendRequest`. Still open: initial vs current values (#243), SSE (#247, ADR 0078), and WebSocket (#248, ADR 0079). Shipped since: gRPC (#249, ADR 0080): the Core engine `Ghostman.Core.Grpc` (schema version 27) and the gRPC tab (`GrpcViewModel`, `GrpcView`, **New > Request > gRPC**; the Auth tab sends Bearer, Basic, API key and OAuth 2.0 as metadata; `.proto` text files and saved responses deferred), and the GraphQL client (ADR 0094): `Ghostman.Core.GraphQL` (schema version 28, `GraphQL-Parser`), `GraphQLViewModel` and `GraphQLView`; its WebSocket and SSE code serves GraphQL subscriptions only, so #247 and #248 stay open.
 Also shipped: multi-provider AI with local CLI agents (ADR 0093), dependency injection at the composition roots (ADR 0092), AI Test Generator & Runner (ADR 0088) and Teams + Casbin RBAC + SMTP invites + live in-app team switcher (ADRs 0071–0074, 0089).
 Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #253–#261).
 
