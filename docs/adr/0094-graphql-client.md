@@ -44,7 +44,7 @@ goes further where servers do: subscriptions over SSE, `@defer` / `@stream`, fil
 1. A request without the new fields serializes, hashes and sends as before.
 2. A problem found by the validator never stops a send: the server has the last word.
 3. The explorer changes only the text it adds or removes.
-4. A stream keeps at most 10,000 messages, each at most 16 MB.
+4. A stream keeps at most 10,000 messages, each at most 16 MB, and 64 MB in all.
 
 ## Consequences
 - The badge of existing GraphQL requests changes from their method to `GQL`.

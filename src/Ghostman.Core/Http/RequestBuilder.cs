@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Models;
 using Ghostman.Core.Variables;
 
@@ -22,13 +23,14 @@ public static partial class RequestBuilder
     [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9+.-]*://")]
     private static partial Regex SchemeRegex();
 
-    public static HttpRequestMessage Build(RequestDef r, EnvironmentSet? env) =>
-        BuildCore(r, env, openFiles: true, out _, out _, out _);
+    /// <param name="step">How much of a persisted GraphQL query is sent (ADR 0094); other requests ignore it.</param>
+    public static HttpRequestMessage Build(RequestDef r, EnvironmentSet? env, GraphQLPersistStep step = GraphQLPersistStep.HashAndQuery) =>
+        BuildCore(r, env, step, openFiles: true, out _, out _, out _);
 
     /// <summary>Resolves URL, headers, auth, and body into an in-memory plan without opening files on disk.</summary>
     public static ResolvedRequest Resolve(RequestDef r, EnvironmentSet? env)
     {
-        using var m = BuildCore(r, env, openFiles: false, out var textBody, out var form, out var binaryFile);
+        using var m = BuildCore(r, env, GraphQLPersistStep.HashAndQuery, openFiles: false, out var textBody, out var form, out var binaryFile);
         var headers = m.Headers.NonValidated.SelectMany(h => h.Value.Select(v => new ResolvedHeader(h.Key, v, false))).ToList();
         if (m.Content != null)
             headers.AddRange(m.Content.Headers.NonValidated.Where(h => h.Key != "Content-Length")
@@ -39,6 +41,7 @@ public static partial class RequestBuilder
     static HttpRequestMessage BuildCore(
         RequestDef r,
         EnvironmentSet? env,
+        GraphQLPersistStep step,
         bool openFiles,
         out string? textBody,
         out List<ResolvedFormField>? formFields,
@@ -53,6 +56,9 @@ public static partial class RequestBuilder
         // An empty string would leave RequestUri null, which callers (CodeGenerator) do not expect.
         if (string.IsNullOrWhiteSpace(url)) throw new FormatException("Enter a request URL.");
         url = url.Trim();
+        // A GraphQL endpoint is often given by its WebSocket URL; everything but the handshake goes over HTTP there.
+        if (r.IsGraphQL && url.StartsWith("ws", StringComparison.OrdinalIgnoreCase) && SchemeRegex().Match(url).Value.ToLowerInvariant() is "ws://" or "wss://")
+            url = "http" + url[2..];
         // Like Postman, a URL without a protocol (localhost:3000/api) is sent over http.
         if (!SchemeRegex().IsMatch(url)) url = "http://" + url;
         else if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -64,10 +70,12 @@ public static partial class RequestBuilder
                 query.Add(QueryPart(Var(p.Key, env)) + "=" + QueryPart(Var(p.Value, env)));
         if (auth.Type == AuthType.ApiKey && auth.InQuery)
             query.Add(QueryPart(Var(auth.KeyName, env)) + "=" + QueryPart(Var(auth.KeyValue, env)));
+        var graphQL = r.IsGraphQL ? GraphQLPayload.Of(r, env, step) : null;
+        if (graphQL != null && r.Method == "GET") query.Add(graphQL.ToQueryString());   // a GET has no body: the query goes in the URL
         url = AppendQuery(url, string.Join('&', query));
 
         var req = new HttpRequestMessage(new HttpMethod(r.Method), url);
-        ApplyBody(req, r, env, openFiles, out textBody, out formFields, out binaryFile);   // first, so content headers (Content-Language, ...) have somewhere to go
+        ApplyBody(req, r, env, graphQL, openFiles, out textBody, out formFields, out binaryFile);   // first, so content headers (Content-Language, ...) have somewhere to go
         // Content-Type is applied by the body itself.
         foreach (var h in r.Headers)
         {
@@ -189,6 +197,7 @@ public static partial class RequestBuilder
         HttpRequestMessage req,
         RequestDef r,
         EnvironmentSet? env,
+        GraphQLPayload? graphQL,
         bool openFiles,
         out string? textBody,
         out List<ResolvedFormField>? formFields,
@@ -201,7 +210,7 @@ public static partial class RequestBuilder
         {
             BodyType.UrlEncoded => UrlEncoded(r, env, out textBody),
             BodyType.FormData => FormData(r, env, openFiles, out formFields),
-            BodyType.GraphQL => GraphQL(r, env, out textBody),
+            BodyType.GraphQL => GraphQL(r, graphQL, openFiles, out textBody, out formFields),
             BodyType.Binary => Binary(r, env, openFiles, out binaryFile),
             _ => Raw(r, env, out textBody),
         };
@@ -237,33 +246,22 @@ public static partial class RequestBuilder
         return content;
     }
 
-    static HttpContent? GraphQL(RequestDef r, EnvironmentSet? env, out string? textBody)
+    static HttpContent? GraphQL(RequestDef r, GraphQLPayload? payload, bool openFiles, out string? textBody, out List<ResolvedFormField>? formFields)
     {
-        var query = Var(r.GraphQLQuery ?? "", env);
-        var varsText = Var(r.GraphQLVariables ?? "", env);
-        if (string.IsNullOrWhiteSpace(query) && string.IsNullOrWhiteSpace(varsText)) { textBody = null; return null; }
-
-        using var ms = new MemoryStream();
-        using (var w = new System.Text.Json.Utf8JsonWriter(ms))
+        textBody = null;
+        formFields = null;
+        if (payload == null) return null;
+        if (payload.Files.Count > 0)
         {
-            w.WriteStartObject();
-            w.WriteString("query", query);
-            if (!string.IsNullOrWhiteSpace(varsText))
-            {
-                try
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(varsText);
-                    w.WritePropertyName("variables");
-                    doc.RootElement.WriteTo(w);
-                }
-                catch (System.Text.Json.JsonException ex)
-                {
-                    throw new InvalidOperationException("GraphQL variables must be valid JSON.", ex);
-                }
-            }
-            w.WriteEndObject();
+            if (r.Method == "GET") throw new InvalidOperationException("Files cannot be uploaded with GET. Change the method to POST.");
+            if (openFiles && payload.Files.FirstOrDefault(f => string.IsNullOrWhiteSpace(f.File)) is { Path: { } empty })
+                throw new IOException($"No file is chosen for {empty}.");
+            // GraphQL multipart request spec: the parts must come in this order.
+            formFields = [new("operations", payload.Json, false), new("map", payload.FileMap, false), .. payload.Files.Select((f, i) => new ResolvedFormField(i.ToString(), f.File, true))];
+            return openFiles ? Multipart(formFields) : null;
         }
-        textBody = Encoding.UTF8.GetString(ms.ToArray());
+        if (r.Method == "GET") return null;
+        textBody = payload.Json;
         var content = new StringContent(textBody, Encoding.UTF8);
         SetContentType(content, "application/json");
         return content;
@@ -291,14 +289,17 @@ public static partial class RequestBuilder
         if (fields.Count == 0) { formFields = null; return null; }
 
         formFields = fields.Select(f => new ResolvedFormField(Var(f.Key, env), Var(f.Value, env), f.IsFile)).ToList();
-        if (!openFiles) return null;
+        return openFiles ? Multipart(formFields) : null;
+    }
 
+    static MultipartFormDataContent Multipart(List<ResolvedFormField> fields)
+    {
         var boundary = "--------------------------" + Guid.NewGuid().ToString("N")[..24];
         var form = new MultipartFormDataContent(boundary);
         form.Headers.ContentType!.Parameters.First(p => p.Name == "boundary").Value = boundary;   // .NET quotes it; Postman does not (#53)
         try
         {
-            foreach (var f in formFields)
+            foreach (var f in fields)
             {
                 if (!f.IsFile) { form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(f.Value)), f.Name); continue; }   // no per-part Content-Type, like Postman (#53)
                 if (string.IsNullOrWhiteSpace(f.Value)) throw new IOException($"Form-data field '{f.Name}' is marked File but no file is chosen.");

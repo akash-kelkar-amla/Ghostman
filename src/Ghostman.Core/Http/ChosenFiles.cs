@@ -36,7 +36,7 @@ public static class ChosenFiles
     /// <summary>The first file the request would upload that the user has not chosen on this machine; null when none.</summary>
     public static string? FirstNotChosen(RequestDef request, EnvironmentSet? env, RequestSettings settings)
     {
-        if (request.BodyType is not (BodyType.Binary or BodyType.FormData)) return null;
+        if (request.BodyType is not (BodyType.Binary or BodyType.FormData) && !(request.IsGraphQL && request.GraphQLFiles.Count > 0)) return null;
         var plan = RequestBuilder.Resolve(request, env);
         var files = (plan.Form ?? []).Where(f => f.IsFile).Select(f => f.Value).Append(plan.BinaryFile ?? "")
             .Where(p => !string.IsNullOrWhiteSpace(p));   // an empty file field is reported by the builder

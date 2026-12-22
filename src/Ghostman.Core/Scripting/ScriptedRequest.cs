@@ -1,3 +1,4 @@
+using Ghostman.Core.GraphQL;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Variables;
@@ -55,7 +56,7 @@ public static class ScriptedRequest
 {
     public static async Task<ScriptedResult> SendAsync(RequestExecutor executor, RequestDef request, ScriptScopes scopes,
         RequestSettings? settings = null, CancellationToken ct = default, Collection? owner = null,
-        int iteration = 0, int iterationCount = 1)
+        int iteration = 0, int iterationCount = 1, Action<StreamEvent>? progress = null)
     {
         var parents = RequestParents.Of(owner, request);
         var pres = Scripts(parents.Select(p => (p.PreRequestScript, RequestParents.Label(p))), request.PreRequestScript);
@@ -74,7 +75,9 @@ public static class ScriptedRequest
                 ? "Request cancelled."
                 : $"The pre-request script failed, so the request was not sent: {pre.Error}"), pre, null);
 
-        var response = await executor.ExecuteAsync(sent, scopes.Merge(), settings, ct);
+        var response = await executor.ExecuteAsync(sent, scopes.Merge(), settings, ct, progress);
+        // Stop ends a subscription and keeps what arrived, so its scripts still run; a script has its own time limit.
+        if (response.Streamed && progress != null) ct = CancellationToken.None;
         var post = response.IsHttpResponse ? await RunAllAsync(posts, () => new("test", sent.Name, response, sent, iteration, iterationCount), scopes, SendFromScript, ct) : null;
         return new(response, pre, post);
     }
