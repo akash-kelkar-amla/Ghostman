@@ -10,7 +10,8 @@ namespace Ghostman.Core.Tests;
 public sealed class GraphQLSendTests(GraphQLTestServer server) : IClassFixture<GraphQLTestServer>, IDisposable
 {
     readonly RequestExecutor executor = new();
-    readonly RequestSettings settings = new() { TimeoutSeconds = 20 };
+    // Only a safety net: the first test here starts while the whole suite warms up, and took over 20 s to connect on a CI Mac.
+    readonly RequestSettings settings = new() { TimeoutSeconds = 120 };
 
     public void Dispose() => executor.Dispose();
 
@@ -191,7 +192,7 @@ public sealed class GraphQLSendTests(GraphQLTestServer server) : IClassFixture<G
     public async Task With_nobody_to_stop_it_the_timeout_ends_a_subscription()
     {
         var r = Subscription("/ws/forever");
-        r.TimeoutSeconds = 1;
+        r.TimeoutSeconds = 3;   // connecting has to fit in it too
         var res = await executor.ExecuteAsync(r, null, settings);
         Assert.Null(res.Error);
         Assert.Equal(2, Parse(res.Body).GetArrayLength());
