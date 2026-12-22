@@ -119,6 +119,12 @@ public class EnvironmentsTests
         double Left(Control c) => c.TranslatePoint(default, TopLevel.GetTopLevel(settings)!)!.Value.X;
         Assert.Equal(Left(name), Left(text), 0.5);
         Assert.Equal(last.Bounds.Height, settings.Bounds.Height, 1.0);
+
+        // A font with shorter lines than the 16 px icon (macOS) keeps the rows equal.
+        foreach (var t in last.GetVisualDescendants().Concat(settings.GetVisualDescendants()).OfType<TextBlock>()) t.FontSize = 8;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(settings.Bounds.Height, last.Bounds.Height, 1.0);
+        Assert.Equal(Top(last) + last.Bounds.Height / 2, Top(name) + name.Bounds.Height / 2, 1.0);
         picker.IsDropDownOpen = false;
         window.Close();
     }

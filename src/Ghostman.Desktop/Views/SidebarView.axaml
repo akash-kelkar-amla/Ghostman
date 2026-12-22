@@ -97,6 +97,9 @@
                             <!-- Names start where the "Environment Settings" text does, right of its icon. -->
                             <Style Selector="ComboBoxItem">
                                 <Setter Property="Padding" Value="32,5,8,5"/>
+                                <!-- As tall as the "Environment Settings" row (16 px icon + padding) when the font's lines are shorter. -->
+                                <Setter Property="MinHeight" Value="26"/>
+                                <Setter Property="VerticalContentAlignment" Value="Center"/>
                             </Style>
                         </ComboBox.Styles>
                         <ComboBox.ItemTemplate>
