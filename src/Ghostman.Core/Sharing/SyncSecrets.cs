@@ -31,6 +31,7 @@ public static class SyncSecrets
         copy.Revision = 0;
         copy.SyncedHash = "";
         copy.Auth = Blank(copy.Auth)!;
+        copy.GraphQLConnectionParams = null;
         return copy;
     }
 
@@ -50,6 +51,7 @@ public static class SyncSecrets
     {
         KeepLocal(incoming.Auth, local.Auth);
         incoming.SavedResponses = local.SavedResponses;
+        incoming.GraphQLConnectionParams = local.GraphQLConnectionParams;
     }
 
     /// <summary>Before a pulled folder replaces <paramref name="local"/>: it takes over the local secret values.</summary>
