@@ -23,7 +23,7 @@ public record ScriptScopes(EnvironmentSet? Environment, IList<Variable>? Collect
     /// <summary>
     /// Applies a script's writes to the real lists. A set changes the first enabled variable of that name (else the
     /// first one, which it enables), keeping its Secret flag, or adds a new plain variable. An unset removes every
-    /// variable of that name.
+    /// variable of that name. Only the current value is written, never the initial one that sync and exports carry (ADR 0095).
     /// </summary>
     public void Apply(IEnumerable<VariableWrite> writes)
     {

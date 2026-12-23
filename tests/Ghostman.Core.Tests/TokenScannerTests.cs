@@ -183,8 +183,8 @@ public class TokenScannerTests
             Name = "Stripe API",
             Variables = new()
             {
-                new Variable { Key = "live_secret", Value = "sk_live_1234567890abcdef", Secret = false },
-                new Variable { Key = "vault_secret", Value = "sk_live_9999999999999999", Secret = true }
+                new Variable { Key = "live_secret", Value = "sk_live_1234567890abcdef", Initial = "sk_live_1234567890abcdef", Secret = false },
+                new Variable { Key = "vault_secret", Value = "sk_live_9999999999999999", Initial = "sk_live_9999999999999999", Secret = true }
             }
         };
         col.Requests.Add(new RequestDef

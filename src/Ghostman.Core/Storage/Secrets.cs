@@ -99,7 +99,11 @@ public static class Secrets
         void Variables(JsonNode? list)
         {
             foreach (var variable in DataMigrations.Objects(list))
-                if (variable["Secret"] is JsonValue secret && secret.TryGetValue<bool>(out var yes) && yes) Field(variable, "Value");
+                if (variable["Secret"] is JsonValue secret && secret.TryGetValue<bool>(out var yes) && yes)
+                {
+                    Field(variable, "Value");
+                    Field(variable, "Initial"); // ADR 0095
+                }
         }
 
         // A request, or a collection or folder with an auth of its own (ADR 0036).

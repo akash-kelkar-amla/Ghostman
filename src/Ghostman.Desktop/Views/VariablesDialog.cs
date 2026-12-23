@@ -13,7 +13,7 @@ public sealed class VariablesDialog : DialogWindow
     public VariablesDialog(string title, ObservableCollection<Variable> variables)
     {
         Title = title;
-        Width = 640;
+        Width = 760;
         Height = 400;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
@@ -21,7 +21,7 @@ public sealed class VariablesDialog : DialogWindow
         close.Click += (_, _) => Close();
         var hint = new TextBlock
         {
-            Text = "Lookup order: the active environment, then the collection's variables, then the globals. Secrets are masked and left out of exports.",
+            Text = "Lookup order: the active environment, then the collection's variables, then the globals. Requests and scripts use the current value; exports and sync carry only the initial one, and never a secret.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0),

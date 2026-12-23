@@ -41,10 +41,21 @@ public static class DataMigrations
         _ => { }, // 25 -> 26: Settings.Ai (ADR 0093); an older file has none and gets Gemini with no providers; the AI view model copies GeminiApiKey / GeminiModel in
         _ => { }, // 26 -> 27: RequestDef.Kind, GrpcMethod, GrpcMessage and GrpcDescriptorSet (ADR 0080); an older file has none, so every request is HTTP
         _ => { }, // 27 -> 28: RequestDef.GraphQLOperation, GraphQLSchemaSource, GraphQLFiles, GraphQLPersisted, GraphQLTransport, GraphQLSubscriptionUrl and GraphQLConnectionParams (ADR 0094); an older file has none
+        AddInitialValues, // 28 -> 29: Variable.Initial (ADR 0095); starts as the one value the variable had
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 28;
+    public const int Current = 29;
+
+    /// <summary>Copies every variable's value to its initial value, so what syncs and exports is unchanged. A secret's copy is the same cipher text.</summary>
+    static void AddInitialValues(JsonObject root)
+    {
+        var lists = Objects(root["Collections"]).Select(c => c["Variables"])
+            .Concat(Objects(root["Envs"]).Select(e => e["Vars"]))
+            .Append(root["Globals"]);
+        foreach (var variable in lists.SelectMany(Objects))
+            variable["Initial"] ??= Text(variable["Value"]) ?? "";
+    }
 
     /// <summary>
     /// Replaces a tab's collection, request and example positions by the ids of what they pointed at, and the active
