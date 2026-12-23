@@ -260,7 +260,7 @@ public static class TokenScanner
         // Scan non-secret variables
         foreach (var v in collection.Variables.Where(v => !v.Secret))
         {
-            ScanText(colName, $"Collection variable '{v.Key}'", v.Value, matches);
+            ScanText(colName, $"Collection variable '{v.Key}'", v.Initial, matches);
         }
 
         // Scan folders
@@ -290,7 +290,7 @@ public static class TokenScanner
             {
                 foreach (var v in c.Variables.Where(v => !v.Secret))
                 {
-                    ScanText(c.Name, $"Collection variable '{v.Key}'", v.Value, matches);
+                    ScanText(c.Name, $"Collection variable '{v.Key}'", v.Initial, matches);
                 }
             }
             // What sync sends (ADR 0082): a folder's auth goes up without its secrets, so only requests are scanned, in their upload form.
@@ -303,14 +303,14 @@ public static class TokenScanner
         {
             foreach (var v in env.Vars.Where(v => !v.Secret))
             {
-                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Value, matches);
+                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Initial, matches);
             }
         }
         if (data.Globals.Count > 0 && (data.GlobalsRevision == 0 || data.GlobalsContentHash() != data.GlobalsSyncedHash))
         {
             foreach (var v in data.Globals.Where(v => !v.Secret))
             {
-                ScanText("Globals", $"Global variable '{v.Key}'", v.Value, matches);
+                ScanText("Globals", $"Global variable '{v.Key}'", v.Initial, matches);
             }
         }
         return matches;
@@ -330,12 +330,12 @@ public static class TokenScanner
         {
             foreach (var v in env.Vars.Where(v => !v.Secret))
             {
-                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Value, matches);
+                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Initial, matches);
             }
         }
         foreach (var v in data.Globals.Where(v => !v.Secret))
         {
-            ScanText("Globals", $"Global variable '{v.Key}'", v.Value, matches);
+            ScanText("Globals", $"Global variable '{v.Key}'", v.Initial, matches);
         }
         return matches;
     }

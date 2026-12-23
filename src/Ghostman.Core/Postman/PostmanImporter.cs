@@ -29,7 +29,7 @@ public static class PostmanImporter
             if (Prop(root, "variable") is { ValueKind: JsonValueKind.Array } variables)
                 foreach (var v in variables.EnumerateArray())
                     if (Str(v, "key") is { Length: > 0 } key)
-                        collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Description = Description(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
+                        collection.Variables.Add(new() { Key = key, Value = VariableValue(v), Initial = VariableValue(v), Description = Description(v), Enabled = !Bool(v, "disabled"), Secret = IsSecret(v) });
 
             collection.Auth = ReadAuth(Prop(root, "auth"), skipped);
             (collection.PreRequestScript, collection.PostResponseScript) = ReadScripts(root, skipped);

@@ -54,7 +54,7 @@ public class PostmanEnvironmentTests : IDisposable
     [Fact]
     public void Export_then_import_round_trips()
     {
-        var env = new EnvironmentSet { Name = "Dev", Vars = { new Variable { Key = "a", Value = "é \"q\"" }, new Variable { Key = "b", Value = "2", Enabled = false } } };
+        var env = new EnvironmentSet { Name = "Dev", Vars = { new Variable { Key = "a", Value = "é \"q\"", Initial = "é \"q\"" }, new Variable { Key = "b", Value = "2", Initial = "2", Enabled = false } } };
 
         var back = PostmanEnvironment.Import(PostmanEnvironment.Export(env));
 
@@ -68,7 +68,7 @@ public class PostmanEnvironmentTests : IDisposable
         var env = new EnvironmentSet
         {
             Name = "Dev",
-            Vars = { new Variable { Key = "k", Value = "v", Description = "My key description" } }
+            Vars = { new Variable { Key = "k", Value = "v", Initial = "v", Description = "My key description" } }
         };
 
         var exported = PostmanEnvironment.Export(env);
@@ -107,7 +107,7 @@ public class PostmanEnvironmentTests : IDisposable
     [Fact]
     public void View_model_export_writes_the_edited_environment()
     {
-        var env = new EnvironmentSet { Name = "a/b", Vars = { new Variable { Key = "k", Value = "v" } } };
+        var env = new EnvironmentSet { Name = "a/b", Vars = { new Variable { Key = "k", Value = "v", Initial = "v" } } };
         var vm = new EnvironmentsViewModel(new() { env }, "") { Editing = env };
         string? suggested = null;
         var path = Path.Combine(dir, "out.json");

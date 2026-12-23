@@ -921,7 +921,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
         // Environment conflict: resolve with KeepMine
         var localEnv = new EnvironmentSet { Name = "My Environment", Revision = 1 };
-        localEnv.Vars.Add(new Variable { Key = "host", Value = "mine.test" });
+        localEnv.Vars.Add(new Variable { Key = "host", Value = "mine.test", Initial = "mine.test" });
         data.Envs.Add(localEnv);
 
         var remoteEnvDef = new EnvironmentDef(localEnv.Id, "Their Environment", new[] { new Variable { Key = "host", Value = "theirs.test" } });

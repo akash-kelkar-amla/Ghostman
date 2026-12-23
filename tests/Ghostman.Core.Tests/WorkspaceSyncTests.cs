@@ -109,8 +109,8 @@ public class WorkspaceSyncTests
 
         var deviceA = new AppData();
         var col = new Collection { Name = "Shop API", OrderKey = "b1" };
-        col.Variables.Add(new Variable { Key = "baseUrl", Value = "https://shop.test", Enabled = true, Secret = false });
-        col.Variables.Add(new Variable { Key = "apiKey", Value = "super-secret-token", Enabled = true, Secret = true });
+        col.Variables.Add(new Variable { Key = "baseUrl", Value = "https://shop.test", Initial = "https://shop.test", Enabled = true, Secret = false });
+        col.Variables.Add(new Variable { Key = "apiKey", Value = "super-secret-token", Initial = "super-secret-token", Enabled = true, Secret = true });
         deviceA.Collections.Add(col);
 
         await WorkspaceSync.SyncAsync(deviceA, server);
@@ -197,7 +197,7 @@ public class WorkspaceSyncTests
         // Device A creates collection with a public variable
         var deviceA = new AppData();
         var colA = new Collection { Name = "Payments API", OrderKey = "a0" };
-        colA.Variables.Add(new Variable { Key = "env", Value = "staging", Secret = false });
+        colA.Variables.Add(new Variable { Key = "env", Value = "staging", Initial = "staging", Secret = false });
         deviceA.Collections.Add(colA);
         await WorkspaceSync.SyncAsync(deviceA, server);
 
@@ -205,13 +205,13 @@ public class WorkspaceSyncTests
         var deviceB = new AppData();
         await WorkspaceSync.SyncAsync(deviceB, server);
         var colB = deviceB.Collections[0];
-        colB.Variables.Add(new Variable { Key = "privateKey", Value = "sec_12345", Secret = true });
+        colB.Variables.Add(new Variable { Key = "privateKey", Value = "sec_12345", Initial = "sec_12345", Secret = true });
         // Local secret does not change ContentHash, so it is not dirty
         Assert.Equal(colB.SyncedHash, colB.ContentHash());
 
         // Device A renames the collection and adds another public variable
         colA.Name = "Payments & Payouts API";
-        colA.Variables.Add(new Variable { Key = "timeoutMs", Value = "5000", Secret = false });
+        colA.Variables.Add(new Variable { Key = "timeoutMs", Value = "5000", Initial = "5000", Secret = false });
         await WorkspaceSync.SyncAsync(deviceA, server);
 
         // Device B pulls changes from server
@@ -286,10 +286,10 @@ public class WorkspaceSyncTests
 
         var deviceA = new AppData();
         var envA = new EnvironmentSet { Name = "Staging" };
-        envA.Vars.Add(new Variable { Key = "host", Value = "staging.api.test", Enabled = true, Secret = false });
+        envA.Vars.Add(new Variable { Key = "host", Value = "staging.api.test", Initial = "staging.api.test", Enabled = true, Secret = false });
         deviceA.Envs.Add(envA);
 
-        deviceA.Globals.Add(new Variable { Key = "globalFlag", Value = "true", Enabled = true, Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "globalFlag", Value = "true", Initial = "true", Enabled = true, Secret = false });
 
         // Device A syncs
         var conflictsA = await WorkspaceSync.SyncAsync(deviceA, server);
@@ -325,8 +325,8 @@ public class WorkspaceSyncTests
         // Device A creates environment with secret and non-secret variables
         var deviceA = new AppData();
         var envA = new EnvironmentSet { Name = "Production" };
-        envA.Vars.Add(new Variable { Key = "apiUrl", Value = "https://prod.api.com", Secret = false });
-        envA.Vars.Add(new Variable { Key = "apiKey", Value = "token-device-a", Secret = true });
+        envA.Vars.Add(new Variable { Key = "apiUrl", Value = "https://prod.api.com", Initial = "https://prod.api.com", Secret = false });
+        envA.Vars.Add(new Variable { Key = "apiKey", Value = "token-device-a", Initial = "token-device-a", Secret = true });
         deviceA.Envs.Add(envA);
 
         await WorkspaceSync.SyncAsync(deviceA, server);
@@ -349,7 +349,7 @@ public class WorkspaceSyncTests
 
         // Device A updates environment: renames and adds another public variable
         envA.Name = "Production Global";
-        envA.Vars.Add(new Variable { Key = "region", Value = "us-east-1", Secret = false });
+        envA.Vars.Add(new Variable { Key = "region", Value = "us-east-1", Initial = "us-east-1", Secret = false });
         await WorkspaceSync.SyncAsync(deviceA, server);
 
         // Device B pulls updates from server
@@ -372,8 +372,8 @@ public class WorkspaceSyncTests
 
         // Device A creates globals with secret and non-secret
         var deviceA = new AppData();
-        deviceA.Globals.Add(new Variable { Key = "appEnv", Value = "live", Secret = false });
-        deviceA.Globals.Add(new Variable { Key = "masterKey", Value = "sec-dev-a", Secret = true });
+        deviceA.Globals.Add(new Variable { Key = "appEnv", Value = "live", Initial = "live", Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "masterKey", Value = "sec-dev-a", Initial = "sec-dev-a", Secret = true });
 
         await WorkspaceSync.SyncAsync(deviceA, server);
 
@@ -390,8 +390,8 @@ public class WorkspaceSyncTests
         Assert.Equal(deviceB.GlobalsSyncedHash, deviceB.GlobalsContentHash());
 
         // Device A modifies non-secret global
-        deviceA.Globals.First(v => v.Key == "appEnv").Value = "production";
-        deviceA.Globals.Add(new Variable { Key = "telemetry", Value = "off", Secret = false });
+        deviceA.Globals.First(v => v.Key == "appEnv").EditInitial("production");
+        deviceA.Globals.Add(new Variable { Key = "telemetry", Value = "off", Initial = "off", Secret = false });
         await WorkspaceSync.SyncAsync(deviceA, server);
 
         // Device B pulls changes
@@ -418,17 +418,17 @@ public class WorkspaceSyncTests
         var deviceA = new AppData();
 
         var col = new Collection { Name = "SecretCol" };
-        col.Variables.Add(new Variable { Key = "colSec", Value = colCanary, Secret = true });
-        col.Variables.Add(new Variable { Key = "colPub", Value = "pub-val", Secret = false });
+        col.Variables.Add(new Variable { Key = "colSec", Value = colCanary, Initial = colCanary, Secret = true });
+        col.Variables.Add(new Variable { Key = "colPub", Value = "pub-val", Initial = "pub-val", Secret = false });
         deviceA.Collections.Add(col);
 
         var env = new EnvironmentSet { Name = "SecretEnv" };
-        env.Vars.Add(new Variable { Key = "envSec", Value = envCanary, Secret = true });
-        env.Vars.Add(new Variable { Key = "envPub", Value = "pub-val", Secret = false });
+        env.Vars.Add(new Variable { Key = "envSec", Value = envCanary, Initial = envCanary, Secret = true });
+        env.Vars.Add(new Variable { Key = "envPub", Value = "pub-val", Initial = "pub-val", Secret = false });
         deviceA.Envs.Add(env);
 
-        deviceA.Globals.Add(new Variable { Key = "globSec", Value = globalCanary, Secret = true });
-        deviceA.Globals.Add(new Variable { Key = "globPub", Value = "pub-val", Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "globSec", Value = globalCanary, Initial = globalCanary, Secret = true });
+        deviceA.Globals.Add(new Variable { Key = "globPub", Value = "pub-val", Initial = "pub-val", Secret = false });
 
         await WorkspaceSync.SyncAsync(deviceA, server);
 

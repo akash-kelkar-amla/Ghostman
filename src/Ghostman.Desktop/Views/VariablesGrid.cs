@@ -26,6 +26,8 @@ public class VariablesGrid : UserControl
         set => SetValue(ItemsSourceProperty, value);
     }
 
+    const double MinTableWidth = 560;
+
     readonly StackPanel rowsPanel = new();
     readonly Border emptyHint = new()
     {
@@ -85,12 +87,15 @@ public class VariablesGrid : UserControl
             Children = { emptyHint, Ruled(header, 30), rowsPanel, addButton },
         };
 
-        Content = new ScrollViewer
+        var scroll = new ScrollViewer
         {
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             Content = mainStack,
         };
+        // Fills the width; in a narrow window the table scrolls sideways instead of cutting columns off.
+        scroll.SizeChanged += (_, e) => mainStack.Width = Math.Max(MinTableWidth, e.NewSize.Width);
+        Content = scroll;
     }
 
     /// <summary>A table line, as in KeyValueGrid: a hairline under the row, cells borderless until hovered or focused (Styles.axaml).</summary>
@@ -105,7 +110,7 @@ public class VariablesGrid : UserControl
     {
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("32,180,*,70,*,32"),
+            ColumnDefinitions = new ColumnDefinitions("32,1.2*,*,*,60,*,32"),
         };
 
         var allCheck = new CheckBox
@@ -138,11 +143,14 @@ public class VariablesGrid : UserControl
         }
 
         var colKey = HeaderText("Variable"); Grid.SetColumn(colKey, 1);
-        var colVal = HeaderText("Value"); Grid.SetColumn(colVal, 2);
-        var colSec = HeaderText("Secret"); Grid.SetColumn(colSec, 3);
-        var colDesc = HeaderText("Description"); Grid.SetColumn(colDesc, 4);
+        var colInitial = HeaderText("Initial value"); Grid.SetColumn(colInitial, 2);
+        ToolTip.SetTip(colInitial, "Shared: the value exports and sync carry");
+        var colVal = HeaderText("Current value"); Grid.SetColumn(colVal, 3);
+        ToolTip.SetTip(colVal, "Used by requests and written by scripts; stays on this device");
+        var colSec = HeaderText("Secret"); Grid.SetColumn(colSec, 4);
+        var colDesc = HeaderText("Description"); Grid.SetColumn(colDesc, 5);
 
-        grid.Children.AddRange(new Control[] { allCheck, colKey, colVal, colSec, colDesc });
+        grid.Children.AddRange(new Control[] { allCheck, colKey, colInitial, colVal, colSec, colDesc });
         return grid;
     }
 
@@ -173,7 +181,7 @@ public class VariablesGrid : UserControl
     {
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("32,180,*,70,*,32"),
+            ColumnDefinitions = new ColumnDefinitions("32,1.2*,*,*,60,*,32"),
         };
 
         var check = new CheckBox
@@ -199,13 +207,28 @@ public class VariablesGrid : UserControl
         var valBox = new TextBox
         {
             Text = v.Value,
-            Watermark = "Value",
+            Watermark = "Current value",
             Margin = new Thickness(2, 0),
             PasswordChar = v.Secret ? '•' : '\0',
         };
-        AutomationProperties.SetName(valBox, "Variable value");
+        AutomationProperties.SetName(valBox, "Variable current value");
         valBox.TextChanged += (_, _) => v.Value = valBox.Text ?? "";
-        Grid.SetColumn(valBox, 2);
+        Grid.SetColumn(valBox, 3);
+
+        var initialBox = new TextBox
+        {
+            Text = v.Initial,
+            Watermark = "Initial value",
+            Margin = new Thickness(2, 0),
+            PasswordChar = v.Secret ? '•' : '\0',
+        };
+        AutomationProperties.SetName(initialBox, "Variable initial value");
+        initialBox.TextChanged += (_, _) =>
+        {
+            v.EditInitial(initialBox.Text ?? "");
+            valBox.Text = v.Value;
+        };
+        Grid.SetColumn(initialBox, 2);
 
         var secretCheck = new CheckBox
         {
@@ -217,9 +240,9 @@ public class VariablesGrid : UserControl
         secretCheck.IsCheckedChanged += (_, _) =>
         {
             v.Secret = secretCheck.IsChecked ?? false;
-            valBox.PasswordChar = v.Secret ? '•' : '\0';
+            valBox.PasswordChar = initialBox.PasswordChar = v.Secret ? '•' : '\0';
         };
-        Grid.SetColumn(secretCheck, 3);
+        Grid.SetColumn(secretCheck, 4);
 
         var descBox = new TextBox
         {
@@ -229,7 +252,7 @@ public class VariablesGrid : UserControl
         };
         AutomationProperties.SetName(descBox, "Variable description");
         descBox.TextChanged += (_, _) => v.Description = descBox.Text ?? "";
-        Grid.SetColumn(descBox, 4);
+        Grid.SetColumn(descBox, 5);
 
         var deleteBtn = new Button
         {
@@ -243,9 +266,9 @@ public class VariablesGrid : UserControl
         AutomationProperties.SetName(deleteBtn, "Delete variable");
         deleteBtn[!Button.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
         deleteBtn.Click += (_, _) => ItemsSource?.Remove(v);
-        Grid.SetColumn(deleteBtn, 5);
+        Grid.SetColumn(deleteBtn, 6);
 
-        grid.Children.AddRange(new Control[] { check, keyBox, valBox, secretCheck, descBox, deleteBtn });
+        grid.Children.AddRange(new Control[] { check, keyBox, initialBox, valBox, secretCheck, descBox, deleteBtn });
         return grid;
     }
 }

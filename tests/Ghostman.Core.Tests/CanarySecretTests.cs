@@ -86,8 +86,8 @@ public class CanarySecretTests : IDisposable
             Name = "Canary API Collection",
             Auth = new AuthDef { Type = AuthType.Bearer, Token = CANARY_LOCAL_AUTH_BEARER }
         };
-        col.Variables.Add(new Variable { Key = "pubVar", Value = "public-api-val", Secret = false });
-        col.Variables.Add(new Variable { Key = "secVar", Value = CANARY_COLLECTION_SECRET, Secret = true });
+        col.Variables.Add(new Variable { Key = "pubVar", Value = "public-api-val", Initial = "public-api-val", Secret = false });
+        col.Variables.Add(new Variable { Key = "secVar", Value = CANARY_COLLECTION_SECRET, Initial = CANARY_COLLECTION_SECRET, Secret = true });
 
         // Request inside collection with local auth set to inherit
         var req = new RequestDef
@@ -101,13 +101,13 @@ public class CanarySecretTests : IDisposable
 
         // 2. Environment with secret variable
         var env = new EnvironmentSet { Name = "Canary Production" };
-        env.Vars.Add(new Variable { Key = "envPub", Value = "prod.api.test", Secret = false });
-        env.Vars.Add(new Variable { Key = "envSec", Value = CANARY_ENVIRONMENT_SECRET, Secret = true });
+        env.Vars.Add(new Variable { Key = "envPub", Value = "prod.api.test", Initial = "prod.api.test", Secret = false });
+        env.Vars.Add(new Variable { Key = "envSec", Value = CANARY_ENVIRONMENT_SECRET, Initial = CANARY_ENVIRONMENT_SECRET, Secret = true });
         data.Envs.Add(env);
 
         // 3. Globals with secret variable
-        data.Globals.Add(new Variable { Key = "globPub", Value = "true", Secret = false });
-        data.Globals.Add(new Variable { Key = "globSec", Value = CANARY_GLOBALS_SECRET, Secret = true });
+        data.Globals.Add(new Variable { Key = "globPub", Value = "true", Initial = "true", Secret = false });
+        data.Globals.Add(new Variable { Key = "globSec", Value = CANARY_GLOBALS_SECRET, Initial = CANARY_GLOBALS_SECRET, Secret = true });
 
         // Pre-upload token scan on safe models should pass without detecting local variables as leaks
         var leaks = TokenScanner.Scan(data);
@@ -172,21 +172,21 @@ public class CanarySecretTests : IDisposable
                 Name = "Pg Canary Collection",
                 Auth = new AuthDef { Type = AuthType.Bearer, Token = CANARY_LOCAL_AUTH_BEARER }
             };
-            col.Variables.Add(new Variable { Key = "pubCol", Value = "public-col", Secret = false });
-            col.Variables.Add(new Variable { Key = "secCol", Value = CANARY_COLLECTION_SECRET, Secret = true });
+            col.Variables.Add(new Variable { Key = "pubCol", Value = "public-col", Initial = "public-col", Secret = false });
+            col.Variables.Add(new Variable { Key = "secCol", Value = CANARY_COLLECTION_SECRET, Initial = CANARY_COLLECTION_SECRET, Secret = true });
             var colSnap = SyncSecrets.ForUpload(col);   // what a client pushes (ADR 0082); Snapshot() keeps the auth token for local copies
 
             // 2. Create and snapshot environment
             var env = new EnvironmentSet { Name = "Pg Canary Env" };
-            env.Vars.Add(new Variable { Key = "pubEnv", Value = "public-env", Secret = false });
-            env.Vars.Add(new Variable { Key = "secEnv", Value = CANARY_ENVIRONMENT_SECRET, Secret = true });
+            env.Vars.Add(new Variable { Key = "pubEnv", Value = "public-env", Initial = "public-env", Secret = false });
+            env.Vars.Add(new Variable { Key = "secEnv", Value = CANARY_ENVIRONMENT_SECRET, Initial = CANARY_ENVIRONMENT_SECRET, Secret = true });
             var envSnap = env.Snapshot();
 
             // 3. Create and snapshot globals
             var globals = new List<Variable>
             {
-                new Variable { Key = "pubGlob", Value = "public-glob", Secret = false },
-                new Variable { Key = "secGlob", Value = CANARY_GLOBALS_SECRET, Secret = true }
+                new Variable { Key = "pubGlob", Value = "public-glob", Initial = "public-glob", Secret = false },
+                new Variable { Key = "secGlob", Value = CANARY_GLOBALS_SECRET, Initial = CANARY_GLOBALS_SECRET, Secret = true }
             };
             var globSnap = new GlobalsDef(globals.Select(v => new Variable
             {

@@ -231,6 +231,31 @@ public class EnvironmentsTests
     }
 
     [AvaloniaFact]
+    public void The_grid_edits_initial_and_current_values_apart()
+    {
+        var variable = new Variable { Key = "token", Initial = "a", Value = "a" };
+        var grid = new VariablesGrid { ItemsSource = [variable] };
+        var window = new Window { Width = 800, Height = 300, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        TextBox Box(string name) => grid.GetVisualDescendants().OfType<TextBox>()
+            .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+        var initial = Box("Variable initial value");
+        var current = Box("Variable current value");
+
+        initial.Text = "b"; // in step: current follows
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("b", "b", "b"), (variable.Initial, variable.Value, current.Text));
+
+        current.Text = "mine";
+        Dispatcher.UIThread.RunJobs();
+        initial.Text = "c"; // overridden: current stays
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("c", "mine", "mine"), (variable.Initial, variable.Value, current.Text));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task New_environment_asks_its_name_adds_it_and_opens_it_in_the_tab()
     {
         var (window, vm) = Shown();

@@ -20,7 +20,7 @@ public sealed class EnvironmentDialog : DialogWindow
     public EnvironmentDialog(EnvironmentsViewModel vm)
     {
         Title = "Environments";
-        Width = 700;
+        Width = 860;
         Height = 440;
         DataContext = vm;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();

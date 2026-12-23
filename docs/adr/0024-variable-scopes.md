@@ -30,7 +30,7 @@ environment named `<collection> variables`, which the user then had to pick by h
   (all would look edited and re-upload). Rejected for the subclass.
 - Share collection variables with teammates: needs a new server field and conflict rules for collection-level data.
   Deferred; they stay local like environments, which also keeps secrets off the server.
-- Postman's initial vs current values: only matters when variables are shared. Deferred with sharing.
+- Postman's initial vs current values: only matters when variables are shared. Deferred with sharing; added by ADR 0095.
 
 ## Trade-offs
 - In a shared collection each person keeps their own collection variables.

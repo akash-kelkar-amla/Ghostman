@@ -12,7 +12,7 @@ namespace Ghostman.Tests;
 /// <summary>Globals, collection variables and secrets (ADR 0024).</summary>
 public class VariableScopeTests
 {
-    static Variable V(string key, string value, bool enabled = true, bool secret = false) => new() { Key = key, Value = value, Enabled = enabled, Secret = secret };
+    static Variable V(string key, string value, bool enabled = true, bool secret = false) => new() { Key = key, Value = value, Initial = value, Enabled = enabled, Secret = secret };
 
     [Fact]
     public void Merge_EnvironmentWinsOverCollectionWhichWinsOverGlobals()

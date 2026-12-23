@@ -43,10 +43,10 @@ public class EnvironmentSet : INotifyPropertyChanged, ISyncItem
         set { if (changedBy != value) { changedBy = value; PropertyChanged?.Invoke(this, new(nameof(ChangedBy))); } }
     }
 
-    /// <summary>Hash of non-secret variables (secrets excluded) (ADR 0055).</summary>
+    /// <summary>Hash of the non-secret variables' initial values (ADR 0055, ADR 0095).</summary>
     public string ContentHash()
     {
-        var nonSecrets = Vars.Where(v => !v.Secret).Select(v => new { v.Key, v.Value, v.Enabled, v.Description }).ToList();
+        var nonSecrets = Vars.Where(v => !v.Secret).Select(v => new { v.Key, Value = v.Initial, v.Enabled, v.Description }).ToList();
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
             Id,
@@ -56,42 +56,22 @@ public class EnvironmentSet : INotifyPropertyChanged, ISyncItem
         return Convert.ToHexString(SHA256.HashData(payload));
     }
 
-    /// <summary>Creates a snapshot with secret values blanked for syncing (ADR 0055).</summary>
+    /// <summary>Creates a snapshot for syncing: initial values only, secrets blank (ADR 0055, ADR 0095).</summary>
     public EnvironmentDef Snapshot() => new(
         Id,
         Name,
-        Vars.Select(v => new Variable
-        {
-            Key = v.Key,
-            Value = v.Secret ? "" : v.Value,
-            Enabled = v.Enabled,
-            Description = v.Description,
-            Secret = v.Secret
-        }).ToList()
+        Vars.Select(SyncSecrets.ForUpload).ToList()
     );
 
-    /// <summary>Applies server definition, preserving existing local secret values (ADR 0055).</summary>
+    /// <summary>Applies server definition, preserving local secrets and overridden current values (ADR 0055, ADR 0095).</summary>
     public void CopyFrom(EnvironmentDef def)
     {
         Name = def.Name;
         if (def.Variables != null)
         {
-            var existingSecrets = Vars.Where(v => v.Secret && !string.IsNullOrEmpty(v.Value)).ToDictionary(v => v.Key, v => v.Value);
+            var merged = SyncSecrets.KeepLocal(def.Variables, Vars);
             Vars.Clear();
-            foreach (var v in def.Variables)
-            {
-                var val = v.Value;
-                if (v.Secret && existingSecrets.TryGetValue(v.Key, out var localVal))
-                    val = localVal;
-                Vars.Add(new Variable
-                {
-                    Key = v.Key,
-                    Value = val,
-                    Enabled = v.Enabled,
-                    Description = v.Description,
-                    Secret = v.Secret
-                });
-            }
+            foreach (var v in merged) Vars.Add(v);
         }
     }
 

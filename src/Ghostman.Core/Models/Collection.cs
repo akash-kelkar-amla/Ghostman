@@ -67,7 +67,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     /// <summary>Every folder of the collection, nested ones included (ADR 0021). A request or folder says which folder it is in.</summary>
     public ObservableCollection<Folder> Folders { get; set; } = new();
 
-    /// <summary>Variables for this collection's requests; the active environment wins over them (ADR 0024). Local, not shared.</summary>
+    /// <summary>Variables for this collection's requests; the active environment wins over them (ADR 0024). Synced with their initial values only (ADR 0095).</summary>
     public ObservableCollection<Variable> Variables { get; set; } = new();
 
     /// <summary>What the tree shows at the top of the collection (folders, then requests). Derived by <see cref="FolderTree"/>, not saved.</summary>
@@ -131,7 +131,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     /// <summary>Hash of everything that is shared in a collection (secrets excluded) (ADR 0054, ADR 0082).</summary>
     public string ContentHash()
     {
-        var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, v.Value, v.Enabled, v.Description }).ToList();
+        var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, Value = v.Initial, v.Enabled, v.Description }).ToList();
         var auth = SyncSecrets.Blank(Auth);
         var payload = auth == null && PreRequestScript == null && PostResponseScript == null
             ? (Documentation == null
@@ -148,7 +148,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         Id,
         Name,
         OrderKey,
-        Variables.Where(v => !v.Secret).Select(v => new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description }).ToList(),
+        Variables.Where(v => !v.Secret).Select(SyncSecrets.ForUpload).ToList(),
         Documentation,
         Auth?.Clone(),
         PreRequestScript,
@@ -168,11 +168,9 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         {
             var serverKeys = def.Variables.Select(v => v.Key).ToHashSet();
             var secrets = Variables.Where(v => v.Secret).ToList();
+            var merged = SyncSecrets.KeepLocal(def.Variables, Variables);
             Variables.Clear();
-            foreach (var v in def.Variables)
-            {
-                Variables.Add(new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description, Secret = false });
-            }
+            foreach (var v in merged) Variables.Add(v);
             foreach (var s in secrets)
             {
                 if (!serverKeys.Contains(s.Key))

@@ -46,6 +46,40 @@ public static class SyncSecrets
     /// <summary>The copy of <paramref name="c"/> that goes on the wire: its shared fields, no secrets.</summary>
     public static CollectionDef ForUpload(Collection c) => c.Snapshot() with { Auth = Blank(c.Auth) };
 
+    /// <summary>The copy of <paramref name="v"/> that goes on the wire: its Value is the initial value, blank for a secret (ADR 0095).</summary>
+    public static Variable ForUpload(Variable v) => new()
+    {
+        Key = v.Key,
+        Value = v.Secret ? "" : v.Initial,
+        Enabled = v.Enabled,
+        Description = v.Description,
+        Secret = v.Secret,
+    };
+
+    /// <summary>
+    /// The variables to store for a pulled list, whose values are initial values. A current value follows its new initial
+    /// value unless it was overridden here; a secret keeps both of its local values (ADR 0095).
+    /// </summary>
+    public static List<Variable> KeepLocal(IEnumerable<Variable> incoming, IEnumerable<Variable> local)
+    {
+        var left = local.ToList(); // each local row is matched once, so rows with the same name keep their own values
+        return incoming.Select(v =>
+        {
+            var mine = left.FirstOrDefault(l => l.Key == v.Key);
+            if (mine != null) left.Remove(mine);
+            var secret = v.Secret && mine is { Secret: true };
+            return new Variable
+            {
+                Key = v.Key,
+                Value = mine != null && (secret || mine.Value != mine.Initial) ? mine.Value : v.Value,
+                Initial = secret ? mine!.Initial : v.Value,
+                Enabled = v.Enabled,
+                Description = v.Description,
+                Secret = v.Secret,
+            };
+        }).ToList();
+    }
+
     /// <summary>Before a pulled request replaces <paramref name="local"/>: it takes over the local secret values and saved responses.</summary>
     public static void KeepLocal(RequestDef incoming, RequestDef local)
     {

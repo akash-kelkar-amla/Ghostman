@@ -245,7 +245,7 @@ public class PostmanExporterTests
         var col = new Collection
         {
             Name = "C",
-            Variables = { new() { Key = "v", Value = "val", Description = "Var desc" } },
+            Variables = { new() { Key = "v", Value = "val", Initial = "val", Description = "Var desc" } },
             Requests = { req }
         };
 

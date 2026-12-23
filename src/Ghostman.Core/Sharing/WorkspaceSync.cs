@@ -187,7 +187,7 @@ public static class WorkspaceSync
         HashVariables(new { Id = "globals", Variables = NonSecretVars(g.Variables) });
 
     public static string GlobalsContentHash(this AppData data) =>
-        HashVariables(new { Id = "globals", Variables = NonSecretVars(data.Globals) });
+        HashVariables(new { Id = "globals", Variables = NonSecretVars(data.GlobalsSnapshot().Variables) });
 
     static object NonSecretVars(IEnumerable<Variable>? vars) =>
         (vars ?? Array.Empty<Variable>())
@@ -199,35 +199,15 @@ public static class WorkspaceSync
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     public static GlobalsDef GlobalsSnapshot(this AppData data) => new(
-        data.Globals.Select(v => new Variable
-        {
-            Key = v.Key,
-            Value = v.Secret ? "" : v.Value,
-            Enabled = v.Enabled,
-            Description = v.Description,
-            Secret = v.Secret
-        }).ToList()
+        data.Globals.Select(SyncSecrets.ForUpload).ToList()
     );
 
     public static void CopyGlobalsFrom(this AppData data, GlobalsDef def)
     {
         if (def.Variables == null) return;
-        var existingSecrets = data.Globals.Where(v => v.Secret && !string.IsNullOrEmpty(v.Value)).ToDictionary(v => v.Key, v => v.Value);
+        var merged = SyncSecrets.KeepLocal(def.Variables, data.Globals);
         data.Globals.Clear();
-        foreach (var v in def.Variables)
-        {
-            var val = v.Value;
-            if (v.Secret && existingSecrets.TryGetValue(v.Key, out var localVal))
-                val = localVal;
-            data.Globals.Add(new Variable
-            {
-                Key = v.Key,
-                Value = val,
-                Enabled = v.Enabled,
-                Description = v.Description,
-                Secret = v.Secret
-            });
-        }
+        foreach (var v in merged) data.Globals.Add(v);
     }
 
     /// <summary>

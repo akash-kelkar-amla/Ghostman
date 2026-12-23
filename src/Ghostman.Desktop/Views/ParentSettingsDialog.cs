@@ -106,7 +106,7 @@ public sealed class ParentSettingsDialog : DialogWindow
             var varsDock = new DockPanel { Margin = new Thickness(12) };
             var varsNote = new TextBlock
             {
-                Text = "Lookup order: the active environment, then the collection's variables, then the globals. Secrets are masked and left out of exports.",
+                Text = "Lookup order: the active environment, then the collection's variables, then the globals. Requests and scripts use the current value; exports and sync carry only the initial one, and never a secret.",
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 8),
             };
