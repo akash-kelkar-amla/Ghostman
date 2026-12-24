@@ -20,12 +20,12 @@ A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman
 ## Layout
 - `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
 - `src/Ghostman.Presentation` – view models, usable by any front end.
-- `src/Ghostman.Desktop` – the cross-platform Avalonia desktop app (views, themes, OS key stores, Windows Edge fallback; packaging in `packaging/`, ADR 0066).
+- `src/Ghostman.Desktop` – the cross-platform Avalonia desktop app (views, themes, OS key stores, Windows Edge fallback; packaging in `packaging/`, ADR 0066; Microsoft Store package, ADR 0097).
 - `src/Ghostman.Server` – the sharing / sync server (ASP.NET Core; PostgreSQL or a JSON file).
 - `tests/Ghostman.Core.Tests` – xUnit tests for Core and the server; run on Windows, macOS and Linux.
 - `tests/Ghostman.Presentation.Tests` – xUnit tests for view models; run on Windows, macOS and Linux.
 - `tests/Ghostman.Desktop.Tests` – xUnit tests for the Avalonia controls (headless); any OS.
-- `docs/adr` – architecture decisions; `docs/plans` – the roadmap; `docs/deploy` – Azure deployment runbook; `docs/legal` – terms and privacy policy.
+- `docs/adr` – architecture decisions; `docs/plans` – the roadmap; `docs/deploy` – Azure deployment runbook and Microsoft Store publishing; `docs/legal` – terms and privacy policy.
 
 ## Features
 - Request tabs: open several requests at once (**+** to add, **×** to close); each tab keeps its own edits, response and in-flight send. Opening a saved request that is already open selects its tab.

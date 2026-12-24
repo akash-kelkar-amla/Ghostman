@@ -124,7 +124,9 @@ public sealed class Shell : IDisposable
             sp.GetRequiredService<HttpClientSet>().Gemini,
             cliRunner: sp.GetRequiredService<IAiCliRunner>()));
         collection.AddSingleton<IAiClient>(sp => new AiClient(sp.GetRequiredService<IAiProviderFactory>()));
-        collection.AddSingleton<IUpdateChecker>(sp => new UpdateChecker(sp.GetRequiredService<HttpClientSet>().Updates));
+        collection.AddSingleton<IUpdateChecker>(sp => StoreUpdateChecker.IsStorePackage(AppContext.BaseDirectory)
+            ? new StoreUpdateChecker()
+            : new UpdateChecker(sp.GetRequiredService<HttpClientSet>().Updates));
         collection.AddSingleton<IOAuth2TokenClient>(sp => new OAuth2TokenClientService(sp.GetRequiredService<HttpClientSet>().OAuth2));
         collection.AddSingleton<Func<Collection, IMockServer>>(_ => c => new MockServer(c));
         collection.AddSingleton<IAppDataStore>(_ => new JsonAppDataStore(dataPath, keys));
