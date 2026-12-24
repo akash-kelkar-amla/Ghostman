@@ -540,7 +540,7 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Single(pr.Accepted);
         Assert.Equal(1, pr.Revision);
 
-        // 4. GET /v1/scopes/{id}/receipts/{key}
+        // 3. GET /v1/scopes/{id}/receipts/{key}
         var receiptRes = await http.GetAsync($"v1/scopes/{scope.Id}/receipts/scope-push-key-1");
         Assert.Equal(HttpStatusCode.OK, receiptRes.StatusCode);
         var receipt = await receiptRes.Content.ReadFromJsonAsync<PushResult>();
@@ -654,16 +654,12 @@ public class SharingHttpTests : IAsyncLifetime
 
         var res = await client.SendAsync(req);
 
-        var logs = testLogger.Logs.Select(l => l.Message).ToList();
+        var logs = testLogger.Snapshot().Select(l => l.Message).ToList();
         Assert.NotEmpty(logs);
 
         // Zero-body assertion: neither request nor response body ever appears in server logs
-        foreach (var (cat, log) in testLogger.Logs)
+        foreach (var log in logs)
         {
-            if (log.Contains(canaryQuery))
-            {
-                throw new Exception($"Found in category [{cat}]: {log}");
-            }
             Assert.DoesNotContain(canaryBodySecret, log);
             // Sanitized headers assertion: Authorization, Cookies, tokens are never logged
             Assert.DoesNotContain(canaryToken, log);
@@ -676,23 +672,5 @@ public class SharingHttpTests : IAsyncLifetime
         // Operational observability headers are logged
         Assert.Contains(logs, l => l.Contains("Idempotency-Key") || l.Contains("push-key-123"));
         Assert.Contains(logs, l => l.Contains("X-Ghostman-Client-Version") || l.Contains("1.5.0"));
-    }
-
-    class MemoryLoggerProvider : ILoggerProvider
-    {
-        public List<(string Category, string Message)> Logs { get; } = new();
-        public ILogger CreateLogger(string categoryName) => new MemoryLogger(this, categoryName);
-        public void Dispose() { }
-
-        class MemoryLogger(MemoryLoggerProvider provider, string category) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => true;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                var msg = formatter(state, exception);
-                lock (provider.Logs) provider.Logs.Add((category, msg));
-            }
-        }
     }
 }

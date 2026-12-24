@@ -126,7 +126,7 @@ public class CanarySecretTests : IDisposable
         AssertNoCanary(exportJson);
 
         // 4. Assert Server Structured Logs: None of the canaries appear in any server log line
-        var logs = loggerProvider.Logs.Select(l => l.Message).ToList();
+        var logs = loggerProvider.Snapshot().Select(l => l.Message).ToList();
         Assert.NotEmpty(logs);
         Assert.All(logs, AssertNoCanary);
     }
@@ -225,24 +225,6 @@ public class CanarySecretTests : IDisposable
                 captures.Add(text);
             }
             return await base.SendAsync(request, cancellationToken);
-        }
-    }
-
-    class MemoryLoggerProvider : ILoggerProvider
-    {
-        public List<(string Category, string Message)> Logs { get; } = new();
-        public ILogger CreateLogger(string categoryName) => new MemoryLogger(this, categoryName);
-        public void Dispose() { }
-
-        class MemoryLogger(MemoryLoggerProvider provider, string category) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => true;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                var msg = formatter(state, exception);
-                lock (provider.Logs) provider.Logs.Add((category, msg));
-            }
         }
     }
 }
