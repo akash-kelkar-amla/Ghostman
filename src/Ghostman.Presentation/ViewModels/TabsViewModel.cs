@@ -71,35 +71,17 @@ public partial class TabsViewModel : ObservableObject
     }
 
     /// <summary>Opens the single Environments tab, or selects it if already open.</summary>
-    public RequestTabViewModel OpenEnvironments()
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Environments);
-        return Selected = existing ?? AddSpecial(TabKind.Environments);
-    }
+    public RequestTabViewModel OpenEnvironments() => OpenSpecial(TabKind.Environments);
 
     /// <summary>Opens the single Settings tab, or selects it if already open.</summary>
-    public RequestTabViewModel OpenSettings()
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Settings);
-        return Selected = existing ?? AddSpecial(TabKind.Settings);
-    }
+    public RequestTabViewModel OpenSettings() => OpenSpecial(TabKind.Settings);
 
     /// <summary>Opens the single Teams tab, or selects it if already open.</summary>
-    public RequestTabViewModel OpenTeams()
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Teams);
-        return Selected = existing ?? AddSpecial(TabKind.Teams);
-    }
+    public RequestTabViewModel OpenTeams() => OpenSpecial(TabKind.Teams);
 
     /// <summary>Opens a tab for a collection or folder's auth, scripts and variables, or selects it if already open.</summary>
-    public RequestTabViewModel OpenParentSettings(IRequestParent target, Func<ParentSettingsViewModel> create)
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.ParentSettings && t.ParentSettings?.Target == target);
-        if (existing != null) return Selected = existing;
-        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.ParentSettings, parentSettings: create());
-        Items.Add(tab);
-        return Selected = tab;
-    }
+    public RequestTabViewModel OpenParentSettings(IRequestParent target, Func<ParentSettingsViewModel> create) =>
+        OpenOrAdd(t => t.ParentSettings?.Target == target, () => new(send, CloseAsync, kind: TabKind.ParentSettings, parentSettings: create()));
 
     /// <summary>Closes any open ParentSettings tab for <paramref name="target"/> (e.g. when deleted).</summary>
     public void CloseParentSettings(IRequestParent target)
@@ -109,32 +91,12 @@ public partial class TabsViewModel : ObservableObject
     }
 
     /// <summary>Opens a Collection Runner tab for <paramref name="target"/>, or selects it if already open.</summary>
-    public RequestTabViewModel OpenRunner(IRequestParent target, Func<CollectionRunnerViewModel> create)
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Runner && t.Runner?.Target == target);
-        if (existing != null)
-        {
-            existing.Runner?.RefreshRequests();
-            return Selected = existing;
-        }
-        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.Runner, runner: create());
-        Items.Add(tab);
-        return Selected = tab;
-    }
+    public RequestTabViewModel OpenRunner(IRequestParent target, Func<CollectionRunnerViewModel> create) =>
+        OpenOrAdd(t => t.Runner?.Target == target, () => new(send, CloseAsync, kind: TabKind.Runner, runner: create()), t => t.Runner!.RefreshRequests());
 
     /// <summary>Opens a Documentation tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
-    public RequestTabViewModel OpenDocumentation(IRequestParent target, Func<DocumentationViewModel> create)
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.Documentation && t.Documentation?.Target == target);
-        if (existing != null)
-        {
-            existing.Documentation?.Refresh();
-            return Selected = existing;
-        }
-        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.Documentation, documentation: create());
-        Items.Add(tab);
-        return Selected = tab;
-    }
+    public RequestTabViewModel OpenDocumentation(IRequestParent target, Func<DocumentationViewModel> create) =>
+        OpenOrAdd(t => t.Documentation?.Target == target, () => new(send, CloseAsync, kind: TabKind.Documentation, documentation: create()), t => t.Documentation!.Refresh());
 
     /// <summary>Closes any open Documentation tab for <paramref name="target"/> (e.g. when deleted).</summary>
     public void CloseDocumentation(IRequestParent target)
@@ -144,18 +106,8 @@ public partial class TabsViewModel : ObservableObject
     }
 
     /// <summary>Opens an AI Test Generator &amp; Runner tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
-    public RequestTabViewModel OpenAiTestRunner(IRequestParent target, Func<AiTestRunnerViewModel> create)
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target);
-        if (existing != null)
-        {
-            existing.AiTestRunner?.RefreshRequests();
-            return Selected = existing;
-        }
-        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.AiTestRunner, aiTestRunner: create());
-        Items.Add(tab);
-        return Selected = tab;
-    }
+    public RequestTabViewModel OpenAiTestRunner(IRequestParent target, Func<AiTestRunnerViewModel> create) =>
+        OpenOrAdd(t => t.AiTestRunner?.Target == target, () => new(send, CloseAsync, kind: TabKind.AiTestRunner, aiTestRunner: create()), t => t.AiTestRunner!.RefreshRequests());
 
     /// <summary>Closes any open AI Test Generator &amp; Runner tab for <paramref name="target"/> (e.g. when deleted).</summary>
     public void CloseAiTestRunner(IRequestParent target)
@@ -165,18 +117,8 @@ public partial class TabsViewModel : ObservableObject
     }
 
     /// <summary>Opens a Mock Server tab for <paramref name="collection"/>, or selects and refreshes it if already open (ADR 0081).</summary>
-    public RequestTabViewModel OpenMockServer(Collection collection, Func<MockServerViewModel> create)
-    {
-        var existing = Items.FirstOrDefault(t => t.Kind == TabKind.MockServer && t.MockServer?.Collection == collection);
-        if (existing != null)
-        {
-            existing.MockServer?.Reload();
-            return Selected = existing;
-        }
-        var tab = new RequestTabViewModel(send, CloseAsync, kind: TabKind.MockServer, mockServer: create());
-        Items.Add(tab);
-        return Selected = tab;
-    }
+    public RequestTabViewModel OpenMockServer(Collection collection, Func<MockServerViewModel> create) =>
+        OpenOrAdd(t => t.MockServer?.Collection == collection, () => new(send, CloseAsync, kind: TabKind.MockServer, mockServer: create()), t => t.MockServer!.Reload());
 
     /// <summary>Closes any open Mock Server tab for <paramref name="collection"/> (e.g. when deleted).</summary>
     public void CloseMockServer(Collection collection)
@@ -185,11 +127,18 @@ public partial class TabsViewModel : ObservableObject
             CloseImmediate(tab);
     }
 
-    RequestTabViewModel AddSpecial(TabKind kind)
+    RequestTabViewModel OpenSpecial(TabKind kind) => OpenOrAdd(t => t.Kind == kind, () => new(send, CloseAsync, kind: kind));
+
+    RequestTabViewModel OpenOrAdd(Func<RequestTabViewModel, bool> isIt, Func<RequestTabViewModel> create, Action<RequestTabViewModel>? refresh = null)
     {
-        var tab = new RequestTabViewModel(send, CloseAsync, kind: kind);
+        if (Items.FirstOrDefault(isIt) is { } open)
+        {
+            refresh?.Invoke(open);
+            return Selected = open;
+        }
+        var tab = create();
         Items.Add(tab);
-        return tab;
+        return Selected = tab;
     }
 
     /// <summary>Replaces the tabs with restored ones; each keeps its stored request as the baseline, so unsaved edits stay unsaved.</summary>
