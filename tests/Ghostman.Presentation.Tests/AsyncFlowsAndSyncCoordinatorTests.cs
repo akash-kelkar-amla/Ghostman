@@ -167,7 +167,6 @@ public class AsyncFlowsAndSyncCoordinatorTests
 
         Assert.Null(vm.AskTokenLeakWarning);
         Assert.True(await vm.ShouldAbortForTokenLeaksAsync(null)); // #228: nobody to ask, so nothing is uploaded
-        Assert.False(await NullWorkspacePrompts.Instance.AskTokenLeakWarningAsync([]));
     }
 
     [Fact]

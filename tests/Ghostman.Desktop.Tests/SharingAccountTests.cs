@@ -180,6 +180,26 @@ public class SharingAccountTests
         window.Close();
     }
 
+    /// <summary>An unset prompt silently counts as Cancel, so every one must come from the window.</summary>
+    [AvaloniaFact]
+    public void Window_sets_every_prompt_of_the_view_models()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", Guid.NewGuid().ToString("N"));
+        var signIn = new FakeSignIn(null);
+        var (window, vm) = Shown(new FakeServer(), signIn, new AccountViewModel(new Profiles(root), null, signIn, () => new FakeSignIn(null), _ => TestShell.Key));
+
+        object[] owners = [vm, vm.Network, vm.Tabs, vm.Environments, vm.Collections, vm.Sharing, vm.Sharing.Teams, vm.Account!];
+        var unset = from owner in owners
+                    from p in owner.GetType().GetProperties()
+                    where p.CanWrite && p.PropertyType.IsAssignableTo(typeof(Delegate)) && (p.Name.StartsWith("Ask") || p.Name.StartsWith("Confirm") || p.Name.StartsWith("Show") || p.Name == "SetClipboardText")
+                    where (p.GetValue(owner) as Delegate)?.Method.Module.Assembly != typeof(MainWindow).Assembly
+                    select $"{owner.GetType().Name}.{p.Name}";
+
+        // No button exports or deletes the account yet, the form-data grid opens its own picker, and a large response is saved without asking.
+        Assert.Equal(["AccountViewModel.AskExportAccountPath", "AccountViewModel.ConfirmDeleteAccount", "MainViewModel.AskFilePaths", "MainViewModel.AskSaveLargeResponse"], unset.Order());
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Account_menu_offers_switch_add_and_sign_out_and_sign_out_asks_keep_remove_or_cancel()
     {

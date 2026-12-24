@@ -20,7 +20,7 @@ kept off the wire (ADR 0054).
   response is not a change to sync, and a pulled item that kept local secrets is not dirty. A request or folder
   without secrets or saved responses hashes exactly as before.
 - **Token scan.** The pre-upload scan looks at the upload form, so it no longer warns about auth secrets that stay
-  local. With no prompt wired it fails closed (the sync is skipped), and `NullWorkspacePrompts` answers No.
+  local. With no prompt wired it fails closed (the sync is skipped).
 
 ## Consequences
 - Secrets no longer reach the server or collaborators; each member keeps their own credentials, best held in secret

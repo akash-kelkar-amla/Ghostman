@@ -27,7 +27,7 @@ public partial class MainViewModel : ObservableObject
     readonly Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, IWorkspacePrompts? prompts = null,
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null,
         CookieJarStore? cookieJar = null, IFileSystem? fileSystem = null, IOAuth2TokenClient? oauth2TokenClient = null,
         Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory = null,
         IAiClient? aiClient = null, IAiProviderFactory? aiProviderFactory = null, IAiCliRunner? aiCliRunner = null)
@@ -137,45 +137,7 @@ public partial class MainViewModel : ObservableObject
         RenameResponseCommand = new(RenameResponseAsync);
         DeleteResponseCommand = new(DeleteResponse);
         ExportResponseCommand = new(ExportResponseAsync);
-        if (prompts != null) AttachPrompts(prompts);
         if (store.ReadOnly) readOnlyStart = Fingerprint();
-    }
-
-    public IWorkspacePrompts Prompts { get; private set; } = NullWorkspacePrompts.Instance;
-
-    /// <summary>Wires all prompt, picker, and clipboard delegates across workspace ViewModels to <paramref name="prompts"/>.</summary>
-    public void AttachPrompts(IWorkspacePrompts prompts)
-    {
-        Prompts = prompts;
-        AskSaveTarget = prompts.AskSaveTargetAsync;
-        AskDataFilePathAsync = prompts.AskDataFilePathAsync;
-        AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
-        AskDescriptorSetPathAsync = prompts.AskDescriptorSetPathAsync;
-        AskGraphQLSchemaPathAsync = prompts.AskGraphQLSchemaPathAsync;
-        Network.AskCertificateFile = prompts.AskCertificateFilePathAsync;
-        AskFilePaths = prompts.AskFormFilePaths;
-        SetClipboardText = prompts.SetClipboardText;
-        AskExportPath = prompts.AskExportResponsePathAsync;
-        ConfirmOverwriteNewer = prompts.ConfirmOverwriteNewerAsync;
-        AskRename = prompts.AskRenameResponseAsync;
-        AskSaveLargeResponse = prompts.AskSaveLargeResponse;
-        ShowSaveError = prompts.ShowSaveError;
-        Tabs.ConfirmClose = prompts.ConfirmCloseTabAsync;
-        Environments.AskEnvironmentName = prompts.AskEnvironmentNameAsync;
-        Environments.AskRename = prompts.AskRenameEnvironmentAsync;
-        Environments.ConfirmDelete = prompts.ConfirmDeleteEnvironmentAsync;
-        Environments.AskImportPath = prompts.AskImportEnvironmentPathAsync;
-        Environments.AskExportPath = prompts.AskExportEnvironmentPathAsync;
-        Sharing.AskFirstSyncAction = prompts.AskFirstSyncActionAsync;
-        Sharing.AskTokenLeakWarning = prompts.AskTokenLeakWarningAsync;
-        if (Account != null)
-        {
-            Account.AskCopyLocal = prompts.AskCopyLocalOnSignInAsync;
-            Account.AskKeep = () => prompts.AskKeepAccountDataOnSignOutAsync(Account.Current);
-            Account.ConfirmRemove = prompts.ConfirmRemoveUnsyncedAccountAsync;
-            Account.ConfirmRemoveAccount = prompts.ConfirmRemoveAccountAsync;
-            Account.ShowMessage = prompts.ShowAccountMessage;
-        }
     }
 
     // A read-only store (a newer or unreadable file kept as it was, ADR 0028) saves nothing. What the session started
@@ -822,8 +784,7 @@ public partial class MainViewModel : ObservableObject
                 CopyToClipboard = text => SetClipboardText?.Invoke(text),
                 ExportMarkdownAsync = async (fileName, content) =>
                 {
-                    if (Prompts == null) return;
-                    var path = await Prompts.AskExportResponsePathAsync(fileName);
+                    var path = AskExportPath != null ? await AskExportPath(fileName) : null;
                     if (!string.IsNullOrWhiteSpace(path))
                         await fileSystem.WriteAllTextAsync(path, content);
                 },
