@@ -78,9 +78,7 @@ public sealed class EnvironmentsView : UserControl
         return editorHeader;
     }
 
-    public EnvironmentsView() : this(null) { }
-
-    public EnvironmentsView(EnvironmentsViewModel? vm)
+    public EnvironmentsView()
     {
         list = new ListBox
         {
@@ -168,13 +166,6 @@ public sealed class EnvironmentsView : UserControl
         Grid.SetColumn(right, 1);
         layout.Children.AddRange([left, right]);
         Content = layout;
-
-        if (vm != null) DataContext = vm;
-    }
-
-    public void ScrollSelectedIntoView()
-    {
-        if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
     }
 
     TextBlock Muted(string text)

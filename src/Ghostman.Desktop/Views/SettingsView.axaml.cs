@@ -35,6 +35,4 @@ public partial class SettingsView : UserControl
             if (PaneLayoutPicker.SelectedItem is string layout) vm.PaneLayout = layout;
         };
     }
-
-    public void FocusDefault() => TimeoutBox.Focus();
 }
