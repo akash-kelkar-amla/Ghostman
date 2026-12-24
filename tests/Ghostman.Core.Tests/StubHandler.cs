@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 namespace Ghostman.Tests;
 
@@ -26,4 +27,15 @@ public sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMes
         }
         return respond(request, body);
     }
+}
+
+public static class AiReply
+{
+    /// <summary>What Gemini's interactions endpoint answers when the model says <paramref name="text"/>.</summary>
+    public static string Json(string text) => JsonSerializer.Serialize(new
+    {
+        id = "v1_test",
+        status = "completed",
+        steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text } } } },
+    });
 }

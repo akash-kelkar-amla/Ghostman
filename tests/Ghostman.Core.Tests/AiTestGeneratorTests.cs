@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -10,26 +9,12 @@ namespace Ghostman.Core.Tests;
 
 public class AiTestGeneratorTests
 {
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_test",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public async Task GenerateRequestTestsAsync_without_response_redacts_sensitive_headers_and_tokens()
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("```javascript\ngm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });\n```"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("```javascript\ngm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });\n```"), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
 
@@ -64,7 +49,7 @@ public class AiTestGeneratorTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("gm.test('has id', function () { gm.expect(gm.response.json()).to.have.property('id'); });"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("gm.test('has id', function () { gm.expect(gm.response.json()).to.have.property('id'); });"), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef { Name = "Get User", Method = "GET", Url = "https://api.example.com/users/1" };
@@ -87,7 +72,7 @@ public class AiTestGeneratorTests
             calls++;
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"gm.test('t{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"gm.test('t{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
             };
         });
         var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(handler))));
@@ -115,7 +100,7 @@ public class AiTestGeneratorTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("gm.test('new', function () {});"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("gm.test('new', function () {});"), Encoding.UTF8, "application/json"),
         });
         var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(handler))));
 
@@ -143,7 +128,7 @@ public class AiTestGeneratorTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"gm.test('ok{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"gm.test('ok{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
             };
         });
         var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(handler))));

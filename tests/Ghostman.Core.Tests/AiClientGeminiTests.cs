@@ -13,20 +13,6 @@ namespace Ghostman.Core.Tests;
 
 public class AiClientGeminiTests
 {
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_test",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public void ResolveApiKey_prefers_settings_and_falls_back_to_env()
     {
@@ -42,7 +28,7 @@ public class AiClientGeminiTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("401 means your token expired."), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("401 means your token expired."), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef
@@ -69,7 +55,7 @@ public class AiClientGeminiTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("ok"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("ok"), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef
@@ -98,7 +84,7 @@ public class AiClientGeminiTests
         var fenced = "```javascript\ngm.test('status 200', function () {\n  gm.expect(gm.response.status).to.equal(200);\n});\n```";
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson(fenced), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json(fenced), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef { Method = "GET", Url = "https://api.example.com/ok" };
@@ -124,7 +110,7 @@ public class AiClientGeminiTests
         });
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson(structured), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json(structured), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
 

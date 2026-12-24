@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -12,20 +11,6 @@ namespace Ghostman.Presentation.Tests;
 
 public class AiTestRunnerViewModelTests
 {
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_test",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public async Task RequestEditorViewModel_generates_post_response_tests_via_delegate()
     {
@@ -55,7 +40,7 @@ public class AiTestRunnerViewModelTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("gm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("gm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });"), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var settings = new RequestSettings { GeminiApiKey = "test-key" };

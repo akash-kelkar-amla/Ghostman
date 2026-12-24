@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Models;
 using Ghostman.ViewModels;
@@ -11,20 +10,6 @@ namespace Ghostman.Presentation.Tests;
 
 public class DocumentationViewModelTests
 {
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_doc",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public async Task RequestEditorViewModel_tracks_documentation_and_generates_via_delegate()
     {
@@ -51,7 +36,7 @@ public class DocumentationViewModelTests
             count++;
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"AI Doc #{count}"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"AI Doc #{count}"), Encoding.UTF8, "application/json"),
             };
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));

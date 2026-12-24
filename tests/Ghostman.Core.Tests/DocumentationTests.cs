@@ -11,20 +11,6 @@ namespace Ghostman.Core.Tests;
 
 public class DocumentationTests
 {
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_doc",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public void RequestDef_documentation_preserves_hash_when_null_and_copies_on_clone()
     {
@@ -78,7 +64,7 @@ public class DocumentationTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("```markdown\n### Login\nAuthenticates a user.\n```"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("```markdown\n### Login\nAuthenticates a user.\n```"), Encoding.UTF8, "application/json"),
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef
@@ -144,7 +130,7 @@ public class DocumentationTests
             prompts.Add(body);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"Generated #{prompts.Count}"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"Generated #{prompts.Count}"), Encoding.UTF8, "application/json"),
             };
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
@@ -191,7 +177,7 @@ public class DocumentationTests
                 return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{\"error\":{\"message\":\"boom\"}}", Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"Doc #{call}"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"Doc #{call}"), Encoding.UTF8, "application/json"),
             };
         });
         var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
@@ -225,7 +211,7 @@ public class DocumentationTests
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"error\":{\"message\":\"high demand\"}}", Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson("Fallback doc"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json("Fallback doc"), Encoding.UTF8, "application/json"),
             };
         });
         var client = new GeminiProvider(new HttpClient(handler), "test-key", delayAsync: (_, _) => Task.CompletedTask);
