@@ -21,11 +21,11 @@ public class PackageIsolationTests
         var dir = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(dir))
         {
-            if (File.Exists(Path.Combine(dir, "Ghostman.sln")))
+            if (File.Exists(Path.Combine(dir, "Ghostman.slnx")))
                 return dir;
             dir = Path.GetDirectoryName(dir);
         }
-        throw new InvalidOperationException("Could not locate Ghostman.sln root from " + AppContext.BaseDirectory);
+        throw new InvalidOperationException("Could not locate Ghostman.slnx root from " + AppContext.BaseDirectory);
     }
 
     [Fact]

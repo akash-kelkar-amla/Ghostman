@@ -12,7 +12,7 @@ dotnet run --project src/Ghostman.Desktop   # the desktop app (Windows, macOS, L
 dotnet run --project src/Ghostman.Server    # the sharing / sync server (optional, see below)
 ```
 
-Build: `dotnet build`. Tests: `dotnet test`. The sharing server's PostgreSQL store is tested too when a test database is configured: a connection string in `GHOSTMAN_TEST_PG`, or in `%LOCALAPPDATA%\Ghostman\test-pg.txt` where environment variables cannot be set (rebuild after adding it); each test works in a schema of its own and drops it.
+Build: `dotnet build`. Tests: `dotnet test`. `Ghostman.slnx` opens in Visual Studio 2022 17.14 or later, or a current Rider. The sharing server's PostgreSQL store is tested too when a test database is configured: a connection string in `GHOSTMAN_TEST_PG`, or in `%LOCALAPPDATA%\Ghostman\test-pg.txt` where environment variables cannot be set (rebuild after adding it); each test works in a schema of its own and drops it.
 
 ## QA
 A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman's behaviour and writes a report with steps, expected/actual results and artifacts to `qa/reports/<run>/` (git-ignored), and files each finding as a GitHub issue (`qa/tools/issues.ps1`; say "draft only" to skip that). It uses `qa/CHARTER.md`, `qa/tools/echo-server.ps1` (local test server that logs what the app sent) and `qa/tools/ui.ps1` (drives the real window), against a throw-away data file (`GHOSTMAN_DATA`), never your real data. In Claude Code ask for the `qa-engineer` agent; close any running Ghostman first (it locks the build).
