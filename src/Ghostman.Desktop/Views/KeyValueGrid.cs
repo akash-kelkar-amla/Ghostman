@@ -123,57 +123,35 @@ public class KeyValueGrid : UserControl
         RebuildRows();
     }
 
+    /// <summary>The columns of a grid kind and the title over each; the cells of <see cref="CreateRow"/> follow the same order.</summary>
+    static (string Columns, string?[] Titles) Layout(KeyValueGridKind kind) => kind switch
+    {
+        KeyValueGridKind.PathVariables => ("1.5*,2*,1.5*", ["Key", "Value", "Description"]),
+        KeyValueGridKind.FormData => ("28,1.5*,36,2*,32,1.5*,28", [null, "Key", "File", "Value / file path", null, "Description", null]),
+        KeyValueGridKind.Files => ("28,1.5*,2*,32,1.5*,28", [null, "Variable", "File path", null, "Description", null]),
+        _ => ("28,1.5*,2*,1.5*,28", [null, "Key", "Value", "Description", null]),
+    };
+
     void BuildHeader()
     {
+        var (columns, titles) = Layout(Kind);
         headerGrid.Children.Clear();
-        headerGrid.ColumnDefinitions.Clear();
+        headerGrid.ColumnDefinitions = new ColumnDefinitions(columns);
 
-        TextBlock Col(string title) => new()
+        for (var i = 0; i < titles.Length; i++)
         {
-            Text = title,
-            FontSize = 12,
-            FontWeight = FontWeight.SemiBold,
-            [!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding(),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0)
-        };
-
-        if (Kind == KeyValueGridKind.PathVariables)
-        {
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-
-            var key = Col("Key"); Grid.SetColumn(key, 0); headerGrid.Children.Add(key);
-            var val = Col("Value"); Grid.SetColumn(val, 1); headerGrid.Children.Add(val);
-            var desc = Col("Description"); Grid.SetColumn(desc, 2); headerGrid.Children.Add(desc);
-        }
-        else if (Kind is KeyValueGridKind.FormData or KeyValueGridKind.Files)
-        {
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));  // Checkbox
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));  // Key
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(Kind == KeyValueGridKind.Files ? 0 : 36, GridUnitType.Pixel));  // File checkbox
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));  // Value
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(32, GridUnitType.Pixel));  // Browse button
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));  // Description
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));  // Delete
-
-            var key = Col(Kind == KeyValueGridKind.Files ? "Variable" : "Key"); Grid.SetColumn(key, 1); headerGrid.Children.Add(key);
-            var file = Col("File"); file.IsVisible = Kind != KeyValueGridKind.Files; Grid.SetColumn(file, 2); headerGrid.Children.Add(file);
-            var val = Col(Kind == KeyValueGridKind.Files ? "File path" : "Value / file path"); Grid.SetColumn(val, 3); headerGrid.Children.Add(val);
-            var desc = Col("Description"); Grid.SetColumn(desc, 5); headerGrid.Children.Add(desc);
-        }
-        else
-        {
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));  // Checkbox
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));  // Key
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));  // Value
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));  // Description
-            headerGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));  // Delete
-
-            var key = Col("Key"); Grid.SetColumn(key, 1); headerGrid.Children.Add(key);
-            var val = Col("Value"); Grid.SetColumn(val, 2); headerGrid.Children.Add(val);
-            var desc = Col("Description"); Grid.SetColumn(desc, 3); headerGrid.Children.Add(desc);
+            if (titles[i] == null) continue;
+            var title = new TextBlock
+            {
+                Text = titles[i],
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                [!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding(),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0)
+            };
+            Grid.SetColumn(title, i);
+            headerGrid.Children.Add(title);
         }
     }
 
@@ -199,195 +177,80 @@ public class KeyValueGrid : UserControl
 
     Control CreateRow(KeyValue item)
     {
-        var rowGrid = new Grid { DataContext = item };
+        var isForm = Kind is KeyValueGridKind.FormData or KeyValueGridKind.Files;
+        var file = isForm ? item as FormField : null;
+        var kind = isForm && file == null ? KeyValueGridKind.Standard : Kind;
 
-        if (Kind == KeyValueGridKind.PathVariables)
+        var value = Box(new VariableTextBox(), "Value", nameof(KeyValue.Value));
+        var description = Box(new TextBox(), "Description", nameof(KeyValue.Description));
+        if (kind == KeyValueGridKind.PathVariables)
         {
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-
-            var keyBlock = new TextBlock
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 0),
-                FontWeight = FontWeight.SemiBold
-            };
-            keyBlock.Bind(TextBlock.TextProperty, new Binding(nameof(KeyValue.Key)));
-            Grid.SetColumn(keyBlock, 0);
-            rowGrid.Children.Add(keyBlock);
-
-            var valBox = new VariableTextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Value"
-            };
-            valBox.Bind(TextBox.TextProperty, new Binding(nameof(KeyValue.Value)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(valBox, 1);
-            rowGrid.Children.Add(valBox);
-
-            var descBox = new TextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Description"
-            };
-            descBox.Bind(TextBox.TextProperty, new Binding(nameof(KeyValue.Description)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(descBox, 2);
-            rowGrid.Children.Add(descBox);
-        }
-        else if (Kind is KeyValueGridKind.FormData or KeyValueGridKind.Files && item is FormField formField)
-        {
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(Kind == KeyValueGridKind.Files ? 0 : 36, GridUnitType.Pixel));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(32, GridUnitType.Pixel));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));
-
-            var check = new CheckBox { Margin = new Thickness(2, 0), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(check, "Enable row");
-            check.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(FormField.Enabled)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(check, 0);
-            rowGrid.Children.Add(check);
-
-            var keyBox = new VariableTextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Key"
-            };
-            AutomationProperties.SetName(keyBox, "Key");
-            keyBox.Bind(TextBox.TextProperty, new Binding(nameof(FormField.Key)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(keyBox, 1);
-            rowGrid.Children.Add(keyBox);
-
-            var fileCheck = new CheckBox
-            {
-                IsVisible = Kind != KeyValueGridKind.Files,
-                Margin = new Thickness(2, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            AutomationProperties.SetName(fileCheck, "File row");
-            ToolTip.SetTip(fileCheck, "File upload");
-            fileCheck.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(FormField.IsFile)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(fileCheck, 2);
-            rowGrid.Children.Add(fileCheck);
-
-            var valBox = new VariableTextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = Kind == KeyValueGridKind.Files ? "File path" : "Value or file path"
-            };
-            AutomationProperties.SetName(valBox, "Value");
-            valBox.Bind(TextBox.TextProperty, new Binding(nameof(FormField.Value)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(valBox, 3);
-            rowGrid.Children.Add(valBox);
-
-            var browseBtn = new Button
-            {
-                Classes = { "quiet" },
-                Content = "...",
-                Width = 28,
-                Height = 28,
-                Padding = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center
-            };
-            AutomationProperties.SetName(browseBtn, "Browse for file");
-            ToolTip.SetTip(browseBtn, "Browse for file(s)");
-            browseBtn.Click += async (_, _) => await BrowseFiles(formField);
-            Grid.SetColumn(browseBtn, 4);
-            rowGrid.Children.Add(browseBtn);
-
-            var descBox = new TextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Description"
-            };
-            AutomationProperties.SetName(descBox, "Description");
-            descBox.Bind(TextBox.TextProperty, new Binding(nameof(FormField.Description)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(descBox, 5);
-            rowGrid.Children.Add(descBox);
-
-            var delBtn = new Button
-            {
-                Classes = { "quiet" },
-                Content = new Icon { Data = Application.Current?.FindResource("CloseIcon") as Geometry, Width = 12, Height = 12 },
-                Width = 24,
-                Height = 24,
-                Padding = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center
-            };
-            AutomationProperties.SetName(delBtn, "Delete row");
-            ToolTip.SetTip(delBtn, "Delete row");
-            delBtn.Click += (_, _) => RemoveRow(formField);
-            Grid.SetColumn(delBtn, 6);
-            rowGrid.Children.Add(delBtn);
-        }
-        else
-        {
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(2.0, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(1.5, GridUnitType.Star));
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition(28, GridUnitType.Pixel));
-
-            var check = new CheckBox { Margin = new Thickness(2, 0), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(check, "Enable row");
-            check.Bind(ToggleButton.IsCheckedProperty, new Binding(nameof(KeyValue.Enabled)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(check, 0);
-            rowGrid.Children.Add(check);
-
-            var keyBox = new VariableTextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Key",
-                OffersHeaderNames = Kind == KeyValueGridKind.Headers
-            };
-            AutomationProperties.SetName(keyBox, "Key");
-            keyBox.Bind(TextBox.TextProperty, new Binding(nameof(KeyValue.Key)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(keyBox, 1);
-            rowGrid.Children.Add(keyBox);
-
-            var valBox = new VariableTextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Value"
-            };
-            AutomationProperties.SetName(valBox, "Value");
-            valBox.Bind(TextBox.TextProperty, new Binding(nameof(KeyValue.Value)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(valBox, 2);
-            rowGrid.Children.Add(valBox);
-
-            var descBox = new TextBox
-            {
-                Margin = new Thickness(2, 0),
-                Watermark = "Description"
-            };
-            AutomationProperties.SetName(descBox, "Description");
-            descBox.Bind(TextBox.TextProperty, new Binding(nameof(KeyValue.Description)) { Mode = BindingMode.TwoWay });
-            Grid.SetColumn(descBox, 3);
-            rowGrid.Children.Add(descBox);
-
-            var delBtn = new Button
-            {
-                Classes = { "quiet" },
-                Content = new Icon { Data = Application.Current?.FindResource("CloseIcon") as Geometry, Width = 12, Height = 12 },
-                Width = 24,
-                Height = 24,
-                Padding = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center
-            };
-            AutomationProperties.SetName(delBtn, "Delete row");
-            ToolTip.SetTip(delBtn, "Delete row");
-            delBtn.Click += (_, _) => RemoveRow(item);
-            Grid.SetColumn(delBtn, 4);
-            rowGrid.Children.Add(delBtn);
+            var name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0), FontWeight = FontWeight.SemiBold };
+            name.Bind(TextBlock.TextProperty, new Binding(nameof(KeyValue.Key)));
+            return Row(name, value, description);
         }
 
-        return rowGrid;
+        var enabled = Check("Enable row", nameof(KeyValue.Enabled));
+        var key = Box(new VariableTextBox { OffersHeaderNames = kind == KeyValueGridKind.Headers }, "Key", nameof(KeyValue.Key));
+        var delete = QuietButton("Delete row", new Icon { Data = Application.Current?.FindResource("CloseIcon") as Geometry, Width = 12, Height = 12 }, 24);
+        delete.Click += (_, _) => RemoveRow(item);
+        if (file == null) return Row(enabled, key, value, description, delete);
+
+        var browse = QuietButton("Browse for file", "...", 28);
+        ToolTip.SetTip(browse, "Browse for file(s)");
+        browse.Click += async (_, _) => await BrowseFiles(file);
+        if (kind == KeyValueGridKind.Files)
+        {
+            value.Watermark = "File path";
+            return Row(enabled, key, value, browse, description, delete);
+        }
+
+        value.Watermark = "Value or file path";
+        var isFile = Check("File row", nameof(FormField.IsFile));
+        ToolTip.SetTip(isFile, "File upload");
+        return Row(enabled, key, isFile, value, browse, description, delete);
+
+        Grid Row(params Control[] cells)
+        {
+            var row = new Grid { DataContext = item, ColumnDefinitions = new ColumnDefinitions(Layout(kind).Columns) };
+            for (var i = 0; i < cells.Length; i++) Grid.SetColumn(cells[i], i);
+            row.Children.AddRange(cells);
+            return row;
+        }
+    }
+
+    static CheckBox Check(string name, string property)
+    {
+        var check = new CheckBox { Margin = new Thickness(2, 0), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(check, name);
+        check.Bind(ToggleButton.IsCheckedProperty, new Binding(property) { Mode = BindingMode.TwoWay });
+        return check;
+    }
+
+    static TextBox Box(TextBox box, string name, string property)
+    {
+        box.Margin = new Thickness(2, 0);
+        box.Watermark = name;
+        AutomationProperties.SetName(box, name);
+        box.Bind(TextBox.TextProperty, new Binding(property) { Mode = BindingMode.TwoWay });
+        return box;
+    }
+
+    static Button QuietButton(string name, object content, double size)
+    {
+        var button = new Button
+        {
+            Classes = { "quiet" },
+            Content = content,
+            Width = size,
+            Height = size,
+            Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, name);
+        return button;
     }
 
     void AddRow()

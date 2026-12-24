@@ -79,6 +79,39 @@ public class RequestEditorTests
         window.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData(KeyValueGridKind.Standard, "Key|Value|Description", 1)]
+    [InlineData(KeyValueGridKind.Headers, "Key|Value|Description", 1)]
+    [InlineData(KeyValueGridKind.PathVariables, "Key|Value|Description", 0)]
+    [InlineData(KeyValueGridKind.FormData, "Key|File|Value / file path|Description", 2)]
+    [InlineData(KeyValueGridKind.Files, "Variable|File path|Description", 1)]
+    public void Grid_kind_lines_up_titles_with_cells_that_edit_the_row(KeyValueGridKind kind, string titles, int checks)
+    {
+        TestShell.NewWindow(out _); // app resources
+        var row = new FormField { Key = "k", Value = "v", Description = "d" };
+        var grid = new KeyValueGrid { Kind = kind, ItemsSource = new ObservableCollection<FormField> { row } };
+        var window = new Window { Width = 800, Height = 200, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        T[] Visible<T>() where T : Control => grid.GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible).ToArray();
+        double Left(Control c) => c.TranslatePoint(default, grid)!.Value.X;
+
+        var header = Visible<TextBlock>().Where(t => titles.Split('|').Contains(t.Text) && t.FontSize == 12).ToArray();
+        Assert.Equal(titles.Split('|'), header.Select(t => t.Text));
+        var boxes = Visible<TextBox>();
+        Assert.Equal(Left(header[^1]) - 8, Left(boxes[^1]) - 2, 1.0); // description title over its box
+        Assert.Equal(Left(header[^2]) - 8, Left(boxes[^2]) - 2, 1.0); // value
+
+        boxes[^1].Text = "new description";
+        boxes[^2].Text = "new value";
+        Assert.Equal(("new value", "new description"), (row.Value, row.Description));
+        var ticks = Visible<CheckBox>();
+        Assert.Equal(checks, ticks.Length);
+        foreach (var tick in ticks) tick.IsChecked = !tick.IsChecked;
+        Assert.Equal((checks == 0, checks == 2), (row.Enabled, row.IsFile));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void Path_variables_grid_shows_when_url_has_colon_params()
     {
