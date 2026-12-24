@@ -488,24 +488,15 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             backup = new StoreBackupData();
             var userMap = new Dictionary<(string Issuer, string Subject), Guid>();
 
-            foreach (var s in all.Values)
+            Guid? IdOf(string? issuer, string? subject, string email, DateTime createdAt)
             {
-                foreach (var p in s.People)
+                if (issuer == null || subject == null) return null;
+                if (!userMap.TryGetValue((issuer, subject), out var id))
                 {
-                    if (p.Issuer != null && p.Subject != null && !userMap.ContainsKey((p.Issuer, p.Subject)))
-                    {
-                        var uid = Guid.NewGuid();
-                        userMap[(p.Issuer, p.Subject)] = uid;
-                        backup.Users.Add(new UserBackup
-                        {
-                            Id = uid,
-                            Issuer = p.Issuer,
-                            Subject = p.Subject,
-                            Email = p.Email,
-                            CreatedAt = DateTime.UtcNow
-                        });
-                    }
+                    userMap[(issuer, subject)] = id = Guid.NewGuid();
+                    backup.Users.Add(new UserBackup { Id = id, Issuer = issuer, Subject = subject, Email = email, CreatedAt = createdAt });
                 }
+                return id;
             }
 
             foreach (var s in all.Values)
@@ -527,15 +518,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
                 foreach (var p in s.People)
                 {
-                    Guid? uid = null;
-                    if (p.Issuer != null && p.Subject != null && userMap.TryGetValue((p.Issuer, p.Subject), out var u))
-                        uid = u;
-
                     sb.Members.Add(new MemberBackup
                     {
                         Email = p.Email,
                         Role = p.Role,
-                        UserId = uid,
+                        UserId = IdOf(p.Issuer, p.Subject, p.Email, DateTime.UtcNow),
                         InvitedBy = p.InvitedBy,
                         AddedAt = DateTime.UtcNow
                     });
@@ -581,18 +568,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 };
                 foreach (var m in t.Members)
                 {
-                    if (!userMap.TryGetValue((m.Issuer, m.Subject), out var uid))
-                    {
-                        uid = Guid.NewGuid();
-                        userMap[(m.Issuer, m.Subject)] = uid;
-                        backup.Users.Add(new UserBackup
-                        {
-                            Id = uid, Issuer = m.Issuer, Subject = m.Subject, Email = m.Email, CreatedAt = m.JoinedAt
-                        });
-                    }
                     tb.Members.Add(new TeamMemberBackup
                     {
-                        UserId = uid, UserKey = m.UserKey, Email = m.Email, Role = m.Role, JoinedAt = m.JoinedAt
+                        UserId = IdOf(m.Issuer, m.Subject, m.Email, m.JoinedAt)!.Value, UserKey = m.UserKey, Email = m.Email, Role = m.Role, JoinedAt = m.JoinedAt
                     });
                 }
                 foreach (var inv in t.Invitations)
