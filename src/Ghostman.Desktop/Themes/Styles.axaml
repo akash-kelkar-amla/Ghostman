@@ -89,6 +89,18 @@
             </MenuItem>
         </MenuFlyout>
 
+        <DrawingImage x:Key="GeminiLogo">
+            <GeometryDrawing Geometry="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
+                <GeometryDrawing.Brush>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#4285F4" Offset="0"/>
+                        <GradientStop Color="#9B72CB" Offset="0.55"/>
+                        <GradientStop Color="#D96570" Offset="1"/>
+                    </LinearGradientBrush>
+                </GeometryDrawing.Brush>
+            </GeometryDrawing>
+        </DrawingImage>
+
         <!-- Result rows of the collection runner and the AI test runner. -->
         <DataTemplate x:Key="RunnerStepRow" x:DataType="vm:RunnerStepViewModel">
             <DockPanel Margin="2,3">

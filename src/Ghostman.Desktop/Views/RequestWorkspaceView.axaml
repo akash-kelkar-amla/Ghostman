@@ -970,17 +970,7 @@
                     <TabItem Name="GeminiTab" AutomationProperties.Name="{Binding Gemini.ProviderDisplayName}">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <Viewbox Width="13" Height="13" VerticalAlignment="Center">
-                                    <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
-                                        <Path.Fill>
-                                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                                <GradientStop Color="#4285F4" Offset="0"/>
-                                                <GradientStop Color="#9B72CB" Offset="0.55"/>
-                                                <GradientStop Color="#D96570" Offset="1"/>
-                                            </LinearGradientBrush>
-                                        </Path.Fill>
-                                    </Path>
-                                </Viewbox>
+                                <Image Source="{StaticResource GeminiLogo}" Width="13" Height="13" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding Gemini.ProviderDisplayName}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TabItem.Header>
@@ -1008,17 +998,7 @@
                                                 Command="{Binding Gemini.ClearCommand}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <Viewbox Width="14" Height="14" VerticalAlignment="Center">
-                                            <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
-                                                <Path.Fill>
-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                                        <GradientStop Color="#4285F4" Offset="0"/>
-                                                        <GradientStop Color="#9B72CB" Offset="0.55"/>
-                                                        <GradientStop Color="#D96570" Offset="1"/>
-                                                    </LinearGradientBrush>
-                                                </Path.Fill>
-                                            </Path>
-                                        </Viewbox>
+                                        <Image Source="{StaticResource GeminiLogo}" Width="14" Height="14" VerticalAlignment="Center"/>
                                         <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                                    Text="{Binding Gemini.StatusText}"/>
                                     </StackPanel>
