@@ -246,16 +246,7 @@ public class VariableTextBox : TextBox
         return null;
     }
 
-    public string? VariableAt(int index)
-    {
-        if (string.IsNullOrEmpty(Text) || index < 0 || index >= Text.Length) return null;
-        foreach (var t in VariableScanner.Find(Text))
-        {
-            if (index >= t.Start && index < t.Start + t.Length)
-                return VariableScanner.NameOf(Text.Substring(t.Start, t.Length));
-        }
-        return null;
-    }
+    public string? VariableAt(int index) => VariableScanner.NameAt(Text, index);
 
     public string? VariableAtPoint(Point pos)
     {
@@ -279,7 +270,7 @@ public class VariableTextBox : TextBox
             return;
         }
 
-        var card = TipFor(name);
+        var card = TipFor(this, name);
         ToolTip.SetTip(this, card);
         ToolTip.SetIsOpen(this, card != null);
     }
@@ -291,9 +282,10 @@ public class VariableTextBox : TextBox
         ToolTip.SetTip(this, null);
     }
 
-    public object? TipFor(string name)
+    /// <summary>The hover card of a variable in <paramref name="box"/>: its value and scope, or why it is missing.</summary>
+    internal static object? TipFor(Control box, string name)
     {
-        if (GetSource(this) is not { } source) return null;
+        if (GetSource(box) is not { } source) return null;
         if (source.Lookup(name) is not var (value, scope)) return source.MissingMessage(name);
         var valueText = new TextBlock
         {
@@ -308,7 +300,7 @@ public class VariableTextBox : TextBox
             FontSize = 11,
             Margin = new Thickness(0, 3, 0, 0)
         };
-        if (ResolveBrush("MutedBrush") is { } muted)
+        if (new SpanColorizer(box).ResolveBrush("MutedBrush") is { } muted)
             scopeText.Foreground = muted;
 
         return new StackPanel { Children = { valueText, scopeText } };

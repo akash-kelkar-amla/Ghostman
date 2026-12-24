@@ -64,7 +64,7 @@ public class VariableTextBoxTests
         var box = new VariableTextBox();
         VariableTextBox.SetSource(box, vm);
 
-        var tip = box.TipFor("apiKey");
+        var tip = VariableTextBox.TipFor(box, "apiKey");
         Assert.NotNull(tip);
     }
 }
