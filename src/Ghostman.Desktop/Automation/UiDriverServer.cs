@@ -30,7 +30,6 @@ public sealed class UiDriverServer : IDisposable
 
     readonly byte[] token;
     readonly CancellationTokenSource cts = new();
-    readonly Task acceptLoop;
 
     public int Port { get; }
 
@@ -42,7 +41,7 @@ public sealed class UiDriverServer : IDisposable
         listener = new TcpListener(IPAddress.Loopback, port);
         listener.Start();
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        acceptLoop = Task.Run(AcceptLoopAsync);
+        _ = Task.Run(AcceptLoopAsync);
     }
 
     public static UiDriverServer? TryStartFromEnvironment(Func<IReadOnlyList<Window>> getWindows)
@@ -176,58 +175,28 @@ public sealed class UiDriverServer : IDisposable
                 return;
 
             case ("POST", "/set-text"):
-            {
-                var body = ParseBody<SetTextRequest>(req.Body);
-                if (body == null) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
-                var ok = await Dispatcher.UIThread.InvokeAsync(() => driver.SetText(body.Id, body.Name, body.Type, body.Text ?? "", body.Window));
-                await WriteActionResultAsync(stream, ok, "Control not found or read-only").ConfigureAwait(false);
+                await Act<SetTextRequest>(body => driver.SetText(body.Id, body.Name, body.Type, body.Text ?? "", body.Window), "Control not found or read-only").ConfigureAwait(false);
                 return;
-            }
 
             case ("POST", "/invoke"):
-            {
-                var body = ParseBody<TargetRequest>(req.Body);
-                if (body == null) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
-                var ok = await Dispatcher.UIThread.InvokeAsync(() => driver.Invoke(body.Id, body.Name, body.Type, body.Window));
-                await WriteActionResultAsync(stream, ok, "Control not found or not invokable").ConfigureAwait(false);
+                await Act<TargetRequest>(body => driver.Invoke(body.Id, body.Name, body.Type, body.Window), "Control not found or not invokable").ConfigureAwait(false);
                 return;
-            }
 
             case ("POST", "/select"):
-            {
-                var body = ParseBody<SelectRequest>(req.Body);
-                if (body == null) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
-                var ok = await Dispatcher.UIThread.InvokeAsync(() => driver.SelectCombo(body.Id, body.Name, body.Item, body.Index, body.Window));
-                await WriteActionResultAsync(stream, ok, "ComboBox or item not found").ConfigureAwait(false);
+                await Act<SelectRequest>(body => driver.SelectCombo(body.Id, body.Name, body.Item, body.Index, body.Window), "ComboBox or item not found").ConfigureAwait(false);
                 return;
-            }
 
             case ("POST", "/expand"):
-            {
-                var body = ParseBody<ExpandRequest>(req.Body);
-                if (body == null) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
-                var ok = await Dispatcher.UIThread.InvokeAsync(() => driver.ExpandCollapse(body.Id, body.Name, body.Type, body.Expand ?? true, body.Window));
-                await WriteActionResultAsync(stream, ok, "Control not found or not expandable").ConfigureAwait(false);
+                await Act<ExpandRequest>(body => driver.ExpandCollapse(body.Id, body.Name, body.Type, body.Expand ?? true, body.Window), "Control not found or not expandable").ConfigureAwait(false);
                 return;
-            }
 
             case ("POST", "/focus"):
-            {
-                var body = ParseBody<TargetRequest>(req.Body);
-                if (body == null) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
-                var ok = await Dispatcher.UIThread.InvokeAsync(() => driver.Focus(body.Id, body.Name, body.Type, body.Window));
-                await WriteActionResultAsync(stream, ok, "Control not found or not focusable").ConfigureAwait(false);
+                await Act<TargetRequest>(body => driver.Focus(body.Id, body.Name, body.Type, body.Window), "Control not found or not focusable").ConfigureAwait(false);
                 return;
-            }
 
             case ("POST", "/keys"):
-            {
-                var body = ParseBody<KeysRequest>(req.Body);
-                if (body == null) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
-                var ok = await Dispatcher.UIThread.InvokeAsync(() => driver.SendKeys(body.Keys ?? "", body.Window));
-                await WriteActionResultAsync(stream, ok, "No window").ConfigureAwait(false);
+                await Act<KeysRequest>(body => driver.SendKeys(body.Keys ?? "", body.Window), "No window").ConfigureAwait(false);
                 return;
-            }
 
             case ("POST", "/resize"):
             {
@@ -253,6 +222,13 @@ public sealed class UiDriverServer : IDisposable
             default:
                 await WriteJsonAsync(stream, 404, new { error = $"Unknown route: {req.Method} {req.Path}" }).ConfigureAwait(false);
                 return;
+        }
+
+        async Task Act<T>(Func<T, bool> act, string notFound) where T : class
+        {
+            if (ParseBody<T>(req.Body) is not { } body) { await WriteJsonAsync(stream, 400, new { error = "Invalid JSON" }).ConfigureAwait(false); return; }
+            var ok = await Dispatcher.UIThread.InvokeAsync(() => act(body));
+            await WriteActionResultAsync(stream, ok, notFound).ConfigureAwait(false);
         }
     }
 
