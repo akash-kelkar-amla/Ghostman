@@ -4,71 +4,33 @@ namespace Ghostman.Core.Http;
 
 public static class BulkEdit
 {
-    public static string ToText(IEnumerable<KeyValue> rows)
-    {
-        if (rows == null) return "";
-        var lines = new List<string>();
-        foreach (var row in rows)
-        {
-            if (row == null) continue;
-            if (string.IsNullOrWhiteSpace(row.Key) && string.IsNullOrWhiteSpace(row.Value))
-                continue;
-            var prefix = row.Enabled ? "" : "//";
-            lines.Add($"{prefix}{row.Key}:{row.Value}");
-        }
-        return string.Join("\n", lines);
-    }
+    public static string ToText(IEnumerable<KeyValue> rows) =>
+        string.Join("\n", rows
+            .Where(r => !string.IsNullOrWhiteSpace(r.Key) || !string.IsNullOrWhiteSpace(r.Value))
+            .Select(r => $"{(r.Enabled ? "" : "//")}{r.Key}:{r.Value}"));
 
+    /// <summary>One row per "key:value" line; "//" in front switches the row off. Descriptions come from <paramref name="existing"/>, by key.</summary>
     public static List<KeyValue> Parse(string? text, IEnumerable<KeyValue>? existing = null)
     {
+        var known = existing?.ToList() ?? [];
         var result = new List<KeyValue>();
-        if (string.IsNullOrWhiteSpace(text)) return result;
-
-        var existingList = existing as IReadOnlyList<KeyValue> ?? existing?.ToList();
-
-        using var reader = new StringReader(text);
-        string? rawLine;
-        while ((rawLine = reader.ReadLine()) != null)
+        foreach (var raw in (text ?? "").Split(['\r', '\n']))
         {
-            if (string.IsNullOrWhiteSpace(rawLine)) continue;
+            var line = raw.Trim();
+            var enabled = !line.StartsWith("//");
+            if (!enabled) line = line[2..].TrimStart();
+            if (line == "") continue;
 
-            var line = rawLine.Trim();
-            bool enabled;
-            if (line.StartsWith("//"))
-            {
-                enabled = false;
-                line = line.Substring(2).TrimStart();
-                if (string.IsNullOrWhiteSpace(line)) continue;
-            }
-            else
-            {
-                enabled = true;
-            }
-
-            int colonIdx = line.IndexOf(':');
-            string key;
-            string value;
-            if (colonIdx >= 0)
-            {
-                key = line.Substring(0, colonIdx);
-                value = line.Substring(colonIdx + 1);
-                if (value.StartsWith(" "))
-                    value = value.Substring(1);
-            }
-            else
-            {
-                key = line.Trim();
-                value = "";
-            }
-
-            var row = new KeyValue
+            var colon = line.IndexOf(':');
+            var key = colon < 0 ? line : line[..colon];
+            var value = colon < 0 ? "" : line[(colon + 1)..];
+            result.Add(new KeyValue
             {
                 Key = key,
-                Value = value,
+                Value = value.StartsWith(' ') ? value[1..] : value,
                 Enabled = enabled,
-                Description = existingList?.FirstOrDefault(e => e != null && e.Key == key)?.Description ?? ""
-            };
-            result.Add(row);
+                Description = known.FirstOrDefault(e => e.Key == key)?.Description ?? "",
+            });
         }
         return result;
     }

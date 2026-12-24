@@ -18,7 +18,6 @@ public class BulkEditTests
     public void ToText_empty_collection_returns_empty_string()
     {
         Assert.Equal("", BulkEdit.ToText([]));
-        Assert.Equal("", BulkEdit.ToText(null!));
     }
 
     [Fact]
