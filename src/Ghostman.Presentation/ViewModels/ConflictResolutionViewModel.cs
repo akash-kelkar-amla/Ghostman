@@ -123,63 +123,30 @@ public partial class ConflictResolutionViewModel : ObservableObject
     {
         if (data == null) return;
         RecoverableVersions.Remove(version); // restored once: a second click would add a second copy
-        if (version.LocalWon)
+        // The version that lost: the server's when the local one won, else the local one.
+        var collection = version.LocalWon ? version.Remote?.Collection : (version.Local as Collection)?.Snapshot();
+        var environment = version.LocalWon ? version.Remote?.Environment : (version.Local as EnvironmentSet)?.Snapshot();
+        var request = version.LocalWon ? version.Remote?.Request : version.Local as RequestDef;
+
+        if (collection != null)
         {
-            // Local won, so remote was the losing version to restore
-            if (version.Remote?.Collection is { } cDef)
-            {
-                var newCol = new Collection { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
-                newCol.CopyFrom(cDef);
-                newCol.Name = $"{cDef.Name} (Restored)";
-                data.Collections.Add(newCol);
-            }
-            else if (version.Remote?.Environment is { } eDef)
-            {
-                var newEnv = new EnvironmentSet { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
-                newEnv.CopyFrom(eDef);
-                newEnv.Name = $"{eDef.Name} (Restored)";
-                data.Envs.Add(newEnv);
-            }
-            else if (version.Remote?.Request is { } rDef)
-            {
-                var target = data.Collections.FirstOrDefault();
-                if (target != null)
-                {
-                    var newReq = rDef.Duplicate();
-                    newReq.Name = $"{rDef.Name} (Restored)";
-                    newReq.Id = Guid.NewGuid().ToString("N");
-                    newReq.Revision = 0;
-                    target.Requests.Add(newReq);
-                }
-            }
+            var copy = new Collection();
+            copy.CopyFrom(collection);
+            copy.Name = $"{collection.Name} (Restored)";
+            data.Collections.Add(copy);
         }
-        else
+        else if (environment != null)
         {
-            // Remote won, so local was the losing version to restore
-            if (version.Local is Collection col)
-            {
-                var newCol = new Collection { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
-                newCol.CopyFrom(col.Snapshot());
-                newCol.Name = $"{col.Name} (Restored)";
-                data.Collections.Add(newCol);
-            }
-            else if (version.Local is EnvironmentSet env)
-            {
-                var newEnv = new EnvironmentSet { Id = Guid.NewGuid().ToString("N"), Revision = 0 };
-                newEnv.CopyFrom(env.Snapshot());
-                newEnv.Name = $"{env.Name} (Restored)";
-                data.Envs.Add(newEnv);
-            }
-            else if (version.Local is RequestDef req)
-            {
-                var target = data.Collections.FirstOrDefault();
-                if (target != null)
-                {
-                    var r = req.Duplicate();
-                    r.Name = $"{req.Name} (Restored)";
-                    target.Requests.Add(r);
-                }
-            }
+            var copy = new EnvironmentSet();
+            copy.CopyFrom(environment);
+            copy.Name = $"{environment.Name} (Restored)";
+            data.Envs.Add(copy);
+        }
+        else if (request != null && data.Collections.FirstOrDefault() is { } target)
+        {
+            var copy = request.Duplicate();
+            copy.Name = $"{request.Name} (Restored)";
+            target.Requests.Add(copy);
         }
     }
 }
