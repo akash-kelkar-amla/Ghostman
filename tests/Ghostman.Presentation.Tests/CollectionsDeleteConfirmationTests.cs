@@ -79,17 +79,4 @@ public class CollectionsDeleteConfirmationTests
         Assert.Contains(shared, vm.Items);
         Assert.Contains("shared", vm.Notice);
     }
-
-    [Fact]
-    public void Delete_collection_via_AskConfirmDeleteCollection_alias_functions_identically()
-    {
-        var col = Col("Staging API");
-        var vm = Vm(col);
-        vm.OnSelectionChanged(col);
-        vm.AskConfirmDeleteCollection = c => Task.FromResult<string?>(c.Name);
-
-        vm.DeleteCommand.Execute(null);
-
-        Assert.DoesNotContain(col, vm.Items);
-    }
 }

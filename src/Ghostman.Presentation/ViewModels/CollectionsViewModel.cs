@@ -182,13 +182,6 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Set by the view: asks user to type the collection name to confirm deletion; returns the entered text or null if cancelled.</summary>
     public Func<Collection, Task<string?>>? ConfirmDeleteCollection { get; set; }
 
-    /// <summary>Alias for ConfirmDeleteCollection.</summary>
-    public Func<Collection, Task<string?>>? AskConfirmDeleteCollection
-    {
-        get => ConfirmDeleteCollection;
-        set => ConfirmDeleteCollection = value;
-    }
-
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, Task<string?>>? AskRename { get; set; }
 
