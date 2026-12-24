@@ -41,32 +41,7 @@ public record SharedCollectionInfo(
     string Role,
     IReadOnlyList<string>? SharedViaTeams = null,
     IReadOnlyList<string>? Permissions = null,
-    IReadOnlyList<string>? SharedViaTeamIds = null)
-{
-    public virtual bool Equals(SharedCollectionInfo? other) =>
-        other is not null &&
-        Id == other.Id &&
-        Name == other.Name &&
-        Role == other.Role &&
-        SeqEqual(SharedViaTeams, other.SharedViaTeams) &&
-        SeqEqual(Permissions, other.Permissions) &&
-        SeqEqual(SharedViaTeamIds, other.SharedViaTeamIds);
-
-    public override int GetHashCode()
-    {
-        var h = new HashCode();
-        h.Add(Id);
-        h.Add(Name);
-        h.Add(Role);
-        if (SharedViaTeams != null) foreach (var t in SharedViaTeams) h.Add(t);
-        if (Permissions != null) foreach (var p in Permissions) h.Add(p);
-        if (SharedViaTeamIds != null) foreach (var tid in SharedViaTeamIds) h.Add(tid);
-        return h.ToHashCode();
-    }
-
-    static bool SeqEqual(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
-        ReferenceEquals(a, b) || (a != null && b != null && a.SequenceEqual(b));
-}
+    IReadOnlyList<string>? SharedViaTeamIds = null);
 
 /// <summary>Someone with access to a shared collection (<see cref="Email"/> is the invite address); <see cref="Role"/> is "owner", "editor", or "invited" while the invite is not accepted.</summary>
 public record Member(string Email, string Role);
