@@ -92,87 +92,16 @@ public class BulkEditTests
         Assert.Equal("keep:this", text);
     }
 
-    [Fact]
-    public void Parse_simple_pairs()
-    {
-        var text = "key1:val1\nkey2:val2";
-
-        var parsed = BulkEdit.Parse(text);
-
-        Assert.Equal(2, parsed.Count);
-        Assert.Equal("key1", parsed[0].Key);
-        Assert.Equal("val1", parsed[0].Value);
-        Assert.True(parsed[0].Enabled);
-        Assert.Equal("key2", parsed[1].Key);
-        Assert.Equal("val2", parsed[1].Value);
-        Assert.True(parsed[1].Enabled);
-    }
-
-    [Fact]
-    public void Parse_disabled_lines_with_double_slash()
-    {
-        var text = "//key1:val1\n// key2:val2\n//  key3:val3";
-
-        var parsed = BulkEdit.Parse(text);
-
-        Assert.Equal(3, parsed.Count);
-        Assert.Equal("key1", parsed[0].Key);
-        Assert.Equal("val1", parsed[0].Value);
-        Assert.False(parsed[0].Enabled);
-
-        Assert.Equal("key2", parsed[1].Key);
-        Assert.Equal("val2", parsed[1].Value);
-        Assert.False(parsed[1].Enabled);
-
-        Assert.Equal("key3", parsed[2].Key);
-        Assert.Equal("val3", parsed[2].Value);
-        Assert.False(parsed[2].Enabled);
-    }
-
-    [Fact]
-    public void Parse_colon_in_value_preserves_subsequent_colons()
-    {
-        var text = "foo:bar:baz";
-
-        var parsed = BulkEdit.Parse(text);
-
-        Assert.Single(parsed);
-        Assert.Equal("foo", parsed[0].Key);
-        Assert.Equal("bar:baz", parsed[0].Value);
-        Assert.True(parsed[0].Enabled);
-    }
-
-    [Fact]
-    public void Parse_line_without_colon_sets_key_and_empty_value()
-    {
-        var text = "solo\n// soloDisabled";
-
-        var parsed = BulkEdit.Parse(text);
-
-        Assert.Equal(2, parsed.Count);
-        Assert.Equal("solo", parsed[0].Key);
-        Assert.Equal("", parsed[0].Value);
-        Assert.True(parsed[0].Enabled);
-
-        Assert.Equal("soloDisabled", parsed[1].Key);
-        Assert.Equal("", parsed[1].Value);
-        Assert.False(parsed[1].Enabled);
-    }
-
-    [Fact]
-    public void Parse_leading_space_after_colon_is_stripped()
-    {
-        var text = "k: v\nk2:  twoSpaces";
-
-        var parsed = BulkEdit.Parse(text);
-
-        Assert.Equal(2, parsed.Count);
-        Assert.Equal("k", parsed[0].Key);
-        Assert.Equal("v", parsed[0].Value);
-
-        Assert.Equal("k2", parsed[1].Key);
-        Assert.Equal(" twoSpaces", parsed[1].Value);
-    }
+    /// <summary>Rows are written as key=value, with // before a disabled one.</summary>
+    [Theory]
+    [InlineData("key1:val1\nkey2:val2", "key1=val1|key2=val2")]
+    [InlineData("//key1:val1\n// key2:val2\n//  key3:val3", "//key1=val1|//key2=val2|//key3=val3")]
+    [InlineData("foo:bar:baz", "foo=bar:baz")]                              // only the first colon splits
+    [InlineData("solo\n// soloDisabled", "solo=|//soloDisabled=")]          // no colon: a key without a value
+    [InlineData("k: v\nk2:  twoSpaces", "k=v|k2= twoSpaces")]               // one space after the colon is dropped
+    [InlineData("\n  \n\t\nfoo:bar\n\n  //  \n\n", "foo=bar")]              // blank lines are ignored
+    public void Parse_reads_rows(string text, string expected) =>
+        Assert.Equal(expected, string.Join("|", BulkEdit.Parse(text).Select(r => $"{(r.Enabled ? "" : "//")}{r.Key}={r.Value}")));
 
     [Fact]
     public void Parse_preserves_description_from_existing_rows()
@@ -191,18 +120,6 @@ public class BulkEditTests
         Assert.Equal("Existing Description", parsed[0].Description);
         Assert.Equal("Bar Description", parsed[1].Description);
         Assert.Equal("", parsed[2].Description);
-    }
-
-    [Fact]
-    public void Parse_ignores_whitespace_and_empty_lines()
-    {
-        var text = "\n  \n\t\nfoo:bar\n\n  //  \n\n";
-
-        var parsed = BulkEdit.Parse(text);
-
-        Assert.Single(parsed);
-        Assert.Equal("foo", parsed[0].Key);
-        Assert.Equal("bar", parsed[0].Value);
     }
 
     [Fact]
