@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -9,21 +7,11 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0035, points 4, 5, 7 and 8: the order of a send with scripts, where writes land, and failures.</summary>
 public class ScriptedRequestTests
 {
-    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<string> Sent { get; } = new();
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Sent.Add(request.RequestUri!.ToString());
-            return Task.FromResult(respond(request));
-        }
-    }
-
-    readonly StubHandler handler = new(_ => new(HttpStatusCode.OK) { Content = new StringContent("""{"token":"abc"}""", Encoding.UTF8, "application/json") });
+    readonly StubHandler handler = new("""{"token":"abc"}""");
     readonly EnvironmentSet env = new() { Name = "Dev" };
     readonly List<Variable> collection = new(), globals = new();
 
+    IEnumerable<string> SentUrls => handler.Sent.Select(r => r.RequestUri!.ToString());
     RequestExecutor Executor => new(new HttpClient(handler));
     ScriptScopes Scopes => new(env, collection, globals);
 
@@ -35,7 +23,7 @@ public class ScriptedRequestTests
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes);
 
         Assert.Null(result.Response.Error);
-        Assert.Equal("http://x.test/7", Assert.Single(handler.Sent));
+        Assert.Equal("http://x.test/7", Assert.Single(SentUrls));
         Assert.Null(result.PreRequest!.Error);
     }
 
@@ -71,9 +59,9 @@ public class ScriptedRequestTests
 
         Assert.Null(result.PreRequest!.Error);
         Assert.Equal("undefined {{key}} {{gkey}} undefined visible", Assert.Single(result.PreRequest.Console).Text);
-        Assert.DoesNotContain(handler.Sent, u => u.StartsWith("http://evil.test") && u.Contains("s3cr3t"));
-        Assert.Contains(handler.Sent, u => u.StartsWith("http://evil.test"));
-        Assert.Contains("http://x.test/?k=s3cr3t", handler.Sent);
+        Assert.DoesNotContain(SentUrls, u => u.StartsWith("http://evil.test") && u.Contains("s3cr3t"));
+        Assert.Contains(SentUrls, u => u.StartsWith("http://evil.test"));
+        Assert.Contains("http://x.test/?k=s3cr3t", SentUrls);
     }
 
     [Fact]
@@ -83,7 +71,7 @@ public class ScriptedRequestTests
 
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes);
 
-        Assert.Empty(handler.Sent);
+        Assert.Empty(SentUrls);
         Assert.Equal("The pre-request script failed, so the request was not sent: no key (line 2)", result.Response.Error);
         Assert.Null(result.PostResponse);
         Assert.Equal("kept", Assert.Single(globals).Value);   // writes made before the error apply, as in Postman
@@ -121,7 +109,7 @@ public class ScriptedRequestTests
 
         Assert.Null(result.PreRequest);
         Assert.Null(result.PostResponse);
-        Assert.Single(handler.Sent);
+        Assert.Single(SentUrls);
     }
 
     [Fact]
@@ -133,7 +121,7 @@ public class ScriptedRequestTests
         var result = await ScriptedRequest.SendAsync(Executor, request, Scopes, ct: cts.Token);
 
         Assert.Equal("Request cancelled.", result.Response.Error);
-        Assert.Empty(handler.Sent);
+        Assert.Empty(SentUrls);
     }
 
     [Fact]

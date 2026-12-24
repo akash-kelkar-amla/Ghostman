@@ -96,13 +96,7 @@ public sealed class NetworkOptionsTests : IDisposable
         protected override HttpMessageHandler CreateHandler(RequestSettings s, ICredentials? credentials)
         {
             Handlers++;
-            return new Stub();
-        }
-
-        sealed class Stub : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-                Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            return new StubHandler();
         }
     }
 

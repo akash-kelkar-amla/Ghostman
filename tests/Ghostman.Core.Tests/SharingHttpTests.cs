@@ -793,10 +793,4 @@ public class SharingHttpTests : IAsyncLifetime
             }
         }
     }
-
-    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
-            Task.FromResult(respond(req));
-    }
 }

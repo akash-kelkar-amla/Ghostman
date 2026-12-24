@@ -7,24 +7,12 @@ using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
+using Ghostman.Tests;
 
 namespace Ghostman.Core.Tests;
 
 public class AiClientGeminiTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public HttpRequestMessage? LastRequest { get; private set; }
-        public string LastBody { get; private set; } = "";
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            LastRequest = request;
-            LastBody = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            return respond(request, LastBody);
-        }
-    }
-
     static string InteractionJson(string text) => JsonSerializer.Serialize(new
     {
         id = "v1_test",
@@ -68,12 +56,12 @@ public class AiClientGeminiTests
         var explanation = await client.ExplainResponseAsync(req, res, "Why did this fail?", new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.Equal("401 means your token expired.", explanation);
-        Assert.NotNull(handler.LastRequest);
-        Assert.Equal(GeminiProvider.DefaultEndpoint, handler.LastRequest!.RequestUri!.ToString());
-        Assert.Equal("test-key", handler.LastRequest.Headers.GetValues("x-goog-api-key").Single());
-        Assert.DoesNotContain("super-secret-token", handler.LastBody);
-        Assert.Contains("[redacted]", handler.LastBody);
-        Assert.Contains("Why did this fail?", handler.LastBody);
+        Assert.Single(handler.Sent);
+        Assert.Equal(GeminiProvider.DefaultEndpoint, handler.Sent[0].RequestUri!.ToString());
+        Assert.Equal("test-key", handler.Sent[0].Headers.GetValues("x-goog-api-key").Single());
+        Assert.DoesNotContain("super-secret-token", handler.Bodies[^1]);
+        Assert.Contains("[redacted]", handler.Bodies[^1]);
+        Assert.Contains("Why did this fail?", handler.Bodies[^1]);
     }
 
     [Fact]
@@ -99,9 +87,9 @@ public class AiClientGeminiTests
         await client.GenerateTestsAsync(req, res, new RequestSettings { GeminiApiKey = "test-key" });
 
         foreach (var secret in new[] { "query-secret-123", "custom-header-secret", "body-password-123", "response-header-secret", "response-token-123" })
-            Assert.DoesNotContain(secret, handler.LastBody);
-        Assert.Contains("api.example.com/login", handler.LastBody);
-        Assert.Contains("ada", handler.LastBody);
+            Assert.DoesNotContain(secret, handler.Bodies[^1]);
+        Assert.Contains("api.example.com/login", handler.Bodies[^1]);
+        Assert.Contains("ada", handler.Bodies[^1]);
     }
 
     [Fact]
@@ -150,7 +138,7 @@ public class AiClientGeminiTests
         Assert.Equal("{\"name\":\"Ada\"}", built.Body);
         Assert.Equal(RawLanguage.Json, built.RawLanguage);
 
-        var sent = JsonNode.Parse(handler.LastBody)!.AsObject();
+        var sent = JsonNode.Parse(handler.Bodies[^1])!.AsObject();
         Assert.NotNull(sent["response_format"]);
         Assert.False(sent["store"]!.GetValue<bool>());
     }

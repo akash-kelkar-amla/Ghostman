@@ -1,4 +1,3 @@
-using System.Net;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Postman;
@@ -11,7 +10,7 @@ public class ChosenFilesTests : IDisposable
     readonly string dir = Directory.CreateTempSubdirectory("ghostman-chosen-").FullName;
     readonly string file;
     readonly RequestSettings settings = new();
-    readonly Recorder handler = new();
+    readonly StubHandler handler = new();
 
     public ChosenFilesTests()
     {
@@ -20,16 +19,6 @@ public class ChosenFilesTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(dir, true);
-
-    sealed class Recorder : HttpMessageHandler
-    {
-        public List<string> Bodies { get; } = new();
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Bodies.Add(request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct));
-            return new(HttpStatusCode.OK);
-        }
-    }
 
     Task<ResponseResult> Send(RequestDef r, EnvironmentSet? env = null) => new RequestExecutor(new HttpClient(handler)).ExecuteAsync(r, env, settings);
 

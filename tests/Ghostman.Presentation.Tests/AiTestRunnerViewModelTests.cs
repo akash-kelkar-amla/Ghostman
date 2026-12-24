@@ -6,20 +6,12 @@ using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 using Ghostman.ViewModels;
+using Ghostman.Tests;
 
 namespace Ghostman.Presentation.Tests;
 
 public class AiTestRunnerViewModelTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            return respond(request, body);
-        }
-    }
-
     static string InteractionJson(string text) => JsonSerializer.Serialize(new
     {
         id = "v1_test",

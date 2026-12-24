@@ -408,12 +408,6 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.Single(items);
     }
 
-    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) =>
-            Task.FromResult(respond(req));
-    }
-
     [Fact]
     public void Without_configuration_sharing_is_off_and_the_dialog_explains()
     {

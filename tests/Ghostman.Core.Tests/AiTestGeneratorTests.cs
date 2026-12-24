@@ -4,23 +4,12 @@ using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Tests;
 
 namespace Ghostman.Core.Tests;
 
 public class AiTestGeneratorTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<string> Bodies { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            Bodies.Add(body);
-            return respond(request, body);
-        }
-    }
-
     static string InteractionJson(string text) => JsonSerializer.Serialize(new
     {
         id = "v1_test",

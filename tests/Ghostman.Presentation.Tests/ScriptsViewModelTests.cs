@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -17,20 +15,7 @@ public class ScriptsViewModelTests
         public void Save(AppData d) { }
     }
 
-    class JsonHandler(string body) : HttpMessageHandler
-    {
-        public int Sent { get; private set; }
-        public string? LastUrl { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
-        {
-            Sent++;
-            LastUrl = r.RequestUri!.ToString();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
-        }
-    }
-
-    readonly JsonHandler handler = new("""{"token":"abc"}""");
+    readonly StubHandler handler = new("""{"token":"abc"}""");
     readonly AppData data = new();
 
     MainViewModel Vm()
@@ -113,7 +98,7 @@ public class ScriptsViewModelTests
 
         Send(vm);
 
-        Assert.Equal(0, handler.Sent);
+        Assert.Empty(handler.Sent);
         Assert.Contains("pre-request script failed, so the request was not sent: no signing key (line 1)", vm.Response.Status);
         Assert.Equal("The pre-request script stopped: no signing key (line 1)", vm.Response.ScriptError);
         Assert.Equal(new ConsoleLine("error", "Pre-request script: no signing key (line 1)"), Assert.Single(vm.Response.ConsoleLines));
@@ -128,7 +113,7 @@ public class ScriptsViewModelTests
 
         Send(vm);
 
-        Assert.Equal("http://x.test/42", handler.LastUrl);
+        Assert.Equal("http://x.test/42", handler.Sent[^1].RequestUri!.ToString());
         Assert.Equal("http://x.test/{{id}}", vm.History.Items[0].Url);   // history keeps the request as written
         Assert.DoesNotContain(data.Globals, v => v.Key == "ignored");   // an unsaved tab has no collection: that write goes nowhere
     }

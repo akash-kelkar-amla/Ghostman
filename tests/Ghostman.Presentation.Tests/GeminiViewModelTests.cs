@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
@@ -10,29 +8,12 @@ namespace Ghostman.Tests;
 
 public class GeminiViewModelTests
 {
-    sealed class StubHandler(string replyText) : HttpMessageHandler
+    static StubHandler GeminiReply(string text) => new(JsonSerializer.Serialize(new
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var payload = JsonSerializer.Serialize(new
-            {
-                id = "v1_vm",
-                status = "completed",
-                steps = new[]
-                {
-                    new
-                    {
-                        type = "model_output",
-                        content = new[] { new { type = "text", text = replyText } },
-                    },
-                },
-            });
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(payload, Encoding.UTF8, "application/json"),
-            });
-        }
-    }
+        id = "v1_vm",
+        status = "completed",
+        steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text } } } },
+    }));
 
     static RequestTabViewModel NewTab() => new((_, _) => Task.CompletedTask, _ => Task.CompletedTask);
 
@@ -54,7 +35,7 @@ public class GeminiViewModelTests
         var tab = NewTab();
         tab.Editor.PostResponseScript = "console.log('existing');";
         tab.Response.Show(new ResponseResult(200, "OK", 10, 2, "", "{}", null));
-        var client = new AiClient(new AiProviderFactory(new HttpClient(new StubHandler("gm.test('ok', function () { gm.expect(gm.response.status).to.equal(200); });"))));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(GeminiReply("gm.test('ok', function () { gm.expect(gm.response.status).to.equal(200); });"))));
         var vm = new GeminiViewModel(new RequestSettings { GeminiApiKey = "k" }, () => tab, aiClient: client);
 
         await vm.GenerateTestsCommand.ExecuteAsync(null);
@@ -82,7 +63,7 @@ public class GeminiViewModelTests
             body = "",
             rawLanguage = "Auto",
         });
-        var client = new AiClient(new AiProviderFactory(new HttpClient(new StubHandler(structured))));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(GeminiReply(structured))));
         var vm = new GeminiViewModel(new RequestSettings { GeminiApiKey = "k" }, () => tab, aiClient: client)
         {
             Prompt = "Get all items as JSON",

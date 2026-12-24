@@ -5,23 +5,12 @@ using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
+using Ghostman.Tests;
 
 namespace Ghostman.Core.Tests;
 
 public class DocumentationTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<string> Bodies { get; } = new();
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            Bodies.Add(body);
-            return respond(request, body);
-        }
-    }
-
     static string InteractionJson(string text) => JsonSerializer.Serialize(new
     {
         id = "v1_doc",

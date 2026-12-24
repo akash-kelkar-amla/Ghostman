@@ -15,11 +15,6 @@ public class BrowserHostsViewModelTests
         public void Save(AppData d) { }
     }
 
-    class Respond(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) => Task.FromResult(respond(r));
-    }
-
     static MainViewModel Vm(AppData data, RequestExecutor? executor = null) => new(new MemoryStore(data), executor ?? new RequestExecutor(new HttpClient()));
 
     [Fact]
@@ -49,13 +44,13 @@ public class BrowserHostsViewModelTests
     [Fact]
     public void Challenged_send_shows_via_Edge_and_the_host_lands_in_Settings()
     {
-        var challenge = new Respond(_ =>
+        var challenge = new StubHandler(_ =>
         {
             var res = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("Just a moment...") };
             res.Headers.TryAddWithoutValidation("cf-mitigated", "challenge");
             return res;
         });
-        var executor = new RequestExecutor(new HttpClient(challenge)) { Browser = new Respond(_ => new(HttpStatusCode.OK) { Content = new StringContent("{}") }) };
+        var executor = new RequestExecutor(new HttpClient(challenge)) { Browser = new StubHandler(_ => new(HttpStatusCode.OK) { Content = new StringContent("{}") }) };
         var data = new AppData();
         var vm = Vm(data, executor);
 

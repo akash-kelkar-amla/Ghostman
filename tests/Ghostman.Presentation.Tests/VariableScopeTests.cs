@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -34,23 +33,13 @@ public class VariableScopeTests
         Assert.Equal("{{x}}", VariableResolver.Resolve("{{x}}", VariableScope.Merge(null, null, null)));
     }
 
-    class Recorder : HttpMessageHandler
-    {
-        public readonly List<HttpRequestMessage> Sent = new();
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
-        {
-            Sent.Add(r);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
-        }
-    }
-
     class Store(AppData data) : IAppDataStore
     {
         public AppData Load() => data;
         public void Save(AppData d) { }
     }
 
-    static (MainViewModel Vm, Recorder Http, RequestDef Stored) Setup()
+    static (MainViewModel Vm, StubHandler Http, RequestDef Stored) Setup()
     {
         var stored = new RequestDef { Name = "users", Url = "{{base}}/users" };
         stored.Headers.Add(new() { Key = "X-Token", Value = "{{token}}" });
@@ -58,7 +47,7 @@ public class VariableScopeTests
         data.Collections.Add(new Collection { Name = "Shop", Requests = [stored], Variables = [V("base", "http://shop.test")] });
         data.Globals.Add(V("token", "g-1", secret: true));
         data.Globals.Add(V("base", "http://global.test"));
-        var http = new Recorder();
+        var http = new StubHandler();
         return (new MainViewModel(new Store(data), new RequestExecutor(new HttpClient(http))), http, stored);
     }
 

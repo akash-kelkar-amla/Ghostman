@@ -1,4 +1,3 @@
-using System.Net;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
@@ -9,23 +8,13 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0036: editing the auth, scripts and variables of a collection or folder, and what Send and Code then use.</summary>
 public class ParentSettingsViewModelTests
 {
-    class Recorder : HttpMessageHandler
-    {
-        public readonly List<HttpRequestMessage> Sent = new();
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
-        {
-            Sent.Add(r);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
-        }
-    }
-
     class Store(AppData data) : IAppDataStore
     {
         public AppData Load() => data;
         public void Save(AppData d) { }
     }
 
-    readonly Recorder http = new();
+    readonly StubHandler http = new();
     readonly Collection collection = new() { Name = "Shop" };
     readonly Folder folder;
     readonly RequestDef stored = new() { Name = "users", Url = "http://shop.test/users" };

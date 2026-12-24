@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Postman;
@@ -184,33 +182,21 @@ public class BodyTypesTests : IDisposable
 
     // ---- executor ----
 
-    class RecordingHandler : HttpMessageHandler
-    {
-        public string? Body;
-        public string? ContentType;
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            ContentType = request.Content?.Headers.ContentType?.ToString();
-            Body = request.Content == null ? null : await request.Content.ReadAsStringAsync(ct);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") };
-        }
-    }
-
     [Fact]
     public async Task Executor_uploads_the_file_then_releases_it()
     {
         var path = TempFile("up.txt", "FILE-CONTENT");
         var r = Post(BodyType.FormData);
         r.FormDataFields.Add(new FormField { Key = "f", Value = path, IsFile = true });
-        var handler = new RecordingHandler();
+        var handler = new StubHandler();
         var settings = new RequestSettings();
         ChosenFiles.Allow(settings, [path]);   // picked by the user (ADR 0084)
 
         var result = await new RequestExecutor(new HttpClient(handler)).ExecuteAsync(r, null, settings);
 
         Assert.Null(result.Error);
-        Assert.Contains("FILE-CONTENT", handler.Body);
-        Assert.StartsWith("multipart/form-data", handler.ContentType);
+        Assert.Contains("FILE-CONTENT", handler.Bodies[0]);
+        Assert.StartsWith("multipart/form-data", handler.Sent[0].Content!.Headers.ContentType!.ToString());
         File.Delete(path);                          // the stream must be closed after the send
         Assert.False(File.Exists(path));
     }
@@ -220,7 +206,7 @@ public class BodyTypesTests : IDisposable
     {
         var r = Post(BodyType.FormData);
         r.FormDataFields.Add(new FormField { Key = "f", Value = Path.Combine(dir, "nope.bin"), IsFile = true });
-        var handler = new RecordingHandler();
+        var handler = new StubHandler();
         var settings = new RequestSettings();
         ChosenFiles.Allow(settings, [Path.Combine(dir, "nope.bin")]);   // chosen, then deleted
 
@@ -228,7 +214,7 @@ public class BodyTypesTests : IDisposable
 
         Assert.NotNull(result.Error);
         Assert.Contains("nope.bin", result.Error);
-        Assert.Null(handler.Body);
+        Assert.Empty(handler.Sent);
     }
 
     // ---- editor view model ----

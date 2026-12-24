@@ -8,16 +8,11 @@ namespace Ghostman.Tests;
 /// <summary>#38: the response charset is honoured and a byte order mark is dropped.</summary>
 public class ResponseDecodingTests
 {
-    class StubHandler(HttpResponseMessage response) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(response);
-    }
-
     static async Task<ResponseResult> Receive(byte[] body, string contentType)
     {
         var content = new ByteArrayContent(body);
         content.Headers.TryAddWithoutValidation("Content-Type", contentType);
-        var ex = new RequestExecutor(new HttpClient(new StubHandler(new(HttpStatusCode.OK) { Content = content })));
+        var ex = new RequestExecutor(new HttpClient(new StubHandler(_ => new(HttpStatusCode.OK) { Content = content })));
         return await ex.ExecuteAsync(new RequestDef { Url = "http://x.test" }, null);
     }
 

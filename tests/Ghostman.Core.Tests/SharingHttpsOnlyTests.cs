@@ -1,4 +1,3 @@
-using System.Net;
 using Ghostman.Core.Sharing;
 
 namespace Ghostman.Tests;
@@ -34,21 +33,10 @@ public class SharingHttpsOnlyTests : IDisposable
     public void Load_NonHttpsRemoteServer_IsRefused(string server) =>
         Assert.Null(Load(server));
 
-    /// <summary>Records whether anything was sent and whether the token was asked for.</summary>
-    class Recorder : HttpMessageHandler
-    {
-        public int Sent;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Sent++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") });
-        }
-    }
-
     [Fact]
     public async Task Client_PlainHttpRemoteServer_NeverSendsTheToken()
     {
-        var handler = new Recorder();
+        var handler = new StubHandler("[]");
         var tokens = 0;
         var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri("http://s.example/") },
             () => { tokens++; return Task.FromResult("secret"); });
@@ -56,7 +44,7 @@ public class SharingHttpsOnlyTests : IDisposable
         var e = await Assert.ThrowsAsync<InvalidOperationException>(client.ListAsync);
 
         Assert.Contains("https", e.Message);
-        Assert.Equal(0, handler.Sent);
+        Assert.Empty(handler.Sent);
         Assert.Equal(0, tokens);
     }
 
@@ -65,10 +53,10 @@ public class SharingHttpsOnlyTests : IDisposable
     [InlineData("http://localhost:5000/")]
     public async Task Client_HttpsOrLoopbackServer_Sends(string server)
     {
-        var handler = new Recorder();
+        var handler = new StubHandler("[]");
         var client = new HttpSharingClient(new HttpClient(handler) { BaseAddress = new Uri(server) }, () => Task.FromResult("t"));
 
         Assert.Empty(await client.ListAsync());
-        Assert.Equal(1, handler.Sent);
+        Assert.Single(handler.Sent);
     }
 }

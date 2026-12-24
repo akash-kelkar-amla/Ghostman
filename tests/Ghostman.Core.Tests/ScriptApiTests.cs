@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -77,24 +76,10 @@ public class ScriptApiTests
         Assert.Equal(["Accept=application/json", "X-New=1", "X-Dup=a", "X-Dup=b"], request.Headers.Select(h => $"{h.Key}={h.Value}"));
     }
 
-
-    class Recorder : HttpMessageHandler
-    {
-        public HttpRequestMessage? Sent;
-        public string? Body;
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Sent = request;
-            Body = request.Content == null ? null : await request.Content.ReadAsStringAsync(ct);
-            return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
-        }
-    }
-
     [Fact]
     public async Task What_the_script_changes_is_sent_and_the_callers_request_is_untouched()
     {
-        var recorder = new Recorder();
+        var recorder = new StubHandler();
         var request = new RequestDef
         {
             Method = "POST", Url = "http://x.test/old", Body = "hello",
@@ -108,9 +93,9 @@ public class ScriptApiTests
         var result = await ScriptedRequest.SendAsync(new RequestExecutor(new HttpClient(recorder)), request, new(null, null, null));
 
         Assert.Null(result.PreRequest!.Error);
-        Assert.Equal("http://x.test/new", recorder.Sent!.RequestUri!.ToString());
-        Assert.Equal("88aab3ede8d3adf94d26ab90d3bafd4a2083070c3bcce9c014ee04a443847c0b", Assert.Single(recorder.Sent.Headers.GetValues("X-Signature")));
-        Assert.Equal("hello", recorder.Body);
+        Assert.Equal("http://x.test/new", recorder.Sent[0].RequestUri!.ToString());
+        Assert.Equal("88aab3ede8d3adf94d26ab90d3bafd4a2083070c3bcce9c014ee04a443847c0b", Assert.Single(recorder.Sent[0].Headers.GetValues("X-Signature")));
+        Assert.Equal("hello", recorder.Bodies[0]);
         Assert.True(Assert.Single(result.PostResponse!.Tests).Passed);
         Assert.Equal("http://x.test/old", request.Url);
         Assert.Empty(request.Headers);
