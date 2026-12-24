@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.ViewModels;
@@ -198,32 +197,9 @@ public partial class SidebarView : UserControl
         viewModel.Collections.ConfirmDeleteFolder = (folder, count) => MessageDialog.Show(ownerWindow(), $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true);
         viewModel.Collections.ConfirmDeleteRequest = request => MessageDialog.Show(ownerWindow(), $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true);
 
-        viewModel.Collections.AskImportPath = async () =>
-        {
-            var storage = ownerWindow().StorageProvider;
-            if (!storage.CanOpen) return null;
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Import a collection",
-                AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-            });
-            return files.FirstOrDefault()?.Path.LocalPath;
-        };
-
-        viewModel.Collections.AskExportPath = async suggested =>
-        {
-            var storage = ownerWindow().StorageProvider;
-            if (!storage.CanSave) return null;
-            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export collection",
-                SuggestedFileName = suggested,
-                DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-            });
-            return file?.Path.LocalPath;
-        };
+        var collectionFile = AvaloniaWorkspacePrompts.Type("Postman collection (*.json)", "*.json");
+        viewModel.Collections.AskImportPath = () => AvaloniaWorkspacePrompts.PickFile(ownerWindow(), "Import a collection", collectionFile);
+        viewModel.Collections.AskExportPath = suggested => AvaloniaWorkspacePrompts.PickSave(ownerWindow(), "Export collection", suggested, collectionFile);
     }
 
     void UpdateSidebarNewMenu()

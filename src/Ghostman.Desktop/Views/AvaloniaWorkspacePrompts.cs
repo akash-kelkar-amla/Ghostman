@@ -10,8 +10,31 @@ namespace Ghostman.Desktop.Views;
 /// <summary>The prompts, file pickers and clipboard of <see cref="MainWindow"/>, set on the view models' delegates.</summary>
 internal sealed class AvaloniaWorkspacePrompts(MainWindow window)
 {
-    static readonly FilePickerFileType[] EnvironmentFiles =
-        [new("Postman environment (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All];
+    static readonly FilePickerFileType EnvironmentFile = Type("Postman environment (*.json)", "*.json");
+
+    internal static FilePickerFileType Type(string name, params string[] patterns) => new(name) { Patterns = patterns };
+
+    /// <summary>Asks for a file on this computer; null when cancelled.</summary>
+    internal static async Task<string?> PickFile(Window owner, string title, FilePickerFileType? type = null)
+    {
+        if (!owner.StorageProvider.CanOpen) return null;
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new() { Title = title, FileTypeFilter = type == null ? null : [type, FilePickerFileTypes.All] });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    /// <summary>Asks where to save a file on this computer; null when cancelled. <paramref name="json"/> also makes .json the default extension.</summary>
+    internal static async Task<string?> PickSave(Window owner, string title, string suggestedName, FilePickerFileType? json = null)
+    {
+        if (!owner.StorageProvider.CanSave) return null;
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = json == null ? null : "json",
+            FileTypeChoices = json == null ? null : [json, FilePickerFileTypes.All],
+        });
+        return file?.TryGetLocalPath();
+    }
 
     Window Top => window.TopWindow();
 
@@ -48,80 +71,18 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window)
 
     Task<bool> AskSaveTargetAsync(SaveRequestViewModel dialog) => SaveRequestDialog.Show(window, dialog);
 
-    async Task<string?> AskDataFilePathAsync()
-    {
-        if (!window.StorageProvider.CanOpen) return null;
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Select iteration data file",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("Data files (CSV, JSON)") { Patterns = ["*.csv", "*.json"] },
-                FilePickerFileTypes.All,
-            ],
-        });
-        return files.FirstOrDefault()?.TryGetLocalPath();
-    }
+    Task<string?> AskDataFilePathAsync() => PickFile(window, "Select iteration data file", Type("Data files (CSV, JSON)", "*.csv", "*.json"));
 
-    async Task<string?> AskBinaryFilePathAsync()
-    {
-        if (!window.StorageProvider.CanOpen) return null;
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Select binary file to upload",
-            AllowMultiple = false,
-        });
-        return files.FirstOrDefault()?.TryGetLocalPath();
-    }
+    Task<string?> AskBinaryFilePathAsync() => PickFile(window, "Select binary file to upload");
 
-    async Task<string?> AskDescriptorSetPathAsync()
-    {
-        if (!window.StorageProvider.CanOpen) return null;
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Select a gRPC descriptor set (protoc --descriptor_set_out)",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("Descriptor sets") { Patterns = ["*.protoset", "*.pb", "*.desc", "*.bin"] },
-                FilePickerFileTypes.All,
-            ],
-        });
-        return files.FirstOrDefault()?.TryGetLocalPath();
-    }
+    Task<string?> AskDescriptorSetPathAsync() =>
+        PickFile(window, "Select a gRPC descriptor set (protoc --descriptor_set_out)", Type("Descriptor sets", "*.protoset", "*.pb", "*.desc", "*.bin"));
 
-    async Task<string?> AskGraphQLSchemaPathAsync()
-    {
-        if (!window.StorageProvider.CanOpen) return null;
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Select a GraphQL schema (SDL or introspection JSON)",
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("GraphQL schemas") { Patterns = ["*.graphql", "*.graphqls", "*.gql", "*.sdl", "*.json"] },
-                FilePickerFileTypes.All,
-            ],
-        });
-        return files.FirstOrDefault()?.TryGetLocalPath();
-    }
+    Task<string?> AskGraphQLSchemaPathAsync() =>
+        PickFile(window, "Select a GraphQL schema (SDL or introspection JSON)", Type("GraphQL schemas", "*.graphql", "*.graphqls", "*.gql", "*.sdl", "*.json"));
 
-    async Task<string?> AskCertificateFilePathAsync(string title)
-    {
-        if (!window.StorageProvider.CanOpen) return null;
-        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = title,
-            AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("Certificates and keys") { Patterns = ["*.pfx", "*.p12", "*.pem", "*.crt", "*.cer", "*.key"] },
-                FilePickerFileTypes.All,
-            ],
-        });
-        return files.FirstOrDefault()?.TryGetLocalPath();
-    }
+    Task<string?> AskCertificateFilePathAsync(string title) =>
+        PickFile(window, title, Type("Certificates and keys", "*.pfx", "*.p12", "*.pem", "*.crt", "*.cer", "*.key"));
 
     void SetClipboardText(string text)
     {
@@ -129,16 +90,7 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window)
             Dispatcher.UIThread.Post(() => _ = clipboard.SetTextAsync(text));
     }
 
-    async Task<string?> AskExportResponsePathAsync(string suggestedName)
-    {
-        if (!window.StorageProvider.CanSave) return null;
-        var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Export response body",
-            SuggestedFileName = suggestedName,
-        });
-        return file?.Path.LocalPath;
-    }
+    Task<string?> AskExportResponsePathAsync(string suggestedName) => PickSave(window, "Export response body", suggestedName);
 
     Task<bool> ConfirmOverwriteNewerAsync(RequestTabViewModel tab) => MessageDialog.Show(Top,
         $"\"{tab.Title}\" was changed by someone else after you opened it. Saving will replace their version with yours. Save anyway?", yesNo: true);
@@ -160,27 +112,9 @@ internal sealed class AvaloniaWorkspacePrompts(MainWindow window)
     Task<bool> ConfirmDeleteEnvironmentAsync(EnvironmentSet env) =>
         MessageDialog.Show(Top, $"Delete the environment \"{env.Name}\"? This cannot be undone.", yesNo: true);
 
-    async Task<string?> AskImportEnvironmentPathAsync()
-    {
-        var storage = Top.StorageProvider;
-        if (!storage.CanOpen) return null;
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Import an environment", FileTypeFilter = EnvironmentFiles });
-        return files.Count > 0 ? files[0].Path.LocalPath : null;
-    }
+    Task<string?> AskImportEnvironmentPathAsync() => PickFile(Top, "Import an environment", EnvironmentFile);
 
-    async Task<string?> AskExportEnvironmentPathAsync(string suggestedName)
-    {
-        var storage = Top.StorageProvider;
-        if (!storage.CanSave) return null;
-        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Export environment",
-            SuggestedFileName = suggestedName,
-            DefaultExtension = "json",
-            FileTypeChoices = EnvironmentFiles,
-        });
-        return file?.Path.LocalPath;
-    }
+    Task<string?> AskExportEnvironmentPathAsync(string suggestedName) => PickSave(Top, "Export environment", suggestedName, EnvironmentFile);
 
     async Task<FirstSyncAction> AskFirstSyncActionAsync() =>
         SharingViewModel.FirstSyncAnswer(await MessageDialog.Ask(Top, SharingViewModel.FirstSyncQuestion));
