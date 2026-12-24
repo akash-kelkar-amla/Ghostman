@@ -43,36 +43,12 @@ public class CollectionsDeleteConfirmationTests
         Assert.DoesNotContain(col, vm.Items);
     }
 
-    [Fact]
-    public void Delete_collection_with_mismatched_name_prevents_deletion()
-    {
-        var col = Col("Production Services");
-        var vm = Vm(col);
-        vm.OnSelectionChanged(col);
-        vm.ConfirmDeleteCollection = _ => Task.FromResult<string?>("Different Name");
-
-        vm.DeleteCommand.Execute(null);
-
-        Assert.Contains(col, vm.Items);
-    }
-
-    [Fact]
-    public void Delete_collection_with_different_casing_prevents_deletion()
-    {
-        var col = Col("Production Services");
-        var vm = Vm(col);
-        vm.OnSelectionChanged(col);
-        vm.ConfirmDeleteCollection = _ => Task.FromResult<string?>("production services");
-
-        vm.DeleteCommand.Execute(null);
-
-        Assert.Contains(col, vm.Items);
-    }
-
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
+    [InlineData("Different Name")]
+    [InlineData("production services")]
     [InlineData("Production Services ")]
     [InlineData(" Production Services")]
     public void Delete_collection_cancelled_or_invalid_input_prevents_deletion(string? input)
