@@ -256,9 +256,6 @@ public class VariableTextBox : TextBox
         return VariableAt(hit.TextPosition);
     }
 
-    public string? MissingAt(int index) =>
-        GetSource(this) is { } source && VariableAt(index) is { } name && !source.IsKnown(name) ? source.MissingMessage(name) : null;
-
     public void UpdateHover(Point pos)
     {
         var name = VariableAtPoint(pos);
