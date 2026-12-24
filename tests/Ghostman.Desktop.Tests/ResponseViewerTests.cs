@@ -379,7 +379,7 @@ public class ResponseViewerTests
         Assert.True(vm.Response.HasConsole);
         Assert.Equal(3, vm.Response.ConsoleLines.Count);
 
-        var converter = new ConsoleLevelBrushConverter();
+        var converter = ResponseConverters.ConsoleLevelBrush;
         Assert.Same(Avalonia.AvaloniaProperty.UnsetValue, converter.Convert("log", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture));
         var warnBrush = (SolidColorBrush)converter.Convert("warn", typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
         Assert.Equal(Color.FromRgb(0xE0, 0x8A, 0x00), warnBrush.Color);

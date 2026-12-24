@@ -7,13 +7,6 @@
              x:Class="Ghostman.Desktop.Views.RequestWorkspaceView"
              x:DataType="vm:MainViewModel">
 
-    <UserControl.Resources>
-        <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
-        <views:PassFailBrushConverter x:Key="PassFailBrush"/>
-        <views:PassFailTextConverter x:Key="PassFailText"/>
-        <views:TreeIndentConverter x:Key="TreeIndent"/>
-    </UserControl.Resources>
-
     <UserControl.Styles>
         <Style Selector="Border.treeMatch">
             <Setter Property="Background" Value="{DynamicResource MatchBrush}"/>
@@ -752,7 +745,7 @@
                                               AutomationProperties.Name="JSON tree">
                                         <views:TreeLineList.ItemTemplate>
                                             <DataTemplate x:DataType="http:JsonTreeNode">
-                                                <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
+                                                <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={x:Static views:ResponseConverters.TreeIndent}}">
                                                     <Panel Width="16">
                                                         <ToggleButton Classes="treeToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
                                                                       IsVisible="{Binding HasChildren}"
@@ -937,8 +930,8 @@
                                             <DockPanel Margin="0,3">
                                                 <Border DockPanel.Dock="Left" Width="44" Padding="0,1" Margin="0,0,8,0" CornerRadius="3"
                                                         Background="Transparent">
-                                                    <TextBlock Text="{Binding Passed, Converter={StaticResource PassFailText}}"
-                                                               Foreground="{Binding Passed, Converter={StaticResource PassFailBrush}}"
+                                                    <TextBlock Text="{Binding Passed, Converter={x:Static views:ResponseConverters.PassFailText}}"
+                                                               Foreground="{Binding Passed, Converter={x:Static views:ResponseConverters.PassFailBrush}}"
                                                                FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
                                                 </Border>
                                                 <StackPanel Spacing="2">
@@ -966,7 +959,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="scripting:ConsoleLine">
                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
-                                                   Foreground="{Binding Level, Converter={StaticResource ConsoleLevelBrush}}"/>
+                                                   Foreground="{Binding Level, Converter={x:Static views:ResponseConverters.ConsoleLevelBrush}}"/>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
