@@ -17,8 +17,8 @@ The routes are also unversioned (`/collections/...`), so the first incompatible 
 the field at once.
 
 ## Decision
-1. **Routes are versioned in the path: `/v1/...`.** The client calls `/v1`. The unversioned routes stay as aliases
-   of v1 for clients already installed and go when the hosted service opens (plan section 10). A future
+1. **Routes are versioned in the path: `/v1/...`.** The client calls `/v1`. The unversioned routes stayed as
+   aliases of v1 for clients already installed, and were removed on 2026-12-24: every release calls `/v1`. A future
    incompatible protocol is `/v2` served beside `/v1`. Nothing else is negotiated: with one protocol version there is
    nothing to choose, and a header-based minimum client is added with the first change that needs one (plan
    step 3.4's kill switch is the other half of that).
@@ -74,4 +74,4 @@ the field at once.
   like any other.
 - Store tests: a repeated key returns the first answer and changes nothing; receipts are kept per collection and
   pruned; a receipt is visible only to members.
-- Route tests: `/v1` and the legacy routes answer the same.
+- Route tests: `/v1` answers and the unversioned routes are gone (404).

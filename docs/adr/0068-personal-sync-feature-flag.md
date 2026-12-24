@@ -20,7 +20,7 @@ Personal sync is gated **server-side per account** (with an optional global serv
    - `SyncState.IsPersonalSyncEnabledFor(User user)` returns `true` when `PersonalSyncEnabled` is `true`, or when `PersonalSyncUsers` contains `"*"`, `user.Key`, or (if `user.EmailVerified`) `user.Email`. Otherwise it returns `false`.
 2. **Protocol (`GET /v1/workspace/personal`)**:
    - `ScopeInfo` adds `bool Enabled = true` (defaulting to `true` for backward-compatibility with existing in-memory test fakes).
-   - When `IsPersonalSyncEnabledFor(user)` is `false`, `GET /v1/workspace/personal` (and `/workspace/personal`) returns `200 OK` with `{ id: "", name: "Personal Workspace", revision: 0, enabled: false }` without creating a personal scope in the store.
+   - When `IsPersonalSyncEnabledFor(user)` is `false`, `GET /v1/workspace/personal` returns `200 OK` with `{ id: "", name: "Personal Workspace", revision: 0, enabled: false }` without creating a personal scope in the store.
    - When enabled, it ensures the personal scope and returns `{ id, name, revision, enabled: true }`.
 3. **Client gating (`Ghostman.Presentation.ViewModels.SharingViewModel`)**:
    - During `SyncAsync()`, when `data != null`, `SharingViewModel` queries `client.GetPersonalWorkspaceAsync()`.

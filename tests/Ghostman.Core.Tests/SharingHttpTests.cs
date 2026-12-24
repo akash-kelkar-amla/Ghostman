@@ -204,20 +204,13 @@ public class SharingHttpTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Route_v1_and_unversioned_are_equivalent()
+    public async Task Only_v1_routes_are_served()
     {
         var http = app.Http("a|alice@x.com");
 
-        var createRes = await http.PostAsJsonAsync("v1/collections", new { name = "VersionTest" });
-        Assert.Equal(HttpStatusCode.OK, createRes.StatusCode);
-
-        var listV1 = await http.GetStringAsync("v1/collections");
-        var listLegacy = await http.GetStringAsync("collections");
-        Assert.Equal(listV1, listLegacy);
-
-        var invV1 = await http.GetStringAsync("v1/invitations");
-        var invLegacy = await http.GetStringAsync("invitations");
-        Assert.Equal(invV1, invLegacy);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("v1/collections")).StatusCode);
+        foreach (var old in new[] { "collections", "invitations", "workspace/personal", "status" })
+            Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(old)).StatusCode);
     }
 
     [Fact]
@@ -235,12 +228,8 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.NotNull(receipt);
         Assert.Equal(1, receipt.Revision);
 
-        // Member gets receipt via unversioned route
-        var http = app.Http("a|alice@x.com");
-        var legacyRes = await http.GetAsync($"collections/{id}/receipts/k-receipt");
-        Assert.Equal(HttpStatusCode.OK, legacyRes.StatusCode);
-
         // Unknown key gives 404 No such push
+        var http = app.Http("a|alice@x.com");
         var missingRes = await http.GetAsync($"v1/collections/{id}/receipts/non-existent");
         Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
         Assert.Equal("No such push.", await missingRes.Content.ReadAsStringAsync());
@@ -376,9 +365,6 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Contains("\"status\":\"ok\"", body);
         Assert.Contains("\"maintenance\":false", body);
         Assert.Contains("\"killSwitch\":false", body);
-
-        var resUnversioned = await http.GetAsync("status");
-        Assert.Equal(HttpStatusCode.OK, resUnversioned.StatusCode);
     }
 
     [Fact]
@@ -542,14 +528,7 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal("Personal Workspace", scope.Name);
         Assert.Equal(0, scope.Revision);
 
-        // 2. GET /workspace/personal (unversioned alias)
-        var resAlias = await http.GetAsync("workspace/personal");
-        Assert.Equal(HttpStatusCode.OK, resAlias.StatusCode);
-        var scopeAlias = await resAlias.Content.ReadFromJsonAsync<ScopeInfo>();
-        Assert.NotNull(scopeAlias);
-        Assert.Equal(scope.Id, scopeAlias.Id);
-
-        // 3. POST /v1/scopes/{id}/changes (or /push)
+        // 2. POST /v1/scopes/{id}/changes (or /push)
         var colDef = new CollectionDef("col-1", "PersonalCol", "a0", [new Variable { Key = "env", Value = "dev" }]);
         using var pushContent = JsonContent.Create(new[] { new ItemChange("col-1", 0, null, null, colDef) });
         using var pushReq = new HttpRequestMessage(HttpMethod.Post, $"v1/scopes/{scope.Id}/changes") { Content = pushContent };

@@ -269,19 +269,8 @@ public static class ServerApp
         // Kill switch and client version enforcement on sync routes
         app.Use(async (ctx, next) =>
         {
-            var p = ctx.Request.Path.Value ?? "";
-            var isSyncRoute = p.StartsWith("/v1/collections", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/collections", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/scopes", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/scopes", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/workspace", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/workspace", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/teams", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/teams", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/team-invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/team-invitations", StringComparison.OrdinalIgnoreCase);
+            var isSyncRoute = ctx.Request.Path.StartsWithSegments("/v1", out var rest)
+                && !rest.StartsWithSegments("/status") && !rest.StartsWithSegments("/account");
 
             if (isSyncRoute)
             {
@@ -361,38 +350,30 @@ public static class ServerApp
         });
 
         // Status endpoint (ADR 0050, ADR 0071): unauthenticated, returns service status and caller-scoped feature flags
-        foreach (var prefix in new[] { "/v1/status", "/status" })
+        app.MapGet("/v1/status", (HttpContext ctx) =>
         {
-            app.MapGet(prefix, (HttpContext ctx) =>
+            var teamsEnabled = sync.TeamsEnabled;
+            if (!teamsEnabled && ctx.User.Identity?.IsAuthenticated == true)
             {
-                var teamsEnabled = sync.TeamsEnabled;
-                if (!teamsEnabled && ctx.User.Identity?.IsAuthenticated == true)
-                {
-                    try { teamsEnabled = sync.IsTeamsEnabledFor(Who(ctx.User)); }
-                    catch (AccessDeniedException) { teamsEnabled = false; }
-                }
-                return Results.Ok(new
-                {
-                    status = sync.KillSwitch ? "maintenance" : "ok",
-                    maintenance = sync.KillSwitch,
-                    killSwitch = sync.KillSwitch,
-                    minClientVersion = sync.MinClientVersion,
-                    teamsEnabled
-                });
+                try { teamsEnabled = sync.IsTeamsEnabledFor(Who(ctx.User)); }
+                catch (AccessDeniedException) { teamsEnabled = false; }
+            }
+            return Results.Ok(new
+            {
+                status = sync.KillSwitch ? "maintenance" : "ok",
+                maintenance = sync.KillSwitch,
+                killSwitch = sync.KillSwitch,
+                minClientVersion = sync.MinClientVersion,
+                teamsEnabled
             });
-        }
+        });
 
         // Legal documents (ADR 0052, RQ-L5): unauthenticated, available even during maintenance.
         app.MapGet("/legal/terms", () => Results.Content(LegalPages.TermsHtml, "text/html; charset=utf-8"));
         app.MapGet("/legal/privacy", () => Results.Content(LegalPages.PrivacyHtml, "text/html; charset=utf-8"));
 
-        // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
-        foreach (var prefix in new[] { "/v1", "" })
-            Map(app.MapGroup(prefix).RequireRateLimiting("v1").WithMetadata(new RequestSizeLimitAttribute(MaxSmallBody)));
-        return app;
-
-        void Map(RouteGroupBuilder root)
-        {
+        // /v1 is the protocol (ADR 0049).
+        var root = app.MapGroup("/v1").RequireRateLimiting("v1").WithMetadata(new RequestSizeLimitAttribute(MaxSmallBody));
         var api = root.MapGroup("/collections").RequireAuthorization();
         api.MapPost("/", async (ClaimsPrincipal p, NameBody b, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(new { id = await sharedStore.Create(Who(p), b.Name, ct) }));
         api.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.List(Who(p), ct)));
@@ -492,7 +473,7 @@ public static class ServerApp
 
         var teamInvites = root.MapGroup("/team-invitations").RequireAuthorization();
         teamInvites.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.TeamInvitations(Who(p), ct)));
-        }
+        return app;
 
         void MapScopeSyncRoutes(RouteGroupBuilder group)
         {
