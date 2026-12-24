@@ -66,6 +66,7 @@ public partial class RequestTabViewModel : ObservableObject
                 Editor.GenerateTestsAsync = (instructions, ct) => host.GenerateTestsAsync(this, instructions, ct);
         }
         if (request != null) Editor.Load(request);
+        else Editor.RefreshParentAuthSummary();
         Response = new();
         if (host != null)
         {

@@ -328,8 +328,6 @@ public partial class RequestEditorViewModel : ObservableObject
     public AuthDef Auth => Request.Auth;
 
     RequestDef? origin;
-    Collection? collection;
-    Func<Collection?>? getCollection;
 
     /// <summary>The stored request this editor is editing (null if unsaved or history).</summary>
     public RequestDef? Origin
@@ -345,31 +343,9 @@ public partial class RequestEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>The collection this request belongs to; may be set directly or resolved via GetCollection.</summary>
-    public Collection? Collection
-    {
-        get => collection ?? getCollection?.Invoke();
-        set
-        {
-            if (collection == value) return;
-            collection = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsStoredInCollection));
-            RefreshParentAuthSummary();
-        }
-    }
-
-    /// <summary>Callback to resolve the parent collection dynamically (e.g. from MainViewModel).</summary>
-    public Func<Collection?>? GetCollection
-    {
-        get => getCollection;
-        set
-        {
-            getCollection = value;
-            OnPropertyChanged(nameof(IsStoredInCollection));
-            RefreshParentAuthSummary();
-        }
-    }
+    /// <summary>Finds the collection this request belongs to. Set it before <see cref="Origin"/>, which refreshes the inherited auth summary.</summary>
+    public Func<Collection?>? GetCollection { get; set; }
+    public Collection? Collection => GetCollection?.Invoke();
 
     /// <summary>True when the request is stored in a collection (QA-048).</summary>
     public bool IsStoredInCollection => Origin != null || Collection != null;

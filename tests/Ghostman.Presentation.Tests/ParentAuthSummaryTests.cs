@@ -22,7 +22,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "GetItems", Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
 
         Assert.True(editor.IsStoredInCollection);
         Assert.Equal("Inheriting Bearer Token from collection 'Shop'.", editor.ParentAuthSummary);
@@ -38,7 +38,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "GetUsers", FolderId = folder.Id, Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
         editor.Request.FolderId = folder.Id;
 
         Assert.True(editor.IsStoredInCollection);
@@ -55,7 +55,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "List", FolderId = folder.Id, Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
         editor.Request.FolderId = folder.Id;
 
         Assert.Equal("Inheriting Bearer Token from collection 'Shop'.", editor.ParentAuthSummary);
@@ -70,7 +70,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "PublicInfo", FolderId = folder.Id, Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
         editor.Request.FolderId = folder.Id;
 
         Assert.Equal("Parent folder 'Open' sets No Auth. No authorization header will be sent.", editor.ParentAuthSummary);
@@ -83,7 +83,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "PublicInfo", Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
 
         Assert.Equal("Parent collection 'Shop' sets No Auth. No authorization header will be sent.", editor.ParentAuthSummary);
     }
@@ -95,7 +95,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "Req", Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
 
         Assert.Equal("No parent auth configured.", editor.ParentAuthSummary);
     }
@@ -112,7 +112,7 @@ public class ParentAuthSummaryTests
         var request = new RequestDef { Name = "Req", FolderId = folderAdmin.Id, Auth = new AuthDef { Type = AuthType.Inherit } };
         collection.Requests.Add(request);
 
-        var editor = new RequestEditorViewModel { Origin = request, Collection = collection };
+        var editor = new RequestEditorViewModel { GetCollection = () => collection, Origin = request };
         editor.Request.FolderId = folderAdmin.Id;
         Assert.Equal("Inheriting Basic Auth from folder 'Admin'.", editor.ParentAuthSummary);
 
