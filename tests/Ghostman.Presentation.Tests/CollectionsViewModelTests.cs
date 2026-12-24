@@ -86,18 +86,6 @@ public class CollectionsViewModelTests
     }
 
     [Fact]
-    public void Add_creates_collection_from_trimmed_name_and_clears_input()
-    {
-        var vm = Vm(out _);
-        vm.NewName = "  Demo ";
-
-        vm.AddCommand.Execute(null);
-
-        Assert.Equal("Demo", vm.Items.Last().Name);
-        Assert.Equal("", vm.NewName);
-    }
-
-    [Fact]
     public void Delete_removes_selected_request()
     {
         var vm = Vm(out var col);

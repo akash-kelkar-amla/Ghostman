@@ -20,9 +20,6 @@ public partial class CollectionsViewModel : ObservableObject
     object? selected;
 
     [ObservableProperty]
-    string newName = "";
-
-    [ObservableProperty]
     string notice = "";
 
     [ObservableProperty]
@@ -50,7 +47,6 @@ public partial class CollectionsViewModel : ObservableObject
             currentFolder = folder;
         });
 
-        AddCommand = new(Add);
         DeleteCommand = new(DeleteAsync);
         ImportCommand = new(ImportAsync);
         ExportCommand = new(o => ExportAsync(o as Collection));
@@ -93,7 +89,6 @@ public partial class CollectionsViewModel : ObservableObject
 
     /// <summary>Raised after the user creates a new collection via <see cref="NewCollectionCommand"/>.</summary>
     public event Action<Collection>? CollectionCreated;
-    public RelayCommand AddCommand { get; }
     public AsyncRelayCommand DeleteCommand { get; }
     public AsyncRelayCommand ImportCommand { get; }
     public AsyncRelayCommand<object?> ExportCommand { get; }
@@ -368,13 +363,6 @@ public partial class CollectionsViewModel : ObservableObject
     {
         var safe = SafeFileName(collectionName).Trim();
         return (safe == "" ? "collection" : safe) + ".postman_collection.json";
-    }
-
-    void Add()
-    {
-        if (NewName.Trim() == "") return;
-        Create(NewName);
-        NewName = "";
     }
 
     /// <summary>Raised when an item moves, is added or removed, or a collection, folder or request is renamed - where a request sits, or what its path reads, may have changed.</summary>
