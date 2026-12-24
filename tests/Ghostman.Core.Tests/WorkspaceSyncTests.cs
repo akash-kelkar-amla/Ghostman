@@ -466,4 +466,30 @@ public class WorkspaceSyncTests
         Assert.Single(deviceB.Envs);
         Assert.Equal("Env 2", deviceB.Envs[0].Name);
     }
+
+    static string Sha(string json) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+
+    /// <summary>A different hash would mark every item already synced as edited, so the hashed text is pinned here.</summary>
+    [Fact]
+    public void ContentHash_of_each_shape_stays_the_same()
+    {
+        const string head = """{"Id":"c1","Name":"Api","OrderKey":"a0","Variables":[{"Key":"host","Value":"initial","Enabled":true,"Description":"d"}]""";
+        const string auth = ""","Auth":{"Type":"Bearer","Token":"","User":"","Pass":"","KeyName":"X-API-Key","KeyValue":"","InQuery":false},"PreRequestScript":"pre","PostResponseScript":null}""";
+        var c = new Collection { Id = "c1", Name = "Api", OrderKey = "a0" };
+        c.Variables.Add(new Variable { Key = "host", Value = "current", Initial = "initial", Description = "d" });
+        c.Variables.Add(new Variable { Key = "key", Value = "hidden", Initial = "hidden", Secret = true });
+
+        Assert.Equal(Sha(head + "}"), c.ContentHash());
+        c.Documentation = "docs";
+        Assert.Equal(Sha(head + ""","Documentation":"docs"}"""), c.ContentHash());
+        c.Auth = new AuthDef { Type = AuthType.Bearer, Token = "hidden" };
+        c.PreRequestScript = "pre";
+        Assert.Equal(Sha(head + ""","Documentation":"docs" """.TrimEnd() + auth), c.ContentHash());
+        c.Documentation = null;
+        Assert.Equal(Sha(head + auth), c.ContentHash());
+
+        var env = new EnvironmentSet { Id = "e1", Name = "Dev" };
+        foreach (var v in c.Variables) env.Vars.Add(v);
+        Assert.Equal(Sha("""{"Id":"e1","Name":"Dev","Variables":[{"Key":"host","Value":"initial","Enabled":true,"Description":"d"}]}"""), env.ContentHash());
+    }
 }

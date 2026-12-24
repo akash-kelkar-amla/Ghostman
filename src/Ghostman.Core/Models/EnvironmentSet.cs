@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ghostman.Core.Sharing;
 
@@ -44,17 +42,7 @@ public class EnvironmentSet : INotifyPropertyChanged, ISyncItem
     }
 
     /// <summary>Hash of the non-secret variables' initial values (ADR 0055, ADR 0095).</summary>
-    public string ContentHash()
-    {
-        var nonSecrets = Vars.Where(v => !v.Secret).Select(v => new { v.Key, Value = v.Initial, v.Enabled, v.Description }).ToList();
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            Id,
-            Name,
-            Variables = nonSecrets
-        });
-        return Convert.ToHexString(SHA256.HashData(payload));
-    }
+    public string ContentHash() => Snapshot().ContentHash();
 
     /// <summary>Creates a snapshot for syncing: initial values only, secrets blank (ADR 0055, ADR 0095).</summary>
     public EnvironmentDef Snapshot() => new(

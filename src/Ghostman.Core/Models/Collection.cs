@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ghostman.Core.Sharing;
@@ -129,19 +128,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     public PendingPush? PendingPush { get; set; }
 
     /// <summary>Hash of everything that is shared in a collection (secrets excluded) (ADR 0054, ADR 0082).</summary>
-    public string ContentHash()
-    {
-        var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, Value = v.Initial, v.Enabled, v.Description }).ToList();
-        var auth = SyncSecrets.Blank(Auth);
-        var payload = auth == null && PreRequestScript == null && PostResponseScript == null
-            ? (Documentation == null
-                ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars })
-                : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation }))
-            : (Documentation == null
-                ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Auth = auth, PreRequestScript, PostResponseScript })
-                : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation, Auth = auth, PreRequestScript, PostResponseScript }));
-        return Convert.ToHexString(SHA256.HashData(payload));
-    }
+    public string ContentHash() => Snapshot().ContentHash();
 
     /// <summary>Creates a snapshot of this collection for syncing (secret variables omitted; auth secrets blanked by <see cref="SyncSecrets.ForUpload(Collection)"/>) (ADR 0054, ADR 0082).</summary>
     public CollectionDef Snapshot() => new(
