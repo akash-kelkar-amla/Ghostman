@@ -12,18 +12,6 @@ namespace Ghostman.Desktop.Tests;
 
 public class TeamsDialogTests
 {
-    sealed class FakeSignIn : ISignIn
-    {
-        public string? Account => "alice@x.com";
-        public string Issuer => "https://issuer.test";
-        public string? Subject => "oid-alice";
-        public Task<string> TokenAsync() => Task.FromResult("tok");
-        public Task SignInAsync() => Task.CompletedTask;
-        public void SignOut() { }
-        public Task SignOutAsync() => Task.CompletedTask;
-        public void Remember(string folder, IDeviceKeyStore keys) { }
-    }
-
     sealed class FakeServer : ISharingClient
     {
         public List<SharedCollectionInfo> SharedCols { get; } = new();
@@ -94,7 +82,7 @@ public class TeamsDialogTests
     [AvaloniaFact]
     public async Task TeamsView_renders_teams_invitations_and_create_team_flow()
     {
-        var vm = new TeamsViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
         await vm.RefreshStatusAndTeamsAsync();
         var view = new TeamsView { DataContext = vm };
         var host = new Window { Width = 900, Height = 640, Content = view };
@@ -132,7 +120,7 @@ public class TeamsDialogTests
     [AvaloniaFact]
     public async Task TeamsView_organizes_details_into_members_and_settings_tabs()
     {
-        var vm = new TeamsViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
         await vm.RefreshStatusAndTeamsAsync();
         var view = new TeamsView { DataContext = vm };
         var host = new Window { Width = 900, Height = 640, Content = view };
@@ -166,7 +154,7 @@ public class TeamsDialogTests
     public async Task ShareDialog_renders_teams_section_when_enabled()
     {
         var col = new Collection { Name = "Orders", SharedId = "col-1" };
-        var membership = new SharingMembershipViewModel(new FakeServer(), new FakeSignIn(), () => Task.CompletedTask, e => e.Message, _ => { })
+        var membership = new SharingMembershipViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, _ => { })
         {
             TeamsEnabled = true
         };
@@ -195,7 +183,7 @@ public class TeamsDialogTests
     public async Task SettingsView_manages_per_team_roles_and_keeps_assignment_in_teams()
     {
         var server = new FakeServer();
-        var signIn = new FakeSignIn();
+        var signIn = new SharingAccountTests.FakeSignIn("alice@x.com");
         var vm = new MainViewModel(
             new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey),
             new Ghostman.Core.Http.RequestExecutor(),
@@ -245,7 +233,7 @@ public class TeamsDialogTests
     public async Task TeamsView_allows_choosing_role_when_inviting_member()
     {
         var server = new FakeServer();
-        var vm = new TeamsViewModel(server, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
         await vm.RefreshStatusAndTeamsAsync();
         var view = new TeamsView { DataContext = vm };
         var host = new Window { Width = 900, Height = 640, Content = view };
@@ -289,7 +277,7 @@ public class TeamsDialogTests
         data.Collections.Add(teamCol);
 
         var store = new TestStore(data);
-        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), server, new FakeSignIn());
+        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), server, new SharingAccountTests.FakeSignIn("alice@x.com"));
         vm.Sharing.Membership.UpdateVisibleState(
             [new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, ["t1"])],
             [],
@@ -336,7 +324,7 @@ public class TeamsDialogTests
             // Account menu does not include Switch team or Teams
             var acctMenu = new MenuFlyout();
             var profiles = new Profiles(Path.Combine(Path.GetTempPath(), $"ghostman-test-prof-{Guid.NewGuid():N}.json"));
-            var accountVm = new AccountViewModel(profiles, null, new FakeSignIn(), () => new FakeSignIn(), _ => null!);
+            var accountVm = new AccountViewModel(profiles, null, new SharingAccountTests.FakeSignIn("alice@x.com"), () => new SharingAccountTests.FakeSignIn("alice@x.com"), _ => null!);
             MainWindow.FillAccountMenu(acctMenu, accountVm, vm.Sharing);
             Assert.DoesNotContain(acctMenu.Items.OfType<MenuItem>(), i => i.Name is "SwitchTeamMenuItem" or "TeamsMenuItem");
         }
@@ -350,7 +338,7 @@ public class TeamsDialogTests
     public async Task TeamsView_settings_shows_transfer_ownership_in_danger_zone()
     {
         var server = new FakeServer();
-        var vm = new TeamsViewModel(server, new FakeSignIn(), () => Task.CompletedTask, e => e.Message)
+        var vm = new TeamsViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message)
         {
             ConfirmAsync = _ => Task.FromResult(true)
         };

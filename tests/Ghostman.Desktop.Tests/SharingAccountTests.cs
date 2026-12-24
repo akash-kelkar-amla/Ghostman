@@ -44,7 +44,7 @@ public class SharingAccountTests
         public Task<PushResult?> ReceiptAsync(string collectionId, string key) => Task.FromResult<PushResult?>(null);
     }
 
-    sealed class FakeSignIn(string? account) : ISignIn
+    internal sealed class FakeSignIn(string? account) : ISignIn
     {
         public string? Account { get; private set; } = account;
         public string Issuer => "https://login.example/";
