@@ -14,8 +14,6 @@ namespace Ghostman.Core.Http;
 /// </summary>
 public static partial class AuthSigner
 {
-    static readonly string EmptySha256 = Hex(SHA256.HashData([]));
-
     // ---- OAuth 1.0 (RFC 5849) ----
 
     public static void ApplyOAuth1(HttpRequestMessage req, RequestDef r, AuthDef a, EnvironmentSet? env)
@@ -233,10 +231,7 @@ public static partial class AuthSigner
     internal static Dictionary<string, string> ParseDigestChallenge(string header)
     {
         var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var body = header.Trim();
-        if (body.StartsWith("Digest ", StringComparison.OrdinalIgnoreCase))
-            body = body[7..];
-        foreach (Match m in DigestChallengeParamRegex().Matches(body))
+        foreach (Match m in DigestChallengeParamRegex().Matches(header))
         {
             var val = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
             dict[m.Groups[1].Value] = val;
@@ -264,7 +259,7 @@ public static partial class AuthSigner
 
         var payloadHash = a.AwsAddToQuery
             ? "UNSIGNED-PAYLOAD"
-            : req.Content == null ? EmptySha256 : Hex(SHA256.HashData(ReadContentBytes(req.Content)));
+            : Hex(SHA256.HashData(ReadContentBytes(req.Content)));
 
         if (string.IsNullOrEmpty(req.Headers.Host))
             req.Headers.Host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
@@ -309,20 +304,11 @@ public static partial class AuthSigner
         {
             ["host"] = req.Headers.Host!,
         };
-        foreach (var h in req.Headers)
+        foreach (var h in req.Headers.Concat(req.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>()))
         {
             var lower = h.Key.ToLowerInvariant();
-            if (lower == "authorization" || lower == "user-agent") continue;
+            if (lower is "authorization" or "user-agent" or "content-length") continue;
             headersToSign[lower] = string.Join(",", h.Value.Select(v => CollapseSpaces(v.Trim())));
-        }
-        if (req.Content != null)
-        {
-            foreach (var h in req.Content.Headers)
-            {
-                var lower = h.Key.ToLowerInvariant();
-                if (lower == "content-length") continue;
-                headersToSign[lower] = string.Join(",", h.Value.Select(v => CollapseSpaces(v.Trim())));
-            }
         }
 
         var signedHeaderNames = string.Join(";", headersToSign.Keys);
@@ -346,12 +332,8 @@ public static partial class AuthSigner
         return Hex(HMACSHA256.HashData(kSigning, Encoding.UTF8.GetBytes(stringToSign)));
     }
 
-    static string CanonicalAwsPath(string absolutePath)
-    {
-        if (string.IsNullOrEmpty(absolutePath) || absolutePath == "/") return "/";
-        var segments = absolutePath.Split('/');
-        return string.Join("/", segments.Select(s => Rfc5849Encode(Uri.UnescapeDataString(s))));
-    }
+    static string CanonicalAwsPath(string absolutePath) =>
+        string.Join("/", absolutePath.Split('/').Select(s => Rfc5849Encode(Uri.UnescapeDataString(s))));
 
     static string CanonicalAwsQuery(IEnumerable<(string Key, string Value)> pairs) =>
         string.Join("&", pairs
@@ -387,31 +369,15 @@ public static partial class AuthSigner
         if (a.HawkIncludePayloadHash && req.Content != null)
         {
             var contentType = req.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? "";
-            var bodyBytes = ReadContentBytes(req.Content);
-            var prefix = Encoding.UTF8.GetBytes($"hawk.1.payload\n{contentType}\n");
-            var suffix = Encoding.UTF8.GetBytes("\n");
-            var combined = new byte[prefix.Length + bodyBytes.Length + suffix.Length];
-            Buffer.BlockCopy(prefix, 0, combined, 0, prefix.Length);
-            Buffer.BlockCopy(bodyBytes, 0, combined, prefix.Length, bodyBytes.Length);
-            Buffer.BlockCopy(suffix, 0, combined, prefix.Length + bodyBytes.Length, suffix.Length);
+            byte[] combined = [.. Encoding.UTF8.GetBytes($"hawk.1.payload\n{contentType}\n"), .. ReadContentBytes(req.Content), (byte)'\n'];
             payloadHash = Convert.ToBase64String(alg == "sha1" ? SHA1.HashData(combined) : SHA256.HashData(combined));
         }
 
-        var normalized = new StringBuilder();
-        normalized.Append("hawk.1.header\n")
-            .Append(ts).Append('\n')
-            .Append(nonce).Append('\n')
-            .Append(req.Method.Method.ToUpperInvariant()).Append('\n')
-            .Append(uri.PathAndQuery).Append('\n')
-            .Append(host).Append('\n')
-            .Append(port).Append('\n')
-            .Append(payloadHash).Append('\n')
-            .Append(ext).Append('\n');
-        if (app.Length > 0)
-            normalized.Append(app).Append('\n').Append(dlg).Append('\n');
+        var normalized = $"hawk.1.header\n{ts}\n{nonce}\n{req.Method.Method.ToUpperInvariant()}\n{uri.PathAndQuery}\n{host}\n{port}\n{payloadHash}\n{ext}\n"
+            + (app.Length > 0 ? $"{app}\n{dlg}\n" : "");
 
         var keyBytes = Encoding.UTF8.GetBytes(key);
-        var dataBytes = Encoding.UTF8.GetBytes(normalized.ToString());
+        var dataBytes = Encoding.UTF8.GetBytes(normalized);
         var mac = Convert.ToBase64String(alg == "sha1"
             ? HMACSHA1.HashData(keyBytes, dataBytes)
             : HMACSHA256.HashData(keyBytes, dataBytes));
