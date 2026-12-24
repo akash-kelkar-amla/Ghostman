@@ -518,34 +518,14 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         return steps;
     }
 
+    // Any other name is one of Avalonia's own Key names.
     static Key MapSpecialKey(string token) => token.ToUpperInvariant() switch
     {
-        "ENTER" or "RETURN" => Key.Enter,
-        "TAB" => Key.Tab,
-        "ESC" or "ESCAPE" => Key.Escape,
+        "ESC" => Key.Escape,
         "BACKSPACE" or "BS" => Key.Back,
-        "DELETE" or "DEL" => Key.Delete,
-        "UP" => Key.Up,
-        "DOWN" => Key.Down,
-        "LEFT" => Key.Left,
-        "RIGHT" => Key.Right,
-        "HOME" => Key.Home,
-        "END" => Key.End,
+        "DEL" => Key.Delete,
         "PGUP" => Key.PageUp,
         "PGDN" => Key.PageDown,
-        "SPACE" => Key.Space,
-        "F1" => Key.F1,
-        "F2" => Key.F2,
-        "F3" => Key.F3,
-        "F4" => Key.F4,
-        "F5" => Key.F5,
-        "F6" => Key.F6,
-        "F7" => Key.F7,
-        "F8" => Key.F8,
-        "F9" => Key.F9,
-        "F10" => Key.F10,
-        "F11" => Key.F11,
-        "F12" => Key.F12,
         _ => Enum.TryParse<Key>(token, true, out var k) ? k : Key.None,
     };
 
