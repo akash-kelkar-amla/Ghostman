@@ -24,13 +24,16 @@ public interface IAiProvider
 public sealed record AiProviderDescriptor(
     AiProviderKind Kind,
     string DisplayName,
-    bool IsCliAgent,
-    bool RequiresApiKey,
-    bool SupportsBaseUrl,
-    string DefaultBaseUrl,
-    string ApiKeyEnvVar,
-    string DefaultModel,
-    IReadOnlyList<string> DefaultModels);
+    bool IsCliAgent = false,
+    bool RequiresApiKey = false,
+    bool SupportsBaseUrl = false,
+    string DefaultBaseUrl = "",
+    string ApiKeyEnvVar = "",
+    IReadOnlyList<string>? DefaultModels = null)
+{
+    public IReadOnlyList<string> DefaultModels { get; } = DefaultModels ?? [];
+    public string DefaultModel => DefaultModels.FirstOrDefault() ?? "";
+}
 
 /// <summary>Resolves an <see cref="IAiProvider"/> from <see cref="RequestSettings"/> without exposing concrete HTTP/CLI types.</summary>
 public interface IAiProviderFactory
