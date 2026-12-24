@@ -261,21 +261,12 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public string ParamsBulkButtonText => IsParamsBulkEdit ? "Key-Value Edit" : "Bulk Edit";
 
+    [ObservableProperty]
     string paramsBulkText = "";
-    public string ParamsBulkText
+
+    partial void OnParamsBulkTextChanged(string value)
     {
-        get => paramsBulkText;
-        set
-        {
-            if (SetProperty(ref paramsBulkText, value ?? ""))
-            {
-                if (IsParamsBulkEdit)
-                {
-                    SyncCollection(Params, BulkEdit.Parse(paramsBulkText, Params));
-                    RaiseContent();
-                }
-            }
-        }
+        if (IsParamsBulkEdit) ApplyBulk(Params, value);
     }
 
     public RelayCommand ToggleParamsBulkEditCommand { get; }
@@ -286,10 +277,7 @@ public partial class RequestEditorViewModel : ObservableObject
         if (IsParamsBulkEdit)
             ParamsBulkText = BulkEdit.ToText(Params);
         else
-        {
-            SyncCollection(Params, BulkEdit.Parse(ParamsBulkText, Params));
-            RaiseContent();
-        }
+            ApplyBulk(Params, ParamsBulkText);
     }
 
     /// <summary>One row per <c>/:name</c> segment of the URL (ADR 0025); the user fills in the values.</summary>
@@ -310,21 +298,12 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public string HeadersBulkButtonText => IsHeadersBulkEdit ? "Key-Value Edit" : "Bulk Edit";
 
+    [ObservableProperty]
     string headersBulkText = "";
-    public string HeadersBulkText
+
+    partial void OnHeadersBulkTextChanged(string value)
     {
-        get => headersBulkText;
-        set
-        {
-            if (SetProperty(ref headersBulkText, value ?? ""))
-            {
-                if (IsHeadersBulkEdit)
-                {
-                    SyncCollection(Headers, BulkEdit.Parse(headersBulkText, Headers));
-                    RaiseContent();
-                }
-            }
-        }
+        if (IsHeadersBulkEdit) ApplyBulk(Headers, value);
     }
 
     public RelayCommand ToggleHeadersBulkEditCommand { get; }
@@ -335,18 +314,17 @@ public partial class RequestEditorViewModel : ObservableObject
         if (IsHeadersBulkEdit)
             HeadersBulkText = BulkEdit.ToText(Headers);
         else
-        {
-            SyncCollection(Headers, BulkEdit.Parse(HeadersBulkText, Headers));
-            RaiseContent();
-        }
+            ApplyBulk(Headers, HeadersBulkText);
     }
 
-    static void SyncCollection(ObservableCollection<KeyValue> collection, List<KeyValue> items)
+    void ApplyBulk(ObservableCollection<KeyValue> rows, string? text)
     {
-        collection.Clear();
-        foreach (var item in items)
-            collection.Add(item);
+        var parsed = BulkEdit.Parse(text, rows);
+        rows.Clear();
+        foreach (var row in parsed) rows.Add(row);
+        RaiseContent();
     }
+
     public AuthDef Auth => Request.Auth;
 
     RequestDef? origin;
