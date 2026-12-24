@@ -87,23 +87,6 @@ public partial class VariablesViewModel : ObservableObject
     /// <summary>The same lists kept apart, so a script's write lands in the scope it names (ADR 0035).</summary>
     public ScriptScopes ScriptScopesFor(Collection? owner) => new(Environments.Selected, owner?.Variables, Globals);
 
-    /// <summary>
-    /// Names a script can pass to <c>get</c>/<c>set</c> of a scope, for completion in the script editors:
-    /// <c>gm.environment</c>, <c>gm.collectionVariables</c>, <c>gm.globals</c>, or <c>gm.variables</c> for every scope.
-    /// </summary>
-    public IEnumerable<string> ScriptNames(string scope)
-    {
-        IEnumerable<Variable>? list = scope switch
-        {
-            "gm.environment" => Environments.Selected?.Vars,
-            "gm.collectionVariables" => collection?.Variables,
-            "gm.globals" => Globals,
-            "gm.variables" => ScopeFor(collection)?.Vars,
-            _ => null,
-        };
-        return (list ?? []).Where(v => v.Key != "").Select(v => v.Key);
-    }
-
     public bool IsKnown(string name) => VariableScope.IsKnown(ScopeFor(collection), name);
 
     public IReadOnlyList<string> Names(string prefix) => VariableScope.Names(ScopeFor(collection), prefix);

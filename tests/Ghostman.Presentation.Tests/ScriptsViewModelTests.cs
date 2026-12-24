@@ -173,18 +173,4 @@ public class ScriptsViewModelTests
         editor.PreRequestScript = "x + y";
         Assert.Null(editor.PreRequestScriptColoured);
     }
-
-    [Fact]
-    public void Script_completion_gets_the_names_of_each_scope()
-    {
-        var vm = Vm();
-        vm.Environments.Selected!.Vars.Add(new Variable { Key = "token" });
-        vm.Variables.Globals.Add(new Variable { Key = "apiKey" });
-        vm.Variables.Globals.Add(new Variable { Key = "" });
-
-        Assert.Equal(["token"], vm.Variables.ScriptNames("gm.environment"));
-        Assert.Equal(["apiKey"], vm.Variables.ScriptNames("gm.globals"));
-        Assert.Empty(vm.Variables.ScriptNames("gm.collectionVariables"));   // the selected tab is unsaved
-        Assert.Equal(["token", "apiKey"], vm.Variables.ScriptNames("gm.variables"));
-    }
 }
