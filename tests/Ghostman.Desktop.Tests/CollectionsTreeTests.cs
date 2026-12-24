@@ -288,39 +288,55 @@ public class CollectionsTreeTests
     [AvaloniaFact]
     public void Delete_collection_dialog_requires_typing_exact_name_to_confirm()
     {
-        var dialog = new DeleteCollectionDialog("Production API");
-        dialog.Show();
-        Dispatcher.UIThread.RunJobs();
+        var (window, vm) = Shown();
+        var col = new Collection { Name = "Production API" };
+        vm.Collections.Items.Add(col);
+        vm.Collections.Selected = col;
 
-        var input = dialog.FindControl<TextBox>("Input")!;
-        var deleteBtn = dialog.FindControl<Button>("DeleteButton")!;
-        var cancelBtn = dialog.FindControl<Button>("CancelButton")!;
+        TextPromptDialog Open()
+        {
+            vm.Collections.DeleteCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            return Assert.IsType<TextPromptDialog>(Assert.Single(window.OwnedWindows));
+        }
+        static T Named<T>(TextPromptDialog dialog, string name) where T : Control => dialog.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
 
-        var error = dialog.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "InputError");
+        var dialog = Open();
+        var input = Named<TextBox>(dialog, "PromptInput");
+        var error = Named<TextBlock>(dialog, "PromptError");
+        var delete = Named<Button>(dialog, "OkButton");
+        Assert.Equal("Delete", delete.Content);
+        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), t => t.IsVisible && t.Text!.StartsWith("This will permanently delete the collection \"Production API\""));
         Assert.False(error.IsVisible);
 
         // A blank or wrong name deletes nothing: the dialog stays open and says why
-        foreach (var (text, message) in new[] { ("", "Collection name is required."), ("prod", "The name does not match the collection name."), ("production api", "The name does not match the collection name.") })
+        foreach (var (text, message) in new[] { (null, "Collection name is required."), ("", "Collection name is required."), ("prod", "The name does not match the collection name."),
+            ("production api", "The name does not match the collection name."), ("Production API ", "The name does not match the collection name.") })
         {
             input.Text = text;
             Dispatcher.UIThread.RunJobs();
-            Click(deleteBtn);
+            Click(delete);
             Assert.True(dialog.IsVisible);
-            Assert.Null(dialog.Value);
+            Assert.Contains(col, vm.Collections.Items);
             Assert.True(error.IsVisible);
             Assert.Equal(message, error.Text);
         }
 
-        // Typing clears the error
+        // Typing clears the error; Cancel deletes nothing, even with the right name
         input.Text = "Production API";
         Dispatcher.UIThread.RunJobs();
         Assert.False(error.IsVisible);
+        Click(Named<Button>(dialog, "CancelButton"));
+        Assert.Empty(window.OwnedWindows);
+        Assert.Contains(col, vm.Collections.Items);
 
-        // Clicking Delete sets Value
-        Click(deleteBtn);
-        Assert.Equal("Production API", dialog.Value);
+        dialog = Open();
+        Named<TextBox>(dialog, "PromptInput").Text = "Production API";
+        Click(Named<Button>(dialog, "OkButton"));
+        Assert.Empty(window.OwnedWindows);
+        Assert.DoesNotContain(col, vm.Collections.Items);
 
-        dialog.Close();
+        window.Close();
     }
 
     [AvaloniaFact]

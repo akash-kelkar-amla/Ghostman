@@ -49,7 +49,7 @@ Step 5.3 of the Avalonia port requires feature parity for the sidebar Collection
 2. In the Collections tab, provide `FilterBox`, `ClearFilterButton`, `FilterSummary`, `CollectionsTree`, `ImportButton`, `CollectionsNotice`, and empty state overlays (`CollectionsEmptyState`, `CollectionsFilterEmptyState`).
 3. In the History tab, provide `ListBox Name="HistoryList"` and empty state overlay (`HistoryEmptyState`).
 4. Place `SidebarNewButton` with a menu for New Request, Folder in..., Collection, and Environment.
-5. Create `DeleteCollectionDialog` for collection deletion confirmation (#47).
+5. Create `DeleteCollectionDialog` for collection deletion confirmation (#47). (Since 2026-12-24 `TextPromptDialog` asks, with the same exact-name check.)
 6. Create `ParentSettingsDialog` and `VariablesGrid` for collection/folder settings (ADR 0036).
 7. Implement `TreeDragDrop` using Avalonia's native drag-and-drop APIs delegating to `CollectionsViewModel.CanDrop` and `TryDrop`.
 8. Wire all view model delegates in `MainWindow.axaml.cs` supporting both async UI flow and headless test execution.

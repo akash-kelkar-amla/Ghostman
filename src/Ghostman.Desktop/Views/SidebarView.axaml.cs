@@ -188,7 +188,13 @@ public partial class SidebarView : UserControl
         viewModel.Collections.AskCollectionName = () => TextPromptDialog.Ask(ownerWindow(), "New collection", "Name", "New collection");
         viewModel.Collections.AskFolderName = () => TextPromptDialog.Ask(ownerWindow(), "New folder", "Name", "New folder");
         viewModel.Collections.AskRename = current => TextPromptDialog.Ask(ownerWindow(), "Rename", "Name", current);
-        viewModel.Collections.ConfirmDeleteCollection = c => DeleteCollectionDialog.Ask(ownerWindow(), c.Name);
+        // Deleting a collection takes typing its exact name (#47).
+        viewModel.Collections.ConfirmDeleteCollection = c => TextPromptDialog.Ask(ownerWindow(), "Delete collection", "Type the collection name to confirm:",
+            message: $"This will permanently delete the collection \"{c.Name}\" and all requests inside it. This cannot be undone.",
+            dangerText: "Delete",
+            validate: text => string.Equals(text, c.Name, StringComparison.Ordinal) ? null
+                : string.IsNullOrWhiteSpace(text) ? "Collection name is required."
+                : "The name does not match the collection name.");
         viewModel.Collections.ConfirmDeleteFolder = (folder, count) => MessageDialog.Show(ownerWindow(), $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true);
         viewModel.Collections.ConfirmDeleteRequest = request => MessageDialog.Show(ownerWindow(), $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true);
 
