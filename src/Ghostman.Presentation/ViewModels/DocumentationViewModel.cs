@@ -13,7 +13,7 @@ namespace Ghostman.ViewModels;
 public partial class DocumentationViewModel : ObservableObject
 {
     readonly RequestSettings settings;
-    readonly IGeminiClient client;
+    readonly IAiClient client;
     readonly Action? onChanged;
     CancellationTokenSource? cts;
 
@@ -47,13 +47,13 @@ public partial class DocumentationViewModel : ObservableObject
         Collection collection,
         Folder? folder,
         RequestSettings settings,
-        IGeminiClient? client = null,
+        IAiClient? client = null,
         Action? onChanged = null)
     {
         Collection = collection ?? throw new ArgumentNullException(nameof(collection));
         Folder = folder;
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        this.client = client ?? new GeminiClient();
+        this.client = client ?? AiClient.Default;
         this.onChanged = onChanged;
 
         if (Target is INotifyPropertyChanged npc)
@@ -79,7 +79,6 @@ public partial class DocumentationViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
-    public bool HasApiKey => !string.IsNullOrEmpty(GeminiClient.ResolveApiKey(settings));
 
     public string Overview
     {
@@ -113,7 +112,6 @@ public partial class DocumentationViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(Overview));
         OnPropertyChanged(nameof(ComposedMarkdown));
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(TargetName));
         OnPropertyChanged(nameof(ScopeLabel));
     }
@@ -139,16 +137,12 @@ public partial class DocumentationViewModel : ObservableObject
     {
         if (IsBusy) return;
         ErrorMessage = "";
-        var apiKey = GeminiClient.ResolveApiKey(settings);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (AiProviderFactory.MissingKeyMessage(settings) is { } missingKey)
         {
-            var descriptor = AiProviderFactory.Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
-            var envHint = string.IsNullOrEmpty(descriptor.ApiKeyEnvVar) ? "" : $" or set {descriptor.ApiKeyEnvVar}";
-            ErrorMessage = $"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName}{envHint}.";
+            ErrorMessage = missingKey;
             return;
         }
 
-        var model = string.IsNullOrWhiteSpace(settings.GeminiModel) ? GeminiClient.DefaultModel : settings.GeminiModel;
         var generator = new DocumentationGenerator(client);
 
         IsBusy = true;
@@ -167,8 +161,8 @@ public partial class DocumentationViewModel : ObservableObject
             });
 
             var result = Folder != null
-                ? await generator.GenerateForFolderAsync(Collection, Folder, SelectedMode, Instructions, apiKey, model, progress, localCts.Token)
-                : await generator.GenerateForCollectionAsync(Collection, SelectedMode, Instructions, apiKey, model, progress, localCts.Token);
+                ? await generator.GenerateForFolderAsync(Collection, Folder, SelectedMode, Instructions, settings, progress, localCts.Token)
+                : await generator.GenerateForCollectionAsync(Collection, SelectedMode, Instructions, settings, progress, localCts.Token);
 
             Refresh();
             onChanged?.Invoke();

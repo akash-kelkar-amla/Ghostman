@@ -21,14 +21,13 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
-    readonly IGeminiClient geminiClient;
-    readonly IAiClient? aiClient;
+    readonly IAiClient aiClient;
     readonly IOAuth2TokenClient? oauth2TokenClient;
     readonly IFileSystem fileSystem;
     readonly Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, IGeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, IWorkspacePrompts? prompts = null,
         CookieJarStore? cookieJar = null, IFileSystem? fileSystem = null, IOAuth2TokenClient? oauth2TokenClient = null,
         Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory = null,
         IAiClient? aiClient = null, IAiProviderFactory? aiProviderFactory = null, IAiCliRunner? aiCliRunner = null)
@@ -37,8 +36,7 @@ public partial class MainViewModel : ObservableObject
         this.store = store;
         this.executor = executor;
         this.cookieJar = cookieJar;
-        this.geminiClient = geminiClient ?? new GeminiClient();
-        this.aiClient = aiClient;
+        this.aiClient = aiClient ?? AiClient.Default;
         this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
         this.oauth2TokenClient = oauth2TokenClient;
         this.mockServerFactory = mockServerFactory;
@@ -87,7 +85,7 @@ public partial class MainViewModel : ObservableObject
         Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
-        Gemini = new(data.Settings, () => Tabs.Selected, this.geminiClient, this.aiClient, aiProviderFactory, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+        Gemini = new(data.Settings, () => Tabs.Selected, this.aiClient, aiProviderFactory, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
@@ -215,7 +213,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Proxy and certificate settings (ADR 0076).</summary>
     public NetworkSettingsViewModel Network { get; }
     public GeminiViewModel Gemini { get; }
-    public static IReadOnlyList<string> GeminiModels => GeminiClient.SupportedModels;
+    public static IReadOnlyList<string> GeminiModels => GeminiProvider.SupportedModels;
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;
@@ -691,32 +689,11 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    (string ApiKey, string Model) ResolveGeminiConfig()
-    {
-        var kind = data.Settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini;
-        var descriptor = AiProviderFactory.Describe(kind);
-        var apiKey = Core.Ai.GeminiClient.ResolveApiKey(data.Settings);
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException($"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName} or set {descriptor.ApiKeyEnvVar}.");
-        var model = string.IsNullOrWhiteSpace(data.Settings.GeminiModel) ? Core.Ai.GeminiClient.DefaultModel : data.Settings.GeminiModel;
-        return (apiKey, model);
-    }
+    Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct) =>
+        aiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
 
-    async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
-    {
-        if (aiClient != null)
-            return await aiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
-        var (apiKey, model) = ResolveGeminiConfig();
-        return await geminiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
-    }
-
-    async Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
-    {
-        if (aiClient != null)
-            return await aiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
-        var (apiKey, model) = ResolveGeminiConfig();
-        return await geminiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
-    }
+    Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct) =>
+        aiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
 
     async Task<Core.Scripting.CollectionRunResult> ExecuteCollectionRunAsync(
         Collection col,
@@ -747,7 +724,7 @@ public partial class MainViewModel : ObservableObject
                 owner,
                 parent as Folder,
                 data.Settings,
-                geminiClient,
+                aiClient,
                 ExecuteCollectionRunAsync,
                 () => Sharing.SyncSoon()));
             if (autoGenerate)
@@ -839,7 +816,7 @@ public partial class MainViewModel : ObservableObject
                 owner,
                 parent as Folder,
                 data.Settings,
-                geminiClient,
+                aiClient,
                 () => Sharing.SyncSoon())
             {
                 CopyToClipboard = text => SetClipboardText?.Invoke(text),

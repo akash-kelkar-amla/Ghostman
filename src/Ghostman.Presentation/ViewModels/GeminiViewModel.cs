@@ -14,8 +14,7 @@ public partial class GeminiViewModel : ObservableObject
 {
     readonly RequestSettings settings;
     readonly Func<RequestTabViewModel> getActiveTab;
-    readonly IGeminiClient client;
-    readonly IAiClient? aiClient;
+    readonly IAiClient aiClient;
     readonly IAiProviderFactory? providerFactory;
     readonly IAiCliRunner cliRunner;
 
@@ -53,15 +52,13 @@ public partial class GeminiViewModel : ObservableObject
     public GeminiViewModel(
         RequestSettings settings,
         Func<RequestTabViewModel> getActiveTab,
-        IGeminiClient? client = null,
         IAiClient? aiClient = null,
         IAiProviderFactory? providerFactory = null,
         IAiCliRunner? cliRunner = null)
     {
         this.settings = settings;
         this.getActiveTab = getActiveTab;
-        this.client = client ?? new GeminiClient();
-        this.aiClient = aiClient;
+        this.aiClient = aiClient ?? AiClient.Default;
         this.providerFactory = providerFactory;
         this.cliRunner = cliRunner ?? ProcessAiCliRunner.Instance;
 
@@ -155,7 +152,7 @@ public partial class GeminiViewModel : ObservableObject
             var normalized = string.IsNullOrWhiteSpace(value) ? SelectedProviderInfo.DefaultModel : value.Trim();
             settings.Ai.GetOrCreate(SelectedProvider).Model = normalized;
             if (SelectedProvider == AiProviderKind.Gemini)
-                settings.GeminiModel = string.IsNullOrWhiteSpace(normalized) ? GeminiClient.DefaultModel : normalized;
+                settings.GeminiModel = string.IsNullOrWhiteSpace(normalized) ? GeminiProvider.DefaultModel : normalized;
             TestStatusText = "";
             OnPropertyChanged();
         }
@@ -246,12 +243,8 @@ public partial class GeminiViewModel : ObservableObject
     string DefaultStatusText() =>
         $"Ask {ProviderDisplayName} to explain a response, generate gm.test(...) assertions, or build a request from a prompt.";
 
-    string ResolveActiveApiKey()
-    {
-        if (providerFactory != null)
-            return providerFactory.ResolveApiKey(SelectedProvider, settings);
-        return SelectedProvider == AiProviderKind.Gemini ? GeminiClient.ResolveApiKey(settings) : ApiKey.Trim();
-    }
+    string ResolveActiveApiKey() =>
+        providerFactory?.ResolveApiKey(SelectedProvider, settings) ?? AiProviderFactory.FindApiKey(SelectedProvider, settings);
 
     void NotifyProviderChanged()
     {
@@ -285,17 +278,7 @@ public partial class GeminiViewModel : ObservableObject
         var sw = Stopwatch.StartNew();
         try
         {
-            if (aiClient != null)
-            {
-                await aiClient.TestConnectionAsync(SelectedProvider, settings);
-            }
-            else
-            {
-                var apiKey = ResolveActiveApiKey();
-                var req = new Core.Models.RequestDef { Method = "GET", Url = "https://example.com" };
-                var res = new Core.Http.ResponseResult(200, "OK", 1, 2, "", "OK", null);
-                await client.ExplainResponseAsync(req, res, "Reply with OK.", apiKey, SelectedModel);
-            }
+            await aiClient.TestConnectionAsync(SelectedProvider, settings);
             sw.Stop();
             TestSucceeded = true;
             TestStatusText = $"Connected to {ProviderDisplayName} ({sw.ElapsedMilliseconds} ms).";
@@ -325,9 +308,7 @@ public partial class GeminiViewModel : ObservableObject
         await RunAsync($"Explaining response with {ProviderDisplayName}...", async ct =>
         {
             CanInsertTests = false;
-            ResultText = aiClient != null
-                ? await aiClient.ExplainResponseAsync(tab.Editor.Request, response, Prompt, settings, ct)
-                : await client.ExplainResponseAsync(tab.Editor.Request, response, Prompt, ResolveActiveApiKey(), SelectedModel, ct);
+            ResultText = await aiClient.ExplainResponseAsync(tab.Editor.Request, response, Prompt, settings, ct);
             var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
             StatusText = $"Explained using {label}.";
         });
@@ -344,9 +325,7 @@ public partial class GeminiViewModel : ObservableObject
 
         await RunAsync($"Generating Post-response tests with {ProviderDisplayName}...", async ct =>
         {
-            ResultText = aiClient != null
-                ? await aiClient.GenerateTestsAsync(tab.Editor.Request, response, settings, ct)
-                : await client.GenerateTestsAsync(tab.Editor.Request, response, ResolveActiveApiKey(), SelectedModel, ct);
+            ResultText = await aiClient.GenerateTestsAsync(tab.Editor.Request, response, settings, ct);
             CanInsertTests = !string.IsNullOrWhiteSpace(ResultText);
             var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
             StatusText = $"Generated tests using {label}. Click 'Insert into Post-response' to apply.";
@@ -376,9 +355,7 @@ public partial class GeminiViewModel : ObservableObject
         await RunAsync($"Building request with {ProviderDisplayName}...", async ct =>
         {
             CanInsertTests = false;
-            var generated = aiClient != null
-                ? await aiClient.BuildRequestFromPromptAsync(Prompt, settings, ct)
-                : await client.BuildRequestFromPromptAsync(Prompt, ResolveActiveApiKey(), SelectedModel, ct);
+            var generated = await aiClient.BuildRequestFromPromptAsync(Prompt, settings, ct);
             ApplyGeneratedRequest(getActiveTab().Editor, generated);
             ResultText = $"Built {generated.Method} {generated.Url}" +
                          (generated.Headers.Count > 0 ? $"\nHeaders: {generated.Headers.Count}" : "") +

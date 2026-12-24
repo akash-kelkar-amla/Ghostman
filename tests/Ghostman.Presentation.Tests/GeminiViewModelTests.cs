@@ -54,8 +54,8 @@ public class GeminiViewModelTests
         var tab = NewTab();
         tab.Editor.PostResponseScript = "console.log('existing');";
         tab.Response.Show(new ResponseResult(200, "OK", 10, 2, "", "{}", null));
-        var client = new GeminiClient(new HttpClient(new StubHandler("gm.test('ok', function () { gm.expect(gm.response.status).to.equal(200); });")));
-        var vm = new GeminiViewModel(new RequestSettings { GeminiApiKey = "k" }, () => tab, client);
+        var client = new AiClient(new AiProviderFactory(new HttpClient(new StubHandler("gm.test('ok', function () { gm.expect(gm.response.status).to.equal(200); });"))));
+        var vm = new GeminiViewModel(new RequestSettings { GeminiApiKey = "k" }, () => tab, aiClient: client);
 
         await vm.GenerateTestsCommand.ExecuteAsync(null);
 
@@ -82,8 +82,8 @@ public class GeminiViewModelTests
             body = "",
             rawLanguage = "Auto",
         });
-        var client = new GeminiClient(new HttpClient(new StubHandler(structured)));
-        var vm = new GeminiViewModel(new RequestSettings { GeminiApiKey = "k" }, () => tab, client)
+        var client = new AiClient(new AiProviderFactory(new HttpClient(new StubHandler(structured))));
+        var vm = new GeminiViewModel(new RequestSettings { GeminiApiKey = "k" }, () => tab, aiClient: client)
         {
             Prompt = "Get all items as JSON",
         };

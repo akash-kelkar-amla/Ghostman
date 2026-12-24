@@ -7,6 +7,15 @@ using Ghostman.Core.Security;
 
 namespace Ghostman.Core.Ai;
 
+/// <summary>Structured request definition produced by an AI provider from a natural-language prompt.</summary>
+public sealed record GeneratedRequest(
+    string Name,
+    string Method,
+    string Url,
+    IReadOnlyList<(string Key, string Value)> Headers,
+    string Body,
+    RawLanguage RawLanguage);
+
 /// <summary>
 /// Shared prompt builders, sensitive-header redaction, JSON schema, and response parsers reused across all AI providers (ADR 0093).
 /// </summary>
@@ -253,9 +262,46 @@ public static class AiPrompts
         return new AiCompletionRequest(systemInstruction, prompt.Trim(), schema, model);
     }
 
-    public static GeneratedRequest ParseGeneratedRequest(string json) => GeminiClient.ParseGeneratedRequest(json);
+    public static GeneratedRequest ParseGeneratedRequest(string json)
+    {
+        var cleaned = StripCodeFences(json);
+        using var doc = JsonDocument.Parse(cleaned);
+        var root = doc.RootElement;
 
-    public static string StripCodeFences(string text) => GeminiClient.StripCodeFences(text);
+        var name = root.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? "" : "";
+        var method = root.TryGetProperty("method", out var methodEl) ? methodEl.GetString()?.ToUpperInvariant() ?? "GET" : "GET";
+        var url = root.TryGetProperty("url", out var urlEl) ? urlEl.GetString() ?? "" : "";
+        var body = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? "" : "";
+
+        var lang = RawLanguage.Auto;
+        if (root.TryGetProperty("rawLanguage", out var langEl) && Enum.TryParse<RawLanguage>(langEl.GetString(), ignoreCase: true, out var parsedLang))
+            lang = parsedLang;
+
+        var headers = new List<(string Key, string Value)>();
+        if (root.TryGetProperty("headers", out var headersEl) && headersEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in headersEl.EnumerateArray())
+            {
+                var key = item.TryGetProperty("key", out var k) ? k.GetString() ?? "" : "";
+                var val = item.TryGetProperty("value", out var v) ? v.GetString() ?? "" : "";
+                if (!string.IsNullOrWhiteSpace(key))
+                    headers.Add((key.Trim(), val));
+            }
+        }
+
+        return new GeneratedRequest(name, method, url, headers, body, lang);
+    }
+
+    public static string StripCodeFences(string text)
+    {
+        var trimmed = text.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal)) return trimmed;
+        var firstNewline = trimmed.IndexOf('\n');
+        if (firstNewline < 0) return trimmed;
+        var withoutHeader = trimmed[(firstNewline + 1)..];
+        var lastFence = withoutHeader.LastIndexOf("```", StringComparison.Ordinal);
+        return lastFence >= 0 ? withoutHeader[..lastFence].Trim() : withoutHeader.Trim();
+    }
 
     internal static void AppendGraphQL(StringBuilder sb, RequestDef request)
     {

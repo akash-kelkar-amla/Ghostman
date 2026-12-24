@@ -62,7 +62,7 @@ public class DocumentationViewModelTests
                 Content = new StringContent(InteractionJson($"AI Doc #{count}"), Encoding.UTF8, "application/json"),
             };
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var settings = new RequestSettings { GeminiApiKey = "test-key" };
 
         var col = new Collection { Name = "Shop" };
@@ -115,5 +115,29 @@ public class DocumentationViewModelTests
         Assert.Equal((col, (object)col, false), events[0]);
         Assert.Equal((col, (object)folder, true), events[1]);
         Assert.Equal((col, (object)req, true), events[2]);
+    }
+
+    [Fact]
+    public async Task Generate_asks_for_the_selected_providers_key_even_when_a_gemini_key_is_saved()
+    {
+        var previous = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
+        Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", null);
+        try
+        {
+            var settings = new RequestSettings { GeminiApiKey = "test-key" };
+            settings.Ai.ActiveProvider = AiProviderKind.Anthropic;
+            var sent = false;
+            var handler = new StubHandler((_, _) => { sent = true; return new HttpResponseMessage(HttpStatusCode.OK); });
+            var vm = new DocumentationViewModel(new Collection { Name = "Shop" }, null, settings, new AiClient(new AiProviderFactory(new HttpClient(handler))));
+
+            await vm.GenerateCommand.ExecuteAsync(null);
+
+            Assert.Contains("Anthropic Claude API key", vm.ErrorMessage);
+            Assert.False(sent);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", previous);
+        }
     }
 }

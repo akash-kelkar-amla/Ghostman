@@ -30,7 +30,7 @@ public sealed partial class AiTestRunnerRequestItem : ObservableObject
 public sealed partial class AiTestRunnerViewModel : ObservableObject
 {
     readonly RequestSettings settings;
-    readonly IGeminiClient client;
+    readonly IAiClient client;
     readonly Func<Collection, IReadOnlyList<RequestDef>, CollectionRunOptions, IProgress<RunStepResult>, CancellationToken, Task<CollectionRunResult>> executeRun;
     readonly Action? onChanged;
     CancellationTokenSource? activeCts;
@@ -109,14 +109,14 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         Collection owner,
         Folder? folder,
         RequestSettings settings,
-        IGeminiClient? client,
+        IAiClient? client,
         Func<Collection, IReadOnlyList<RequestDef>, CollectionRunOptions, IProgress<RunStepResult>, CancellationToken, Task<CollectionRunResult>> executeRun,
         Action? onChanged = null)
     {
         Owner = owner ?? throw new ArgumentNullException(nameof(owner));
         Folder = folder;
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        this.client = client ?? new GeminiClient();
+        this.client = client ?? AiClient.Default;
         this.executeRun = executeRun ?? throw new ArgumentNullException(nameof(executeRun));
         this.onChanged = onChanged;
 
@@ -149,7 +149,6 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     public bool IsNotBusy => !IsBusy;
     public bool IsProgressIndeterminate => IsRunning || (IsGenerating && ProgressPercent <= 0);
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
-    public bool HasApiKey => !string.IsNullOrEmpty(GeminiClient.ResolveApiKey(settings));
     public bool HasSelectedRequest => SelectedRequest != null;
 
     public string SelectedRequestPostResponseScript
@@ -197,7 +196,6 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
 
         SelectedRequest = Requests.FirstOrDefault(r => r.Request.Id == currentSelectedId) ?? Requests.FirstOrDefault();
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(TargetName));
         OnPropertyChanged(nameof(ScopeLabel));
         RunTestsCommand.NotifyCanExecuteChanged();
@@ -262,16 +260,12 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
             return false;
         }
 
-        var apiKey = GeminiClient.ResolveApiKey(settings);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (AiProviderFactory.MissingKeyMessage(settings) is { } missingKey)
         {
-            var descriptor = AiProviderFactory.Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
-            var envHint = string.IsNullOrEmpty(descriptor.ApiKeyEnvVar) ? "" : $" or set {descriptor.ApiKeyEnvVar}";
-            ErrorMessage = $"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName}{envHint}.";
+            ErrorMessage = missingKey;
             return false;
         }
 
-        var model = string.IsNullOrWhiteSpace(settings.GeminiModel) ? GeminiClient.DefaultModel : settings.GeminiModel;
         var generator = new TestSuiteGenerator(client);
 
         IsGenerating = true;
@@ -291,7 +285,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
             });
 
             var result = await generator.GenerateForRequestsAsync(
-                selected, SelectedMode, Instructions, apiKey, model, progress, localCts.Token);
+                selected, SelectedMode, Instructions, settings, progress, localCts.Token);
 
             foreach (var item in Requests)
                 item.NotifyTestsChanged();

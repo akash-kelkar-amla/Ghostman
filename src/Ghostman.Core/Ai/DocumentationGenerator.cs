@@ -28,9 +28,9 @@ public sealed record DocumentationGenerationResult(
 /// </summary>
 public sealed class DocumentationGenerator
 {
-    readonly IGeminiClient client;
+    readonly IAiClient client;
 
-    public DocumentationGenerator(IGeminiClient client)
+    public DocumentationGenerator(IAiClient client)
     {
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }
@@ -40,8 +40,7 @@ public sealed class DocumentationGenerator
         Folder folder,
         DocumentationGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model = GeminiClient.DefaultModel,
+        RequestSettings settings,
         IProgress<DocumentationProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -56,10 +55,10 @@ public sealed class DocumentationGenerator
         var total = (mode == DocumentationGenerationMode.OverviewOnly ? 0 : requests.Count + foldersPostOrder.Count - 1) + 1;
         var state = new BatchState();
         if (mode != DocumentationGenerationMode.OverviewOnly)
-            await GenerateRequestsAsync(requests, mode, instructions, apiKey, model, progress, total, state, cancellationToken);
+            await GenerateRequestsAsync(requests, mode, instructions, settings, progress, total, state, cancellationToken);
 
         var targetFolders = mode == DocumentationGenerationMode.OverviewOnly ? [folder] : foldersPostOrder;
-        await GenerateFoldersAsync(layout, targetFolders, mode, instructions, apiKey, model, progress, total, state, cancellationToken);
+        await GenerateFoldersAsync(layout, targetFolders, mode, instructions, settings, progress, total, state, cancellationToken);
 
         progress?.Report(new DocumentationProgress(total, total, folder.Name));
         return new DocumentationGenerationResult(state.Generated, state.Skipped, state.Errors);
@@ -69,8 +68,7 @@ public sealed class DocumentationGenerator
         Collection collection,
         DocumentationGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model = GeminiClient.DefaultModel,
+        RequestSettings settings,
         IProgress<DocumentationProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -89,8 +87,8 @@ public sealed class DocumentationGenerator
 
         if (mode != DocumentationGenerationMode.OverviewOnly)
         {
-            await GenerateRequestsAsync(allRequests, mode, instructions, apiKey, model, progress, total, state, cancellationToken);
-            await GenerateFoldersAsync(layout, foldersPostOrder, mode, instructions, apiKey, model, progress, total, state, cancellationToken);
+            await GenerateRequestsAsync(allRequests, mode, instructions, settings, progress, total, state, cancellationToken);
+            await GenerateFoldersAsync(layout, foldersPostOrder, mode, instructions, settings, progress, total, state, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -110,7 +108,7 @@ public sealed class DocumentationGenerator
                 foreach (var f in layout.FoldersIn(FolderTree.Root))
                     sectionSummaries.Add(SummarizeFolder(f));
 
-                collection.Documentation = await client.GenerateCollectionOverviewAsync(collection, sectionSummaries, instructions, apiKey, model, cancellationToken);
+                collection.Documentation = await client.GenerateCollectionOverviewAsync(collection, sectionSummaries, instructions, settings, cancellationToken);
                 state.Generated++;
             }
             catch (OperationCanceledException) { throw; }
@@ -136,8 +134,7 @@ public sealed class DocumentationGenerator
         IReadOnlyList<RequestDef> requests,
         DocumentationGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model,
+        RequestSettings settings,
         IProgress<DocumentationProgress>? progress,
         int total,
         BatchState state,
@@ -158,7 +155,7 @@ public sealed class DocumentationGenerator
             try
             {
                 var sample = LastSavedResponse(req);
-                req.Documentation = await client.GenerateRequestDocumentationAsync(req, sample, instructions, apiKey, model, cancellationToken);
+                req.Documentation = await client.GenerateRequestDocumentationAsync(req, sample, instructions, settings, cancellationToken);
                 state.Generated++;
             }
             catch (OperationCanceledException) { throw; }
@@ -176,8 +173,7 @@ public sealed class DocumentationGenerator
         IReadOnlyList<Folder> folders,
         DocumentationGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model,
+        RequestSettings settings,
         IProgress<DocumentationProgress>? progress,
         int total,
         BatchState state,
@@ -198,7 +194,7 @@ public sealed class DocumentationGenerator
             try
             {
                 var summaries = SummarizeFolderChildren(layout, f);
-                f.Documentation = await client.GenerateFolderOverviewAsync(f, summaries, instructions, apiKey, model, cancellationToken);
+                f.Documentation = await client.GenerateFolderOverviewAsync(f, summaries, instructions, settings, cancellationToken);
                 state.Generated++;
             }
             catch (OperationCanceledException) { throw; }

@@ -10,7 +10,7 @@ using Ghostman.Core.Storage;
 
 namespace Ghostman.Core.Tests;
 
-public class GeminiClientTests
+public class AiClientGeminiTests
 {
     sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
     {
@@ -43,10 +43,10 @@ public class GeminiClientTests
     public void ResolveApiKey_prefers_settings_and_falls_back_to_env()
     {
         var settings = new RequestSettings { GeminiApiKey = "  from-settings  " };
-        Assert.Equal("from-settings", GeminiClient.ResolveApiKey(settings, _ => "from-env"));
+        Assert.Equal("from-settings", AiProviderFactory.FindApiKey(AiProviderKind.Gemini, settings, _ => "from-env"));
 
         settings.GeminiApiKey = "  ";
-        Assert.Equal("from-env", GeminiClient.ResolveApiKey(settings, name => name == "GEMINI_API_KEY" ? " from-env " : null));
+        Assert.Equal("from-env", AiProviderFactory.FindApiKey(AiProviderKind.Gemini, settings, name => name == "GEMINI_API_KEY" ? " from-env " : null));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class GeminiClientTests
         {
             Content = new StringContent(InteractionJson("401 means your token expired."), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef
         {
             Method = "GET",
@@ -65,11 +65,11 @@ public class GeminiClientTests
         };
         var res = new ResponseResult(401, "Unauthorized", 42, 25, "Content-Type: application/json", "{\"error\":\"expired\"}", null);
 
-        var explanation = await client.ExplainResponseAsync(req, res, "Why did this fail?", "test-key");
+        var explanation = await client.ExplainResponseAsync(req, res, "Why did this fail?", new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.Equal("401 means your token expired.", explanation);
         Assert.NotNull(handler.LastRequest);
-        Assert.Equal(GeminiClient.DefaultEndpoint, handler.LastRequest!.RequestUri!.ToString());
+        Assert.Equal(GeminiProvider.DefaultEndpoint, handler.LastRequest!.RequestUri!.ToString());
         Assert.Equal("test-key", handler.LastRequest.Headers.GetValues("x-goog-api-key").Single());
         Assert.DoesNotContain("super-secret-token", handler.LastBody);
         Assert.Contains("[redacted]", handler.LastBody);
@@ -83,7 +83,7 @@ public class GeminiClientTests
         {
             Content = new StringContent(InteractionJson("ok"), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef
         {
             Method = "POST",
@@ -95,8 +95,8 @@ public class GeminiClientTests
             "Content-Type: application/json\nX-Session: sid=response-header-secret",
             "{\"access_token\":\"response-token-123\",\"user\":\"ada\"}", null);
 
-        await client.ExplainResponseAsync(req, res, null, "test-key");
-        await client.GenerateTestsAsync(req, res, "test-key");
+        await client.ExplainResponseAsync(req, res, null, new RequestSettings { GeminiApiKey = "test-key" });
+        await client.GenerateTestsAsync(req, res, new RequestSettings { GeminiApiKey = "test-key" });
 
         foreach (var secret in new[] { "query-secret-123", "custom-header-secret", "body-password-123", "response-header-secret", "response-token-123" })
             Assert.DoesNotContain(secret, handler.LastBody);
@@ -112,11 +112,11 @@ public class GeminiClientTests
         {
             Content = new StringContent(InteractionJson(fenced), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef { Method = "GET", Url = "https://api.example.com/ok" };
         var res = new ResponseResult(200, "OK", 15, 2, "", "{}", null);
 
-        var code = await client.GenerateTestsAsync(req, res, "test-key");
+        var code = await client.GenerateTestsAsync(req, res, new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.StartsWith("gm.test(", code);
         Assert.DoesNotContain("```", code);
@@ -138,9 +138,9 @@ public class GeminiClientTests
         {
             Content = new StringContent(InteractionJson(structured), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
 
-        var built = await client.BuildRequestFromPromptAsync("Create a user named Ada", "test-key");
+        var built = await client.BuildRequestFromPromptAsync("Create a user named Ada", new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.Equal("Create user", built.Name);
         Assert.Equal("POST", built.Method);
@@ -156,17 +156,17 @@ public class GeminiClientTests
     }
 
     [Fact]
-    public async Task SendInteractionAsync_surfaces_api_error_message()
+    public async Task GeminiProvider_surfaces_api_error_message()
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
             Content = new StringContent("{\"error\":{\"message\":\"API key not valid.\"}}", Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef { Method = "GET", Url = "https://api.example.com" };
         var res = new ResponseResult(200, "OK", 10, 2, "", "{}", null);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.ExplainResponseAsync(req, res, null, "bad-key"));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.ExplainResponseAsync(req, res, null, new RequestSettings { GeminiApiKey = "bad-key" }));
 
         Assert.Contains("400", ex.Message);
         Assert.Contains("API key not valid.", ex.Message);
@@ -186,42 +186,5 @@ public class GeminiClientTests
 
         Secrets.Transform(root, v => cipher.Unprotect(v) ?? "");
         Assert.Equal("AIza-test-secret", root["Settings"]!["GeminiApiKey"]!.GetValue<string>());
-    }
-
-    sealed class TrackingHandler : HttpMessageHandler
-    {
-        public bool Disposed { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-
-        protected override void Dispose(bool disposing)
-        {
-            Disposed = true;
-            base.Dispose(disposing);
-        }
-    }
-
-    [Fact]
-    public void Dispose_does_not_dispose_injected_httpClient()
-    {
-        using var handler = new TrackingHandler();
-        using var sharedHttp = new HttpClient(handler);
-        var client = new GeminiClient(sharedHttp);
-
-        client.Dispose();
-
-        Assert.False(handler.Disposed);
-    }
-
-    [Fact]
-    public async Task Dispose_disposes_owned_httpClient_when_none_injected()
-    {
-        var client = new GeminiClient();
-        client.Dispose();
-
-        var req = new RequestDef { Method = "GET", Url = "https://api.example.com" };
-        var res = new ResponseResult(200, "OK", 10, 2, "", "{}", null);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.ExplainResponseAsync(req, res, null, "test-key"));
     }
 }

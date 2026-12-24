@@ -29,9 +29,9 @@ public sealed record TestGenerationResult(
 /// </summary>
 public sealed class TestSuiteGenerator
 {
-    readonly IGeminiClient client;
+    readonly IAiClient client;
 
-    public TestSuiteGenerator(IGeminiClient client)
+    public TestSuiteGenerator(IAiClient client)
     {
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }
@@ -41,8 +41,7 @@ public sealed class TestSuiteGenerator
         Folder folder,
         TestGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model = GeminiClient.DefaultModel,
+        RequestSettings settings,
         IProgress<TestGenerationProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -50,30 +49,28 @@ public sealed class TestSuiteGenerator
         ArgumentNullException.ThrowIfNull(folder);
 
         var requests = CollectionRunner.CollectRequests(collection, folder);
-        return GenerateForRequestsAsync(requests, mode, instructions, apiKey, model, progress, cancellationToken);
+        return GenerateForRequestsAsync(requests, mode, instructions, settings, progress, cancellationToken);
     }
 
     public Task<TestGenerationResult> GenerateForCollectionAsync(
         Collection collection,
         TestGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model = GeminiClient.DefaultModel,
+        RequestSettings settings,
         IProgress<TestGenerationProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(collection);
 
         var requests = CollectionRunner.CollectRequests(collection);
-        return GenerateForRequestsAsync(requests, mode, instructions, apiKey, model, progress, cancellationToken);
+        return GenerateForRequestsAsync(requests, mode, instructions, settings, progress, cancellationToken);
     }
 
     public async Task<TestGenerationResult> GenerateForRequestsAsync(
         IReadOnlyList<RequestDef> requests,
         TestGenerationMode mode,
         string? instructions,
-        string apiKey,
-        string model = GeminiClient.DefaultModel,
+        RequestSettings settings,
         IProgress<TestGenerationProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -101,7 +98,7 @@ public sealed class TestSuiteGenerator
             {
                 var sample = LastSavedResponse(req);
                 var avoidDuplicates = mode != TestGenerationMode.RegenerateAll;
-                var script = await client.GenerateRequestTestsAsync(req, sample, instructions, apiKey, model, cancellationToken, avoidDuplicates);
+                var script = await client.GenerateRequestTestsAsync(req, sample, instructions, settings, cancellationToken, avoidDuplicates);
 
                 if (mode == TestGenerationMode.AppendToExisting && !string.IsNullOrWhiteSpace(req.PostResponseScript))
                     req.PostResponseScript = $"{req.PostResponseScript.TrimEnd()}\n\n{script.Trim()}";

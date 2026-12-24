@@ -20,10 +20,10 @@ public sealed class AiProviderFactory : IAiProviderFactory
             IsCliAgent: false,
             RequiresApiKey: true,
             SupportsBaseUrl: false,
-            DefaultBaseUrl: GeminiClient.DefaultEndpoint,
+            DefaultBaseUrl: GeminiProvider.DefaultEndpoint,
             ApiKeyEnvVar: "GEMINI_API_KEY",
-            DefaultModel: GeminiClient.DefaultModel,
-            DefaultModels: GeminiClient.SupportedModels),
+            DefaultModel: GeminiProvider.DefaultModel,
+            DefaultModels: GeminiProvider.SupportedModels),
         new(
             AiProviderKind.OpenAi,
             "OpenAI",
@@ -119,25 +119,29 @@ public sealed class AiProviderFactory : IAiProviderFactory
         Catalog.FirstOrDefault(p => p.Kind == kind)
         ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown AI provider.");
 
-    public string ResolveApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null)
+    public string ResolveApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null) =>
+        FindApiKey(kind, settings, getEnv ?? this.getEnv);
+
+    /// <summary>The saved key, else the provider's environment variable, else "".</summary>
+    public static string FindApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var envLookup = getEnv ?? this.getEnv;
-        var descriptor = Describe(kind);
-
         var configured = settings.Ai?.Get(kind)?.ApiKey?.Trim();
+        if (string.IsNullOrEmpty(configured) && kind == AiProviderKind.Gemini)
+            configured = settings.GeminiApiKey?.Trim(); // saved before ADR 0093
         if (!string.IsNullOrEmpty(configured)) return configured;
 
-        if (kind == AiProviderKind.Gemini)
-            return GeminiClient.ResolveApiKey(settings, envLookup);
+        var envVar = Describe(kind).ApiKeyEnvVar;
+        return string.IsNullOrEmpty(envVar) ? "" : (getEnv ?? Environment.GetEnvironmentVariable)(envVar)?.Trim() ?? "";
+    }
 
-        if (!string.IsNullOrEmpty(descriptor.ApiKeyEnvVar))
-        {
-            var env = envLookup(descriptor.ApiKeyEnvVar)?.Trim();
-            if (!string.IsNullOrEmpty(env)) return env;
-        }
-
-        return "";
+    /// <summary>What to tell the user when the selected provider needs a key and has none; null when it can be used. Lets a batch stop before its first request.</summary>
+    public static string? MissingKeyMessage(RequestSettings settings)
+    {
+        var provider = Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
+        return provider.RequiresApiKey && FindApiKey(provider.Kind, settings).Length == 0
+            ? $"{provider.DisplayName} API key is not configured. Add it in Settings > General > AI Provider, or set {provider.ApiKeyEnvVar}."
+            : null;
     }
 
     public IAiProvider Create(AiProviderKind kind, RequestSettings settings)
@@ -158,7 +162,7 @@ public sealed class AiProviderFactory : IAiProviderFactory
                 http,
                 apiKey,
                 model,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? GeminiClient.DefaultEndpoint : config.BaseUrl),
+                string.IsNullOrWhiteSpace(config?.BaseUrl) ? GeminiProvider.DefaultEndpoint : config.BaseUrl),
             AiProviderKind.OpenAi => new OpenAiCompatibleProvider(
                 kind,
                 descriptor.DisplayName,

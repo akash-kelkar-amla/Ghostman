@@ -118,7 +118,6 @@ public sealed class Shell : IDisposable
             var oidc = sp.GetRequiredService<OidcSignIn>();
             return new HttpSharingClient(sp.GetRequiredService<HttpClientSet>().Sharing, oidc.TokenAsync, oidc.Rejected);
         });
-        collection.AddSingleton<IGeminiClient>(sp => new GeminiClient(sp.GetRequiredService<HttpClientSet>().Gemini));
         collection.AddSingleton<IAiCliRunner>(ProcessAiCliRunner.Instance);
         collection.AddSingleton<IAiProviderFactory>(sp => new AiProviderFactory(
             sp.GetRequiredService<HttpClientSet>().Gemini,
@@ -154,7 +153,6 @@ public sealed class Shell : IDisposable
                 sp.GetRequiredService<ISignIn>(),
                 account: profiles != null ? sp.GetRequiredService<AccountViewModel>() : null,
                 updateChecker: sp.GetRequiredService<IUpdateChecker>(),
-                geminiClient: sp.GetRequiredService<IGeminiClient>(),
                 cookieJar: sp.GetRequiredService<CookieJarStore>(),
                 fileSystem: sp.GetRequiredService<IFileSystem>(),
                 oauth2TokenClient: sp.GetRequiredService<IOAuth2TokenClient>(),

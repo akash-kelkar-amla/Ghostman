@@ -62,7 +62,7 @@ Rules of thumb (ADR 0001, 0032): logic goes in **Core**, UI state in a **view mo
 feature, wired in `MainViewModel`, which holds no feature logic). Views stay thin. Dialogs, file pickers and the
 clipboard reach view models as **delegates the window sets** (`Ask…`, `Confirm…`, `SetClipboardText`); tests set
 fakes. Depend on an interface only at an I/O boundary (`IAppDataStore`, `ISharingClient`, `ISharedStore`,
-`IGeminiClient`, `IAiProvider`, `IOAuth2TokenClient`, `IFileSystem`, `IMockServer`).
+`IAiClient`, `IAiProvider`, `IOAuth2TokenClient`, `IFileSystem`, `IMockServer`).
 New packages in `src` need an ADR.
 
 **Wiring (ADR 0092).** Desktop's `Shell.cs` builds one `ServiceCollection` that registers every I/O service
@@ -128,8 +128,8 @@ LM Studio, vLLM) and `AnthropicProvider` share the root `HttpClient`; `CliAgentP
 `codex` or a custom command through `IAiCliRunner` (`ProcessStartInfo.ArgumentList`, never a shell; prompt on stdin; `claude` runs with `--safe-mode`;
 timeout and cancellation). `AiProviderFactory` picks the provider from `AiSettings.ActiveProvider`. `AiSettings`
 replaces `GeminiApiKey` / `GeminiModel` (migrated on load); every key is encrypted at rest, and `GEMINI_API_KEY`,
-`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is saved. `IGeminiClient` stays as the facade the older
-view models call. Settings > AI Provider has the picker and "Test connection" (`GeminiViewModel`).
+`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is saved. Every AI feature goes through `IAiClient`, batch
+documentation and tests included, so all of them use the selected provider. Settings > AI Provider has the picker and "Test connection" (`GeminiViewModel`).
 
 **Script modules (ADR 0091).** `require` accepts only `lodash`, `moment`, `crypto-js`, `uuid` and `cheerio` (slim),
 bundled as ESM under `Core/Scripting/Vendor/` and embedded. Each is parsed once per process and imported only when a
@@ -215,7 +215,7 @@ accounts and personal sync (server-side feature flag, ADR 0068).
     into it): a test that does everything before the first layout pass hid #184 in both apps.
 13. `ScriptRunner.DepthLimit` is 64, not 256: `cheerio`'s selector parser recurses deeply and overflowed the thread
     stack before Jint's limit was reached (ADR 0091). Do not raise it without a cheerio stress test.
-14. `client ?? new GeminiClient()` in a view model leaked an `HttpClient` per instance. Services that own sockets come
+14. `client ?? new GeminiClient()` (since removed) in a view model leaked an `HttpClient` per instance; the fallback is now the shared `AiClient.Default`. Services that own sockets come
     from `Shell.cs` and are disposed with the `ServiceProvider` (ADR 0092).
 
 ## 9. What is left

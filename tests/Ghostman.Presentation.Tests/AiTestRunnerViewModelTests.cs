@@ -65,7 +65,7 @@ public class AiTestRunnerViewModelTests
         {
             Content = new StringContent(InteractionJson("gm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });"), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var settings = new RequestSettings { GeminiApiKey = "test-key" };
 
         var col = new Collection { Name = "Shop" };
@@ -131,7 +131,7 @@ public class AiTestRunnerViewModelTests
                 col,
                 null,
                 new RequestSettings(),
-                new GeminiClient(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)))),
+                new AiClient(new AiProviderFactory(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK))))),
                 (_, _, _, _, _) => Task.FromResult(new CollectionRunResult([], 0, 0, 0, 0, false)));
 
             await vm.GenerateTestsCommand.ExecuteAsync(null);
@@ -162,5 +162,32 @@ public class AiTestRunnerViewModelTests
         Assert.Same(col, received!.Value.Owner);
         Assert.Same(folder, received.Value.Target);
         Assert.False(received.Value.Auto);
+    }
+
+    [Fact]
+    public async Task Batch_tests_use_the_selected_provider_and_need_no_key_when_it_needs_none()
+    {
+        Uri? sentTo = null;
+        var handler = new StubHandler((request, _) =>
+        {
+            sentTo = request.RequestUri;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"choices":[{"message":{"content":"gm.test('ok', function () {});"}}]}""", Encoding.UTF8, "application/json"),
+            };
+        });
+        var col = new Collection { Name = "Shop" };
+        var request = new RequestDef { Name = "Ping", Method = "GET", Url = "/ping" };
+        col.Requests.Add(request);
+        var settings = new RequestSettings();
+        settings.Ai.ActiveProvider = AiProviderKind.Ollama;
+        var vm = new AiTestRunnerViewModel(col, null, settings, new AiClient(new AiProviderFactory(new HttpClient(handler))),
+            (_, _, _, _, _) => Task.FromResult(new CollectionRunResult([], 0, 0, 0, 0, false)));
+
+        await vm.GenerateTestsCommand.ExecuteAsync(null);
+
+        Assert.Equal("", vm.ErrorMessage);
+        Assert.Equal("localhost", sentTo?.Host);
+        Assert.StartsWith("gm.test(", request.PostResponseScript);
     }
 }

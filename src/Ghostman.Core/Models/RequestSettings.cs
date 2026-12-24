@@ -30,7 +30,7 @@ public class RequestSettings
     /// <summary>Gemini API key for AI features; encrypted at rest by Secrets.Transform. Falls back to GEMINI_API_KEY env var when empty.</summary>
     public string GeminiApiKey { get; set; } = "";
     /// <summary>Gemini model used by the AI assistant.</summary>
-    public string GeminiModel { get; set; } = Ghostman.Core.Ai.GeminiClient.DefaultModel;
+    public string GeminiModel { get; set; } = Ghostman.Core.Ai.GeminiProvider.DefaultModel;
     /// <summary>Multi-provider AI settings (HTTP APIs and local CLI agents, ADR 0093).</summary>
     public AiSettings Ai { get; set; } = new();
     /// <summary>The proxy requests go through (ADR 0076).</summary>

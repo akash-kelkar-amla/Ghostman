@@ -33,7 +33,7 @@ Users want to choose which AI backend powers Ghostman:
          Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default);
      }
      ```
-   - `IGeminiClient` stays intact as a backward-compatible facade for existing ViewModels and generators until Phase 3 migrates the UI layer directly.
+   - `IGeminiClient` stays intact as a backward-compatible facade for existing ViewModels and generators until Phase 3 migrates the UI layer directly. **Removed 2026-12-24**, see the amendment below.
 
 2. **Zero-dependency HTTP providers (Phase 1):**
    - `GeminiProvider`: Gemini Interactions API (`/v1/interactions`) with `response_format` JSON schema and model fallback on HTTP `429` / `503`.
@@ -65,3 +65,10 @@ Users want to choose which AI backend powers Ghostman:
 - All existing Gemini callers, tests, and saved `data.json` files continue to work unchanged.
 - `Settings.Ai` changed what `data.json` saves, so it is schema version 26 (ADR 0028): an empty migration step (an older file gets Gemini with no providers; `GeminiViewModel` copies `GeminiApiKey` / `GeminiModel` in at start) and corpus file `48-ai-providers.json`. Added after the fact, 2026-12-21.
 - Secret redaction and encryption remain centralized in one place.
+
+## Amendment (2026-12-24): `IGeminiClient` removed
+
+- `IGeminiClient` and `GeminiClient` were a second copy of the prompts, redaction, retries and parsing. They are deleted; the view models, `DocumentationGenerator` and `TestSuiteGenerator` take `IAiClient` and `RequestSettings`.
+- Behaviour change: folder and collection documentation and the AI test runner use the selected provider. They always called Gemini before, whatever was selected.
+- A batch stops before its first request when the selected provider needs an API key and has none (`AiProviderFactory.MissingKeyMessage`). Ollama, custom endpoints and CLI agents need none.
+- A view model built without a client uses `AiClient.Default`, one instance for the process, so it does not leak an `HttpClient` (ADR 0092). The app injects its own.
