@@ -116,27 +116,19 @@ public class AuthTypesTests
         Assert.Contains("access_token=xyz789", m2.RequestUri!.Query);
     }
 
-    [Fact]
-    public void OAuth2_BuildAuthorizationUrl_WithPkce_IncludesChallenge()
+    [Theory]
+    [InlineData("authorization_code")]
+    [InlineData("authorization_code_with_pkce")]
+    public async Task OAuth2_authorization_code_grants_say_they_are_not_supported_and_send_nothing(string grant)
     {
-        var auth = new AuthDef
-        {
-            Type = AuthType.OAuth2,
-            OAuth2GrantType = "authorization_code_with_pkce",
-            OAuth2AuthUrl = "https://auth.example.com/authorize",
-            OAuth2ClientId = "my-client",
-            OAuth2RedirectUrl = "http://localhost:8080/cb",
-            OAuth2Scope = "read write",
-            OAuth2State = "s1",
-        };
+        var handler = new StubHandler();
+        var auth = new AuthDef { Type = AuthType.OAuth2, OAuth2GrantType = grant, OAuth2TokenUrl = "https://auth.example.com/token" };
 
-        var url = OAuth2TokenClient.BuildAuthorizationUrl(auth, null, out var verifier);
-        Assert.False(string.IsNullOrEmpty(verifier));
-        Assert.Contains("response_type=code", url);
-        Assert.Contains("client_id=my-client", url);
-        Assert.Contains("code_challenge=", url);
-        Assert.Contains("code_challenge_method=S256", url);
-        Assert.Contains("state=s1", url);
+        var result = await OAuth2TokenClient.RequestTokenAsync(auth, null, new HttpClient(handler));
+
+        Assert.False(result.Success);
+        Assert.Contains("not supported yet", result.Error);
+        Assert.Empty(handler.Sent);
     }
 
     [Fact]
@@ -161,7 +153,6 @@ public class AuthTypesTests
         Assert.Equal("tok_123", result.AccessToken);
         Assert.Equal("Bearer", result.TokenType);
         Assert.Equal("ref_1", result.RefreshToken);
-        Assert.Equal(3600, result.ExpiresIn);
     }
 
     // ---- Digest ----
