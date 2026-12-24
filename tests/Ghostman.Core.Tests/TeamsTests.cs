@@ -2,7 +2,6 @@ using System.Net;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 
 namespace Ghostman.Tests;
@@ -311,11 +310,7 @@ public class TeamsHttpTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         syncState.TeamsUsers.Add("alice@x.com");
-        app = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: syncState,
-            emailSender: emailSender);
-        await app.StartAsync();
+        app = await TestServer.Start(syncState: syncState, emailSender: emailSender);
         url = app.Urls.First();
     }
 
@@ -374,14 +369,9 @@ public class TeamsHttpTests : IAsyncLifetime
     {
         var localSync = new SyncState { TeamsEnabled = false };
         localSync.TeamsUsers.Add("alice@x.com");
-        await using var noSmtpApp = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: localSync);
-        await noSmtpApp.StartAsync();
+        await using var noSmtpApp = await TestServer.Start(syncState: localSync);
 
-        var alice = new HttpSharingClient(
-            new HttpClient { BaseAddress = new Uri(noSmtpApp.Urls.First()) },
-            () => Task.FromResult("a|alice@x.com"));
+        var alice = noSmtpApp.Sharing("a|alice@x.com");
 
         var team = await alice.CreateTeamAsync("No SMTP Squad");
         await alice.InviteTeamMemberAsync(team.Id, "bob@x.com");
@@ -397,15 +387,9 @@ public class TeamsHttpTests : IAsyncLifetime
     {
         var localSync = new SyncState { TeamsEnabled = false };
         localSync.TeamsUsers.Add("alice@x.com");
-        await using var failingApp = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: localSync,
-            emailSender: new FailingEmailSender());
-        await failingApp.StartAsync();
+        await using var failingApp = await TestServer.Start(syncState: localSync, emailSender: new FailingEmailSender());
 
-        var alice = new HttpSharingClient(
-            new HttpClient { BaseAddress = new Uri(failingApp.Urls.First()) },
-            () => Task.FromResult("a|alice@x.com"));
+        var alice = failingApp.Sharing("a|alice@x.com");
 
         var team = await alice.CreateTeamAsync("Failing SMTP Squad");
         await alice.InviteTeamMemberAsync(team.Id, "bob@x.com");
@@ -428,15 +412,11 @@ public class TeamsHttpTests : IAsyncLifetime
         localSync.TeamsUsers.Add("alice@x.com");
         localSync.TeamsUsers.Add("bob@x.com");
         localSync.TeamsUsers.Add("carol@x.com");
-        await using var app = ServerApp.Build(["--urls=http://127.0.0.1:0"], new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: localSync);
-        await app.StartAsync();
+        await using var app = await TestServer.Start(syncState: localSync);
 
-        var baseUri = new Uri(app.Urls.First());
-        var alice = new HttpSharingClient(new HttpClient { BaseAddress = baseUri }, () => Task.FromResult("a|alice@x.com"));
-        var bob = new HttpSharingClient(new HttpClient { BaseAddress = baseUri }, () => Task.FromResult("b|bob@x.com"));
-        var carol = new HttpSharingClient(new HttpClient { BaseAddress = baseUri }, () => Task.FromResult("c|carol@x.com"));
+        var alice = app.Sharing("a|alice@x.com");
+        var bob = app.Sharing("b|bob@x.com");
+        var carol = app.Sharing("c|carol@x.com");
 
         var team = await alice.CreateTeamAsync("Role On Invite");
         await alice.UpsertTeamRoleAsync(team.Id, "reviewer", ["team:read"]);

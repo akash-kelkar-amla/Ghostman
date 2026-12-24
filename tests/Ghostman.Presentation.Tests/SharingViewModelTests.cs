@@ -7,7 +7,6 @@ using Ghostman.Core.Storage;
 using Ghostman.Server;
 using Ghostman.ViewModels;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Authentication;
 
 namespace Ghostman.Tests;
 
@@ -52,10 +51,7 @@ public class SharingViewModelTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(limits: new(100_000, 1_000_000, 10_000_000)), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: new SyncState { PersonalSyncEnabled = true });
-        await app.StartAsync();
+        app = await TestServer.Start(new SharedStore(limits: new(100_000, 1_000_000, 10_000_000)), syncState: new SyncState { PersonalSyncEnabled = true });
     }
 
     public async Task DisposeAsync() => await app.DisposeAsync();
@@ -1131,11 +1127,9 @@ public class SharingViewModelTests : IAsyncLifetime
     [Fact]
     public async Task PersonalSync_WhenDisabledByServer_SkipsPersonalSyncAndStillSyncsSharedCollections()
     {
-        await using var defaultApp = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await defaultApp.StartAsync();
+        await using var defaultApp = await TestServer.Start();
 
-        var client = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(defaultApp.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));
+        var client = defaultApp.Sharing("a|alice@x.com");
         var sharedId = await client.CreateAsync("Team API");
 
         var data = new AppData();

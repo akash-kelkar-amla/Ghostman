@@ -1,11 +1,9 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Logging;
 
@@ -19,21 +17,14 @@ public class ServerExceptionHandlerTests
         var loggerProvider = new MemoryLoggerProvider();
         var store = new ThrowingStore(new IOException("Internal disk failure at /var/lib/secret-path"));
 
-        await using var app = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            store,
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            configureLogging: logging =>
+        await using var app = await TestServer.Start(store, configureLogging: logging =>
             {
                 logging.ClearProviders();
                 logging.AddProvider(loggerProvider);
                 logging.SetMinimumLevel(LogLevel.Information);
             });
-        await app.StartAsync();
 
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "a|alice@x.com");
+        using var client = app.Http("a|alice@x.com");
 
         const string canaryBodySecret = "CANARY_BODY_SECRET_500_TEST";
         var res = await client.PostAsJsonAsync("/v1/collections/col-1/push", new[]

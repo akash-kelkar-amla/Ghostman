@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,9 +19,7 @@ public class SharingHttpTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        app = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await app.StartAsync();
+        app = await TestServer.Start();
         url = app.Urls.First();
     }
 
@@ -152,9 +149,7 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task When_a_scope_is_required_tokens_without_it_are_refused()
     {
-        await using var scoped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null), requiredScope: "access_as_user");
-        await scoped.StartAsync();
+        await using var scoped = await TestServer.Start(requiredScope: "access_as_user");
         HttpSharingClient With(string token) => new(new HttpClient { BaseAddress = new Uri(scoped.Urls.First()) }, () => Task.FromResult(token));
 
         var e = await Assert.ThrowsAsync<SharingException>(() => With("o|a@x.com").ListAsync());
@@ -167,11 +162,8 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task A_push_over_the_size_cap_is_413_with_a_readable_message()
     {
-        await using var capped = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" },
-            new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000)), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await capped.StartAsync();
-        var alice = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(capped.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));
+        await using var capped = await TestServer.Start(new SharedStore(limits: new(MaxRequestBytes: 1_000, MaxCollectionBytes: 100_000, MaxStoreBytes: 1_000_000)));
+        var alice = capped.Sharing("a|alice@x.com");
         var id = await alice.CreateAsync("API");
         var big = new RequestDef { Id = "big", Name = "Upload", Url = "http://x/" + new string('a', 2_000) };
 
@@ -184,8 +176,7 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task A_large_body_is_413_except_on_a_push_which_takes_up_to_a_collection()
     {
-        using var http = new HttpClient { BaseAddress = new Uri(url) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        using var http = app.Http("a|alice@x.com");
 
         var create = await http.PostAsJsonAsync("/v1/collections", new { name = new string('n', 100_000) });
 
@@ -215,8 +206,7 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Route_v1_and_unversioned_are_equivalent()
     {
-        var http = new HttpClient { BaseAddress = new Uri(url) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = app.Http("a|alice@x.com");
 
         var createRes = await http.PostAsJsonAsync("v1/collections", new { name = "VersionTest" });
         Assert.Equal(HttpStatusCode.OK, createRes.StatusCode);
@@ -246,8 +236,7 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal(1, receipt.Revision);
 
         // Member gets receipt via unversioned route
-        var http = new HttpClient { BaseAddress = new Uri(url) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = app.Http("a|alice@x.com");
         var legacyRes = await http.GetAsync($"collections/{id}/receipts/k-receipt");
         Assert.Equal(HttpStatusCode.OK, legacyRes.StatusCode);
 
@@ -257,8 +246,7 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal("No such push.", await missingRes.Content.ReadAsStringAsync());
 
         // Outsider gives 404 No such collection
-        var outsider = new HttpClient { BaseAddress = new Uri(url) };
-        outsider.DefaultRequestHeaders.Authorization = new("Bearer", "e|eve@x.com");
+        var outsider = app.Http("e|eve@x.com");
         var outsiderRes = await outsider.GetAsync($"v1/collections/{id}/receipts/k-receipt");
         Assert.Equal(HttpStatusCode.NotFound, outsiderRes.StatusCode);
         Assert.Equal("No such collection.", await outsiderRes.Content.ReadAsStringAsync());
@@ -296,15 +284,9 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Server_rate_limiting_returns_429_with_retry_after()
     {
-        await using var limited = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await limited.StartAsync();
+        await using var limited = await TestServer.Start(settings: ["--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60"]);
 
-        var http = new HttpClient { BaseAddress = new Uri(limited.Urls.First()) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = limited.Http("a|alice@x.com");
 
         var res1 = await http.GetAsync("v1/collections");
         Assert.Equal(HttpStatusCode.OK, res1.StatusCode);
@@ -320,18 +302,11 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Server_rate_limiting_partitions_by_oid_user_not_shared_ip()
     {
-        await using var limited = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await limited.StartAsync();
+        await using var limited = await TestServer.Start(settings: ["--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60"]);
 
-        var httpA = new HttpClient { BaseAddress = new Uri(limited.Urls.First()) };
-        httpA.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var httpA = limited.Http("a|alice@x.com");
 
-        var httpB = new HttpClient { BaseAddress = new Uri(limited.Urls.First()) };
-        httpB.DefaultRequestHeaders.Authorization = new("Bearer", "b|bob@x.com");
+        var httpB = limited.Http("b|bob@x.com");
 
         Assert.Equal(HttpStatusCode.OK, (await httpA.GetAsync("v1/collections")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await httpA.GetAsync("v1/collections")).StatusCode);
@@ -344,12 +319,7 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Server_uses_forwarded_headers_for_rate_limit_fallback_ip()
     {
-        await using var limited = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0", "--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await limited.StartAsync();
+        await using var limited = await TestServer.Start(settings: ["--RateLimit:PermitLimit=2", "--RateLimit:WindowSeconds=60"]);
 
         var baseUrl = new Uri(limited.Urls.First());
         HttpRequestMessage MakeRequest(string forwardedFor)
@@ -375,16 +345,9 @@ public class SharingHttpTests : IAsyncLifetime
     public async Task Kill_switch_active_returns_503_on_sync_routes_with_headers_and_message()
     {
         var sync = new SyncState { KillSwitch = true };
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: sync);
-        await server.StartAsync();
+        await using var server = await TestServer.Start(syncState: sync);
 
-        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = server.Http("a|alice@x.com");
 
         var res = await http.GetAsync("v1/collections");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
@@ -422,16 +385,9 @@ public class SharingHttpTests : IAsyncLifetime
     public async Task Min_client_version_enforces_426_when_version_outdated_or_missing()
     {
         var sync = new SyncState { MinClientVersion = "2.0.0" };
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: sync);
-        await server.StartAsync();
+        await using var server = await TestServer.Start(syncState: sync);
 
-        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = server.Http("a|alice@x.com");
 
         // Request with missing client version header -> 426
         var resNoHeader = await http.GetAsync("v1/collections");
@@ -466,8 +422,7 @@ public class SharingHttpTests : IAsyncLifetime
         var id = await alice.CreateAsync("ExportTestCol");
         await alice.PushAsync(id, [new ItemChange("r-1", 0, new RequestDef { Id = "r-1", Name = "GetUsers", Url = "http://x/users" })], "k-1");
 
-        var http = new HttpClient { BaseAddress = new Uri(url) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = app.Http("a|alice@x.com");
 
         var res = await http.GetAsync("v1/account/export");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
@@ -493,8 +448,7 @@ public class SharingHttpTests : IAsyncLifetime
 
         var soloId = await alice.CreateAsync("SoloCol");
 
-        var http = new HttpClient { BaseAddress = new Uri(url) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = app.Http("a|alice@x.com");
 
         var delRes = await http.DeleteAsync("v1/account");
         Assert.Equal(HttpStatusCode.NoContent, delRes.StatusCode);
@@ -525,12 +479,7 @@ public class SharingHttpTests : IAsyncLifetime
     public async Task Pull_changes_sets_header_and_flag_when_full_resync_required()
     {
         var store = new SharedStore();
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            store,
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await server.StartAsync();
+        await using var server = await TestServer.Start(store);
 
         var aliceUser = new User(TestAuth.Issuer, "a", "alice@x.com");
         var id = await store.Create(aliceUser, "ResyncTest");
@@ -539,8 +488,7 @@ public class SharingHttpTests : IAsyncLifetime
 
         await store.CompactTombstones(TimeSpan.Zero);
 
-        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = server.Http("a|alice@x.com");
 
         // since = 1 is less than compacted revision (2)
         var res = await http.GetAsync($"v1/collections/{id}/changes?since=1");
@@ -555,8 +503,7 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Workspace_personal_is_off_by_default_and_can_be_enabled_per_user()
     {
-        var defaultHttp = new HttpClient { BaseAddress = new Uri(url) };
-        defaultHttp.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var defaultHttp = app.Http("a|alice@x.com");
         var offRes = await defaultHttp.GetAsync("v1/workspace/personal");
         Assert.Equal(HttpStatusCode.OK, offRes.StatusCode);
         var offScope = await offRes.Content.ReadFromJsonAsync<ScopeInfo>();
@@ -566,19 +513,15 @@ public class SharingHttpTests : IAsyncLifetime
 
         var state = new SyncState();
         state.PersonalSyncUsers.Add("alice@x.com");
-        await using var perUser = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null), syncState: state);
-        await perUser.StartAsync();
+        await using var perUser = await TestServer.Start(syncState: state);
 
-        var aliceHttp = new HttpClient { BaseAddress = new Uri(perUser.Urls.First()) };
-        aliceHttp.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var aliceHttp = perUser.Http("a|alice@x.com");
         var aliceScope = await (await aliceHttp.GetAsync("v1/workspace/personal")).Content.ReadFromJsonAsync<ScopeInfo>();
         Assert.NotNull(aliceScope);
         Assert.True(aliceScope.Enabled);
         Assert.False(string.IsNullOrEmpty(aliceScope.Id));
 
-        var bobHttp = new HttpClient { BaseAddress = new Uri(perUser.Urls.First()) };
-        bobHttp.DefaultRequestHeaders.Authorization = new("Bearer", "b|bob@x.com");
+        var bobHttp = perUser.Http("b|bob@x.com");
         var bobScope = await (await bobHttp.GetAsync("v1/workspace/personal")).Content.ReadFromJsonAsync<ScopeInfo>();
         Assert.NotNull(bobScope);
         Assert.False(bobScope.Enabled);
@@ -587,12 +530,8 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Workspace_personal_returns_id_name_revision_and_uniform_scope_routes()
     {
-        await using var personalApp = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: new SyncState { PersonalSyncEnabled = true });
-        await personalApp.StartAsync();
-        var http = new HttpClient { BaseAddress = new Uri(personalApp.Urls.First()) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        await using var personalApp = await TestServer.Start(syncState: new SyncState { PersonalSyncEnabled = true });
+        var http = personalApp.Http("a|alice@x.com");
 
         // 1. GET /v1/workspace/personal
         var res = await http.GetAsync("v1/workspace/personal");
@@ -656,16 +595,9 @@ public class SharingHttpTests : IAsyncLifetime
     public async Task Kill_switch_blocks_workspace_and_scopes_endpoints()
     {
         var syncState = new SyncState { KillSwitch = true };
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: syncState);
-        await server.StartAsync();
+        await using var server = await TestServer.Start(syncState: syncState);
 
-        var http = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
-        http.DefaultRequestHeaders.Authorization = new("Bearer", "a|alice@x.com");
+        var http = server.Http("a|alice@x.com");
 
         var resWorkspace = await http.GetAsync("v1/workspace/personal");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, resWorkspace.StatusCode);
@@ -679,11 +611,8 @@ public class SharingHttpTests : IAsyncLifetime
     [Fact]
     public async Task Scopes_endpoint_syncs_environment_and_globals_to_personal_workspace_and_rejects_on_shared()
     {
-        await using var personalApp = ServerApp.Build(new[] { "--urls=http://127.0.0.1:0" }, new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: new SyncState { PersonalSyncEnabled = true });
-        await personalApp.StartAsync();
-        var alice = new HttpSharingClient(new HttpClient { BaseAddress = new Uri(personalApp.Urls.First()) }, () => Task.FromResult("a|alice@x.com"));
+        await using var personalApp = await TestServer.Start(syncState: new SyncState { PersonalSyncEnabled = true });
+        var alice = personalApp.Sharing("a|alice@x.com");
         var scope = await alice.GetPersonalWorkspaceAsync();
 
         // Push environment and globals to personal workspace -> succeeds
@@ -715,18 +644,12 @@ public class SharingHttpTests : IAsyncLifetime
     public async Task Server_structured_logs_strictly_enforce_zero_body_and_sanitized_headers_during_sync_push()
     {
         var testLogger = new MemoryLoggerProvider();
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            configureLogging: logging =>
+        await using var server = await TestServer.Start(configureLogging: logging =>
             {
                 logging.ClearProviders();
                 logging.AddProvider(testLogger);
                 logging.SetMinimumLevel(LogLevel.Trace);
             });
-        await server.StartAsync();
 
         var client = new HttpClient { BaseAddress = new Uri(server.Urls.First()) };
         var canaryToken = "CANARY_AUTH_BEARER_TOKEN_99999";

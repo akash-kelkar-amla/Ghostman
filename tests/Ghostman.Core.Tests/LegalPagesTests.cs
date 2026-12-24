@@ -1,7 +1,6 @@
 using System.Net;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 
 namespace Ghostman.Tests;
@@ -12,13 +11,7 @@ public class LegalPagesTests
     public async Task Legal_endpoints_serve_terms_and_privacy_without_auth_even_during_kill_switch()
     {
         var syncState = new SyncState { KillSwitch = true, MinClientVersion = "99.0.0" };
-        await using var app = ServerApp.Build(
-            ["--urls=http://127.0.0.1:0"],
-            new SharedStore(),
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: syncState);
-        await app.StartAsync();
+        await using var app = await TestServer.Start(syncState: syncState);
 
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
 

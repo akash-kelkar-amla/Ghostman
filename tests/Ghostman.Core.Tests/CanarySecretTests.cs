@@ -4,7 +4,6 @@ using Ghostman.Core.Models;
 using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -59,19 +58,12 @@ public class CanarySecretTests : IDisposable
 
         var recordingHandler = new RecordingHttpHandler(wireCaptures);
 
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            store,
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: new SyncState { PersonalSyncEnabled = true },
-            configureLogging: logging =>
+        await using var server = await TestServer.Start(store, syncState: new SyncState { PersonalSyncEnabled = true }, configureLogging: logging =>
             {
                 logging.ClearProviders();
                 logging.AddProvider(loggerProvider);
                 logging.SetMinimumLevel(LogLevel.Trace);
             });
-        await server.StartAsync();
 
         var http = new HttpClient(recordingHandler) { BaseAddress = new Uri(server.Urls.First()) };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "a|alice@canary.test");
