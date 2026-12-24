@@ -26,75 +26,36 @@ public static class WorkspaceSync
         return await SyncEngine.SyncAsync(new WorkspaceScope(data, client, workspaceId, initialLocalCollectionCount, isQuarantined));
     }
 
-    static Collection? FindCollectionForFolder(AppData data, Folder f)
-    {
-        if (f.CollectionId is { } cid && data.Collections.FirstOrDefault(c => c.Id == cid) is { } col)
-            return col;
-        if (data.Collections.FirstOrDefault(c => c.Folders.Any(x => x.Id == f.Id)) is { } colWithFolder)
-            return colWithFolder;
-        if (f.ParentId is { } pid && data.Collections.FirstOrDefault(c => c.Folders.Any(x => x.Id == pid)) is { } colWithParent)
-            return colWithParent;
-        return data.Collections.FirstOrDefault();
-    }
+    // Where a pulled folder or request goes: the collection it names, else the one that has it, else the one with its folder, else the first.
+    static Collection? Home(AppData data, string? collectionId, string? folderId, Func<Collection, bool> holds) =>
+        data.Collections.FirstOrDefault(c => c.Id == collectionId)
+        ?? data.Collections.FirstOrDefault(holds)
+        ?? data.Collections.FirstOrDefault(c => c.Folders.Any(f => f.Id == folderId))
+        ?? data.Collections.FirstOrDefault();
 
-    static Collection? FindCollectionForRequest(AppData data, RequestDef r)
-    {
-        if (r.CollectionId is { } cid && data.Collections.FirstOrDefault(c => c.Id == cid) is { } col)
-            return col;
-        if (data.Collections.FirstOrDefault(c => c.Requests.Any(x => x.Id == r.Id)) is { } colWithReq)
-            return colWithReq;
-        if (r.FolderId is { } fid && data.Collections.FirstOrDefault(c => c.Folders.Any(f => f.Id == fid)) is { } colWithFolder)
-            return colWithFolder;
-        return data.Collections.FirstOrDefault();
-    }
+    static IEnumerable<ISyncItem> Items(AppData data) =>
+        data.Collections.Cast<ISyncItem>()
+            .Concat(data.Collections.SelectMany(c => c.Folders))
+            .Concat(data.Collections.SelectMany(c => c.Requests))
+            .Concat(data.Envs)
+            .Concat(data.Globals.Count > 0 || data.GlobalsRevision > 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
+
+    static ISyncItem? FindItem(AppData data, string id) => Items(data).FirstOrDefault(i => i.Id == id);
 
     static void RemoveAny(AppData data, string id)
     {
-        var c = data.Collections.FirstOrDefault(x => x.Id == id);
-        if (c != null) { data.Collections.Remove(c); return; }
-
-        var env = data.Envs.FirstOrDefault(x => x.Id == id);
-        if (env != null) { data.Envs.Remove(env); return; }
-
-        if (id == "globals")
+        switch (FindItem(data, id))
         {
-            data.Globals.Clear();
-            data.GlobalsRevision = 0;
-            data.GlobalsSyncedHash = "";
-            return;
+            case Collection c: data.Collections.Remove(c); break;
+            case EnvironmentSet e: data.Envs.Remove(e); break;
+            case Folder f: data.Collections.First(c => c.Folders.Contains(f)).Folders.Remove(f); break;
+            case RequestDef r: data.Collections.First(c => c.Requests.Contains(r)).Requests.Remove(r); break;
+            case GlobalsSyncItem:
+                data.Globals.Clear();
+                data.GlobalsRevision = 0;
+                data.GlobalsSyncedHash = "";
+                break;
         }
-
-        foreach (var col in data.Collections)
-        {
-            var f = col.Folders.FirstOrDefault(x => x.Id == id);
-            if (f != null) { col.Folders.Remove(f); return; }
-
-            var r = col.Requests.FirstOrDefault(x => x.Id == id);
-            if (r != null) { col.Requests.Remove(r); return; }
-        }
-    }
-
-    static ISyncItem? FindItem(AppData data, string id)
-    {
-        var c = data.Collections.FirstOrDefault(x => x.Id == id);
-        if (c != null) return c;
-
-        var env = data.Envs.FirstOrDefault(x => x.Id == id);
-        if (env != null) return env;
-
-        if (id == "globals" && (data.Globals.Count > 0 || data.GlobalsRevision > 0))
-            return new GlobalsSyncItem(data);
-
-        foreach (var col in data.Collections)
-        {
-            var f = col.Folders.FirstOrDefault(x => x.Id == id);
-            if (f != null) return f;
-
-            var r = col.Requests.FirstOrDefault(x => x.Id == id);
-            if (r != null) return r;
-        }
-
-        return null;
     }
 
     static void ApplyRemoteItem(AppData data, RemoteItem item, ISyncItem? local, bool mark)
@@ -114,7 +75,7 @@ public static class WorkspaceSync
         }
         else if (item.Folder is { } fDef)
         {
-            var targetCol = FindCollectionForFolder(data, fDef);
+            var targetCol = Home(data, fDef.CollectionId, fDef.ParentId, c => c.Folders.Any(f => f.Id == fDef.Id));
             if (targetCol != null)
             {
                 var folder = local as Folder ?? targetCol.Folders.FirstOrDefault(f => f.Id == item.Id);
@@ -130,7 +91,7 @@ public static class WorkspaceSync
         }
         else if (item.Request is { } rDef)
         {
-            var targetCol = FindCollectionForRequest(data, rDef);
+            var targetCol = Home(data, rDef.CollectionId, rDef.FolderId, c => c.Requests.Any(r => r.Id == rDef.Id));
             if (targetCol != null)
             {
                 var req = local as RequestDef ?? targetCol.Requests.FirstOrDefault(r => r.Id == item.Id);
@@ -291,12 +252,7 @@ public static class WorkspaceSync
         public Task<ChangeSet> PullAsync(long since) => client.PullScopeAsync(workspaceId, since);
         public Task<PushResult> PushAsync(IReadOnlyList<ItemChange> changes, string key) => client.PushScopeAsync(workspaceId, changes, key);
 
-        public IEnumerable<ISyncItem> AllItems() =>
-            data.Collections.Cast<ISyncItem>()
-                .Concat(data.Collections.SelectMany(c => c.Folders))
-                .Concat(data.Collections.SelectMany(c => c.Requests))
-                .Concat(data.Envs)
-                .Concat(data.Globals.Count > 0 || data.GlobalsRevision > 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
+        public IEnumerable<ISyncItem> AllItems() => Items(data);
 
         public ISyncItem? Find(string id) => FindItem(data, id);
         public void RemoveById(string id) => RemoveAny(data, id);
