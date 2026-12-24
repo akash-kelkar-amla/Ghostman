@@ -8,7 +8,6 @@
              x:DataType="vm:MainViewModel">
 
     <UserControl.Resources>
-        <views:StatusBrushConverter x:Key="StatusBrush"/>
         <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
         <views:PassFailBrushConverter x:Key="PassFailBrush"/>
         <views:PassFailTextConverter x:Key="PassFailText"/>

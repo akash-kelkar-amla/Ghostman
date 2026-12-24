@@ -81,7 +81,6 @@ public class ResponseViewerTests
         var (window, vm) = Shown();
         var statusText = window.FindControl<TextBlock>("StatusText")!;
         var noticeText = window.FindControl<TextBlock>("ResponseNotice")!;
-        var converter = new StatusBrushConverter();
 
         // 2xx OK -> Green
         vm.Response.Show(new ResponseResult(200, "OK", 45, 128, "Content-Type: text/plain", "Hello", null));
@@ -89,29 +88,25 @@ public class ResponseViewerTests
         Assert.Contains("200 OK", statusText.Text);
         Assert.Contains("45 ms", statusText.Text);
         Assert.Contains("128 B", statusText.Text);
-        var brush200 = (SolidColorBrush)converter.Convert(statusText.Text, typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
-        Assert.Equal(Color.FromRgb(0x2E, 0xA0, 0x43), brush200.Color);
+        Assert.Equal(Color.FromRgb(0x2E, 0xA0, 0x43), ((ISolidColorBrush)statusText.Foreground!).Color);
 
         // 3xx Redirect -> Blue
         vm.Response.Show(new ResponseResult(302, "Found", 15, 0, "Location: /next", "", null));
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("302 Found", statusText.Text);
-        var brush302 = (SolidColorBrush)converter.Convert(statusText.Text, typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
-        Assert.Equal(Color.FromRgb(0x2F, 0x80, 0xED), brush302.Color);
+        Assert.Equal(Color.FromRgb(0x2F, 0x80, 0xED), ((ISolidColorBrush)statusText.Foreground!).Color);
 
         // 4xx Client error -> Amber
         vm.Response.Show(new ResponseResult(404, "Not Found", 30, 42, "", "Not found", null));
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("404 Not Found", statusText.Text);
-        var brush404 = (SolidColorBrush)converter.Convert(statusText.Text, typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
-        Assert.Equal(Color.FromRgb(0xE0, 0x8A, 0x00), brush404.Color);
+        Assert.Equal(Color.FromRgb(0xE0, 0x8A, 0x00), ((ISolidColorBrush)statusText.Foreground!).Color);
 
         // 5xx Server error -> Red
         vm.Response.Show(new ResponseResult(500, "Internal Server Error", 120, 50, "", "Server error", null));
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("500 Internal Server Error", statusText.Text);
-        var brush500 = (SolidColorBrush)converter.Convert(statusText.Text, typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
-        Assert.Equal(Color.FromRgb(0xE5, 0x48, 0x4D), brush500.Color);
+        Assert.Equal(Color.FromRgb(0xE5, 0x48, 0x4D), ((ISolidColorBrush)statusText.Foreground!).Color);
 
         // Via Edge
         vm.Response.Show(new ResponseResult(200, "OK", 850, 1024, "", "{}", null, ViaBrowser: true));
@@ -124,8 +119,7 @@ public class ResponseViewerTests
         vm.Response.Show(new ResponseResult(0, "", 10, 0, "", "", "Host unreachable"));
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("Error: Host unreachable", statusText.Text);
-        var brushErr = (SolidColorBrush)converter.Convert(statusText.Text, typeof(IBrush), null, System.Globalization.CultureInfo.InvariantCulture)!;
-        Assert.Equal(Color.FromRgb(0xE5, 0x48, 0x4D), brushErr.Color);
+        Assert.Equal(Color.FromRgb(0xE5, 0x48, 0x4D), ((ISolidColorBrush)statusText.Foreground!).Color);
     }
 
     [AvaloniaFact]

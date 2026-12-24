@@ -34,7 +34,7 @@ Step 5.3 of the Avalonia port requires feature parity for the Response viewer (c
 
 ## Decision
 1. Implement the Response pane in `MainWindow.axaml` with a status bar, action buttons, and a 5-tab `TabControl` (Body, Headers, Cookies, Test Results, Console).
-2. Use `StatusBrushConverter` to dynamically colour the status line by HTTP status class.
+2. Colour the status line by HTTP status class (style classes `ok`, `redirect`, `clientError`, `serverError`, set by `RequestWorkspaceView`).
 3. Use `CodeEditor` for rich syntax viewing and fallback to `TextBox` when `Response.UsePlainBox` is true for 5 MB responses.
 4. Render cookies using `ListBox` with row columns and single-item selection wired to `Cookies.DeleteCommand`.
 5. Support Find in body with Enter (next match) and Shift+Enter (previous match), updating `HighlightSpan` in text view and `CurrentTreeMatch` with ancestor expansion in tree view.
