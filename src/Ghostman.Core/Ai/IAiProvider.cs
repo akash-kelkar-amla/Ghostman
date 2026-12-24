@@ -13,10 +13,6 @@ public sealed record AiCompletionRequest(
 /// <summary>Transport-level abstraction for an AI backend (ADR 0093).</summary>
 public interface IAiProvider
 {
-    AiProviderKind Kind { get; }
-    string DisplayName { get; }
-    bool RequiresApiKey { get; }
-    IReadOnlyList<string> DefaultModels { get; }
     Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default);
 }
 

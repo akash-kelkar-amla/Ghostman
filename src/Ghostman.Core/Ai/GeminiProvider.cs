@@ -41,11 +41,6 @@ public sealed class GeminiProvider : IAiProvider
         this.delayAsync = delayAsync ?? Task.Delay;
     }
 
-    public AiProviderKind Kind => AiProviderKind.Gemini;
-    public string DisplayName => "Google Gemini";
-    public bool RequiresApiKey => true;
-    public IReadOnlyList<string> DefaultModels => SupportedModels;
-
     public async Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

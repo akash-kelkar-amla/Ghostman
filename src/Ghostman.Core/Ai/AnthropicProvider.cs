@@ -39,11 +39,6 @@ public sealed class AnthropicProvider : IAiProvider
         this.endpoint = string.IsNullOrWhiteSpace(endpoint) ? DefaultEndpoint : endpoint.Trim();
     }
 
-    public AiProviderKind Kind => AiProviderKind.Anthropic;
-    public string DisplayName => "Anthropic Claude";
-    public bool RequiresApiKey => true;
-    public IReadOnlyList<string> DefaultModels => SupportedModels;
-
     public async Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

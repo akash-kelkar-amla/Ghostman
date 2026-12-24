@@ -70,14 +70,12 @@ public class MultiProviderAiTests
             """{"choices":[{"message":{"content":"Hello from OpenAI"}}]}"""));
         using var http = new HttpClient(handler);
         var provider = new OpenAiCompatibleProvider(
-            AiProviderKind.OpenAi,
             "OpenAI",
             http,
             "sk-test",
             "https://api.openai.com/v1/",
             "gpt-4o-mini",
-            requiresApiKey: true,
-            OpenAiCompatibleProvider.DefaultOpenAiModels);
+            requiresApiKey: true);
 
         var result = await provider.CompleteAsync(new AiCompletionRequest("sys", "user prompt"));
 

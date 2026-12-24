@@ -40,8 +40,6 @@ public sealed class CliAgentProvider : IAiProvider
 
     public AiProviderKind Kind { get; }
     public string DisplayName { get; }
-    public bool RequiresApiKey => false;
-    public IReadOnlyList<string> DefaultModels => [];
 
     public static string DefaultCommandFor(AiProviderKind kind) => kind switch
     {

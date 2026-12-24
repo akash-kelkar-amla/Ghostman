@@ -35,48 +35,41 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         "deepseek-coder-v2",
     ];
 
+    readonly string displayName;
+    readonly bool requiresApiKey;
     readonly HttpClient http;
     readonly string apiKey;
     readonly string defaultModel;
     readonly string endpoint;
 
     public OpenAiCompatibleProvider(
-        AiProviderKind kind,
         string displayName,
         HttpClient httpClient,
         string apiKey,
         string? baseUrl,
         string? defaultModel,
-        bool requiresApiKey,
-        IReadOnlyList<string> defaultModels)
+        bool requiresApiKey)
     {
-        Kind = kind;
-        DisplayName = displayName;
-        RequiresApiKey = requiresApiKey;
-        DefaultModels = defaultModels;
+        this.displayName = displayName;
+        this.requiresApiKey = requiresApiKey;
         http = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         this.apiKey = apiKey?.Trim() ?? "";
-        this.defaultModel = string.IsNullOrWhiteSpace(defaultModel) ? (defaultModels.FirstOrDefault() ?? "") : defaultModel.Trim();
+        this.defaultModel = defaultModel?.Trim() ?? "";
         endpoint = NormalizeEndpoint(baseUrl);
     }
-
-    public AiProviderKind Kind { get; }
-    public string DisplayName { get; }
-    public bool RequiresApiKey { get; }
-    public IReadOnlyList<string> DefaultModels { get; }
 
     public async Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (RequiresApiKey && string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException($"{DisplayName} API key is not configured. Add it in Settings > General > AI Provider.");
+        if (requiresApiKey && string.IsNullOrWhiteSpace(apiKey))
+            throw new InvalidOperationException($"{displayName} API key is not configured. Add it in Settings > General > AI Provider.");
         if (string.IsNullOrWhiteSpace(endpoint))
-            throw new InvalidOperationException($"{DisplayName} base URL is not configured. Set it in Settings > General > AI Provider.");
+            throw new InvalidOperationException($"{displayName} base URL is not configured. Set it in Settings > General > AI Provider.");
 
         var model = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
         if (string.IsNullOrWhiteSpace(model))
-            throw new InvalidOperationException($"{DisplayName} model is not configured. Set a model name in Settings > General > AI Provider.");
+            throw new InvalidOperationException($"{displayName} model is not configured. Set a model name in Settings > General > AI Provider.");
 
         var payload = new JsonObject
         {
@@ -106,9 +99,9 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         var rawBody = await res.Content.ReadAsStringAsync(cancellationToken);
 
         if (!res.IsSuccessStatusCode)
-            throw new InvalidOperationException($"{DisplayName} API error ({(int)res.StatusCode}): {AiPrompts.ExtractApiError(rawBody)}");
+            throw new InvalidOperationException($"{displayName} API error ({(int)res.StatusCode}): {AiPrompts.ExtractApiError(rawBody)}");
 
-        return ExtractOutputText(rawBody, DisplayName);
+        return ExtractOutputText(rawBody, displayName);
     }
 
     internal static string NormalizeEndpoint(string? baseUrl)

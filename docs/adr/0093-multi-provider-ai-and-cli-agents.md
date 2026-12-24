@@ -26,13 +26,10 @@ Users want to choose which AI backend powers Ghostman:
 
      public interface IAiProvider
      {
-         AiProviderKind Kind { get; }
-         string DisplayName { get; }
-         bool RequiresApiKey { get; }
-         IReadOnlyList<string> DefaultModels { get; }
          Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default);
      }
      ```
+   - What a provider is called, whether it needs a key and which models it offers come from its `AiProviderDescriptor`; `IAiProvider` listed them too until 2026-12-24, but nothing read them there.
    - `IGeminiClient` stays intact as a backward-compatible facade for existing ViewModels and generators until Phase 3 migrates the UI layer directly. **Removed 2026-12-24**, see the amendment below.
 
 2. **Zero-dependency HTTP providers (Phase 1):**
