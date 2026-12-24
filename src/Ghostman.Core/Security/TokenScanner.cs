@@ -36,6 +36,9 @@ public static class TokenScanner
 
     static readonly Regex JwtRegex = new(@"\b(eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]+)\b", RegexOptions.Compiled);
     static readonly Regex PemRegex = new(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", RegexOptions.Compiled);
+    // Declared after the two above: static fields initialise in text order.
+    static readonly (Regex Pattern, string Description)[] TextPatterns =
+        [.. PrefixPatterns, (JwtRegex, "JSON Web Token (JWT)"), (PemRegex, "PEM private key block")];
     static readonly Regex UrlQueryCredentialRegex = new(@"(?i)[?&](api_key|apikey|access_token|token|secret|client_secret|auth_token|key)=([^&#\s]+)", RegexOptions.Compiled);
 
     static readonly HashSet<string> SensitiveParamNames = new(StringComparer.OrdinalIgnoreCase)
@@ -99,19 +102,13 @@ public static class TokenScanner
     {
         if (auth == null) return;
 
-        if (auth.Type == AuthType.Bearer && !string.IsNullOrWhiteSpace(auth.Token) && !IsVariableReference(auth.Token))
+        if (auth.Type == AuthType.Bearer)
         {
-            var desc = "Hardcoded Bearer authentication token";
-            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(auth.Token)) { desc = d; break; }
-            if (JwtRegex.IsMatch(auth.Token)) desc = "JSON Web Token (JWT)";
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} (Bearer token)", Mask(auth.Token), desc));
+            CheckLiteral(auth.Token, "Bearer token", "Hardcoded Bearer authentication token");
         }
-        else if (auth.Type == AuthType.ApiKey && !string.IsNullOrWhiteSpace(auth.KeyValue) && !IsVariableReference(auth.KeyValue))
+        else if (auth.Type == AuthType.ApiKey)
         {
-            var desc = "Hardcoded API key";
-            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(auth.KeyValue)) { desc = d; break; }
-            if (JwtRegex.IsMatch(auth.KeyValue)) desc = "JSON Web Token (JWT)";
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} (API key '{auth.KeyName}')", Mask(auth.KeyValue), desc));
+            CheckLiteral(auth.KeyValue, $"API key '{auth.KeyName}'", "Hardcoded API key");
         }
         else if (auth.Type is AuthType.Basic or AuthType.Digest or AuthType.Ntlm && !string.IsNullOrWhiteSpace(auth.Pass) && !IsVariableReference(auth.Pass))
         {
@@ -143,12 +140,13 @@ public static class TokenScanner
         void CheckLiteral(string value, string loc, string defaultDesc)
         {
             if (string.IsNullOrWhiteSpace(value) || IsVariableReference(value)) return;
-            var desc = defaultDesc;
-            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(value)) { desc = d; break; }
-            if (JwtRegex.IsMatch(value)) desc = "JSON Web Token (JWT)";
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} ({loc})", Mask(value), desc));
+            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} ({loc})", Mask(value), Describe(value, defaultDesc)));
         }
     }
+
+    /// <summary>What kind of token a value is, or <paramref name="fallback"/> when it has no known shape.</summary>
+    static string Describe(string value, string fallback) =>
+        JwtRegex.IsMatch(value) ? "JSON Web Token (JWT)" : PrefixPatterns.FirstOrDefault(p => p.Pattern.IsMatch(value)).Description ?? fallback;
 
     /// <summary>
     /// Scans a single request for literal credentials and returns all matches.
@@ -206,10 +204,7 @@ public static class TokenScanner
                     var token = val["Bearer ".Length..].Trim();
                     if (!string.IsNullOrEmpty(token) && !IsVariableReference(token))
                     {
-                        var desc = "Hardcoded Bearer authentication token";
-                        foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(token)) { desc = d; break; }
-                        if (JwtRegex.IsMatch(token)) desc = "JSON Web Token (JWT)";
-                        matches.Add(new TokenScanMatch(itemName, $"Header '{h.Key}'", Mask(token), desc));
+                        matches.Add(new TokenScanMatch(itemName, $"Header '{h.Key}'", Mask(token), Describe(token, "Hardcoded Bearer authentication token")));
                         continue;
                     }
                 }
@@ -426,34 +421,9 @@ public static class TokenScanner
         if (string.IsNullOrWhiteSpace(text)) return;
         if (IsVariableReference(text)) return;
 
-        // 1. Well-known prefixes
-        foreach (var (pattern, desc) in PrefixPatterns)
-        {
+        foreach (var (pattern, desc) in TextPatterns)
             foreach (Match m in pattern.Matches(text))
-            {
                 if (!IsInsideVariable(text, m.Index, m.Length))
-                {
                     matches.Add(new TokenScanMatch(itemName, location, Mask(m.Value), desc));
-                }
-            }
-        }
-
-        // 2. JWT
-        foreach (Match jwtMatch in JwtRegex.Matches(text))
-        {
-            if (!IsInsideVariable(text, jwtMatch.Index, jwtMatch.Length))
-            {
-                matches.Add(new TokenScanMatch(itemName, location, Mask(jwtMatch.Value), "JSON Web Token (JWT)"));
-            }
-        }
-
-        // 3. PEM private key
-        foreach (Match pemMatch in PemRegex.Matches(text))
-        {
-            if (!IsInsideVariable(text, pemMatch.Index, pemMatch.Length))
-            {
-                matches.Add(new TokenScanMatch(itemName, location, Mask(pemMatch.Value), "PEM private key block"));
-            }
-        }
     }
 }
