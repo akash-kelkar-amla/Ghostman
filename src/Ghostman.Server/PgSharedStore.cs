@@ -767,88 +767,60 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
         var uid = (Guid)uidObj;
 
-        var memberships = await Rows(c, tx, "select scope_id, role from members where user_id = @uid",
-            r => (ScopeId: r.GetGuid(0), Role: r.GetString(1)), ct, ("uid", uid));
-
-        foreach (var (scopeId, role) in memberships)
+        var ownedScopes = await Rows(c, tx, "select scope_id from members where user_id = @uid and role = 'owner'",
+            r => r.GetGuid(0), ct, ("uid", uid));
+        foreach (var scopeId in ownedScopes)
         {
-            if (role == "owner")
+            // Only a bound editor takes over: an open invite would make whoever accepts it the owner (#231).
+            var nextOwner = (await Rows(c, tx, """
+                select email from members
+                where scope_id = @sid and user_id <> @uid and role = 'editor'
+                order by added_at limit 1
+                """, r => r.GetString(0), ct, ("sid", scopeId), ("uid", uid))).FirstOrDefault();
+
+            if (nextOwner != null)
             {
-                var otherMembers = await Rows(c, tx, """
-                    select email, user_id, role from members
-                    where scope_id = @sid and (user_id is null or user_id <> @uid)
-                    order by added_at
-                    """, r => (Email: r.GetString(0), UserId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Role: r.GetString(2)),
-                    ct, ("sid", scopeId), ("uid", uid));
-
-                // Only a bound editor takes over: an open invite would make whoever accepts it the owner (#231).
-                var nextOwner = otherMembers.FirstOrDefault(m => m.UserId != null && m.Role == "editor");
-
-                if (nextOwner.Email != null)
-                {
-                    await Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email", ct,
-                        ("sid", scopeId), ("email", nextOwner.Email));
-                    await Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid", ct,
-                        ("sid", scopeId), ("uid", uid));
-                    await Audit(c, tx, uid, scopeId, "transfer_ownership", ct, new { new_owner = nextOwner.Email });
-                }
-                else
-                {
-                    await Exec(c, tx, "delete from scopes where id = @sid", ct, ("sid", scopeId));
-                    await Audit(c, tx, uid, scopeId, "delete_orphan_scope", ct, new { id = Key(scopeId) });
-                }
+                await Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email", ct,
+                    ("sid", scopeId), ("email", nextOwner));
+                await Audit(c, tx, uid, scopeId, "transfer_ownership", ct, new { new_owner = nextOwner });
             }
             else
             {
-                await Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid", ct,
-                    ("sid", scopeId), ("uid", uid));
+                await Exec(c, tx, "delete from scopes where id = @sid", ct, ("sid", scopeId));
+                await Audit(c, tx, uid, scopeId, "delete_orphan_scope", ct, new { id = Key(scopeId) });
             }
         }
 
         await Exec(c, tx, "delete from members where user_id = @uid or email = @email", ct,
             ("uid", uid), ("email", StoreRules.Norm(user.Email)));
 
-        var teamMemberships = await Rows(c, tx, "select team_id, role from team_members where user_id = @uid",
-            r => (TeamId: r.GetGuid(0), Role: r.GetString(1)), ct, ("uid", uid));
-
-        foreach (var (teamId, role) in teamMemberships)
+        var ownedTeams = await Rows(c, tx, "select team_id from team_members where user_id = @uid and lower(role) = 'owner'",
+            r => r.GetGuid(0), ct, ("uid", uid));
+        foreach (var teamId in ownedTeams)
         {
-            if (string.Equals(role, "owner", StringComparison.OrdinalIgnoreCase))
+            // An admin takes over before anyone else, then whoever joined first.
+            var heirs = await Rows(c, tx, """
+                select user_id, email from team_members
+                where team_id = @tid and user_id <> @uid
+                order by (lower(role) = 'admin') desc, joined_at limit 1
+                """, r => (UserId: r.GetGuid(0), Email: r.GetString(1)), ct, ("tid", teamId), ("uid", uid));
+
+            if (heirs is [var nextOwner])
             {
-                var otherMembers = await Rows(c, tx, """
-                    select user_id, email, role from team_members
-                    where team_id = @tid and user_id <> @uid
-                    order by joined_at
-                    """, r => (UserId: r.GetGuid(0), Email: r.GetString(1), Role: r.GetString(2)),
-                    ct, ("tid", teamId), ("uid", uid));
-
-                var nextOwner = otherMembers.FirstOrDefault(m => string.Equals(m.Role, "admin", StringComparison.OrdinalIgnoreCase));
-                if (nextOwner.UserId == Guid.Empty)
-                    nextOwner = otherMembers.FirstOrDefault();
-
-                if (nextOwner.UserId != Guid.Empty)
-                {
-                    await Exec(c, tx, "update team_members set role = 'owner' where team_id = @tid and user_id = @nextUid", ct,
-                        ("tid", teamId), ("nextUid", nextOwner.UserId));
-                    await Exec(c, tx, "delete from team_members where team_id = @tid and user_id = @uid", ct,
-                        ("tid", teamId), ("uid", uid));
-                    await Audit(c, tx, uid, null, "transfer_team_ownership", ct, new { team_id = Key(teamId), new_owner = nextOwner.Email });
-                }
-                else
-                {
-                    await Exec(c, tx, "delete from teams where id = @tid", ct, ("tid", teamId));
-                    await Audit(c, tx, uid, null, "delete_orphan_team", ct, new { team_id = Key(teamId) });
-                }
+                await Exec(c, tx, "update team_members set role = 'owner' where team_id = @tid and user_id = @nextUid", ct,
+                    ("tid", teamId), ("nextUid", nextOwner.UserId));
+                await Audit(c, tx, uid, null, "transfer_team_ownership", ct, new { team_id = Key(teamId), new_owner = nextOwner.Email });
             }
             else
             {
-                await Exec(c, tx, "delete from team_members where team_id = @tid and user_id = @uid", ct,
-                    ("tid", teamId), ("uid", uid));
+                await Exec(c, tx, "delete from teams where id = @tid", ct, ("tid", teamId));
+                await Audit(c, tx, uid, null, "delete_orphan_team", ct, new { team_id = Key(teamId) });
             }
         }
 
         await Exec(c, tx, "delete from team_invitations where email = @email", ct, ("email", StoreRules.Norm(user.Email)));
 
+        // Takes the memberships of their teams with it (team_members cascades).
         await Exec(c, tx, "delete from users where id = @uid", ct, ("uid", uid));
 
         await Audit(c, tx, uid, null, "account_delete", ct, new { email = user.Email, issuer = user.Issuer, subject = user.Subject });
