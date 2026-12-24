@@ -1,4 +1,8 @@
 using System.Collections.ObjectModel;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Storage;
@@ -35,7 +39,7 @@ public static class TestShell
     }
 
     /// <summary>The fixed device key the test shell uses.</summary>
-    public static IDeviceKeyStore Key => TestKey.Instance;
+    public static IDeviceKeyStore DeviceKey => TestKey.Instance;
 
     /// <summary>A fixed device key: secrets are kept, so the store raises no start-up warning that would open a dialog.</summary>
     sealed class TestKey : IDeviceKeyStore
@@ -57,4 +61,22 @@ public static class TestShell
         vm = NewViewModel();
         return new MainWindow(vm);
     }
+
+    public static (MainWindow Window, MainViewModel Vm) Shown()
+    {
+        var window = NewWindow(out var vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        return (window, vm);
+    }
+
+    public static void Click(Button button)
+    {
+        if (button.Command is { } command) command.Execute(button.CommandParameter);
+        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    public static T Named<T>(Control root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
 }

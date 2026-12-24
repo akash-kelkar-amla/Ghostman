@@ -9,20 +9,13 @@ using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
 /// <summary>#185: what screen readers and UI Automation get from the editors, the trees and the masked password.</summary>
 public class AccessibilityTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
     static AutomationPeer Peer(Control c) => ControlAutomationPeer.CreatePeerForElement(c);
 
     [AvaloniaFact]

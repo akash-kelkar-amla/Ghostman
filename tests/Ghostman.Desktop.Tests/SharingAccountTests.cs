@@ -11,6 +11,7 @@ using Ghostman.Core.Sharing;
 using Ghostman.Core.Storage;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -57,22 +58,12 @@ public class SharingAccountTests
 
     static (MainWindow Window, MainViewModel Vm) Shown(FakeServer server, FakeSignIn signIn, AccountViewModel? account = null)
     {
-        var store = new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key);
+        var store = new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey);
         var vm = new MainViewModel(store, new RequestExecutor(), server, signIn, account, TestShell.NoUpdates.Instance);
         var window = new MainWindow(vm);
         window.Show();
         Dispatcher.UIThread.RunJobs();
         return (window, vm);
-    }
-
-    static T Named<T>(Control root, string name) where T : Control =>
-        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]
@@ -186,7 +177,7 @@ public class SharingAccountTests
     {
         var root = Path.Combine(Path.GetTempPath(), "ghostman-desktop-tests", Guid.NewGuid().ToString("N"));
         var signIn = new FakeSignIn(null);
-        var (window, vm) = Shown(new FakeServer(), signIn, new AccountViewModel(new Profiles(root), null, signIn, () => new FakeSignIn(null), _ => TestShell.Key));
+        var (window, vm) = Shown(new FakeServer(), signIn, new AccountViewModel(new Profiles(root), null, signIn, () => new FakeSignIn(null), _ => TestShell.DeviceKey));
 
         object[] owners = [vm, vm.Network, vm.Tabs, vm.Environments, vm.Collections, vm.Sharing, vm.Sharing.Teams, vm.Account!];
         var unset = from owner in owners
@@ -209,7 +200,7 @@ public class SharingAccountTests
         var key = Profiles.Key(signIn.Issuer, "auth0|1");
         profiles.Enter(new(key, signIn.Issuer, "me@x.com"), copyLocal: false);
         var restarts = 0;
-        var account = new AccountViewModel(profiles, key, signIn, () => new FakeSignIn(null), _ => TestShell.Key) { Restart = () => restarts++ };
+        var account = new AccountViewModel(profiles, key, signIn, () => new FakeSignIn(null), _ => TestShell.DeviceKey) { Restart = () => restarts++ };
         var (window, vm) = Shown(new FakeServer(), signIn, account);
 
         var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
@@ -249,7 +240,7 @@ public class SharingAccountTests
         {
             var profiles = new Profiles(root);
             var signIn = new FakeSignIn(null);
-            var account = new AccountViewModel(profiles, null, signIn, () => new FakeSignIn(null), _ => TestShell.Key);
+            var account = new AccountViewModel(profiles, null, signIn, () => new FakeSignIn(null), _ => TestShell.DeviceKey);
             var (window, vm) = Shown(new FakeServer(), signIn, account);
 
             Assert.Null(window.FindControl<Button>("SignInButton"));
@@ -285,7 +276,7 @@ public class SharingAccountTests
             var bobKey = Profiles.Key(signIn.Issuer, "auth0|2");
             profiles.Enter(new(bobKey, signIn.Issuer, "bob@x.com"), copyLocal: false);
             profiles.Select(null);
-            var account = new AccountViewModel(profiles, null, signIn, () => new FakeSignIn(null), _ => TestShell.Key);
+            var account = new AccountViewModel(profiles, null, signIn, () => new FakeSignIn(null), _ => TestShell.DeviceKey);
             var (window, vm) = Shown(new FakeServer(), signIn, account);
 
             var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;
@@ -315,7 +306,7 @@ public class SharingAccountTests
             profiles.Enter(new(annKey, signIn.Issuer, "me@x.com"), copyLocal: false);
             profiles.Enter(new(bobKey, signIn.Issuer, "bob@x.com"), copyLocal: false);
             profiles.Select(annKey);
-            var account = new AccountViewModel(profiles, annKey, signIn, () => new FakeSignIn(null), _ => TestShell.Key);
+            var account = new AccountViewModel(profiles, annKey, signIn, () => new FakeSignIn(null), _ => TestShell.DeviceKey);
             var (window, vm) = Shown(new FakeServer(), signIn, account);
 
             var menu = (MenuFlyout)window.FindControl<Button>("AccountButton")!.Flyout!;

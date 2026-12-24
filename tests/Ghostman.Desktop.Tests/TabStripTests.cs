@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -35,13 +36,6 @@ public class TabStripTests
         item.GetVisualDescendants().OfType<T>().First(c => name == null || c.Name == name);
 
     /// <summary>What a click does: the bound command, or the Click handlers (the message dialog's buttons).</summary>
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
     static Button Named(Control root, string name) => root.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
 
     [AvaloniaFact]

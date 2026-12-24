@@ -17,6 +17,7 @@ using Ghostman.Core.Scripting;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
 using Xunit;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -25,21 +26,6 @@ namespace Ghostman.Desktop.Tests;
 /// </summary>
 public class ResponseViewerTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
     [AvaloniaFact]
     public void Status_line_shows_no_response_yet_in_the_text_colour_before_the_first_send()
     {

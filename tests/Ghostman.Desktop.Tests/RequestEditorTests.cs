@@ -16,6 +16,7 @@ using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
 using Xunit;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -24,24 +25,6 @@ namespace Ghostman.Desktop.Tests;
 /// </summary>
 public class RequestEditorTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
-    static T Find<T>(Control root, string name) where T : Control =>
-        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
-
     [AvaloniaFact]
     public void Params_grid_renders_rows_checkbox_add_and_remove()
     {

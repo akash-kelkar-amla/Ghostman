@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -17,21 +18,6 @@ namespace Ghostman.Desktop.Tests;
 /// </summary>
 public class CollectionsTreeTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
     [AvaloniaFact]
     public void Collections_tree_renders_collections_folders_requests_and_saved_responses()
     {
@@ -299,7 +285,6 @@ public class CollectionsTreeTests
             Dispatcher.UIThread.RunJobs();
             return Assert.IsType<TextPromptDialog>(Assert.Single(window.OwnedWindows));
         }
-        static T Named<T>(TextPromptDialog dialog, string name) where T : Control => dialog.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
 
         var dialog = Open();
         var input = Named<TextBox>(dialog, "PromptInput");

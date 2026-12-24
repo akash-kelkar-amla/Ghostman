@@ -197,7 +197,7 @@ public class TeamsDialogTests
         var server = new FakeServer();
         var signIn = new FakeSignIn();
         var vm = new MainViewModel(
-            new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key),
+            new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey),
             new Ghostman.Core.Http.RequestExecutor(),
             sharingClient: server,
             signIn: signIn,

@@ -35,7 +35,7 @@ public class UpdateUiTests
     [InlineData(false)]
     public void Settings_HideUpdateControls_OnlyInTheStorePackage(bool store)
     {
-        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key), new RequestExecutor(),
+        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey), new RequestExecutor(),
             updateChecker: store ? new StoreUpdateChecker() : TestShell.NoUpdates.Instance);
         var view = new SettingsView { DataContext = vm };
         var window = new Window { Content = view };
@@ -51,7 +51,7 @@ public class UpdateUiTests
     public async Task MainWindow_ShowsUpdateBanner_AndHidesOnDismiss()
     {
         var checker = new FakeChecker(new UpdateCheckResult(true, "1.0.0", new ReleaseInfo("2.0.0", "https://example.test/v2.0.0")));
-        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key), new RequestExecutor(), updateChecker: checker);
+        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey), new RequestExecutor(), updateChecker: checker);
         var window = new MainWindow(vm);
         window.Show();
 
