@@ -100,45 +100,16 @@ public sealed class CliAgentProvider : IAiProvider
 
     internal static IReadOnlyList<string> BuildArguments(AiProviderKind kind, string? model, string? extraArgs)
     {
-        var args = new List<string>();
-        switch (kind)
+        List<string> args = kind switch
         {
-            case AiProviderKind.ClaudeCli:
-                args.Add("-p");
-                args.Add("--output-format");
-                args.Add("text");
-                // The user's plugins, hooks and MCP servers add about a minute per call and can write into the answer.
-                args.Add("--safe-mode");
-                if (!string.IsNullOrWhiteSpace(model))
-                {
-                    args.Add("--model");
-                    args.Add(model.Trim());
-                }
-                break;
-
-            case AiProviderKind.GeminiCli:
-                args.Add("-p");
-                args.Add("");
-                if (!string.IsNullOrWhiteSpace(model))
-                {
-                    args.Add("-m");
-                    args.Add(model.Trim());
-                }
-                break;
-
-            case AiProviderKind.CodexCli:
-                args.Add("exec");
-                args.Add("-");
-                if (!string.IsNullOrWhiteSpace(model))
-                {
-                    args.Add("-m");
-                    args.Add(model.Trim());
-                }
-                break;
-
-            case AiProviderKind.CustomCli:
-                break;
-        }
+            // --safe-mode: the user's plugins, hooks and MCP servers add about a minute per call and can write into the answer.
+            AiProviderKind.ClaudeCli => ["-p", "--output-format", "text", "--safe-mode"],
+            AiProviderKind.GeminiCli => ["-p", ""],
+            AiProviderKind.CodexCli => ["exec", "-"],
+            _ => [],
+        };
+        if (kind != AiProviderKind.CustomCli && !string.IsNullOrWhiteSpace(model))
+            args.AddRange([kind == AiProviderKind.ClaudeCli ? "--model" : "-m", model.Trim()]);
 
         if (!string.IsNullOrWhiteSpace(extraArgs))
             args.AddRange(SplitArguments(extraArgs));
