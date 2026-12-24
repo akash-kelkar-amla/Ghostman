@@ -77,91 +77,35 @@ internal sealed class CollectionOrganizer
     {
         if (!CanDrop(source, target)) return false;
 
-        switch (source)
+        var from = ownerOf(source!)!;
+        var to = ownerOf(target!)!;
+        var before = target as RequestDef;
+        var folder = before == null ? target as Folder : to.Folders.FirstOrDefault(f => f.Id == before.FolderId);
+
+        if (source is Folder moved)
         {
-            case RequestDef r when ownerOf(r) is { } from:
-                Collection? targetCollection = null;
-                Folder? targetFolder = null;
-                RequestDef? targetRequest = null;
-
-                switch (target)
-                {
-                    case Collection c:
-                        targetCollection = c;
-                        targetFolder = null;
-                        break;
-                    case Folder f:
-                        targetCollection = ownerOf(f);
-                        targetFolder = f;
-                        break;
-                    case RequestDef tr:
-                        targetCollection = ownerOf(tr);
-                        targetFolder = tr.FolderId is { } fid ? targetCollection?.Folders.FirstOrDefault(x => x.Id == fid) : null;
-                        targetRequest = tr;
-                        break;
-                    default:
-                        return false;
-                }
-
-                if (targetCollection == null || !items.Contains(targetCollection)) return false;
-
-                if (from == targetCollection)
-                {
-                    if (!from.MoveRequest(r, targetFolder)) return false;
-
-                    if (targetRequest != null)
-                    {
-                        var oldIndex = targetCollection.Requests.IndexOf(r);
-                        var newIndex = targetCollection.Requests.IndexOf(targetRequest);
-                        if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
-                            targetCollection.Requests.Move(oldIndex, newIndex);
-                    }
-                }
-                else
-                {
-                    from.RemoveRequest(r);
-                    r.ResetIdentity();
-                    r.FolderId = targetFolder?.Id;
-                    if (targetRequest != null)
-                    {
-                        var targetIndex = targetCollection.Requests.IndexOf(targetRequest);
-                        if (targetIndex >= 0)
-                            targetCollection.Requests.Insert(targetIndex, r);
-                        else
-                            targetCollection.Requests.Add(r);
-                    }
-                    else
-                    {
-                        targetCollection.Requests.Add(r);
-                    }
-                }
-
-                if (targetFolder != null) targetFolder.IsExpanded = true;
-                targetCollection.IsExpanded = true;
-                onMoved(targetCollection, targetFolder);
-                return true;
-
-            case Folder f when ownerOf(f) is { } from:
-                switch (target)
-                {
-                    case Collection c when c == from:
-                        if (!from.MoveFolder(f, null)) return false;
-                        break;
-                    case Folder targetF when ownerOf(targetF) == from:
-                        if (!from.MoveFolder(f, targetF)) return false;
-                        targetF.IsExpanded = true;
-                        break;
-                    default:
-                        return false;
-                }
-
-                from.IsExpanded = true;
-                onMoved(from, target as Folder);
-                return true;
-
-            default:
-                return false;
+            from.MoveFolder(moved, folder);
         }
+        else if (source is RequestDef request)
+        {
+            if (from == to)
+            {
+                from.MoveRequest(request, folder);
+                if (before != null) to.Requests.Move(to.Requests.IndexOf(request), to.Requests.IndexOf(before));
+            }
+            else
+            {
+                from.RemoveRequest(request);
+                request.ResetIdentity();
+                request.FolderId = folder?.Id;
+                to.Requests.Insert(before == null ? to.Requests.Count : to.Requests.IndexOf(before), request);
+            }
+        }
+
+        if (folder != null) folder.IsExpanded = true;
+        to.IsExpanded = true;
+        onMoved(to, folder);
+        return true;
     }
 
     // Reorders the collection's requests in place (so the tree and open tabs keep their items).
