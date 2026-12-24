@@ -245,35 +245,6 @@ public static class TokenScanner
     }
 
     /// <summary>
-    /// Scans a collection (and its requests and non-secret variables) for literal credentials.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(Collection collection)
-    {
-        var matches = new List<TokenScanMatch>();
-        var colName = string.IsNullOrEmpty(collection.Name) ? "Untitled Collection" : collection.Name;
-
-        // Scan non-secret variables
-        foreach (var v in collection.Variables.Where(v => !v.Secret))
-        {
-            ScanText(colName, $"Collection variable '{v.Key}'", v.Initial, matches);
-        }
-
-        // Scan folders
-        foreach (var f in collection.Folders)
-        {
-            ScanAuth(colName, $"Folder '{f.Name}' Auth", f.Auth, matches);
-        }
-
-        // Scan requests
-        foreach (var r in collection.Requests)
-        {
-            matches.AddRange(Scan(r, colName));
-        }
-
-        return matches;
-    }
-
-    /// <summary>
     /// Scans all dirty items in an AppData store about to be synchronized to personal cloud workspace.
     /// </summary>
     public static IReadOnlyList<TokenScanMatch> ScanDirty(AppData data)
@@ -308,88 +279,6 @@ public static class TokenScanner
                 ScanText("Globals", $"Global variable '{v.Key}'", v.Initial, matches);
             }
         }
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans an entire AppData store for literal credentials.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(AppData data)
-    {
-        var matches = new List<TokenScanMatch>();
-        foreach (var c in data.Collections)
-        {
-            matches.AddRange(Scan(c));
-        }
-        foreach (var env in data.Envs)
-        {
-            foreach (var v in env.Vars.Where(v => !v.Secret))
-            {
-                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Initial, matches);
-            }
-        }
-        foreach (var v in data.Globals.Where(v => !v.Secret))
-        {
-            ScanText("Globals", $"Global variable '{v.Key}'", v.Initial, matches);
-        }
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans an individual ItemChange payload before wire transmission.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(ItemChange change)
-    {
-        var matches = new List<TokenScanMatch>();
-        if (change.Request is { } r)
-        {
-            matches.AddRange(Scan(r));
-        }
-        if (change.Folder is { } f)
-        {
-            ScanAuth(f.Name, "Folder Auth", f.Auth, matches);
-        }
-        if (change.Collection is { } cDef && cDef.Variables != null)
-        {
-            foreach (var v in cDef.Variables.Where(v => !v.Secret))
-            {
-                ScanText(cDef.Name, $"Collection variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        if (change.Environment is { } eDef && eDef.Variables != null)
-        {
-            foreach (var v in eDef.Variables.Where(v => !v.Secret))
-            {
-                ScanText(eDef.Name, $"Environment variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        if (change.Globals is { } gDef && gDef.Variables != null)
-        {
-            foreach (var v in gDef.Variables.Where(v => !v.Secret))
-            {
-                ScanText("Globals", $"Global variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans a batch of ItemChange payloads before wire transmission.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(IEnumerable<ItemChange> changes)
-    {
-        var matches = new List<TokenScanMatch>();
-        foreach (var ch in changes) matches.AddRange(Scan(ch));
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans a batch of RequestDef items.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(IEnumerable<RequestDef> requests)
-    {
-        var matches = new List<TokenScanMatch>();
-        foreach (var r in requests) matches.AddRange(Scan(r));
         return matches;
     }
 

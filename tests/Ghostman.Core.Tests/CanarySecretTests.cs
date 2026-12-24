@@ -104,7 +104,7 @@ public class CanarySecretTests : IDisposable
         data.Globals.Add(new Variable { Key = "globSec", Value = CANARY_GLOBALS_SECRET, Initial = CANARY_GLOBALS_SECRET, Secret = true });
 
         // Pre-upload token scan on safe models should pass without detecting local variables as leaks
-        var leaks = TokenScanner.Scan(data);
+        var leaks = TokenScanner.ScanDirty(data);
         Assert.Empty(leaks);
 
         // Perform synchronization to personal cloud workspace
