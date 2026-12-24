@@ -241,22 +241,6 @@ public class BodyTypesTests : IDisposable
     }
 
     [Fact]
-    public void Browse_sets_the_path_and_marks_the_row_as_a_file_and_cancel_changes_nothing()
-    {
-        var vm = new RequestEditorViewModel();
-        var row = new FormField { Key = "avatar", Value = "old" };
-        vm.FormDataFields.Add(row);
-
-        vm.AskFilePaths = () => null;
-        vm.BrowseFileCommand.Execute(row);
-        Assert.Equal(("old", false), (row.Value, row.IsFile));
-
-        vm.AskFilePaths = () => [@"C:\pics\me.png"];
-        vm.BrowseFileCommand.Execute(row);
-        Assert.Equal((@"C:\pics\me.png", true), (row.Value, row.IsFile));
-    }
-
-    [Fact]
     public void Loading_a_request_shows_its_body_type_and_fields()
     {
         var r = Post(BodyType.UrlEncoded);

@@ -10,7 +10,6 @@ public enum TabKind { Request, Environments, Settings, Teams, ParentSettings, Ru
 
 /// <summary>Shared host callbacks injected once into <see cref="TabsViewModel"/> and applied to every tab.</summary>
 public sealed record TabHost(
-    Func<IReadOnlyList<string>?> AskFilePaths,
     Func<Task<string?>> AskBinaryFilePathAsync,
     Func<RequestTabViewModel, string, bool> IsKnownVariable,
     Func<int> BeautifyIndent,
@@ -55,7 +54,6 @@ public partial class RequestTabViewModel : ObservableObject
         Editor = new();
         if (host != null)
         {
-            Editor.AskFilePaths = host.AskFilePaths;
             Editor.AskBinaryFilePathAsync = host.AskBinaryFilePathAsync;
             Editor.IsKnownVariable = name => host.IsKnownVariable(this, name);
             Editor.BeautifyIndent = host.BeautifyIndent;

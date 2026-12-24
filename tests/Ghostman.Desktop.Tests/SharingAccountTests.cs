@@ -195,8 +195,8 @@ public class SharingAccountTests
                     where (p.GetValue(owner) as Delegate)?.Method.Module.Assembly != typeof(MainWindow).Assembly
                     select $"{owner.GetType().Name}.{p.Name}";
 
-        // No button exports or deletes the account yet, the form-data grid opens its own picker, and a large response is saved without asking.
-        Assert.Equal(["AccountViewModel.AskExportAccountPath", "AccountViewModel.ConfirmDeleteAccount", "MainViewModel.AskFilePaths", "MainViewModel.AskSaveLargeResponse"], unset.Order());
+        // No button exports or deletes the account yet, and a large response is saved without asking.
+        Assert.Equal(["AccountViewModel.AskExportAccountPath", "AccountViewModel.ConfirmDeleteAccount", "MainViewModel.AskSaveLargeResponse"], unset.Order());
         window.Close();
     }
 

@@ -47,7 +47,6 @@ public partial class MainViewModel : ObservableObject
         Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem);
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
-            () => Chosen(AskFilePaths?.Invoke()),
             async () => Chosen(await (AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
             (tab, name) => VariableScope.IsKnown(ScopeOf(tab), name),
             () => Settings.BeautifyIndent,
@@ -330,8 +329,6 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>gRPC schemas by server or file, shared by every gRPC tab until one refreshes (ADR 0080).</summary>
     readonly Dictionary<string, Ghostman.Core.Grpc.GrpcSchema> grpcSchemas = new();
-    /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
-    public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
     /// <summary>
     /// Records files the user picked so requests may upload them (ADR 0084). The view calls it for pickers it opens
@@ -339,7 +336,6 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     public void AllowChosenFiles(IEnumerable<string> paths) => ChosenFiles.Allow(Settings, paths);
 
-    IReadOnlyList<string>? Chosen(IReadOnlyList<string>? paths) { if (paths != null) AllowChosenFiles(paths); return paths; }
     string? Chosen(string? path) { if (path != null) AllowChosenFiles([path]); return path; }
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>

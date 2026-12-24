@@ -27,7 +27,6 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public RequestEditorViewModel()
     {
-        BrowseFileCommand = new(o => { if (o is FormField field) BrowseFile(field); }, o => o is FormField);
         BrowseBinaryFileCommand = new(BrowseBinaryFileAsync);
         ClearBinaryFileCommand = new(() => BinaryFilePath = "");
         BeautifyCommand = new(Beautify);
@@ -569,36 +568,16 @@ public partial class RequestEditorViewModel : ObservableObject
     public ObservableCollection<KeyValue> UrlEncodedFields => Request.UrlEncodedFields;
     public ObservableCollection<FormField> FormDataFields => Request.FormDataFields;
 
-    /// <summary>Set by the view: lets the user pick one or more files to upload; null or empty when cancelled.</summary>
-    public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
-
-    /// <summary>
-    /// Picks files for a form-data row and marks it as a file field. The first file goes in the row; each further
-    /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
-    /// </summary>
     /// <summary>Set by the view: lets the user pick a single binary file asynchronously; null when cancelled.</summary>
     public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
 
-    public RelayCommand<object?> BrowseFileCommand { get; }
     public AsyncRelayCommand BrowseBinaryFileCommand { get; }
     public RelayCommand ClearBinaryFileCommand { get; }
 
     async Task BrowseBinaryFileAsync()
     {
         var path = AskBinaryFilePathAsync != null ? await AskBinaryFilePathAsync() : null;
-        if (string.IsNullOrEmpty(path) && AskFilePaths?.Invoke() is { Count: > 0 } paths)
-            path = paths[0];
         if (!string.IsNullOrEmpty(path)) BinaryFilePath = path;
-    }
-
-    void BrowseFile(FormField field)
-    {
-        if (AskFilePaths?.Invoke() is not { Count: > 0 } paths) return;
-        field.Value = paths[0];
-        field.IsFile = true;
-        var next = FormDataFields.IndexOf(field) is var i and >= 0 ? i + 1 : FormDataFields.Count;
-        foreach (var path in paths.Skip(1))
-            FormDataFields.Insert(next++, new FormField { Key = field.Key, Value = path, IsFile = true, Enabled = field.Enabled });
     }
 
     /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>

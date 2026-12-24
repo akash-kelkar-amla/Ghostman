@@ -217,7 +217,7 @@ public class GrpcViewModelTests(EchoGrpcServer server) : IClassFixture<EchoGrpcS
         Assert.Null(tabs.Selected.Grpc);
     }
 
-    TabHost Host() => new(() => null, () => Task.FromResult<string?>(null), (_, _) => false, () => 2, _ => null, _ => { },
+    TabHost Host() => new(() => Task.FromResult<string?>(null), (_, _) => false, () => 2, _ => null, _ => { },
         CreateGrpc: (_, request) => Vm(request));
 
     static async Task Until(Func<bool> condition)
