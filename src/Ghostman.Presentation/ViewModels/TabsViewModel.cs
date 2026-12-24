@@ -83,13 +83,6 @@ public partial class TabsViewModel : ObservableObject
     public RequestTabViewModel OpenParentSettings(IRequestParent target, Func<ParentSettingsViewModel> create) =>
         OpenOrAdd(t => t.ParentSettings?.Target == target, () => new(send, CloseAsync, kind: TabKind.ParentSettings, parentSettings: create()));
 
-    /// <summary>Closes any open ParentSettings tab for <paramref name="target"/> (e.g. when deleted).</summary>
-    public void CloseParentSettings(IRequestParent target)
-    {
-        foreach (var tab in Items.Where(t => t.Kind == TabKind.ParentSettings && t.ParentSettings?.Target == target).ToList())
-            CloseImmediate(tab);
-    }
-
     /// <summary>Opens a Collection Runner tab for <paramref name="target"/>, or selects it if already open.</summary>
     public RequestTabViewModel OpenRunner(IRequestParent target, Func<CollectionRunnerViewModel> create) =>
         OpenOrAdd(t => t.Runner?.Target == target, () => new(send, CloseAsync, kind: TabKind.Runner, runner: create()), t => t.Runner!.RefreshRequests());
@@ -98,34 +91,13 @@ public partial class TabsViewModel : ObservableObject
     public RequestTabViewModel OpenDocumentation(IRequestParent target, Func<DocumentationViewModel> create) =>
         OpenOrAdd(t => t.Documentation?.Target == target, () => new(send, CloseAsync, kind: TabKind.Documentation, documentation: create()), t => t.Documentation!.Refresh());
 
-    /// <summary>Closes any open Documentation tab for <paramref name="target"/> (e.g. when deleted).</summary>
-    public void CloseDocumentation(IRequestParent target)
-    {
-        foreach (var tab in Items.Where(t => t.Kind == TabKind.Documentation && t.Documentation?.Target == target).ToList())
-            CloseImmediate(tab);
-    }
-
     /// <summary>Opens an AI Test Generator &amp; Runner tab for <paramref name="target"/>, or selects and refreshes it if already open.</summary>
     public RequestTabViewModel OpenAiTestRunner(IRequestParent target, Func<AiTestRunnerViewModel> create) =>
         OpenOrAdd(t => t.AiTestRunner?.Target == target, () => new(send, CloseAsync, kind: TabKind.AiTestRunner, aiTestRunner: create()), t => t.AiTestRunner!.RefreshRequests());
 
-    /// <summary>Closes any open AI Test Generator &amp; Runner tab for <paramref name="target"/> (e.g. when deleted).</summary>
-    public void CloseAiTestRunner(IRequestParent target)
-    {
-        foreach (var tab in Items.Where(t => t.Kind == TabKind.AiTestRunner && t.AiTestRunner?.Target == target).ToList())
-            CloseImmediate(tab);
-    }
-
     /// <summary>Opens a Mock Server tab for <paramref name="collection"/>, or selects and refreshes it if already open (ADR 0081).</summary>
     public RequestTabViewModel OpenMockServer(Collection collection, Func<MockServerViewModel> create) =>
         OpenOrAdd(t => t.MockServer?.Collection == collection, () => new(send, CloseAsync, kind: TabKind.MockServer, mockServer: create()), t => t.MockServer!.Reload());
-
-    /// <summary>Closes any open Mock Server tab for <paramref name="collection"/> (e.g. when deleted).</summary>
-    public void CloseMockServer(Collection collection)
-    {
-        foreach (var tab in Items.Where(t => t.Kind == TabKind.MockServer && t.MockServer?.Collection == collection).ToList())
-            CloseImmediate(tab);
-    }
 
     RequestTabViewModel OpenSpecial(TabKind kind) => OpenOrAdd(t => t.Kind == kind, () => new(send, CloseAsync, kind: kind));
 
