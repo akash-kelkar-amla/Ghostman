@@ -678,36 +678,38 @@ public class SharingViewModelTests : IAsyncLifetime
         Assert.Equal("http://x/saved", bob.Shared.Requests[0].Url);
     }
 
-    [Fact]
-    public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_MergeAndUpload()
+    /// <summary>Signs in for the first time with one collection on the server and another on this device, and answers <paramref name="action"/>.</summary>
+    async Task<(AppData Data, MemStore Store, string WorkspaceId)> FirstSync(string user, string cloudName, string localName, FirstSyncAction action)
     {
-        var client = Client("first-sign-in-merge");
+        var client = Client(user);
         var ws = await client.GetPersonalWorkspaceAsync();
+        var cloud = new CollectionDef(Guid.NewGuid().ToString("N"), cloudName, "a0");
+        await client.PushScopeAsync(ws.Id, [new ItemChange(cloud.Id, 0, null, null, cloud)], Guid.NewGuid().ToString("N"));
 
-        // Server already has a collection in personal workspace
-        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud API", "a0");
-        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
-
-        // Local device has a local collection
         var data = new AppData();
-        var localCol = new Collection { Name = "Local API" };
-        data.Collections.Add(localCol);
+        data.Collections.Add(new Collection { Name = localName });
         var store = new MemStore(data);
-
         var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
         var asked = false;
         vm.AskFirstSyncAction = () =>
         {
             asked = true;
-            return Task.FromResult(FirstSyncAction.MergeAndUpload);
+            return Task.FromResult(action);
         };
 
         await vm.SyncAsync();
 
         Assert.True(asked);
-        Assert.Single(store.Backups);
-        Assert.Equal("mem://backup-first-sync-0", store.Backups[0]);
-        Assert.Equal(ws.Id, data.WorkspaceId);
+        return (data, store, ws.Id);
+    }
+
+    [Fact]
+    public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_MergeAndUpload()
+    {
+        var (data, store, workspaceId) = await FirstSync("first-sign-in-merge", "Cloud API", "Local API", FirstSyncAction.MergeAndUpload);
+
+        Assert.Equal(["mem://backup-first-sync-0"], store.Backups);
+        Assert.Equal(workspaceId, data.WorkspaceId);
         Assert.Equal(2, data.Collections.Count);
         Assert.Contains(data.Collections, c => c.Name == "Local API");
         Assert.Contains(data.Collections, c => c.Name == "Cloud API");
@@ -716,64 +718,21 @@ public class SharingViewModelTests : IAsyncLifetime
     [Fact]
     public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_ReplaceWithCloud()
     {
-        var client = Client("first-sign-in-replace");
-        var ws = await client.GetPersonalWorkspaceAsync();
+        var (data, store, workspaceId) = await FirstSync("first-sign-in-replace", "Cloud Only API", "Obsolete Local API", FirstSyncAction.ReplaceWithCloud);
 
-        // Server already has a collection in personal workspace
-        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud Only API", "a0");
-        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
-
-        // Local device has a local collection
-        var data = new AppData();
-        data.Collections.Add(new Collection { Name = "Obsolete Local API" });
-        var store = new MemStore(data);
-
-        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
-        var asked = false;
-        vm.AskFirstSyncAction = () =>
-        {
-            asked = true;
-            return Task.FromResult(FirstSyncAction.ReplaceWithCloud);
-        };
-
-        await vm.SyncAsync();
-
-        Assert.True(asked);
-        Assert.Single(store.Backups);
-        Assert.Equal("mem://backup-first-sync-replace-0", store.Backups[0]);
-        Assert.Equal(ws.Id, data.WorkspaceId);
-        Assert.Single(data.Collections);
-        Assert.Equal("Cloud Only API", data.Collections[0].Name);
+        Assert.Equal(["mem://backup-first-sync-replace-0"], store.Backups);
+        Assert.Equal(workspaceId, data.WorkspaceId);
+        Assert.Equal("Cloud Only API", Assert.Single(data.Collections).Name);
     }
 
     [Fact]
     public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_KeepLocalOnly()
     {
-        var client = Client("first-sign-in-keep-local");
-        var ws = await client.GetPersonalWorkspaceAsync();
+        var (data, store, _) = await FirstSync("first-sign-in-keep-local", "Cloud API", "Private Local API", FirstSyncAction.KeepLocalOnly);
 
-        var colDef = new CollectionDef(Guid.NewGuid().ToString("N"), "Cloud API", "a0");
-        await client.PushScopeAsync(ws.Id, new[] { new ItemChange(colDef.Id, 0, null, null, colDef) }, Guid.NewGuid().ToString("N"));
-
-        var data = new AppData();
-        data.Collections.Add(new Collection { Name = "Private Local API" });
-        var store = new MemStore(data);
-
-        var vm = new SharingViewModel(data, client, new FakeSignIn("user@x.com"), store);
-        var asked = false;
-        vm.AskFirstSyncAction = () =>
-        {
-            asked = true;
-            return Task.FromResult(FirstSyncAction.KeepLocalOnly);
-        };
-
-        await vm.SyncAsync();
-
-        Assert.True(asked);
         Assert.Null(data.WorkspaceId);
         Assert.Empty(store.Backups);
-        Assert.Single(data.Collections);
-        Assert.Equal("Private Local API", data.Collections[0].Name);
+        Assert.Equal("Private Local API", Assert.Single(data.Collections).Name);
     }
 
     [Fact]
