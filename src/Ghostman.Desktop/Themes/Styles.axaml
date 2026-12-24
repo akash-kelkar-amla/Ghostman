@@ -3,6 +3,8 @@
      (Themes/<Palette>.axaml) with DynamicResource, so switching theme restyles live. -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Ghostman.ViewModels"
+        xmlns:scripting="using:Ghostman.Core.Scripting"
         xmlns:views="using:Ghostman.Desktop.Views">
     <Styles.Resources>
         <!-- Fluent sizes: body text instead of Fluent's 14 px, WPF's 6 px corners. -->
@@ -86,6 +88,42 @@
                 <MenuItem.Icon><views:Icon Data="{StaticResource CopyIcon}"/></MenuItem.Icon>
             </MenuItem>
         </MenuFlyout>
+
+        <!-- Result rows of the collection runner and the AI test runner. -->
+        <DataTemplate x:Key="RunnerStepRow" x:DataType="vm:RunnerStepViewModel">
+            <DockPanel Margin="2,3">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding NextRequestRequested, StringFormat='→ {0}'}" Foreground="{DynamicResource AccentBrush}" FontSize="11"
+                               IsVisible="{Binding NextRequestRequested, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Text="{Binding TestSummary}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="{Binding DurationText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" MinWidth="56" TextAlignment="Right"/>
+                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" MinWidth="70" TextAlignment="Right"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Iteration, StringFormat='#{0}'}" Foreground="{DynamicResource MutedBrush}" FontSize="11" MinWidth="24"/>
+                    <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11"
+                               Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                    <TextBlock Text="{Binding RequestName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="RunnerTestRow" x:DataType="scripting:ScriptTest">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2">
+                <TextBlock Text="PASS" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                           IsVisible="{Binding Passed}"/>
+                <TextBlock Text="FAIL" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource MissingVariableBrush}"
+                           IsVisible="{Binding !Passed}"/>
+                <TextBlock Text="{Binding Name}"/>
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource MissingVariableBrush}"
+                           IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="RunnerConsoleRow" x:DataType="scripting:ConsoleLine">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2">
+                <TextBlock Text="{Binding Level}" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource MutedBrush}" MinWidth="40"/>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </DataTemplate>
     </Styles.Resources>
 
     <Style Selector="Window">
