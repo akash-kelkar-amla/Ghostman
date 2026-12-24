@@ -17,12 +17,6 @@ public partial class CollectionsViewModel : ObservableObject
     Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanMove))]
-    [NotifyPropertyChangedFor(nameof(MoveTargets))]
-    [NotifyPropertyChangedFor(nameof(IsCollectionSelected))]
-    [NotifyPropertyChangedFor(nameof(IsFolderSelected))]
-    [NotifyPropertyChangedFor(nameof(IsRequestSelected))]
-    [NotifyPropertyChangedFor(nameof(CanCreateFolder))]
     object? selected;
 
     [ObservableProperty]
@@ -54,8 +48,6 @@ public partial class CollectionsViewModel : ObservableObject
         {
             current = col;
             currentFolder = folder;
-            OnPropertyChanged(nameof(MoveTargets));
-            OnPropertyChanged(nameof(CanMove));
         });
 
         AddCommand = new(Add);
@@ -78,7 +70,6 @@ public partial class CollectionsViewModel : ObservableObject
         OpenAiTestRunnerCommand = new(() => RequestAiTests(autoGenerate: false));
         GenerateAiTestsCommand = new(() => RequestAiTests(autoGenerate: true));
         ClearFilterCommand = new(() => Filter = "");
-        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MoveTargets));
     }
 
     public ObservableCollection<Collection> Items { get; }
@@ -184,14 +175,6 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>How many requests match the filter, across all collections.</summary>
     public int MatchCount => treeFilter.MatchCount;
 
-    /// <summary>True when a collection (not a request or folder) is selected; only collections can be sorted or shared.</summary>
-    public bool IsCollectionSelected => Selected is Collection;
-    public bool IsFolderSelected => Selected is Folder;
-    public bool IsRequestSelected => Selected is RequestDef;
-
-    /// <summary>A new folder can go in a selected collection or folder.</summary>
-    public bool CanCreateFolder => Selected is Collection or Folder;
-
     /// <summary>Set by the view: asks for the name of a new folder; null when cancelled.</summary>
     public Func<Task<string?>>? AskFolderName { get; set; }
 
@@ -225,9 +208,6 @@ public partial class CollectionsViewModel : ObservableObject
     public Func<string, Task<string?>>? AskExportPath { get; set; }
 
     public event Action<RequestDef>? RequestOpened;
-
-    /// <summary>True when the selected request or folder could go somewhere else.</summary>
-    public bool CanMove => MoveTargets.Count > 0;
 
     /// <summary>
     /// Where the selected item can go. A request: the root and every folder of every collection except where it is now.

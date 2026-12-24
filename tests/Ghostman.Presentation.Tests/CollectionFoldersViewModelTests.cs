@@ -59,7 +59,6 @@ public class CollectionFoldersViewModelTests
         vm.NewFolderCommand.Execute(null);
 
         Assert.Empty(c.Folders);
-        Assert.False(vm.CanCreateFolder);
     }
 
     [Fact]
@@ -193,7 +192,6 @@ public class CollectionFoldersViewModelTests
         vm.OnSelectionChanged(r);
 
         Assert.Equal(["A", "A / Auth / Tokens", "B", "B / Other"], vm.MoveTargets.Select(t => t.Label));
-        Assert.True(vm.CanMove);
     }
 
     [Fact]
@@ -449,14 +447,12 @@ public class CollectionFoldersViewModelTests
 
         vm.OnSelectionChanged(f);
         Assert.Equal((c, f), (vm.Current, vm.CurrentFolder));
-        Assert.True(vm.IsFolderSelected);
 
         vm.OnSelectionChanged(c);
         Assert.Null(vm.CurrentFolder);
 
         vm.OnSelectionChanged(r);
         Assert.Same(f, vm.CurrentFolder);
-        Assert.True(vm.IsRequestSelected);
     }
 
     // ---- saving ----
