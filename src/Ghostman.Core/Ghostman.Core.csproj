@@ -1,11 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
   <!-- Core's first package (ADR 0035): pure managed JavaScript engine for request scripts. Pinned; upgrades keep ScriptSandboxTests green. -->
   <ItemGroup>
     <PackageReference Include="Jint" Version="4.17.0" />
