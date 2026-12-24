@@ -12,6 +12,32 @@ namespace Ghostman.Presentation.Tests;
 public class AiTestRunnerViewModelTests
 {
     [Fact]
+    public async Task Generating_tests_or_documentation_shows_as_running_and_can_be_cancelled()
+    {
+        var editor = new RequestEditorViewModel
+        {
+            GenerateTestsAsync = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return ""; },
+            GenerateDocumentationAsync = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return ""; },
+        };
+
+        var tests = editor.GenerateTestsCommand.ExecuteAsync(null);
+        var docs = editor.GenerateDocumentationCommand.ExecuteAsync(null);
+        Assert.True(editor.GenerateTestsCommand.IsRunning);
+        Assert.False(editor.GenerateTestsCommand.CanExecute(null));
+        Assert.True(editor.GenerateDocumentationCommand.IsRunning);
+        Assert.False(editor.GenerateDocumentationCommand.CanExecute(null));
+
+        editor.CancelGenerateTestsCommand.Execute(null);
+        editor.CancelGenerateDocumentationCommand.Execute(null);
+        await Task.WhenAll(tests, docs);
+
+        Assert.Equal("Test generation cancelled.", editor.TestsErrorMessage);
+        Assert.Equal("Documentation generation cancelled.", editor.DocsErrorMessage);
+        Assert.False(editor.GenerateTestsCommand.IsRunning);
+        Assert.False(editor.GenerateDocumentationCommand.IsRunning);
+    }
+
+    [Fact]
     public async Task RequestEditorViewModel_generates_post_response_tests_via_delegate()
     {
         var editor = new RequestEditorViewModel();

@@ -671,7 +671,7 @@ public partial class MainViewModel : ObservableObject
         if (target is RequestDef req)
         {
             var tab = Tabs.Open(req, req);
-            if (autoGenerate)
+            if (autoGenerate && tab.Editor.GenerateTestsCommand.CanExecute(null))
                 _ = tab.Editor.GenerateTestsCommand.ExecuteAsync(null);
             return;
         }
@@ -763,7 +763,7 @@ public partial class MainViewModel : ObservableObject
         if (target is RequestDef req)
         {
             var tab = Tabs.Open(req, req);
-            if (autoGenerate)
+            if (autoGenerate && tab.Editor.GenerateDocumentationCommand.CanExecute(null))
                 _ = tab.Editor.GenerateDocumentationCommand.ExecuteAsync(null);
             return;
         }

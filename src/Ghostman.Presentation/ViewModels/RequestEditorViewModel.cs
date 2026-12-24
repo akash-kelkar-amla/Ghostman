@@ -33,11 +33,11 @@ public partial class RequestEditorViewModel : ObservableObject
         ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
         ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
         GenerateDocumentationCommand = new(GenerateDocumentationInternalAsync);
-        CancelGenerateDocumentationCommand = new(() => docsCts?.Cancel());
+        CancelGenerateDocumentationCommand = new(GenerateDocumentationCommand.Cancel);
         ToggleDocsPreviewCommand = new(() => IsDocsPreview = !IsDocsPreview);
         CopyDocumentationCommand = new(() => CopyToClipboard?.Invoke(ComposedDocumentation));
         GenerateTestsCommand = new(GenerateTestsInternalAsync);
-        CancelGenerateTestsCommand = new(() => testsCts?.Cancel());
+        CancelGenerateTestsCommand = new(GenerateTestsCommand.Cancel);
         Watch();
         RefreshParentAuthSummary();
     }
@@ -628,17 +628,9 @@ public partial class RequestEditorViewModel : ObservableObject
         return true;
     }
 
-    CancellationTokenSource? docsCts;
-
     /// <summary>Set by the host: generates Markdown documentation for the current request.</summary>
     public Func<string?, CancellationToken, Task<string>>? GenerateDocumentationAsync { get; set; }
     public Action<string>? CopyToClipboard { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotGeneratingDocs))]
-    bool isGeneratingDocs;
-
-    public bool IsNotGeneratingDocs => !IsGeneratingDocs;
 
     [ObservableProperty]
     bool isDocsPreview;
@@ -657,17 +649,13 @@ public partial class RequestEditorViewModel : ObservableObject
     public RelayCommand ToggleDocsPreviewCommand { get; }
     public RelayCommand CopyDocumentationCommand { get; }
 
-    async Task GenerateDocumentationInternalAsync()
+    async Task GenerateDocumentationInternalAsync(CancellationToken ct)
     {
-        if (IsGeneratingDocs || GenerateDocumentationAsync == null) return;
+        if (GenerateDocumentationAsync == null) return;
         DocsErrorMessage = "";
-        IsGeneratingDocs = true;
-        using var cts = new CancellationTokenSource();
-        docsCts = cts;
         try
         {
-            var generated = await GenerateDocumentationAsync(DocsInstructions, cts.Token);
-            Documentation = generated;
+            Documentation = await GenerateDocumentationAsync(DocsInstructions, ct);
         }
         catch (OperationCanceledException)
         {
@@ -677,23 +665,10 @@ public partial class RequestEditorViewModel : ObservableObject
         {
             DocsErrorMessage = ex.Message;
         }
-        finally
-        {
-            docsCts = null;
-            IsGeneratingDocs = false;
-        }
     }
-
-    CancellationTokenSource? testsCts;
 
     /// <summary>Set by the host: generates Ghostman post-response tests for the current request.</summary>
     public Func<string?, CancellationToken, Task<string>>? GenerateTestsAsync { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotGeneratingTests))]
-    bool isGeneratingTests;
-
-    public bool IsNotGeneratingTests => !IsGeneratingTests;
 
     [ObservableProperty]
     string testInstructions = "";
@@ -707,16 +682,13 @@ public partial class RequestEditorViewModel : ObservableObject
     public AsyncRelayCommand GenerateTestsCommand { get; }
     public RelayCommand CancelGenerateTestsCommand { get; }
 
-    async Task GenerateTestsInternalAsync()
+    async Task GenerateTestsInternalAsync(CancellationToken ct)
     {
-        if (IsGeneratingTests || GenerateTestsAsync == null) return;
+        if (GenerateTestsAsync == null) return;
         TestsErrorMessage = "";
-        IsGeneratingTests = true;
-        using var cts = new CancellationTokenSource();
-        testsCts = cts;
         try
         {
-            var generated = await GenerateTestsAsync(TestInstructions, cts.Token);
+            var generated = await GenerateTestsAsync(TestInstructions, ct);
             if (!string.IsNullOrWhiteSpace(generated))
             {
                 PostResponseScript = string.IsNullOrWhiteSpace(PostResponseScript)
@@ -731,11 +703,6 @@ public partial class RequestEditorViewModel : ObservableObject
         catch (Exception ex)
         {
             TestsErrorMessage = ex.Message;
-        }
-        finally
-        {
-            testsCts = null;
-            IsGeneratingTests = false;
         }
     }
 

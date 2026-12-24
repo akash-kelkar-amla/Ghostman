@@ -339,7 +339,7 @@
                                     <DockPanel Margin="0,8,0,0">
                                         <StackPanel Name="RequestTestsProgressPanel" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6"
                                                     DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                    IsVisible="{Binding IsGeneratingTests}">
+                                                    IsVisible="{Binding GenerateTestsCommand.IsRunning}">
                                             <DockPanel>
                                                 <Button Name="CancelGenerateRequestTestsButton" DockPanel.Dock="Right"
                                                         Classes="quiet" Content="Cancel" Padding="6,2"
@@ -382,7 +382,7 @@
                                     Height="34"
                                     DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
                                     IsVisible="False"
-                                    IsEnabled="{Binding IsNotGeneratingTests}"
+                                    IsEnabled="{Binding !GenerateTestsCommand.IsRunning}"
                                     ToolTip.Tip="Generate post-response tests with AI"
                                     AutomationProperties.Name="Generate tests">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -412,7 +412,7 @@
                                                         Content="Generate"
                                                         Command="{Binding GenerateTestsCommand}"
                                                         Click="CloseGenerateTestsFlyout_Click"
-                                                        IsVisible="{Binding IsNotGeneratingTests}"
+                                                        IsVisible="{Binding !GenerateTestsCommand.IsRunning}"
                                                         AutomationProperties.Name="Generate"/>
                                                 <TextBlock Text="Appends to script" FontSize="11"
                                                            Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
@@ -564,7 +564,7 @@
                                     <Button Grid.Column="1" Name="GenerateRequestDocsButton" Classes="accent"
                                             Command="{Binding GenerateDocumentationCommand}"
                                             AutomationProperties.Name="Generate documentation with AI"
-                                            IsVisible="{Binding IsNotGeneratingDocs}">
+                                            IsVisible="{Binding !GenerateDocumentationCommand.IsRunning}">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
                                             <TextBlock Text="Generate" VerticalAlignment="Center"/>
@@ -572,7 +572,7 @@
                                     </Button>
                                     <Button Grid.Column="1" Name="CancelRequestDocsButton"
                                             Content="Cancel" Command="{Binding CancelGenerateDocumentationCommand}"
-                                            IsVisible="{Binding IsGeneratingDocs}"/>
+                                            IsVisible="{Binding GenerateDocumentationCommand.IsRunning}"/>
                                     <Button Grid.Column="2" Name="ToggleRequestDocsPreviewButton" Classes="quiet"
                                             Content="Preview" Command="{Binding ToggleDocsPreviewCommand}"
                                             IsVisible="{Binding !IsDocsPreview}"/>
@@ -582,7 +582,7 @@
                                     <Button Grid.Column="3" Name="CopyRequestDocsButton" Classes="quiet"
                                             Content="Copy" Command="{Binding CopyDocumentationCommand}"/>
                                 </Grid>
-                                <StackPanel Name="RequestDocsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingDocs}">
+                                <StackPanel Name="RequestDocsProgressPanel" Spacing="4" IsVisible="{Binding GenerateDocumentationCommand.IsRunning}">
                                     <ProgressBar IsIndeterminate="True" Height="4"/>
                                     <TextBlock Text="Generating documentation with AI..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
                                 </StackPanel>
