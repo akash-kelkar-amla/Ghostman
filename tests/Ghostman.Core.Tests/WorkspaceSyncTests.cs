@@ -67,11 +67,11 @@ class FakeWorkspaceServer : ISharingClient
 
 public class WorkspaceSyncTests
 {
+    readonly FakeWorkspaceServer server = new();
+
     [Fact]
     public async Task WorkspaceSync_UploadsAndDownloadsCollectionsFoldersAndRequests()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col = new Collection { Name = "Backend APIs", OrderKey = "a0" };
         var folder = new Folder { Name = "Auth" };
@@ -105,8 +105,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsOrderKeyAndVariablesWhileOmittingSecrets()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col = new Collection { Name = "Shop API", OrderKey = "b1" };
         col.Variables.Add(new Variable { Key = "baseUrl", Value = "https://shop.test", Initial = "https://shop.test", Enabled = true, Secret = false });
@@ -134,8 +132,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task AntiWipeGuard_EmptyStoreNeverDeletesServerCollections()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A has 2 collections on server
         var deviceA = new AppData();
         deviceA.Collections.Add(new Collection { Name = "Users API" });
@@ -166,8 +162,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task AntiWipeGuard_QuarantinedStoreSuppressesDeletes()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col = new Collection { Name = "Important API" };
         deviceA.Collections.Add(col);
@@ -192,8 +186,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedCollectionFromServer()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A creates collection with a public variable
         var deviceA = new AppData();
         var colA = new Collection { Name = "Payments API", OrderKey = "a0" };
@@ -229,8 +221,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PropagatesCollectionRenamesAndOrderKeyChanges()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var colA = new Collection { Name = "Original Name", OrderKey = "a0" };
         deviceA.Collections.Add(colA);
@@ -255,8 +245,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsCollectionDeletesWhenNonEmpty()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col1 = new Collection { Name = "Col 1" };
         var col2 = new Collection { Name = "Col 2" };
@@ -282,8 +270,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsEnvironmentsAndGlobalsAcrossDevices()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var envA = new EnvironmentSet { Name = "Staging" };
         envA.Vars.Add(new Variable { Key = "host", Value = "staging.api.test", Initial = "staging.api.test", Enabled = true, Secret = false });
@@ -320,8 +306,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedEnvironment()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A creates environment with secret and non-secret variables
         var deviceA = new AppData();
         var envA = new EnvironmentSet { Name = "Production" };
@@ -368,8 +352,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedGlobals()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A creates globals with secret and non-secret
         var deviceA = new AppData();
         deviceA.Globals.Add(new Variable { Key = "appEnv", Value = "live", Initial = "live", Secret = false });
@@ -409,8 +391,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task Invariant15_SecretCanary_SecretsAreNeverPresentInWirePayload()
     {
-        var server = new FakeWorkspaceServer();
-
         var envCanary = "CANARY_ENV_SECRET_DO_NOT_LEAK_98765";
         var globalCanary = "CANARY_GLOBAL_SECRET_DO_NOT_LEAK_12345";
         var colCanary = "CANARY_COL_SECRET_DO_NOT_LEAK_54321";
@@ -462,8 +442,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsEnvironmentDeletes()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var env1 = new EnvironmentSet { Name = "Env 1" };
         var env2 = new EnvironmentSet { Name = "Env 2" };
