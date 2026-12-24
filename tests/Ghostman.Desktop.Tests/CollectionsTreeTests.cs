@@ -1,7 +1,3 @@
-using System;
-using System.Collections.ObjectModel;
-using System.Linq;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -9,11 +5,10 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Ghostman.Core.Http;
+
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
-using Xunit;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -529,27 +524,24 @@ public class CollectionsTreeTests
     }
 
     [AvaloniaFact]
-    public void Parent_settings_dialog_edits_auth_scripts_and_collection_variables()
+    public void Parent_settings_tab_edits_auth_scripts_and_collection_variables()
     {
         var (window, vm) = Shown();
         var col = new Collection { Name = "Secure API" };
         vm.Collections.Items.Add(col);
         Dispatcher.UIThread.RunJobs();
 
-        var scope = new VariablesViewModel(vm.Environments, new ObservableCollection<Variable>()) { Collection = col };
-        var settingsVm = new ParentSettingsViewModel(col, scope);
-
-        var dialog = new ParentSettingsDialog(settingsVm);
-        dialog.Show();
+        vm.Collections.OnSelectionChanged(col); // selecting a collection opens its settings tab
+        var view = window.FindControl<ParentSettingsView>("ParentSettingsTabView")!;
         Dispatcher.UIThread.RunJobs();
 
         // Check tabs exist
-        var tabs = dialog.FindControl<TabControl>("SettingsTabs")!;
+        var tabs = view.FindControl<TabControl>("SettingsTabs")!;
         Assert.Equal(4, tabs.Items.Count); // Auth, Pre-request, Post-response, Variables
 
-        var preBox = dialog.FindControl<CodeEditor>("ParentPreRequestBox")!;
-        var postBox = dialog.FindControl<CodeEditor>("ParentPostResponseBox")!;
-        var varsGrid = dialog.FindControl<VariablesGrid>("ParentVariables")!;
+        var preBox = view.FindControl<CodeEditor>("ParentPreRequestBox")!;
+        var postBox = view.FindControl<CodeEditor>("ParentPostResponseBox")!;
+        var varsGrid = view.FindControl<VariablesGrid>("ParentVariables")!;
 
         Assert.NotNull(preBox);
         Assert.NotNull(postBox);
@@ -562,10 +554,11 @@ public class CollectionsTreeTests
         // Add a variable
         varsGrid.ItemsSource!.Add(new Variable { Key = "baseUrl", Value = "https://api.example.com", Enabled = true });
 
-        // Close dialog -> commits to collection
-        dialog.Close();
+        // Edits go straight to the collection
+        ((AuthDef)view.FindControl<AuthEditor>("ParentAuth")!.DataContext!).Type = AuthType.Bearer;
         Dispatcher.UIThread.RunJobs();
 
+        Assert.Equal(AuthType.Bearer, col.Auth!.Type);
         Assert.Equal("gm.environment.set('token', 'abc');", col.PreRequestScript);
         Assert.Equal("gm.test('Status is 200', () => pm.response.to.have.status(200));", col.PostResponseScript);
         Assert.Single(col.Variables);

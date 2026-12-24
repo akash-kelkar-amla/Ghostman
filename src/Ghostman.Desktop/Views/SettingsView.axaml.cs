@@ -4,7 +4,7 @@ using Ghostman.ViewModels;
 
 namespace Ghostman.Desktop.Views;
 
-/// <summary>Settings (ADR 0026) hosted in a tab or SettingsDialog.</summary>
+/// <summary>Settings (ADR 0026) hosted in a tab.</summary>
 public partial class SettingsView : UserControl
 {
     public SettingsView()

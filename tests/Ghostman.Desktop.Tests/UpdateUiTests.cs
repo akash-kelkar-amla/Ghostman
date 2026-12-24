@@ -11,22 +11,23 @@ namespace Ghostman.Desktop.Tests;
 public class UpdateUiTests
 {
     [AvaloniaFact]
-    public void SettingsDialog_ShowsVersionAndUpdateControls()
+    public void Settings_ShowsVersionAndUpdateControls()
     {
         var vm = TestShell.NewViewModel();
-        var dialog = new SettingsDialog(vm);
-        dialog.Show();
+        var view = new SettingsView { DataContext = vm };
+        var window = new Window { Content = view };
+        window.Show();
 
-        var version = dialog.FindControl<TextBlock>("AppVersionText");
-        var toggle = dialog.FindControl<ToggleSwitch>("CheckForUpdatesCheck");
-        var checkBtn = dialog.FindControl<Button>("CheckForUpdatesButton");
+        var version = view.FindControl<TextBlock>("AppVersionText");
+        var toggle = view.FindControl<ToggleSwitch>("CheckForUpdatesCheck");
+        var checkBtn = view.FindControl<Button>("CheckForUpdatesButton");
 
         Assert.NotNull(version);
         Assert.Equal(AppVersion.Current, version!.Text);
         Assert.NotNull(toggle);
         Assert.True(toggle!.IsChecked);
         Assert.NotNull(checkBtn);
-        dialog.Close();
+        window.Close();
     }
 
     [AvaloniaTheory]
@@ -39,16 +40,10 @@ public class UpdateUiTests
         var view = new SettingsView { DataContext = vm };
         var window = new Window { Content = view };
         window.Show();
-        var dialog = new SettingsDialog(vm);
-        dialog.Show();
 
-        foreach (var settings in new Control[] { view, dialog })
-        {
-            Assert.Equal(!store, settings.FindControl<Border>("CheckForUpdatesRow")!.IsVisible);
-            Assert.Equal(!store, settings.FindControl<Button>("CheckForUpdatesButton")!.IsVisible);
-            Assert.Equal(store, settings.FindControl<TextBlock>("UpdateStatusText")!.IsVisible);
-        }
-        dialog.Close();
+        Assert.Equal(!store, view.FindControl<Border>("CheckForUpdatesRow")!.IsVisible);
+        Assert.Equal(!store, view.FindControl<Button>("CheckForUpdatesButton")!.IsVisible);
+        Assert.Equal(store, view.FindControl<TextBlock>("UpdateStatusText")!.IsVisible);
         window.Close();
     }
 
