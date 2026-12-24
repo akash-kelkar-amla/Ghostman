@@ -12,6 +12,9 @@ public sealed record UpdateCheckResult(bool IsUpdateAvailable, string CurrentVer
 
 public interface IUpdateChecker
 {
+    /// <summary>The Microsoft Store installs the updates, so Ghostman does not look for a release or offer a download (ADR 0097).</summary>
+    bool UpdatedByStore => false;
+
     Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default);
 }
 

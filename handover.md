@@ -5,7 +5,7 @@ Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); 
 at `64ab633` (GraphQL client ADR 0094, gRPC requests ADR 0080, multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
-94 ADRs (96 files), 2,896 tests. Latest release: **v1.3.0** (2026-12-22).
+96 ADRs (98 files), 2,896 tests. Latest release: **v1.3.0** (2026-12-22).
 
 The two documents to read next: [`docs/plans/cloud-sync-accounts.md`](docs/plans/cloud-sync-accounts.md) (the
 roadmap, phases 0–5, with what is done) and [`docs/adr/`](docs/adr) (one file per decision; the ADRs are the law).
@@ -48,7 +48,7 @@ src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: Communi
 src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, stores, `Migrations/001..008`). Packages: JwtBearer, Npgsql, Casbin.NET (ADR 0074), Microsoft.Bcl.Cryptography (ADR 0085).
 src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors (`CodeEditor`, `VariableTextBox`, `MarkdownView`),
                                     `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2, Microsoft.Extensions.DependencyInjection (ADRs 0058, 0059, 0064, 0092).
-packaging/                 Windows (Inno Setup), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
+packaging/                 Windows (Inno Setup; Microsoft Store MSIX, ADR 0097), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
 tests/…                    see the table in section 1
 docs/adr/                  0001..0095 (0039 and 0040 each have two files: numbers collided, both are valid)
 docs/deploy/               azure.md – Azure App Service & PostgreSQL deployment runbook (ADR 0070)
@@ -250,7 +250,7 @@ macOS / Linux, screen-reader names.
 placeholder; the checklist is in the plan (tabs, request editor, response viewer, collections tree and history,
 environments and variables, settings, cookies and code dialog, sharing and account, the macOS / Linux key stores and the Edge fallback done:
 5.3 is complete); 5.4 cross-platform UI test driver (done, ADR 0065); 5.5
-packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured); 5.6 retire WPF (done: `Ghostman.App` and `tests/Ghostman.Tests` removed).
+packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.github/workflows/release.yml`, and in-app GitHub Releases update check; signing/notarisation activates once CI secrets are configured; the Microsoft Store package, ADR 0097, activates once the `STORE_*` repository variables are set, see `docs/deploy/microsoft-store.md`); 5.6 retire WPF (done: `Ghostman.App` and `tests/Ghostman.Tests` removed).
 
 **Open from earlier phases:**
 - **Phase 4 rollout:** personal sync is gated **server-side per account** (`Sync:PersonalSyncEnabled` / `Sync:PersonalSyncUsers`, off by default, ADR 0068). QA pass `RQ-4.6` is done (2026-12-04). **Dogfood started 2026-12-09:** `main` (`5966dab`, PR #238) deployed to `ghostman-api` and `Sync__PersonalSyncUsers=akash.kelkar@amla.io` set in the App Service (it replaced the placeholder `alice@example.com,bob@example.com`). Still open: a real sign-in that shows `enabled: true` on `/v1/workspace/personal`, the rest of two weeks of dogfood (`RQ-4.5`), and the opt-in beta. The blockers to widening the allow-list are fixed and on `main` since PR #262 (2026-12-11): #228 (sync secrets, PR #258) and the server issues #230–#233 (PRs #255, #254, #260, #257). `main` at `aad60b7` (release v1.3.0) was deployed to `ghostman-api` on 2026-12-22, so those fixes are live (`/health` healthy, `/v1/status` ok, signed-out `/v1/workspace/personal` 401). Before widening the allow-list (or setting `*`), do one signed-in sync against it. Rollback: empty the setting, or `Sync__KillSwitch=true`.

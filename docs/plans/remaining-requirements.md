@@ -168,7 +168,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
 | RQ-5.4 (DONE) | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, PR #198, ADR 0065) | Must |
-| RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066) | Must |
+| RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066; Microsoft Store package ADR 0097) | Must |
 | RQ-5.6 (DONE) | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
 | RQ-5.7 (DONE) | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202; Windows pass 2026-12-06 + macOS/Linux/Windows CI run `47630025063` on `552e9f6`) | Must |
 | RQ-5.8 (DONE) | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note (`.github/workflows/ci.yml`, `cde3c40`, `1f9734b`, `45fbc90`) | Must |

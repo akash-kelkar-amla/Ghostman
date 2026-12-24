@@ -111,8 +111,23 @@ public class UpdateCheckTests
         Assert.Equal("1.3.0", settings.SkippedUpdateVersion);
     }
 
+    [Fact]
+    public async Task StorePackage_NeverChecksOrOffersADownload()
+    {
+        var checker = new StubChecker(new UpdateCheckResult(true, "1.0.0", new ReleaseInfo("2.0.0", "https://example.test/v2.0.0"))) { UpdatedByStore = true };
+        var vm = new UpdatesViewModel(new RequestSettings { CheckForUpdates = true }, checker);
+
+        await vm.CheckOnStartupAsync();
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, checker.Calls);
+        Assert.False(vm.IsBannerVisible);
+        Assert.Equal("The Microsoft Store keeps Ghostman up to date.", vm.StatusMessage);
+    }
+
     sealed class StubChecker(UpdateCheckResult result) : IUpdateChecker
     {
+        public bool UpdatedByStore { get; init; }
         public int Calls { get; private set; }
         public Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default)
         {

@@ -29,6 +29,29 @@ public class UpdateUiTests
         dialog.Close();
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Settings_HideUpdateControls_OnlyInTheStorePackage(bool store)
+    {
+        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key), new RequestExecutor(),
+            updateChecker: store ? new StoreUpdateChecker() : TestShell.NoUpdates.Instance);
+        var view = new SettingsView { DataContext = vm };
+        var window = new Window { Content = view };
+        window.Show();
+        var dialog = new SettingsDialog(vm);
+        dialog.Show();
+
+        foreach (var settings in new Control[] { view, dialog })
+        {
+            Assert.Equal(!store, settings.FindControl<Border>("CheckForUpdatesRow")!.IsVisible);
+            Assert.Equal(!store, settings.FindControl<Button>("CheckForUpdatesButton")!.IsVisible);
+            Assert.Equal(store, settings.FindControl<TextBlock>("UpdateStatusText")!.IsVisible);
+        }
+        dialog.Close();
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task MainWindow_ShowsUpdateBanner_AndHidesOnDismiss()
     {

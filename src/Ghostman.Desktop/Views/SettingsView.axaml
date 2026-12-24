@@ -157,7 +157,7 @@
                     </Border>
 
                     <TextBlock Classes="section" Text="Updates"/>
-                    <Border Classes="row">
+                    <Border Name="CheckForUpdatesRow" Classes="row" IsVisible="{Binding !Updates.UpdatedByStore}">
                         <DockPanel>
                             <ToggleSwitch Name="CheckForUpdatesCheck" DockPanel.Dock="Right" OnContent="" OffContent=""
                                           IsChecked="{Binding Settings.CheckForUpdates}"
@@ -176,6 +176,7 @@
                                         IsVisible="{Binding Updates.AvailableUpdate, Converter={x:Static ObjectConverters.IsNotNull}}"/>
                                 <Button Name="CheckForUpdatesButton" Content="Check for updates"
                                         Command="{Binding Updates.CheckForUpdatesCommand}"
+                                        IsVisible="{Binding !Updates.UpdatedByStore}"
                                         IsEnabled="{Binding !Updates.IsChecking}"/>
                             </StackPanel>
                             <StackPanel>

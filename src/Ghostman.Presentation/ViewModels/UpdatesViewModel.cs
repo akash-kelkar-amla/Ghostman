@@ -17,11 +17,15 @@ public partial class UpdatesViewModel : ObservableObject
         this.settings = settings;
         this.checker = checker ?? new UpdateChecker();
         OpenUrl = openUrl;
+        if (UpdatedByStore) StatusMessage = "The Microsoft Store keeps Ghostman up to date.";
     }
 
     public Action<string>? OpenUrl { get; set; }
 
     public string CurrentVersion => AppVersion.Current;
+
+    /// <summary>The Microsoft Store package (ADR 0097): nothing to check or download here.</summary>
+    public bool UpdatedByStore => checker.UpdatedByStore;
 
     [ObservableProperty]
     bool isChecking;
@@ -41,7 +45,7 @@ public partial class UpdatesViewModel : ObservableObject
     /// <summary>Background check at startup: silent on errors and respects CheckForUpdates / SkippedUpdateVersion.</summary>
     public async Task CheckOnStartupAsync(CancellationToken ct = default)
     {
-        if (!settings.CheckForUpdates || IsChecking) return;
+        if (UpdatedByStore || !settings.CheckForUpdates || IsChecking) return;
         IsChecking = true;
         try
         {
@@ -68,7 +72,7 @@ public partial class UpdatesViewModel : ObservableObject
     [RelayCommand]
     async Task CheckForUpdatesAsync()
     {
-        if (IsChecking) return;
+        if (UpdatedByStore || IsChecking) return;
         IsChecking = true;
         StatusMessage = "Checking for updates…";
         try
