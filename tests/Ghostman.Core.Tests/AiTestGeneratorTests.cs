@@ -1,3 +1,4 @@
+using Ghostman.Core.Scripting;
 using System.Net;
 using System.Text;
 using Ghostman.Core.Ai;
@@ -86,7 +87,7 @@ public class AiTestGeneratorTests
         var reported = new List<AiBatchProgress>();
         var progress = new Progress<AiBatchProgress>(p => reported.Add(p));
 
-        var result = await generator.GenerateForCollectionAsync(col, TestGenerationMode.MissingOnly, null, new RequestSettings { GeminiApiKey = "api-key" }, progress: progress);
+        var result = await generator.GenerateForRequestsAsync(CollectionRunner.CollectRequests(col), TestGenerationMode.MissingOnly, null, new RequestSettings { GeminiApiKey = "api-key" }, progress: progress);
 
         Assert.Equal(1, result.GeneratedCount);
         Assert.Equal(1, result.SkippedCount);
@@ -140,7 +141,7 @@ public class AiTestGeneratorTests
         col.Requests.Add(r1);
         col.Requests.Add(r2);
 
-        var result = await generator.GenerateForFolderAsync(col, folder, TestGenerationMode.RegenerateAll, null, new RequestSettings { GeminiApiKey = "api-key" });
+        var result = await generator.GenerateForRequestsAsync(CollectionRunner.CollectRequests(col, folder), TestGenerationMode.RegenerateAll, null, new RequestSettings { GeminiApiKey = "api-key" });
 
         Assert.Equal(1, result.GeneratedCount);
         Assert.Equal(0, result.SkippedCount);

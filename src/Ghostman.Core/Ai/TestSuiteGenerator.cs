@@ -28,36 +28,6 @@ public sealed class TestSuiteGenerator
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }
 
-    public Task<AiBatchResult> GenerateForFolderAsync(
-        Collection collection,
-        Folder folder,
-        TestGenerationMode mode,
-        string? instructions,
-        RequestSettings settings,
-        IProgress<AiBatchProgress>? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(collection);
-        ArgumentNullException.ThrowIfNull(folder);
-
-        var requests = CollectionRunner.CollectRequests(collection, folder);
-        return GenerateForRequestsAsync(requests, mode, instructions, settings, progress, cancellationToken);
-    }
-
-    public Task<AiBatchResult> GenerateForCollectionAsync(
-        Collection collection,
-        TestGenerationMode mode,
-        string? instructions,
-        RequestSettings settings,
-        IProgress<AiBatchProgress>? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(collection);
-
-        var requests = CollectionRunner.CollectRequests(collection);
-        return GenerateForRequestsAsync(requests, mode, instructions, settings, progress, cancellationToken);
-    }
-
     public async Task<AiBatchResult> GenerateForRequestsAsync(
         IReadOnlyList<RequestDef> requests,
         TestGenerationMode mode,
