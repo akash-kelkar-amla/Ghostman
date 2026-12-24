@@ -278,7 +278,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
 
         try
         {
-            var progress = new Progress<TestGenerationProgress>(p =>
+            var progress = new Progress<AiBatchProgress>(p =>
             {
                 ProgressPercent = p.Total > 0 ? Math.Clamp((double)p.Completed / p.Total * 100.0, 0, 100) : 100;
                 ProgressText = $"Generating {p.Completed}/{p.Total}: {p.CurrentItemName}";

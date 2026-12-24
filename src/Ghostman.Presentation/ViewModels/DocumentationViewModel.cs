@@ -154,7 +154,7 @@ public partial class DocumentationViewModel : ObservableObject
 
         try
         {
-            var progress = new Progress<DocumentationProgress>(p =>
+            var progress = new Progress<AiBatchProgress>(p =>
             {
                 ProgressPercent = p.Total > 0 ? Math.Clamp(p.Completed * 100.0 / p.Total, 0, 100) : 0;
                 ProgressText = $"{p.Completed}/{p.Total}: {p.CurrentItemName}";

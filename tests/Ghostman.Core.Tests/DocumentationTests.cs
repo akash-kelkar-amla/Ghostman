@@ -160,14 +160,14 @@ public class DocumentationTests
         col.Requests.Add(existingReq);
         col.Requests.Add(missingReq);
 
-        var progressReports = new List<DocumentationProgress>();
+        var progressReports = new List<AiBatchProgress>();
         var result = await generator.GenerateForFolderAsync(
             col,
             parent,
             DocumentationGenerationMode.MissingOnly,
             instructions: null,
             settings: new RequestSettings { GeminiApiKey = "test-key" },
-            progress: new Progress<DocumentationProgress>(p => progressReports.Add(p)));
+            progress: new Progress<AiBatchProgress>(p => progressReports.Add(p)));
 
         Assert.Equal(3, result.GeneratedCount); // missingReq + child + parent
         Assert.Equal(1, result.SkippedCount);   // existingReq

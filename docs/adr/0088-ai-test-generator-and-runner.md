@@ -18,7 +18,7 @@ Users need a cohesive workflow to **generate** `gm.test(...)` / `gm.expect(...)`
    - Prompts specify Ghostman's exact script runtime API (`gm.response.code`, `gm.response.status` text, `gm.response.responseTime`, `gm.response.headers.get(name)`, `gm.response.text()`, `gm.response.json()`, and `gm.response.to.have.*` / `gm.expect(...)`), and when `includeExistingTestsToAvoid` is enabled with non-empty `PostResponseScript`, instruct the model to generate only new, distinct assertions without duplicating existing tests.
    - `TestSuiteGenerator` in `Ghostman.Core.Ai` orchestrates batch generation for a collection, folder, or selected request list with:
      - `TestGenerationMode`: `MissingOnly`, `AppendToExisting`, and `RegenerateAll`.
-     - `IProgress<TestGenerationProgress>` reporting and `CancellationToken` support.
+     - `IProgress<AiBatchProgress>` reporting and `CancellationToken` support.
      - Partial-success resilience (already-generated scripts are kept if a later request fails).
 
 2. **Presentation & Desktop UI (`AiTestRunnerViewModel`, `AiTestRunnerView`, Request Post-response & Response Status)**:

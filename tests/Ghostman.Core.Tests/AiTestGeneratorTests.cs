@@ -98,8 +98,8 @@ public class AiTestGeneratorTests
         col.Requests.Add(r1);
         col.Requests.Add(r2);
 
-        var reported = new List<TestGenerationProgress>();
-        var progress = new Progress<TestGenerationProgress>(p => reported.Add(p));
+        var reported = new List<AiBatchProgress>();
+        var progress = new Progress<AiBatchProgress>(p => reported.Add(p));
 
         var result = await generator.GenerateForCollectionAsync(col, TestGenerationMode.MissingOnly, null, new RequestSettings { GeminiApiKey = "api-key" }, progress: progress);
 

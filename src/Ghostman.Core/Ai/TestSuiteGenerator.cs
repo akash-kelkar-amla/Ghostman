@@ -1,4 +1,3 @@
-using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 
@@ -16,13 +15,6 @@ public enum TestGenerationMode
     RegenerateAll,
 }
 
-public sealed record TestGenerationProgress(int Completed, int Total, string CurrentItemName);
-
-public sealed record TestGenerationResult(
-    int GeneratedCount,
-    int SkippedCount,
-    IReadOnlyList<string> Errors);
-
 /// <summary>
 /// Orchestrates batch AI test generation (<c>gm.test</c> / <c>gm.expect</c>) for a collection,
 /// folder, or selected request list, with progress and cancellation support.
@@ -36,13 +28,13 @@ public sealed class TestSuiteGenerator
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }
 
-    public Task<TestGenerationResult> GenerateForFolderAsync(
+    public Task<AiBatchResult> GenerateForFolderAsync(
         Collection collection,
         Folder folder,
         TestGenerationMode mode,
         string? instructions,
         RequestSettings settings,
-        IProgress<TestGenerationProgress>? progress = null,
+        IProgress<AiBatchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -52,12 +44,12 @@ public sealed class TestSuiteGenerator
         return GenerateForRequestsAsync(requests, mode, instructions, settings, progress, cancellationToken);
     }
 
-    public Task<TestGenerationResult> GenerateForCollectionAsync(
+    public Task<AiBatchResult> GenerateForCollectionAsync(
         Collection collection,
         TestGenerationMode mode,
         string? instructions,
         RequestSettings settings,
-        IProgress<TestGenerationProgress>? progress = null,
+        IProgress<AiBatchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -66,63 +58,26 @@ public sealed class TestSuiteGenerator
         return GenerateForRequestsAsync(requests, mode, instructions, settings, progress, cancellationToken);
     }
 
-    public async Task<TestGenerationResult> GenerateForRequestsAsync(
+    public async Task<AiBatchResult> GenerateForRequestsAsync(
         IReadOnlyList<RequestDef> requests,
         TestGenerationMode mode,
         string? instructions,
         RequestSettings settings,
-        IProgress<TestGenerationProgress>? progress = null,
+        IProgress<AiBatchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(requests);
 
-        var total = requests.Count;
-        var completed = 0;
-        var generated = 0;
-        var skipped = 0;
-        var errors = new List<string>();
-
+        var batch = new AiBatch(mode == TestGenerationMode.MissingOnly, requests.Count, progress, cancellationToken);
         foreach (var req in requests)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new TestGenerationProgress(completed, total, req.Name));
-
-            if (mode == TestGenerationMode.MissingOnly && !string.IsNullOrWhiteSpace(req.PostResponseScript))
+            await batch.StepAsync("Request", req.Name, req.PostResponseScript, async () =>
             {
-                skipped++;
-                completed++;
-                continue;
-            }
-
-            try
-            {
-                var sample = LastSavedResponse(req);
                 var avoidDuplicates = mode != TestGenerationMode.RegenerateAll;
-                var script = await client.GenerateRequestTestsAsync(req, sample, instructions, settings, cancellationToken, avoidDuplicates);
-
-                if (mode == TestGenerationMode.AppendToExisting && !string.IsNullOrWhiteSpace(req.PostResponseScript))
-                    req.PostResponseScript = $"{req.PostResponseScript.TrimEnd()}\n\n{script.Trim()}";
-                else
-                    req.PostResponseScript = script;
-
-                generated++;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                errors.Add($"Request \"{req.Name}\": {ex.Message}");
-            }
-
-            completed++;
-        }
-
-        progress?.Report(new TestGenerationProgress(total, total, requests.LastOrDefault()?.Name ?? ""));
-        return new TestGenerationResult(generated, skipped, errors);
-    }
-
-    static ResponseResult? LastSavedResponse(RequestDef req)
-    {
-        var s = req.SavedResponses.LastOrDefault();
-        return s == null ? null : new ResponseResult(s.Status, s.Reason, s.ElapsedMs, s.SizeBytes, s.Headers, s.Body, null);
+                var script = await client.GenerateRequestTestsAsync(req, AiBatch.LastSavedResponse(req), instructions, settings, cancellationToken, avoidDuplicates);
+                req.PostResponseScript = mode == TestGenerationMode.AppendToExisting && !string.IsNullOrWhiteSpace(req.PostResponseScript)
+                    ? $"{req.PostResponseScript.TrimEnd()}\n\n{script.Trim()}"
+                    : script;
+            });
+        return batch.Finish(requests.LastOrDefault()?.Name ?? "");
     }
 }

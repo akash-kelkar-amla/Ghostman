@@ -1,4 +1,3 @@
-using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Ai;
@@ -15,13 +14,6 @@ public enum DocumentationGenerationMode
     OverviewOnly,
 }
 
-public sealed record DocumentationProgress(int Completed, int Total, string CurrentItemName);
-
-public sealed record DocumentationGenerationResult(
-    int GeneratedCount,
-    int SkippedCount,
-    IReadOnlyList<string> Errors);
-
 /// <summary>
 /// Orchestrates recursive AI documentation generation for a folder or collection (ADR 0087).
 /// Traverses bottom-up (requests -> nested folders -> target overview) with progress and cancellation support.
@@ -35,13 +27,13 @@ public sealed class DocumentationGenerator
         this.client = client ?? throw new ArgumentNullException(nameof(client));
     }
 
-    public async Task<DocumentationGenerationResult> GenerateForFolderAsync(
+    public async Task<AiBatchResult> GenerateForFolderAsync(
         Collection collection,
         Folder folder,
         DocumentationGenerationMode mode,
         string? instructions,
         RequestSettings settings,
-        IProgress<DocumentationProgress>? progress = null,
+        IProgress<AiBatchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -52,24 +44,20 @@ public sealed class DocumentationGenerator
         var folderIds = foldersPostOrder.Select(f => f.Id).ToHashSet();
         var requests = CollectRequestsInFolders(layout, folderIds);
 
-        var total = (mode == DocumentationGenerationMode.OverviewOnly ? 0 : requests.Count + foldersPostOrder.Count - 1) + 1;
-        var state = new BatchState();
-        if (mode != DocumentationGenerationMode.OverviewOnly)
-            await GenerateRequestsAsync(requests, mode, instructions, settings, progress, total, state, cancellationToken);
-
-        var targetFolders = mode == DocumentationGenerationMode.OverviewOnly ? [folder] : foldersPostOrder;
-        await GenerateFoldersAsync(layout, targetFolders, mode, instructions, settings, progress, total, state, cancellationToken);
-
-        progress?.Report(new DocumentationProgress(total, total, folder.Name));
-        return new DocumentationGenerationResult(state.Generated, state.Skipped, state.Errors);
+        var overviewOnly = mode == DocumentationGenerationMode.OverviewOnly;
+        var total = (overviewOnly ? 0 : requests.Count + foldersPostOrder.Count - 1) + 1;
+        var batch = new AiBatch(mode == DocumentationGenerationMode.MissingOnly, total, progress, cancellationToken);
+        if (!overviewOnly) await GenerateRequestsAsync(batch, requests, instructions, settings, cancellationToken);
+        await GenerateFoldersAsync(batch, layout, overviewOnly ? [folder] : foldersPostOrder, instructions, settings, cancellationToken);
+        return batch.Finish(folder.Name);
     }
 
-    public async Task<DocumentationGenerationResult> GenerateForCollectionAsync(
+    public async Task<AiBatchResult> GenerateForCollectionAsync(
         Collection collection,
         DocumentationGenerationMode mode,
         string? instructions,
         RequestSettings settings,
-        IProgress<DocumentationProgress>? progress = null,
+        IProgress<AiBatchProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -82,129 +70,36 @@ public sealed class DocumentationGenerator
         var allRequests = new List<RequestDef>(layout.RequestsIn(FolderTree.Root));
         allRequests.AddRange(CollectRequestsInFolders(layout, foldersPostOrder.Select(f => f.Id).ToHashSet()));
 
-        var total = (mode == DocumentationGenerationMode.OverviewOnly ? 0 : allRequests.Count + foldersPostOrder.Count) + 1;
-        var state = new BatchState();
-
-        if (mode != DocumentationGenerationMode.OverviewOnly)
+        var overviewOnly = mode == DocumentationGenerationMode.OverviewOnly;
+        var total = (overviewOnly ? 0 : allRequests.Count + foldersPostOrder.Count) + 1;
+        var batch = new AiBatch(mode == DocumentationGenerationMode.MissingOnly, total, progress, cancellationToken);
+        if (!overviewOnly)
         {
-            await GenerateRequestsAsync(allRequests, mode, instructions, settings, progress, total, state, cancellationToken);
-            await GenerateFoldersAsync(layout, foldersPostOrder, mode, instructions, settings, progress, total, state, cancellationToken);
+            await GenerateRequestsAsync(batch, allRequests, instructions, settings, cancellationToken);
+            await GenerateFoldersAsync(batch, layout, foldersPostOrder, instructions, settings, cancellationToken);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        progress?.Report(new DocumentationProgress(state.Completed, total, collection.Name));
-
-        if (mode == DocumentationGenerationMode.MissingOnly && !string.IsNullOrWhiteSpace(collection.Documentation))
+        await batch.StepAsync("Collection", collection.Name, collection.Documentation, async () =>
         {
-            state.Skipped++;
-        }
-        else
-        {
-            try
-            {
-                var sectionSummaries = new List<string>();
-                foreach (var req in layout.RequestsIn(FolderTree.Root))
-                    sectionSummaries.Add(SummarizeRequest(req));
-                foreach (var f in layout.FoldersIn(FolderTree.Root))
-                    sectionSummaries.Add(SummarizeFolder(f));
-
-                collection.Documentation = await client.GenerateCollectionOverviewAsync(collection, sectionSummaries, instructions, settings, cancellationToken);
-                state.Generated++;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                state.Errors.Add($"Collection \"{collection.Name}\": {ex.Message}");
-            }
-        }
-
-        progress?.Report(new DocumentationProgress(total, total, collection.Name));
-        return new DocumentationGenerationResult(state.Generated, state.Skipped, state.Errors);
+            var summaries = layout.RequestsIn(FolderTree.Root).Select(SummarizeRequest)
+                .Concat(layout.FoldersIn(FolderTree.Root).Select(SummarizeFolder)).ToList();
+            collection.Documentation = await client.GenerateCollectionOverviewAsync(collection, summaries, instructions, settings, cancellationToken);
+        });
+        return batch.Finish(collection.Name);
     }
 
-    sealed class BatchState
-    {
-        public int Completed;
-        public int Generated;
-        public int Skipped;
-        public List<string> Errors { get; } = new();
-    }
-
-    async Task GenerateRequestsAsync(
-        IReadOnlyList<RequestDef> requests,
-        DocumentationGenerationMode mode,
-        string? instructions,
-        RequestSettings settings,
-        IProgress<DocumentationProgress>? progress,
-        int total,
-        BatchState state,
-        CancellationToken cancellationToken)
+    async Task GenerateRequestsAsync(AiBatch batch, IReadOnlyList<RequestDef> requests, string? instructions, RequestSettings settings, CancellationToken ct)
     {
         foreach (var req in requests)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new DocumentationProgress(state.Completed, total, req.Name));
-
-            if (mode == DocumentationGenerationMode.MissingOnly && !string.IsNullOrWhiteSpace(req.Documentation))
-            {
-                state.Skipped++;
-                state.Completed++;
-                continue;
-            }
-
-            try
-            {
-                var sample = LastSavedResponse(req);
-                req.Documentation = await client.GenerateRequestDocumentationAsync(req, sample, instructions, settings, cancellationToken);
-                state.Generated++;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                state.Errors.Add($"Request \"{req.Name}\": {ex.Message}");
-            }
-
-            state.Completed++;
-        }
+            await batch.StepAsync("Request", req.Name, req.Documentation, async () =>
+                req.Documentation = await client.GenerateRequestDocumentationAsync(req, AiBatch.LastSavedResponse(req), instructions, settings, ct));
     }
 
-    async Task GenerateFoldersAsync(
-        FolderTree.Layout layout,
-        IReadOnlyList<Folder> folders,
-        DocumentationGenerationMode mode,
-        string? instructions,
-        RequestSettings settings,
-        IProgress<DocumentationProgress>? progress,
-        int total,
-        BatchState state,
-        CancellationToken cancellationToken)
+    async Task GenerateFoldersAsync(AiBatch batch, FolderTree.Layout layout, IReadOnlyList<Folder> folders, string? instructions, RequestSettings settings, CancellationToken ct)
     {
         foreach (var f in folders)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new DocumentationProgress(state.Completed, total, f.Name));
-
-            if (mode == DocumentationGenerationMode.MissingOnly && !string.IsNullOrWhiteSpace(f.Documentation))
-            {
-                state.Skipped++;
-                state.Completed++;
-                continue;
-            }
-
-            try
-            {
-                var summaries = SummarizeFolderChildren(layout, f);
-                f.Documentation = await client.GenerateFolderOverviewAsync(f, summaries, instructions, settings, cancellationToken);
-                state.Generated++;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                state.Errors.Add($"Folder \"{f.Name}\": {ex.Message}");
-            }
-
-            state.Completed++;
-        }
+            await batch.StepAsync("Folder", f.Name, f.Documentation, async () =>
+                f.Documentation = await client.GenerateFolderOverviewAsync(f, SummarizeFolderChildren(layout, f), instructions, settings, ct));
     }
 
     static List<Folder> CollectFoldersPostOrder(FolderTree.Layout layout, Folder root)
@@ -254,11 +149,5 @@ public sealed class DocumentationGenerator
     {
         var line = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
         return line.Length > 200 ? line[..200] + "..." : line;
-    }
-
-    static ResponseResult? LastSavedResponse(RequestDef req)
-    {
-        var s = req.SavedResponses.LastOrDefault();
-        return s == null ? null : new ResponseResult(s.Status, s.Reason, s.ElapsedMs, s.SizeBytes, s.Headers, s.Body, null);
     }
 }
