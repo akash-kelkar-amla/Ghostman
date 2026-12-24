@@ -129,11 +129,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
             StatusText = $"Listening on {Url} ({Routes.Count} route(s))";
     }
 
-    public void ClearLog()
-    {
-        server.ClearLog();
-        Log.Clear();
-    }
+    public void ClearLog() => Log.Clear();
 
     public void RefreshRoutes()
     {

@@ -23,8 +23,6 @@ public interface IMockServer : IDisposable
     bool IsRunning { get; }
     string BaseUrl { get; }
     event Action<MockHit>? HitRecorded;
-    IReadOnlyList<MockHit> GetLog();
-    void ClearLog();
     void Reload();
     void Start(int port, int delayMs = 0);
     void Stop();
@@ -36,6 +34,7 @@ public interface IMockServer : IDisposable
 /// </summary>
 public sealed class MockServer : IMockServer
 {
+    /// <summary>How many requests the log a user sees keeps.</summary>
     public const int MaxLogEntries = 1000;
 
     static readonly HashSet<string> SkippedResponseHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -50,9 +49,6 @@ public sealed class MockServer : IMockServer
         "Upgrade",
         "Content-Length",
     };
-
-    readonly object gate = new();
-    readonly List<MockHit> log = new();
 
     HttpListener? listener;
     CancellationTokenSource? cts;
@@ -71,18 +67,8 @@ public sealed class MockServer : IMockServer
     public bool IsRunning => listener?.IsListening == true;
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 
-    /// <summary>Raised on the background listener thread when a request is logged.</summary>
+    /// <summary>Raised on the background listener thread when a request has been served.</summary>
     public event Action<MockHit>? HitRecorded;
-
-    public IReadOnlyList<MockHit> GetLog()
-    {
-        lock (gate) return log.ToList();
-    }
-
-    public void ClearLog()
-    {
-        lock (gate) log.Clear();
-    }
 
     /// <summary>Rebuilds routes from <see cref="Collection"/> without restarting the listener.</summary>
     public void Reload() => routes = MockMatcher.BuildRoutes(Collection);
@@ -187,7 +173,7 @@ public sealed class MockServer : IMockServer
                 res.ContentLength64 = bytes.LongLength;
                 await res.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
 
-                RecordHit(new MockHit(
+                HitRecorded?.Invoke(new MockHit(
                     DateTime.Now,
                     method,
                     rawPath,
@@ -205,7 +191,7 @@ public sealed class MockServer : IMockServer
                 res.ContentLength64 = bytes.LongLength;
                 await res.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
 
-                RecordHit(new MockHit(
+                HitRecorded?.Invoke(new MockHit(
                     DateTime.Now,
                     method,
                     rawPath,
@@ -244,16 +230,5 @@ public sealed class MockServer : IMockServer
             try { res.Headers.Add(name, value); }
             catch (ArgumentException) { }
         }
-    }
-
-    void RecordHit(MockHit hit)
-    {
-        lock (gate)
-        {
-            log.Add(hit);
-            if (log.Count > MaxLogEntries)
-                log.RemoveAt(0);
-        }
-        HitRecorded?.Invoke(hit);
     }
 }
