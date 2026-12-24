@@ -93,32 +93,11 @@ public static partial class RequestBuilder
     /// A valid %XX escape is kept (an imported "name%20eq%20x" is not sent as %2520), and so is +; spaces, non-ASCII and
     /// the characters that would change the query's structure (&amp; = # %) or are not allowed in it are percent-encoded.
     /// </summary>
-    public static string QueryPart(string text)
-    {
-        var sb = new System.Text.StringBuilder(text.Length);
-        var i = 0;
-        while (i < text.Length)
-        {
-            var c = text[i];
-            if (c == '%' && i + 2 < text.Length && Uri.IsHexDigit(text[i + 1]) && Uri.IsHexDigit(text[i + 2]))
-            {
-                sb.Append(text, i, 3);   // already encoded: kept
-                i += 3;
-            }
-            else if (char.IsAsciiLetterOrDigit(c) || "-._~!$'()*+,;:@/?".Contains(c))
-            {
-                sb.Append(c);            // allowed in a query as it is
-                i++;
-            }
-            else
-            {
-                var length = char.IsHighSurrogate(c) && i + 1 < text.Length ? 2 : 1;   // an emoji is two chars, one character
-                foreach (var b in System.Text.Encoding.UTF8.GetBytes(text.Substring(i, length))) sb.Append('%').Append(b.ToString("X2"));
-                i += length;
-            }
-        }
-        return sb.ToString();
-    }
+    public static string QueryPart(string text) => NotInQuery().Replace(text, m => Uri.EscapeDataString(m.Value));
+
+    // A % that starts no valid escape, or a run of characters a query cannot hold as they are.
+    [GeneratedRegex(@"%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~!$'()*+,;:@/?%]+")]
+    private static partial Regex NotInQuery();
 
     /// <summary>Appends <paramref name="query"/> to the URL's query string, before any #fragment (#116).</summary>
     public static string AppendQuery(string url, string query)
