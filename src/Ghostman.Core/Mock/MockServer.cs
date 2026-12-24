@@ -11,17 +11,12 @@ public sealed record MockHit(
     string Path,
     int Status,
     string? MatchedRequestName,
-    string? MatchedResponseName,
-    bool IsMatched);
+    string? MatchedResponseName);
 
 /// <summary>Abstraction for a collection's loopback HTTP mock server so ViewModels stay testable (ADR 0092).</summary>
 public interface IMockServer : IDisposable
 {
-    Collection Collection { get; }
-    int Port { get; }
     int DelayMs { get; set; }
-    bool IsRunning { get; }
-    string BaseUrl { get; }
     event Action<MockHit>? HitRecorded;
     void Reload();
     void Start(int port, int delayMs = 0);
@@ -52,7 +47,6 @@ public sealed class MockServer : IMockServer
 
     HttpListener? listener;
     CancellationTokenSource? cts;
-    Task? loopTask;
     volatile IReadOnlyList<MockRoute> routes;
 
     public MockServer(Collection collection)
@@ -65,7 +59,6 @@ public sealed class MockServer : IMockServer
     public int Port { get; private set; }
     public int DelayMs { get; set; }
     public bool IsRunning => listener?.IsListening == true;
-    public string BaseUrl => $"http://127.0.0.1:{Port}";
 
     /// <summary>Raised on the background listener thread when a request has been served.</summary>
     public event Action<MockHit>? HitRecorded;
@@ -99,7 +92,7 @@ public sealed class MockServer : IMockServer
         listener = l;
         cts = new CancellationTokenSource();
         var token = cts.Token;
-        loopTask = Task.Run(() => AcceptLoopAsync(l, token), token);
+        _ = Task.Run(() => AcceptLoopAsync(l, token), token);
     }
 
     public void Stop()
@@ -108,7 +101,6 @@ public sealed class MockServer : IMockServer
         var c = cts;
         listener = null;
         cts = null;
-        loopTask = null;
 
         try { c?.Cancel(); } catch { }
         try { l?.Stop(); } catch { }
@@ -172,15 +164,6 @@ public sealed class MockServer : IMockServer
                 var bytes = Encoding.UTF8.GetBytes(saved.Body ?? "");
                 res.ContentLength64 = bytes.LongLength;
                 await res.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
-
-                HitRecorded?.Invoke(new MockHit(
-                    DateTime.Now,
-                    method,
-                    rawPath,
-                    res.StatusCode,
-                    match.Route.Request.Name,
-                    saved.Name,
-                    true));
             }
             else
             {
@@ -190,18 +173,9 @@ public sealed class MockServer : IMockServer
                 res.ContentType = "application/json; charset=utf-8";
                 res.ContentLength64 = bytes.LongLength;
                 await res.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
-
-                HitRecorded?.Invoke(new MockHit(
-                    DateTime.Now,
-                    method,
-                    rawPath,
-                    404,
-                    null,
-                    null,
-                    false));
             }
+            HitRecorded?.Invoke(new(DateTime.Now, method, rawPath, res.StatusCode, match?.Route.Request.Name, match?.Response.Name));
         }
-        catch (OperationCanceledException) { }
         catch (Exception) { }
         finally
         {
