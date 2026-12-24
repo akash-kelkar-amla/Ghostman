@@ -153,10 +153,4 @@ public class RequestSettingsTests
         Assert.Equal("Cookies", vm.Header);
         Assert.Equal("", jar.GetCookieHeader(new Uri("http://b.test/api")));
     }
-
-    class MemStore(AppData data) : Ghostman.Core.Storage.IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
 }

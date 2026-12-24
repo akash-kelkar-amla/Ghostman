@@ -8,13 +8,7 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0084: a file picked through the app's pickers is recorded as chosen, so its request uploads it.</summary>
 public class ChosenFilesViewModelTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
-    static MainViewModel Vm() => new(new MemoryStore(new AppData()), new RequestExecutor(new HttpClient()));
+    static MainViewModel Vm() => new(new MemStore(new AppData()), new RequestExecutor(new HttpClient()));
 
     static RequestEditorViewModel Editor(MainViewModel vm) => vm.Tabs.Selected!.Editor;
 

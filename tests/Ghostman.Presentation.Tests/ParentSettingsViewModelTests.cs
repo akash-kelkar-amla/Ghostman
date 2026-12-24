@@ -8,12 +8,6 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0036: editing the auth, scripts and variables of a collection or folder, and what Send and Code then use.</summary>
 public class ParentSettingsViewModelTests
 {
-    class Store(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     readonly StubHandler http = new();
     readonly Collection collection = new() { Name = "Shop" };
     readonly Folder folder;
@@ -28,7 +22,7 @@ public class ParentSettingsViewModelTests
         collection.Variables.Add(new Variable { Key = "token", Value = "abc" });
         var data = new AppData();
         data.Collections.Add(collection);
-        vm = new MainViewModel(new Store(data), new RequestExecutor(new HttpClient(http)));
+        vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient(http)));
     }
 
     ParentSettingsViewModel Settings(IRequestParent target) => new(target, vm.Variables);
@@ -314,7 +308,7 @@ public class ParentSettingsViewModelTests
             }
         ];
 
-        var restoredVm = new MainViewModel(new Store(data), new RequestExecutor(new HttpClient(http)));
+        var restoredVm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient(http)));
         var tab = restoredVm.Tabs.Selected;
 
         Assert.Equal(folder.Id, tab.Editor.Request.FolderId);

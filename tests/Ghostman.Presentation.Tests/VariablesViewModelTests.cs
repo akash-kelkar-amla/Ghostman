@@ -8,12 +8,6 @@ namespace Ghostman.Tests;
 
 public class VariablesViewModelTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     [Fact]
     public void ReflectsVariablesAcrossAllScopes_AndRaisesNotifications()
     {
@@ -137,7 +131,7 @@ public class VariablesViewModelTests
         data.Collections.Add(colA);
         data.Collections.Add(colB);
 
-        var mainVm = new MainViewModel(new MemoryStore(data), new RequestExecutor(new HttpClient()));
+        var mainVm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient()));
 
         // Initially may have a default new tab
         Assert.True(mainVm.Variables.IsCollectionScopeNone);

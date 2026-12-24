@@ -9,18 +9,12 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0035, step 3 (view models): editing scripts, sending with them, showing their results.</summary>
 public class ScriptsViewModelTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     readonly StubHandler handler = new("""{"token":"abc"}""");
     readonly AppData data = new();
 
     MainViewModel Vm()
     {
-        var vm = new MainViewModel(new MemoryStore(data), new RequestExecutor(new HttpClient(handler)));
+        var vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient(handler)));
         vm.Environments.Items.Add(new EnvironmentSet { Name = "Dev" });
         vm.Environments.Selected = vm.Environments.Items[0];
         return vm;

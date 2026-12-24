@@ -33,12 +33,6 @@ public class VariableScopeTests
         Assert.Equal("{{x}}", VariableResolver.Resolve("{{x}}", VariableScope.Merge(null, null, null)));
     }
 
-    class Store(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     static (MainViewModel Vm, StubHandler Http, RequestDef Stored) Setup()
     {
         var stored = new RequestDef { Name = "users", Url = "{{base}}/users" };
@@ -48,7 +42,7 @@ public class VariableScopeTests
         data.Globals.Add(V("token", "g-1", secret: true));
         data.Globals.Add(V("base", "http://global.test"));
         var http = new StubHandler();
-        return (new MainViewModel(new Store(data), new RequestExecutor(new HttpClient(http))), http, stored);
+        return (new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient(http))), http, stored);
     }
 
     static async Task SendSelected(MainViewModel vm)

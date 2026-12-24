@@ -9,13 +9,7 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0043 in the view models: the Settings host list and how a response sent through the browser engine is shown.</summary>
 public class BrowserHostsViewModelTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
-    static MainViewModel Vm(AppData data, RequestExecutor? executor = null) => new(new MemoryStore(data), executor ?? new RequestExecutor(new HttpClient()));
+    static MainViewModel Vm(AppData data, RequestExecutor? executor = null) => new(new MemStore(data), executor ?? new RequestExecutor(new HttpClient()));
 
     [Fact]
     public void Host_list_text_keeps_one_host_per_line_without_blanks_or_repeats()

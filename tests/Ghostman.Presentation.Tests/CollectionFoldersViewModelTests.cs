@@ -504,13 +504,7 @@ public class CollectionFoldersViewModelTests
         Assert.Equal("API / Auth", new MoveTarget(c, f, "API / Auth").ToString());
     }
 
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
-    static MainViewModel CreateMain(AppData data) => new(new MemoryStore(data), new RequestExecutor(new HttpClient()));
+    static MainViewModel CreateMain(AppData data) => new(new MemStore(data), new RequestExecutor(new HttpClient()));
 
     [Fact]
     public void Save_as_puts_the_request_in_the_selected_folder_and_a_later_save_keeps_it_there_even_if_it_was_moved_meanwhile()

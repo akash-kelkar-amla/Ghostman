@@ -34,7 +34,8 @@ class FakeSignIn(string? account = null) : ISignIn
 class MemStore(AppData data) : IAppDataStore
 {
     public AppData Load() => data;
-    public void Save(AppData d) { }
+    public int SaveCount { get; private set; }
+    public void Save(AppData d) => SaveCount++;
     public List<string> Backups { get; } = new();
     public string? Backup(string? reason = null)
     {
