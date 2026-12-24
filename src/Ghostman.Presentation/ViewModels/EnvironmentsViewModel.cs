@@ -12,9 +12,6 @@ namespace Ghostman.ViewModels;
 public partial class EnvironmentsViewModel : ObservableObject
 {
     [ObservableProperty]
-    string newName = "";
-
-    [ObservableProperty]
     string notice = "";
 
     [ObservableProperty]
@@ -40,9 +37,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         if (selected != null) selected.PropertyChanged += OnSelectedPropertyChanged;
         watcher = new(() => VariablesChanged?.Invoke());
         watcher.Watch(selected?.Vars);
-        AddCommand = new(Add);
         DeleteCommand = new(o => DeleteAsync(o as EnvironmentSet));
-        RemoveCommand = DeleteCommand;
         RenameCommand = new(o => RenameAsync(o as EnvironmentSet));
         NewEnvironmentCommand = new(NewEnvironmentAsync);
         EditCommand = new(o => Edit(o as EnvironmentSet));
@@ -92,8 +87,6 @@ public partial class EnvironmentsViewModel : ObservableObject
     public RelayCommand GlobalsCommand { get; }
     public event Action? GlobalsRequested;
 
-    public RelayCommand AddCommand { get; }
-    public AsyncRelayCommand<object?> RemoveCommand { get; }
     public AsyncRelayCommand<object?> DeleteCommand { get; }
     public AsyncRelayCommand<object?> RenameCommand { get; }
     /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
@@ -117,13 +110,6 @@ public partial class EnvironmentsViewModel : ObservableObject
 
     /// <summary>Set by the view: asked before deleting an environment; false keeps it.</summary>
     public Func<EnvironmentSet, Task<bool>>? ConfirmDelete { get; set; }
-
-    /// <summary>Alias for ConfirmDelete.</summary>
-    public Func<EnvironmentSet, Task<bool>>? ConfirmDeleteEnvironment
-    {
-        get => ConfirmDelete;
-        set => ConfirmDelete = value;
-    }
 
     /// <summary>Set by the view to show the editor dialog; null when tested headlessly.</summary>
     public Action? EditRequested { get; set; }
@@ -174,15 +160,6 @@ public partial class EnvironmentsViewModel : ObservableObject
         if (env == null) return;
         if (ConfirmDelete != null && !await ConfirmDelete(env)) return;
         Items.Remove(env);
-    }
-
-    void Add()
-    {
-        if (NewName.Trim() == "") return;
-        var env = new EnvironmentSet { Name = NewName.Trim() };
-        Items.Add(env);
-        Editing = env;
-        NewName = "";
     }
 
     /// <summary>Adds an environment under a name not already taken, and opens it in the editor.</summary>
