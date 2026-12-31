@@ -18,19 +18,6 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,16,0,0"/>
         </Style>
-        <Style Selector="Border.row">
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
-            <Setter Property="BorderThickness" Value="0,0,0,1"/>
-            <Setter Property="Padding" Value="0,12"/>
-        </Style>
-        <Style Selector="TextBlock.name">
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-        <Style Selector="TextBlock.help">
-            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Margin" Value="0,2,24,0"/>
-        </Style>
         <Style Selector="TabControl#Categories > TabItem">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="MinHeight" Value="32"/>

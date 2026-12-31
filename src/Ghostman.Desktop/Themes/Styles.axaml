@@ -370,6 +370,20 @@
         <Setter Property="CornerRadius" Value="6"/>
         <Setter Property="Padding" Value="4"/>
     </Style>
+    <!-- A settings row (Settings, and a request's own settings): its line, name and help text. -->
+    <Style Selector="Border.row">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="0,12"/>
+    </Style>
+    <Style Selector="TextBlock.name">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.help">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,2,24,0"/>
+    </Style>
     <Style Selector="Border.pill">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
         <Setter Property="CornerRadius" Value="4"/>

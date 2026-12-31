@@ -428,19 +428,6 @@
                         <ScrollViewer>
                             <StackPanel Margin="0,4,0,0" MaxWidth="760" HorizontalAlignment="Left"
                                         DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
-                                <StackPanel.Styles>
-                                    <Style Selector="Border.row">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
-                                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                        <Setter Property="Padding" Value="0,12"/>
-                                    </Style>
-                                    <Style Selector="TextBlock.name"><Setter Property="FontWeight" Value="SemiBold"/></Style>
-                                    <Style Selector="TextBlock.help">
-                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                                        <Setter Property="TextWrapping" Value="Wrap"/>
-                                        <Setter Property="Margin" Value="0,2,24,0"/>
-                                    </Style>
-                                </StackPanel.Styles>
                                 <TextBlock Classes="help" Margin="0,0,0,4"
                                            Text="Change how this request is sent. Anything left on the global value follows Settings."/>
                                 <Border Classes="row">
