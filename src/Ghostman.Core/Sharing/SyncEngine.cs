@@ -81,30 +81,21 @@ internal static class SyncEngine
 
         Pull(scope, pulled);
 
-        var wipeDetected = scope.IsWipeDetected(pulled);
-        if (wipeDetected)
-        {
+        if (scope.IsWipeDetected(pulled))
             scope.PendingDeletes.Clear();
-        }
 
         var sent = new Dictionary<string, (ISyncItem? Item, string Hash)>();
         var changes = new List<ItemChange>();
         scope.CollectDirtyChanges(sent, changes);
 
-        if (!wipeDetected)
-        {
-            foreach (var d in scope.PendingDeletes)
-                changes.Add(new ItemChange(d.Id, d.Revision, null));
-        }
+        foreach (var d in scope.PendingDeletes)
+            changes.Add(new ItemChange(d.Id, d.Revision, null));
         if (changes.Count == 0) return Array.Empty<SyncConflict>();
 
         // Remembered until the answer arrives, so a lost answer is settled from the receipt instead of pushed again.
         var key = Guid.NewGuid().ToString("N");
         scope.PendingPush = new PendingPush(key, sent.ToDictionary(s => s.Key, s => s.Value.Hash));
-        if (!wipeDetected)
-        {
-            foreach (var d in scope.PendingDeletes) scope.PendingPush.Sent[d.Id] = "";
-        }
+        foreach (var d in scope.PendingDeletes) scope.PendingPush.Sent[d.Id] = "";
 
         var result = await scope.PushAsync(changes, key);
         if (!scope.IsStillValid) return Array.Empty<SyncConflict>();
