@@ -50,7 +50,10 @@ public class SpanColorizer : DocumentColorizingTransformer
         set => highlightSpan = value;
     }
 
-    public IBrush? ResolveBrush(string key)
+    public IBrush? ResolveBrush(string key) => ResolveBrush(element, key);
+
+    /// <summary>The theme's brush for <paramref name="key"/> as <paramref name="element"/> sees it, else the application's.</summary>
+    public static IBrush? ResolveBrush(Control? element, string key)
     {
         var theme = element?.ActualThemeVariant ?? Application.Current?.ActualThemeVariant ?? ThemeVariant.Default;
         if (element != null && element.TryFindResource(key, theme, out var res) && res is IBrush brush)

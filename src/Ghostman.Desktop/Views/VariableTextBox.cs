@@ -236,15 +236,7 @@ public class VariableTextBox : TextBox
         Add(text.Length, null);
     }
 
-    public IBrush? ResolveBrush(string key)
-    {
-        var theme = ActualThemeVariant ?? Application.Current?.ActualThemeVariant ?? ThemeVariant.Default;
-        if (this.TryFindResource(key, theme, out var res) && res is IBrush b)
-            return b;
-        if (Application.Current != null && Application.Current.TryFindResource(key, theme, out var appRes) && appRes is IBrush ab)
-            return ab;
-        return null;
-    }
+    public IBrush? ResolveBrush(string key) => SpanColorizer.ResolveBrush(this, key);
 
     public string? VariableAt(int index) => VariableScanner.NameAt(Text, index);
 
@@ -297,7 +289,7 @@ public class VariableTextBox : TextBox
             FontSize = 11,
             Margin = new Thickness(0, 3, 0, 0)
         };
-        if (new SpanColorizer(box).ResolveBrush("MutedBrush") is { } muted)
+        if (SpanColorizer.ResolveBrush(box, "MutedBrush") is { } muted)
             scopeText.Foreground = muted;
 
         return new StackPanel { Children = { valueText, scopeText } };

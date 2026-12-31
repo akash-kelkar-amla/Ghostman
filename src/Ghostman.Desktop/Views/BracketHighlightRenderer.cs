@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -80,21 +79,8 @@ public class BracketHighlightRenderer : IBackgroundRenderer
     {
         if (openBracket == null || closeBracket == null || !textView.VisualLinesValid) return;
 
-        var theme = editor.ActualThemeVariant ?? Application.Current?.ActualThemeVariant ?? ThemeVariant.Default;
-        IBrush? brush = null;
-        if (editor.TryFindResource("MatchBrush", theme, out var res) && res is IBrush b)
-            brush = b;
-        else if (Application.Current != null && Application.Current.TryFindResource("MatchBrush", theme, out var appRes) && appRes is IBrush ab)
-            brush = ab;
-        brush ??= Brushes.Yellow;
-
-        IBrush? borderBrush = null;
-        if (editor.TryFindResource("BorderBrushX", theme, out var bRes) && bRes is IBrush bb)
-            borderBrush = bb;
-        else if (Application.Current != null && Application.Current.TryFindResource("BorderBrushX", theme, out var appBRes) && appBRes is IBrush abb)
-            borderBrush = abb;
-        borderBrush ??= Brushes.Gray;
-
+        var brush = SpanColorizer.ResolveBrush(editor, "MatchBrush") ?? Brushes.Yellow;
+        var borderBrush = SpanColorizer.ResolveBrush(editor, "BorderBrushX") ?? Brushes.Gray;
         var pen = new Pen(borderBrush, 1.0);
 
         foreach (var seg in new[] { openBracket, closeBracket })
