@@ -64,12 +64,6 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         return match == null ? null : ReadText(match);
     }
 
-    public UiElementInfo? GetState(string? id, string? name, string? type, int? windowIndex = null)
-    {
-        var match = FindControl(id, name, type, windowIndex, includeHidden: true);
-        return match == null ? null : Describe(match, windowIndex ?? 0);
-    }
-
     public bool SetText(string? id, string? name, string? type, string text, int? windowIndex = null)
     {
         var match = FindControl(id, name, type, windowIndex, includeHidden: false);

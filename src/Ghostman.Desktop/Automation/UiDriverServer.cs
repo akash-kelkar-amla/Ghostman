@@ -163,7 +163,7 @@ public sealed class UiDriverServer : IDisposable
                 return;
 
             case ("GET", "/state"):
-                var state = await Dispatcher.UIThread.InvokeAsync(() => driver.GetState(q["id"], q["name"], q["type"], winIdx));
+                var state = await Dispatcher.UIThread.InvokeAsync(() => driver.Find(q["id"], q["name"], q["type"], winIdx, includeHidden: true));
                 if (state == null) { await WriteJsonAsync(stream, 404, new { error = "Not found" }).ConfigureAwait(false); return; }
                 await WriteJsonAsync(stream, 200, state).ConfigureAwait(false);
                 return;
