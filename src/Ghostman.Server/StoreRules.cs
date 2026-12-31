@@ -72,17 +72,14 @@ internal static class StoreRules
         item.Environment != null ? JsonSerializer.Serialize(item.Environment) :
         item.Globals != null ? JsonSerializer.Serialize(item.Globals) : null;
 
-    public static RemoteItem DeserializeItem(string id, long revision, string kind, string? body, string? updatedBy) =>
-        new(
-            id,
-            revision,
-            kind == "request" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<RequestDef>(body) : null,
-            kind == "folder" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<Folder>(body) : null,
-            updatedBy,
-            kind == "collection" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<CollectionDef>(body, JsonOptions) : null,
-            kind == "environment" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<EnvironmentDef>(body, JsonOptions) : null,
-            kind == "globals" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<GlobalsDef>(body, JsonOptions) : null
-        );
+    public static RemoteItem DeserializeItem(string id, long revision, string kind, string? body, string? updatedBy)
+    {
+        T? As<T>(string k, JsonSerializerOptions? options = null) where T : class =>
+            kind == k && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<T>(body, options) : null;
+
+        return new(id, revision, As<RequestDef>("request"), As<Folder>("folder"), updatedBy,
+            As<CollectionDef>("collection", JsonOptions), As<EnvironmentDef>("environment", JsonOptions), As<GlobalsDef>("globals", JsonOptions));
+    }
 
     /// <summary>Bytes an item counts for against the caps: its JSON as stored.</summary>
     public static long Size(RemoteItem item) => JsonSerializer.SerializeToUtf8Bytes(item).Length;
