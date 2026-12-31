@@ -79,39 +79,14 @@ public sealed class AiProviderFactory : IAiProviderFactory
                 ? settings.GeminiModel.Trim()
                 : descriptor.DefaultModel;
 
+        var baseUrl = string.IsNullOrWhiteSpace(config?.BaseUrl) ? descriptor.DefaultBaseUrl : config.BaseUrl;
+
         return kind switch
         {
-            AiProviderKind.Gemini => new GeminiProvider(
-                http,
-                apiKey,
-                model,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? GeminiProvider.DefaultEndpoint : config.BaseUrl),
-            AiProviderKind.OpenAi => new OpenAiCompatibleProvider(
-                descriptor.DisplayName,
-                http,
-                apiKey,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? OpenAiCompatibleProvider.DefaultOpenAiBaseUrl : config.BaseUrl,
-                model,
-                requiresApiKey: true),
-            AiProviderKind.Anthropic => new AnthropicProvider(
-                http,
-                apiKey,
-                model,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? AnthropicProvider.DefaultEndpoint : config.BaseUrl),
-            AiProviderKind.Ollama => new OpenAiCompatibleProvider(
-                descriptor.DisplayName,
-                http,
-                apiKey,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? OpenAiCompatibleProvider.DefaultOllamaBaseUrl : config.BaseUrl,
-                model,
-                requiresApiKey: false),
-            AiProviderKind.OpenAiCompatible => new OpenAiCompatibleProvider(
-                descriptor.DisplayName,
-                http,
-                apiKey,
-                config?.BaseUrl,
-                model,
-                requiresApiKey: false),
+            AiProviderKind.Gemini => new GeminiProvider(http, apiKey, model, baseUrl),
+            AiProviderKind.Anthropic => new AnthropicProvider(http, apiKey, model, baseUrl),
+            AiProviderKind.OpenAi or AiProviderKind.Ollama or AiProviderKind.OpenAiCompatible =>
+                new OpenAiCompatibleProvider(descriptor.DisplayName, http, apiKey, baseUrl, model, descriptor.RequiresApiKey),
             AiProviderKind.ClaudeCli or AiProviderKind.GeminiCli or AiProviderKind.CodexCli or AiProviderKind.CustomCli =>
                 new CliAgentProvider(
                     kind,
