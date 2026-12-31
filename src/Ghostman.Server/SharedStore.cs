@@ -17,7 +17,7 @@ namespace Ghostman.Server;
 public class SharedStore(string? path = null, StoreLimits? limits = null, string? legacyIssuer = null) : ISharedStore
 {
     // A seat: Issuer + Subject once bound to a user, both null while it is an open invite to Email.
-    class Person
+    record Person
     {
         public string Email { get; set; } = "";
         public string Role { get; set; } = "editor";
@@ -26,7 +26,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InvitedBy { get; set; } // the owner's address, shown with the invite
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Oid { get; set; } // before ADR 0033; read only
     }
-    class Shared
+    record Shared
     {
         public string Id { get; set; } = "";
         public string Kind { get; set; } = "shared";
@@ -39,10 +39,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public List<PushReceipt> Receipts { get; set; } = new();
         public Dictionary<string, DateTime> TombstoneDates { get; set; } = new();
 
-        public Shared Copy() => new()
+        public Shared Copy() => this with
         {
-            Id = Id, Kind = Kind, Name = Name, Revision = Revision, CompactedRevision = CompactedRevision,
-            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject, InvitedBy = p.InvitedBy }).ToList(),
+            People = People.Select(p => p with { }).ToList(),
             Items = new(Items), // RemoteItem is immutable
             Receipts = new(Receipts), // so is PushReceipt
             TombstoneDates = new(TombstoneDates),
@@ -54,7 +53,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     string? TeamsPath => path == null ? null : path + ".teams.json";
 
-    class TeamMemberRecord
+    record TeamMemberRecord
     {
         public string UserKey { get; set; } = "";
         public string Issuer { get; set; } = "";
@@ -62,40 +61,25 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public string Email { get; set; } = "";
         public string Role { get; set; } = "member";
         public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
-
-        public TeamMemberRecord Copy() => new()
-        {
-            UserKey = UserKey, Issuer = Issuer, Subject = Subject, Email = Email, Role = Role, JoinedAt = JoinedAt
-        };
     }
 
-    class TeamInvitationRecord
+    record TeamInvitationRecord
     {
         public string Email { get; set; } = "";
         public string Role { get; set; } = "member";
         public string InvitedBy { get; set; } = "";
         public DateTime InvitedAt { get; set; } = DateTime.UtcNow;
-
-        public TeamInvitationRecord Copy() => new()
-        {
-            Email = Email, Role = Role, InvitedBy = InvitedBy, InvitedAt = InvitedAt
-        };
     }
 
-    class CollectionTeamShareRecord
+    record CollectionTeamShareRecord
     {
         public string CollectionId { get; set; } = "";
         public string Role { get; set; } = "editor";
         public string SharedBy { get; set; } = "";
         public DateTime SharedAt { get; set; } = DateTime.UtcNow;
-
-        public CollectionTeamShareRecord Copy() => new()
-        {
-            CollectionId = CollectionId, Role = Role, SharedBy = SharedBy, SharedAt = SharedAt
-        };
     }
 
-    class TeamRecord
+    record TeamRecord
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
@@ -106,12 +90,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public List<CollectionTeamShareRecord> CollectionShares { get; set; } = new();
         public Dictionary<string, List<string>> CustomRoles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public TeamRecord Copy() => new()
+        public TeamRecord Copy() => this with
         {
-            Id = Id, Name = Name, CreatedBy = CreatedBy, CreatedAt = CreatedAt,
-            Members = Members.Select(m => m.Copy()).ToList(),
-            Invitations = Invitations.Select(i => i.Copy()).ToList(),
-            CollectionShares = CollectionShares.Select(c => c.Copy()).ToList(),
+            Members = Members.Select(m => m with { }).ToList(),
+            Invitations = Invitations.Select(i => i with { }).ToList(),
+            CollectionShares = CollectionShares.Select(c => c with { }).ToList(),
             CustomRoles = CustomRoles.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value), StringComparer.OrdinalIgnoreCase)
         };
     }
