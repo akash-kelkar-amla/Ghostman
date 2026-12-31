@@ -30,7 +30,7 @@ public partial class MainViewModel : ObservableObject
         AccountViewModel? account = null, IUpdateChecker? updateChecker = null,
         CookieJarStore? cookieJar = null, IFileSystem? fileSystem = null, IOAuth2TokenClient? oauth2TokenClient = null,
         Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory = null,
-        IAiClient? aiClient = null, IAiProviderFactory? aiProviderFactory = null, IAiCliRunner? aiCliRunner = null)
+        IAiClient? aiClient = null, IAiCliRunner? aiCliRunner = null)
     {
         Account = account;
         this.store = store;
@@ -83,7 +83,7 @@ public partial class MainViewModel : ObservableObject
         Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
-        Gemini = new(data.Settings, () => Tabs.Selected, this.aiClient, aiProviderFactory, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+        Gemini = new(data.Settings, () => Tabs.Selected, this.aiClient, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
         SettingsCommand = new(() => SettingsRequested?.Invoke());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);

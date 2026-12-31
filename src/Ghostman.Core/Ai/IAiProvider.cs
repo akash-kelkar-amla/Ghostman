@@ -30,11 +30,3 @@ public sealed record AiProviderDescriptor(
     public IReadOnlyList<string> DefaultModels { get; } = DefaultModels ?? [];
     public string DefaultModel => DefaultModels.FirstOrDefault() ?? "";
 }
-
-/// <summary>Resolves an <see cref="IAiProvider"/> from <see cref="RequestSettings"/> without exposing concrete HTTP/CLI types.</summary>
-public interface IAiProviderFactory
-{
-    IReadOnlyList<AiProviderDescriptor> SupportedProviders { get; }
-    IAiProvider Create(AiProviderKind kind, RequestSettings settings);
-    string ResolveApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null);
-}

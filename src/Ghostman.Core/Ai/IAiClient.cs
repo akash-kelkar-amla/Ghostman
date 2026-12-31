@@ -61,9 +61,9 @@ public sealed class AiClient : IAiClient
     /// <summary>For a view model built without a client; shared, so it holds one <see cref="HttpClient"/> for the process. The app injects its own.</summary>
     public static AiClient Default { get; } = new(new AiProviderFactory(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
 
-    readonly IAiProviderFactory providerFactory;
+    readonly AiProviderFactory providerFactory;
 
-    public AiClient(IAiProviderFactory providerFactory)
+    public AiClient(AiProviderFactory providerFactory)
     {
         this.providerFactory = providerFactory ?? throw new ArgumentNullException(nameof(providerFactory));
     }

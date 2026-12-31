@@ -119,10 +119,10 @@ public sealed class Shell : IDisposable
             return new HttpSharingClient(sp.GetRequiredService<HttpClientSet>().Sharing, oidc.TokenAsync, oidc.Rejected);
         });
         collection.AddSingleton<IAiCliRunner>(ProcessAiCliRunner.Instance);
-        collection.AddSingleton<IAiProviderFactory>(sp => new AiProviderFactory(
+        collection.AddSingleton(sp => new AiProviderFactory(
             sp.GetRequiredService<HttpClientSet>().Gemini,
             cliRunner: sp.GetRequiredService<IAiCliRunner>()));
-        collection.AddSingleton<IAiClient>(sp => new AiClient(sp.GetRequiredService<IAiProviderFactory>()));
+        collection.AddSingleton<IAiClient>(sp => new AiClient(sp.GetRequiredService<AiProviderFactory>()));
         collection.AddSingleton<IUpdateChecker>(sp => StoreUpdateChecker.IsStorePackage(AppContext.BaseDirectory)
             ? new StoreUpdateChecker()
             : new UpdateChecker(sp.GetRequiredService<HttpClientSet>().Updates));
@@ -158,7 +158,6 @@ public sealed class Shell : IDisposable
                 oauth2TokenClient: sp.GetRequiredService<IOAuth2TokenClient>(),
                 mockServerFactory: sp.GetRequiredService<Func<Collection, IMockServer>>(),
                 aiClient: sp.GetRequiredService<IAiClient>(),
-                aiProviderFactory: sp.GetRequiredService<IAiProviderFactory>(),
                 aiCliRunner: sp.GetRequiredService<IAiCliRunner>());
             vm.Sharing.Membership.TermsUrl = config.TermsUrl;
             vm.Sharing.Membership.PrivacyUrl = config.PrivacyUrl;

@@ -15,7 +15,6 @@ public partial class GeminiViewModel : ObservableObject
     readonly RequestSettings settings;
     readonly Func<RequestTabViewModel> getActiveTab;
     readonly IAiClient aiClient;
-    readonly IAiProviderFactory? providerFactory;
     readonly IAiCliRunner cliRunner;
 
     [ObservableProperty]
@@ -52,13 +51,11 @@ public partial class GeminiViewModel : ObservableObject
         RequestSettings settings,
         Func<RequestTabViewModel> getActiveTab,
         IAiClient? aiClient = null,
-        IAiProviderFactory? providerFactory = null,
         IAiCliRunner? cliRunner = null)
     {
         this.settings = settings;
         this.getActiveTab = getActiveTab;
         this.aiClient = aiClient ?? AiClient.Default;
-        this.providerFactory = providerFactory;
         this.cliRunner = cliRunner ?? ProcessAiCliRunner.Instance;
 
         this.settings.Ai ??= new AiSettings();
@@ -74,7 +71,7 @@ public partial class GeminiViewModel : ObservableObject
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool TestFailed => !string.IsNullOrWhiteSpace(TestStatusText) && !TestSucceeded;
 
-    public IReadOnlyList<AiProviderDescriptor> Providers => providerFactory?.SupportedProviders ?? AiProviderFactory.Catalog;
+    public IReadOnlyList<AiProviderDescriptor> Providers => AiProviderFactory.Catalog;
 
     public AiProviderKind SelectedProvider
     {

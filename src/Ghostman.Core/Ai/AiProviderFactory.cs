@@ -3,10 +3,9 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Ai;
 
 /// <summary>
-/// Default <see cref="IAiProviderFactory"/> creating HTTP API providers (Phase 1) and descriptors for all planned
-/// HTTP + local CLI agent providers (ADR 0093).
+/// Creates the <see cref="IAiProvider"/> the settings ask for, and describes every HTTP API and local CLI agent provider (ADR 0093).
 /// </summary>
-public sealed class AiProviderFactory : IAiProviderFactory
+public sealed class AiProviderFactory
 {
     readonly HttpClient http;
     readonly IAiCliRunner cliRunner;
@@ -36,14 +35,11 @@ public sealed class AiProviderFactory : IAiProviderFactory
         this.cliRunner = cliRunner ?? ProcessAiCliRunner.Instance;
     }
 
-    public IReadOnlyList<AiProviderDescriptor> SupportedProviders => Catalog;
-
     public static AiProviderDescriptor Describe(AiProviderKind kind) =>
         Catalog.FirstOrDefault(p => p.Kind == kind)
         ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown AI provider.");
 
-    public string ResolveApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null) =>
-        FindApiKey(kind, settings, getEnv ?? this.getEnv);
+    public string ResolveApiKey(AiProviderKind kind, RequestSettings settings) => FindApiKey(kind, settings, getEnv);
 
     /// <summary>The saved key, else the provider's environment variable, else "".</summary>
     public static string FindApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null)
