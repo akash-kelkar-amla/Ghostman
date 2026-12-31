@@ -150,7 +150,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var result = new List<SharedCollectionInfo>();
             foreach (var s in all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)))
             {
-                var (effectiveRole, viaTeams, viaTeamIds) = EffectiveAccessWithIds(s, user);
+                var (effectiveRole, viaTeams, viaTeamIds) = EffectiveAccess(s, user);
                 if (effectiveRole == null) continue;
                 var perms = TeamRbac.ResolveCollectionPermissions(effectiveRole);
                 result.Add(new SharedCollectionInfo(
@@ -336,7 +336,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     Shared Get(User user, string id, bool owner = false, string act = "read")
     {
         var s = all.GetValueOrDefault(id);
-        var (effectiveRole, _) = s == null ? (null, []) : EffectiveAccess(s, user);
+        var effectiveRole = s == null ? null : EffectiveAccess(s, user).EffectiveRole;
         if (s == null || effectiveRole == null) throw new AccessDeniedException("No such collection.");
         if (owner && effectiveRole != "owner") throw new AccessDeniedException("Only the owner can do that.");
         if (!TeamRbac.EnforceCollection(effectiveRole, "collection", act))
@@ -344,13 +344,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         return s;
     }
 
-    (string? EffectiveRole, List<string> ViaTeams) EffectiveAccess(Shared s, User user)
-    {
-        var (best, viaTeams, _) = EffectiveAccessWithIds(s, user);
-        return (best, viaTeams);
-    }
-
-    (string? EffectiveRole, List<string> ViaTeams, List<string> ViaTeamIds) EffectiveAccessWithIds(Shared s, User user)
+    (string? EffectiveRole, List<string> ViaTeams, List<string> ViaTeamIds) EffectiveAccess(Shared s, User user)
     {
         var direct = Find(s, user)?.Role;
         string? best = direct;
@@ -1092,7 +1086,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var me = t == null ? null : FindTeamMember(t, user);
             if (t == null || me == null) throw new AccessDeniedException("No such team.");
 
-            var (effectiveColRole, _) = EffectiveAccess(col, user);
+            var effectiveColRole = EffectiveAccess(col, user).EffectiveRole;
             var isColOwner = effectiveColRole == "owner";
             var canTeamShare = TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "collection", "share");
             if (!isColOwner && (!canTeamShare || StoreRules.CollectionRoleRank(effectiveColRole) < StoreRules.CollectionRoleRank("editor")))
@@ -1122,7 +1116,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             if (t == null) throw new AccessDeniedException("No such team.");
             var me = FindTeamMember(t, user);
 
-            var (effectiveColRole, _) = EffectiveAccess(col, user);
+            var effectiveColRole = EffectiveAccess(col, user).EffectiveRole;
             var isColOwner = effectiveColRole == "owner";
             var canTeamShare = me != null && TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "collection", "share");
             if (!isColOwner && !canTeamShare)
