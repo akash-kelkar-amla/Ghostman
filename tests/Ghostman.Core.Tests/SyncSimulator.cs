@@ -279,20 +279,32 @@ public class SyncSimulatorTests
         await sim.Run(steps: 150);
     }
 
-    [Fact]
-    public async Task Every_device_ends_up_with_what_the_server_has_under_faults()
+    // In batches: one test for all 300 seeds outlasts CI's 30 s hang limit on a slow runner.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(51)]
+    [InlineData(101)]
+    [InlineData(151)]
+    [InlineData(201)]
+    [InlineData(251)]
+    public async Task Every_device_ends_up_with_what_the_server_has_under_faults(int firstSeed)
     {
-        for (var seed = 1; seed <= 300; seed++)
+        for (var seed = firstSeed; seed < firstSeed + 50; seed++)
         {
             using var sim = new SyncSimulator(seed, onDisk: seed % 5 == 0); // a fifth on disk, so server restarts are real
             await sim.Run(steps: 150);
         }
     }
 
-    [Fact]
-    public async Task Five_devices_converge_too()
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(1010)]
+    [InlineData(1020)]
+    [InlineData(1030)]
+    [InlineData(1040)]
+    public async Task Five_devices_converge_too(int firstSeed)
     {
-        for (var seed = 1000; seed < 1050; seed++)
+        for (var seed = firstSeed; seed < firstSeed + 10; seed++)
         {
             using var sim = new SyncSimulator(seed, deviceCount: 5, onDisk: seed % 5 == 0);
             await sim.Run(steps: 300);
