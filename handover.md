@@ -25,16 +25,16 @@ dotnet test                                 # all three test projects
 
 | Test project | Count (2026-12-22) | Runs on |
 |---|---|---|
-| `tests/Ghostman.Core.Tests` (Core + Server) | 1853 | Windows, Linux, macOS |
-| `tests/Ghostman.Presentation.Tests` (view models) | 780 | Windows, Linux, macOS |
-| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 263 | Windows, Linux, macOS |
+| `tests/Ghostman.Core.Tests` (Core + Server) | 1853 | Windows, Linux |
+| `tests/Ghostman.Presentation.Tests` (view models) | 780 | Windows, Linux |
+| `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 263 | Windows, Linux |
 
 - `Ghostman.slnx` opens in Visual Studio 2022 17.14 or later, or a current Rider. `nuget.config` restores from nuget.org only, so a private feed on your machine is not used.
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
   `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
   Each test uses its own schema and drops it.
-- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on three OSes. macOS CI and packaging use `macos-26-intel`, because `macos-latest` (arm64) had no free runners on 2026-12-22; Apple silicon is therefore not tested in CI until that is switched back. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
+- **CI** (`.github/workflows/ci.yml`) runs Core, Presentation and Desktop tests in a parallel matrix on Windows and Linux. **macOS CI is paused since 2026-12-31** (BL-01): GitHub's slow macOS runners failed a different timing-sensitive test on most runs, so macOS is untested unless `cross-platform-qa.yml` is started by hand. macOS packaging uses `macos-26-intel`, because `macos-latest` (arm64) had no free runners on 2026-12-22; Apple silicon is therefore not tested in CI until that is switched back. `.github/workflows/cross-platform-qa.yml` runs cross-platform QA, and `.github/workflows/release.yml` builds and packages per OS.
 - **Release**: merge `dev` into `main` through a pull request (CI runs there), then push an annotated `vX.Y.Z` tag on `main`. The tag sets the version, and `release.yml` publishes the packages, `SHA256SUMS.txt` and the changelog.
 - Real-window checks and manual runs: point `GHOSTMAN_DATA` (one data file, profiles off) or `GHOSTMAN_HOME`
   (a scratch profile root) at a scratch folder so autosave never touches your own data. `GHOSTMAN_SHARING` points
