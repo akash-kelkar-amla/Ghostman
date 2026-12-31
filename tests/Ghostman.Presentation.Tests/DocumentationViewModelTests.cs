@@ -50,7 +50,7 @@ public class DocumentationViewModelTests
 
         var changed = false;
         var vm = new DocumentationViewModel(col, folder, settings, client, () => changed = true);
-        Assert.True(vm.IsFolder);
+        Assert.Same(folder, vm.Folder);
         Assert.Contains("# Products", vm.ComposedMarkdown);
 
         await vm.GenerateCommand.ExecuteAsync(null);

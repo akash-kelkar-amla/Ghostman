@@ -69,7 +69,6 @@ public partial class DocumentationViewModel : ObservableObject
     public Folder? Folder { get; }
     public IRequestParent Target => (IRequestParent?)Folder ?? Collection;
     public string TargetName => Target.Name;
-    public bool IsFolder => Folder != null;
     public string ScopeLabel => Folder != null ? $"Folder: {Folder.Name}" : $"Collection: {Collection.Name}";
 
     public static IReadOnlyList<DocumentationGenerationMode> GenerationModes { get; } =

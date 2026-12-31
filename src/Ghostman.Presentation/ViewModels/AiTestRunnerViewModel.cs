@@ -120,7 +120,6 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     public Folder? Folder { get; }
     public IRequestParent Target => (IRequestParent?)Folder ?? Owner;
     public string TargetName => Target.Name;
-    public string TargetKind => Folder != null ? "Folder" : "Collection";
     public string ScopeLabel => Folder != null ? $"Folder: {Folder.Name}" : $"Collection: {Owner.Name}";
 
     public static IReadOnlyList<TestGenerationMode> GenerationModes { get; } =

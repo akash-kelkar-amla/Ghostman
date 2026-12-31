@@ -46,7 +46,6 @@ public sealed class RunnerStepViewModel
 
     public RunStepResult Step { get; }
     public int Iteration => Step.Iteration;
-    public int StepIndex => Step.StepIndex;
     public string RequestName => Step.RequestName;
     public string Method => Step.Method;
     public string Url => Step.Url;
@@ -59,7 +58,6 @@ public sealed class RunnerStepViewModel
     public int PassedCount { get; }
     public int FailedCount { get; }
     public string TestSummary => PassedCount + FailedCount == 0 ? "—" : $"{PassedCount}/{PassedCount + FailedCount} passed";
-    public bool HasFailures => FailedCount > 0 || !string.IsNullOrEmpty(Step.Error);
     public string? NextRequestRequested => Step.NextRequestRequested;
     public string? Error => Step.Error;
     public IReadOnlyList<ScriptTest> Tests { get; }
