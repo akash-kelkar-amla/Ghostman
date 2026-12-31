@@ -7,7 +7,7 @@ namespace Ghostman.Core.Sharing;
 /// <summary>
 /// Synchronization scope adapter for personal workspaces (ADR 0054, ADR 0055, Phase 4).
 /// Syncs collections, folders, requests, environments, and globals within a user's personal cloud workspace,
-/// enforcing the anti-wipe guard (Step 4.4): an empty or quarantined local store never pushes deletes of server collections.
+/// enforcing the anti-wipe guard (Step 4.4): a quarantined local store, or an empty one that has never synced, never pushes deletes.
 /// Protocol mechanics live in <see cref="SyncEngine"/>.
 /// </summary>
 public static class WorkspaceSync
@@ -22,8 +22,9 @@ public static class WorkspaceSync
             data.WorkspaceId = ws.Id;
         }
 
-        var initialLocalCollectionCount = data.Collections.Count;
-        return await SyncEngine.SyncAsync(new WorkspaceScope(data, client, workspaceId, initialLocalCollectionCount, isQuarantined));
+        // Read before the pull moves the cursor. A store that has synced, or tried to, is empty because the user deleted what was in it.
+        var isUnhydrated = data.Collections.Count == 0 && data.WorkspaceRevision == 0 && data.PendingPush == null;
+        return await SyncEngine.SyncAsync(new WorkspaceScope(data, client, workspaceId, isUnhydrated, isQuarantined));
     }
 
     // A shared collection is synced by CollectionSync alone: its items' revisions are the shared collection's, not the workspace's.
@@ -265,7 +266,7 @@ public static class WorkspaceSync
         AppData data,
         ISharingClient client,
         string workspaceId,
-        int initialLocalCollectionCount,
+        bool isUnhydrated,
         bool isQuarantined) : ISyncScope
     {
         public bool IsStillValid => true;
@@ -313,9 +314,9 @@ public static class WorkspaceSync
 
         public void ApplyRemote(RemoteItem item, ISyncItem? local, bool mark) => ApplyRemoteItem(data, item, local, mark);
 
-        // Anti-Wipe Guard (Step 4.4): an empty or quarantined local store must never push deletes of server collections.
+        // Anti-Wipe Guard (Step 4.4): a new, lost or quarantined local store must never push deletes.
         public bool IsWipeDetected(ChangeSet pulled) =>
-            isQuarantined || (initialLocalCollectionCount == 0 && (pulled.Revision > 0 || pulled.Items.Count > 0));
+            isQuarantined || (isUnhydrated && (pulled.Revision > 0 || pulled.Items.Count > 0));
 
         public void CollectDirtyChanges(Dictionary<string, (ISyncItem? Item, string Hash)> sent, List<ItemChange> changes)
         {
