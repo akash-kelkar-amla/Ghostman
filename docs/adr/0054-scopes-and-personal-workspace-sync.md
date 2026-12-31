@@ -59,6 +59,12 @@ To achieve this without duplicating sync logic or risking catastrophic data loss
   - Applies remote collections, folders, and requests into `data.Collections`.
   - Advances `data.WorkspaceRevision = pulled.Revision`.
 
+- Deletes (added 2026-12-31; until then the app queued none, so nothing deleted here left the cloud):
+  - Deleting a request or folder, or moving a request to another collection, is remembered in its collection's `PendingDeletes`; a sync takes those of personal collections over into `data.PendingDeletes`. Those of a shared collection stay with `CollectionSync`.
+  - Deleting a collection or environment calls `WorkspaceSync.QueueDelete`. A collection's delete covers every folder and request in it: the server knows no nesting, so they would stay there as orphans.
+  - Cleared globals are sent as an empty list, not as a delete.
+  - A collection deleted elsewhere stays here while something in it has unsynced edits; the push then reports the conflict.
+
 ### 5. The Anti-Wipe Guard
 - Before assembling the push payload, `WorkspaceSync` evaluates the wipe condition:
   ```csharp
@@ -68,6 +74,7 @@ To achieve this without duplicating sync logic or risking catastrophic data loss
   - All pending collection/item deletions in `data.PendingDeletes` are cleared.
   - No delete changes (`new ItemChange(id, rev, null, null, null)`) are included in the push payload.
   - The local store is hydrated with the server collections without risking cloud data loss.
+- Consequence: deleting the last collection on a device is not sent either, nor is anything else deleted while it has none.
 
 ```mermaid
 flowchart TD

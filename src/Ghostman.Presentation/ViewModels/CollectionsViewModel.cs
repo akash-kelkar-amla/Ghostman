@@ -159,6 +159,9 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Set by the view: asked before deleting a request (#47); false keeps it.</summary>
     public Func<RequestDef, Task<bool>>? ConfirmDeleteRequest { get; set; }
 
+    /// <summary>Set by <see cref="MainViewModel"/>: told of each collection the user deleted, so personal sync deletes it in the cloud.</summary>
+    public Action<Collection>? Deleted { get; set; }
+
     /// <summary>Set by the view: asks user to type the collection name to confirm deletion; returns the entered text or null if cancelled.</summary>
     public Func<Collection, Task<string?>>? ConfirmDeleteCollection { get; set; }
 
@@ -452,6 +455,7 @@ public partial class CollectionsViewModel : ObservableObject
             case Collection c:
                 if (ConfirmDeleteCollection != null && await ConfirmDeleteCollection(c) != c.Name) return;
                 Items.Remove(c);
+                Deleted?.Invoke(c);
                 break;
             case RequestDef r:
                 if (ConfirmDeleteRequest != null && !await ConfirmDeleteRequest(r)) return;

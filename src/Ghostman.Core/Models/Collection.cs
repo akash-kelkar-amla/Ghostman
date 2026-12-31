@@ -117,7 +117,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         set { if (changedBy != value) { changedBy = value; PropertyChanged?.Invoke(this, new(nameof(ChangedBy))); } }
     }
 
-    /// <summary>Synced requests and folders removed locally, still to be deleted on the server.</summary>
+    /// <summary>Synced requests and folders removed locally, still to be deleted on the server. Of a collection that is not shared, personal sync takes them over.</summary>
     public List<DeletedRequest> PendingDeletes { get; set; } = new();
 
     /// <summary>
@@ -197,7 +197,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     public bool RemoveRequest(RequestDef r)
     {
         if (!Requests.Remove(r)) return false;
-        if (SharedId != null && r.Revision != 0) PendingDeletes.Add(new(r.Id, r.Revision));
+        if (r.Revision != 0) PendingDeletes.Add(new(r.Id, r.Revision));
         return true;
     }
 
@@ -205,7 +205,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     bool RemoveFolder(Folder f)
     {
         if (!Folders.Remove(f)) return false;
-        if (SharedId != null && f.Revision != 0) PendingDeletes.Add(new(f.Id, f.Revision));
+        if (f.Revision != 0) PendingDeletes.Add(new(f.Id, f.Revision));
         return true;
     }
 

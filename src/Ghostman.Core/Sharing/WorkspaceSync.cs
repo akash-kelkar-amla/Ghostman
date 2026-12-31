@@ -54,9 +54,25 @@ public static class WorkspaceSync
             .Concat(Personal(data).SelectMany(c => c.Folders))
             .Concat(Personal(data).SelectMany(c => c.Requests))
             .Concat(data.Envs)
-            .Concat(data.Globals.Count > 0 || data.GlobalsRevision > 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
+            .Concat(data.Globals.Count > 0 || data.GlobalsRevision != 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
 
     static ISyncItem? FindItem(AppData data, string id) => Items(data).FirstOrDefault(i => i.Id == id);
+
+    /// <summary>
+    /// Remembers that the user deleted a collection (with everything in it) or an environment, so the next sync deletes it in the
+    /// cloud too. Requests and folders deleted on their own are remembered by their collection.
+    /// </summary>
+    public static void QueueDelete(AppData data, ISyncItem item)
+    {
+        IEnumerable<ISyncItem> gone = [item];
+        if (item is Collection c)
+        {
+            if (c.IsShared) return;
+            data.PendingDeletes.AddRange(c.PendingDeletes);
+            gone = [.. c.Requests, .. c.Folders, c]; // the server knows no nesting: what is left out would stay there as an orphan
+        }
+        data.PendingDeletes.AddRange(gone.Where(i => i.Revision != 0).Select(i => new DeletedRequest(i.Id, i.Revision)));
+    }
 
     static void RemoveAny(AppData data, string id)
     {
@@ -255,7 +271,19 @@ public static class WorkspaceSync
         public bool IsStillValid => true;
         public long Revision { get => data.WorkspaceRevision; set => data.WorkspaceRevision = value; }
         public PendingPush? PendingPush { get => data.PendingPush; set => data.PendingPush = value; }
-        public List<DeletedRequest> PendingDeletes => data.PendingDeletes;
+        public List<DeletedRequest> PendingDeletes
+        {
+            get
+            {
+                // Taken over on every read: a request can be deleted while a sync waits for the server.
+                foreach (var c in Personal(data))
+                {
+                    data.PendingDeletes.AddRange(c.PendingDeletes);
+                    c.PendingDeletes.Clear();
+                }
+                return data.PendingDeletes;
+            }
+        }
         public bool MarkRemoteChanges => false;
 
         public async Task<PushResult?> ReceiptAsync(string key) =>
@@ -276,7 +304,13 @@ public static class WorkspaceSync
         public IEnumerable<ISyncItem> AllItems() => Items(data);
 
         public ISyncItem? Find(string id) => FindItem(data, id);
-        public void RemoveById(string id) => RemoveAny(data, id);
+        public void RemoveById(string id)
+        {
+            // Deleted elsewhere, but something in it was edited here: it stays, and the push reports the conflict.
+            if (FindItem(data, id) is Collection c && (c.Requests.Any(IsDirty) || c.Folders.Any(IsDirty))) c.Revision = ISyncItem.Unacknowledged;
+            else RemoveAny(data, id);
+        }
+
         public void ApplyRemote(RemoteItem item, ISyncItem? local, bool mark) => ApplyRemoteItem(data, item, local, mark);
 
         // Anti-Wipe Guard (Step 4.4): an empty or quarantined local store must never push deletes of server collections.
@@ -317,7 +351,7 @@ public static class WorkspaceSync
             }
 
             var globals = new GlobalsSyncItem(data);
-            if (data.Globals.Count > 0 && IsDirty(globals))
+            if ((data.Globals.Count > 0 || data.GlobalsRevision != 0) && IsDirty(globals)) // cleared ones are sent as an empty list
             {
                 Add(globals, new ItemChange(globals.Id, globals.Revision, null, null, null, null, data.GlobalsSnapshot()));
             }
