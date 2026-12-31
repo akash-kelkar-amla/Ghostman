@@ -188,8 +188,6 @@ public static class ServerApp
 
             logging.ResponseHeaders.Clear();
             logging.ResponseHeaders.Add("X-Ghostman-KillSwitch");
-            logging.ResponseHeaders.Add("X-Ghostman-Min-Version");
-            logging.ResponseHeaders.Add("X-Ghostman-Client-Outdated");
             logging.ResponseHeaders.Add("X-Ghostman-Upgrade-Required");
             logging.ResponseHeaders.Add("X-Ghostman-Full-Resync");
             logging.ResponseHeaders.Add("Retry-After");
@@ -278,8 +276,6 @@ public static class ServerApp
                     if (string.IsNullOrWhiteSpace(clientVerHeader) || IsVersionLessThan(clientVerHeader, sync.MinClientVersion))
                     {
                         ctx.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
-                        ctx.Response.Headers["X-Ghostman-Min-Version"] = sync.MinClientVersion;
-                        ctx.Response.Headers["X-Ghostman-Client-Outdated"] = "true";
                         ctx.Response.Headers["X-Ghostman-Upgrade-Required"] = "true";
                         await ctx.Response.WriteAsync($"App update required to sync. Minimum version is {sync.MinClientVersion}.");
                         return;

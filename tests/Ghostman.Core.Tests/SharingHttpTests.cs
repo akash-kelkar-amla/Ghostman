@@ -378,8 +378,6 @@ public class SharingHttpTests : IAsyncLifetime
         // Request with missing client version header -> 426
         var resNoHeader = await http.GetAsync("v1/collections");
         Assert.Equal((HttpStatusCode)426, resNoHeader.StatusCode);
-        Assert.Equal("2.0.0", resNoHeader.Headers.GetValues("X-Ghostman-Min-Version").First());
-        Assert.Equal("true", resNoHeader.Headers.GetValues("X-Ghostman-Client-Outdated").First());
         var bodyNoHeader = await resNoHeader.Content.ReadAsStringAsync();
         Assert.Contains("App update required to sync. Minimum version is 2.0.0.", bodyNoHeader);
 
