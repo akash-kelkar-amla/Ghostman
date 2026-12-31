@@ -13,16 +13,13 @@ public record FolderChoice(Folder? Folder, string Label)
 public partial class SaveRequestViewModel : ObservableObject
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave))]
     string name;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave))]
     [NotifyPropertyChangedFor(nameof(CanPickFolder))]
     string newCollectionName = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSave))]
     Collection? selectedCollection;
 
     /// <summary>Why the name / the target cannot be saved, set by <see cref="Validate"/>; empty when they are fine.</summary>
@@ -64,14 +61,12 @@ public partial class SaveRequestViewModel : ObservableObject
     /// <summary>The folder to save into, or null for the collection itself (always null when a new collection is created).</summary>
     public Folder? TargetFolder => CanPickFolder ? SelectedFolder?.Folder : null;
 
-    public bool CanSave => Name.Trim() != "" && (NewCollectionName.Trim() != "" || SelectedCollection != null);
-
     /// <summary>Called on Save: sets the error of each missing input; true when the request can be saved.</summary>
     public bool Validate()
     {
         NameError = Name.Trim() == "" ? "Request name is required." : "";
         CollectionError = NewCollectionName.Trim() == "" && SelectedCollection == null ? "Select a collection or enter a new collection name." : "";
-        return CanSave;
+        return NameError == "" && CollectionError == "";
     }
 
     void LoadFolders(Folder? preselected)
