@@ -524,16 +524,11 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                     }
                 ), ct);
 
-            var membersByScope = members.GroupBy(m => m.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Member).ToList());
-            var itemsByScope = items.GroupBy(i => i.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Item).ToList());
-            var receiptsByScope = receipts.GroupBy(rc => rc.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Receipt).ToList());
-
+            var membersOf = members.ToLookup(m => m.ScopeId, m => m.Member);
+            var itemsOf = items.ToLookup(i => i.ScopeId, i => i.Item);
+            var receiptsOf = receipts.ToLookup(rc => rc.ScopeId, rc => rc.Receipt);
             foreach (var s in scopes)
-            {
-                if (membersByScope.TryGetValue(s.Id, out var mList)) s.Members = mList;
-                if (itemsByScope.TryGetValue(s.Id, out var iList)) s.Items = iList;
-                if (receiptsByScope.TryGetValue(s.Id, out var rList)) s.Receipts = rList;
-            }
+                (s.Members, s.Items, s.Receipts) = (membersOf[s.Id].ToList(), itemsOf[s.Id].ToList(), receiptsOf[s.Id].ToList());
 
             data.Scopes = scopes;
 
@@ -565,17 +560,13 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             var teamRoles = await Rows(c, tx, "select team_id, role_name, permissions::text from team_roles order by role_name",
                 r => (TeamId: r.GetGuid(0), Role: new TeamRoleBackup { RoleName = r.GetString(1), Permissions = JsonSerializer.Deserialize<List<string>>(r.GetString(2)) ?? new() }), ct);
 
-            var tmByTeam = teamMembers.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Member).ToList());
-            var tiByTeam = teamInvites.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Invite).ToList());
-            var tsByTeam = teamShares.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Share).ToList());
-            var trByTeam = teamRoles.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Role).ToList());
+            var membersOfTeam = teamMembers.ToLookup(x => x.TeamId, x => x.Member);
+            var invitesOf = teamInvites.ToLookup(x => x.TeamId, x => x.Invite);
+            var sharesOf = teamShares.ToLookup(x => x.TeamId, x => x.Share);
+            var rolesOf = teamRoles.ToLookup(x => x.TeamId, x => x.Role);
             foreach (var t in teamRows)
-            {
-                if (tmByTeam.TryGetValue(t.Id, out var ml)) t.Members = ml;
-                if (tiByTeam.TryGetValue(t.Id, out var il)) t.Invitations = il;
-                if (tsByTeam.TryGetValue(t.Id, out var sl)) t.CollectionShares = sl;
-                if (trByTeam.TryGetValue(t.Id, out var rl)) t.CustomRoles = rl;
-            }
+                (t.Members, t.Invitations, t.CollectionShares, t.CustomRoles) =
+                    (membersOfTeam[t.Id].ToList(), invitesOf[t.Id].ToList(), sharesOf[t.Id].ToList(), rolesOf[t.Id].ToList());
             data.Teams = teamRows;
 
             return data;
