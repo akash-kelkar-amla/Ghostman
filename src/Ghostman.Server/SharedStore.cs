@@ -730,14 +730,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     var tMe = FindTeamMember(t, user);
                     if (tMe?.Role == "owner")
                     {
-                        var nextOwner = t.Members
-                            .Where(m => m != tMe && string.Equals(m.Role, "admin", StringComparison.OrdinalIgnoreCase))
-                            .OrderBy(m => m.JoinedAt)
-                            .FirstOrDefault()
-                            ?? t.Members
-                            .Where(m => m != tMe)
-                            .OrderBy(m => m.JoinedAt)
-                            .FirstOrDefault();
+                        // An admin before anyone else, then who joined first.
+                        var nextOwner = t.Members.Where(m => m != tMe)
+                            .MinBy(m => (!string.Equals(m.Role, "admin", StringComparison.OrdinalIgnoreCase), m.JoinedAt));
                         if (nextOwner == null)
                         {
                             next.Remove(t.Id);
