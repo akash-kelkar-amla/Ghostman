@@ -549,22 +549,18 @@ public partial class ResponseViewModel : ObservableObject
 
     // Brings TreeRows in line with the expanded nodes. An expand or collapse changes one run of lines, so only that run
     // is removed and inserted: the list keeps its scroll position and selection.
-    void RefreshRows()
-    {
-        var rows = new List<JsonTreeNode>();
-        foreach (var root in JsonTree) Add(root);
-        SyncRows(TreeRows, rows);
+    void RefreshRows() => SyncRows(TreeRows, JsonTree, n => n.IsExpanded ? n.Children : []);
 
-        void Add(JsonTreeNode node)
+    /// <summary>Makes <paramref name="shown"/> the lines of the open tree under <paramref name="roots"/> by replacing only the run of lines that differs.</summary>
+    internal static void SyncRows<T>(ObservableCollection<T> shown, IEnumerable<T> roots, Func<T, IEnumerable<T>> children) where T : class
+    {
+        var rows = new List<T>();
+        void Add(T node)
         {
             rows.Add(node);
-            if (node.IsExpanded) foreach (var child in node.Children) Add(child);
+            foreach (var child in children(node)) Add(child);
         }
-    }
-
-    /// <summary>Makes <paramref name="shown"/> equal to <paramref name="rows"/> by replacing only the run of lines that differs.</summary>
-    internal static void SyncRows<T>(ObservableCollection<T> shown, List<T> rows) where T : class
-    {
+        foreach (var root in roots) Add(root);
         var same = 0;
         while (same < rows.Count && same < shown.Count && rows[same] == shown[same]) same++;
         var tail = 0;

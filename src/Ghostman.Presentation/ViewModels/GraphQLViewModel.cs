@@ -301,17 +301,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         return node;
     }
 
-    void RefreshRows()
-    {
-        var rows = new List<GraphQLExplorerNode>();
-        void Add(GraphQLExplorerNode node)
-        {
-            rows.Add(node);
-            if (node.IsExpanded) foreach (var child in node.Children) Add(child);
-        }
-        foreach (var root in roots) Add(root);
-        ResponseViewModel.SyncRows(Rows, rows);
-    }
+    void RefreshRows() => ResponseViewModel.SyncRows(Rows, roots, n => n.IsExpanded ? n.Children : []);
 
     void RefreshChecks()
     {
