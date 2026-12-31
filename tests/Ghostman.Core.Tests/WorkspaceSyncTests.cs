@@ -21,6 +21,9 @@ class FakeWorkspaceServer : ISharingClient
 
     public List<ItemChange> LastPushedChanges { get; } = new();
 
+    /// <summary>The next push is applied but its answer never arrives.</summary>
+    public bool LoseNextPushReply;
+
     public Task<PushResult> PushScopeAsync(string scopeId, IReadOnlyList<ItemChange> changes, string key)
     {
         LastPushedChanges.Clear();
@@ -47,6 +50,7 @@ class FakeWorkspaceServer : ISharingClient
 
         var result = new PushResult(rev, ok, bad);
         receipts[key] = result;
+        if (LoseNextPushReply) { LoseNextPushReply = false; throw new HttpRequestException("reply lost"); }
         return Task.FromResult(result);
     }
 
@@ -179,6 +183,25 @@ public class WorkspaceSyncTests
         // Device A syncs again and confirms both collections are still on the server
         await WorkspaceSync.SyncAsync(deviceA, server);
         Assert.Equal(2, deviceA.Collections.Count);
+    }
+
+    [Fact]
+    public async Task AntiWipeGuard_CollectionDeletedAfterTheFirstPushLostItsReply_IsStillDeleted()
+    {
+        var device = new AppData();
+        var col = new Collection { Name = "Only API" };
+        device.Collections.Add(col);
+        server.LoseNextPushReply = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => WorkspaceSync.SyncAsync(device, server));
+
+        // Never acknowledged, so its cursor is still 0, but this device did upload: it is not a lost one.
+        device.Collections.Remove(col);
+        WorkspaceSync.QueueDelete(device, col);
+        await WorkspaceSync.SyncAsync(device, server);
+
+        var other = new AppData();
+        await WorkspaceSync.SyncAsync(other, server);
+        Assert.Empty(other.Collections);
     }
 
     [Fact]

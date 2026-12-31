@@ -105,7 +105,7 @@ unknown fields kept):
   "changed by" marks, Keep mine / Take theirs.
 - `WorkspaceSync` – the signed-in user's **personal workspace** scope: collections, folders, requests,
   environments and globals across their own devices. Secret values are blanked on the wire and kept per device.
-  Anti-wipe guard: an empty or quarantined local store never deletes server data. First sign-in asks merge /
+  Anti-wipe guard: a quarantined local store, or an empty one that has never synced, never deletes server data. First sign-in asks merge /
   replace / keep local (backup first). Conflicts cover every item kind and keep the losing version recoverable.
   A pre-upload `TokenScanner` can warn about literal tokens before a push.
 - Both handle full resync after tombstone compaction, a restored (older) server, backoff on errors and 429s, the

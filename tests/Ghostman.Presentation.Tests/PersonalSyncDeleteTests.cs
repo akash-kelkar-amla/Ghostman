@@ -269,15 +269,31 @@ public class PersonalSyncDeleteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Deleting_the_last_collection_is_stopped_by_the_anti_wipe_guard()
+    public async Task Deleting_every_collection_reaches_the_other_device_and_so_do_deletes_made_without_one()
     {
         var (a, b) = await TwoDevices();
 
         await a.Delete(a.Collection("API"));
         await a.Delete(a.Collection("Other"));
         await SyncBoth(a, b);
+        Assert.Empty(b.Data.Collections);
 
-        Assert.Equal(["API", "Other"], Names(b)); // an emptied device looks like a lost one, so it deletes nothing
+        await a.Vm.Environments.DeleteCommand.ExecuteAsync(a.Data.Envs.Single(e => e.Name == "Dev"));
+        await SyncBoth(a, b);
+        Assert.Equal("Prod", Assert.Single(b.Data.Envs).Name);
+    }
+
+    [Fact]
+    public async Task A_device_that_lost_its_data_deletes_nothing_and_gets_it_all_back()
+    {
+        var (_, b) = await TwoDevices();
+        var lost = NewDevice(); // what a missing or quarantined data.json starts as
+
+        await SyncBoth(lost, b);
+
+        Assert.Equal(["API", "Other"], Names(lost));
+        Assert.Equal(["API", "Other"], Names(b));
+        Assert.Equal(2, b.Data.Envs.Count);
     }
 
     [Fact]

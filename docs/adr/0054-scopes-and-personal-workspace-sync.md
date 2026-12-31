@@ -68,13 +68,14 @@ To achieve this without duplicating sync logic or risking catastrophic data loss
 ### 5. The Anti-Wipe Guard
 - Before assembling the push payload, `WorkspaceSync` evaluates the wipe condition:
   ```csharp
-  var wipeDetected = isQuarantined || (initialLocalCollectionCount == 0 && (pulled.Revision > 0 || pulled.Items.Count > 0));
+  var isUnhydrated = data.Collections.Count == 0 && data.WorkspaceRevision == 0 && data.PendingPush == null; // before the pull
+  var wipeDetected = isQuarantined || (isUnhydrated && (pulled.Revision > 0 || pulled.Items.Count > 0));
   ```
 - When `wipeDetected` is true:
   - All pending collection/item deletions in `data.PendingDeletes` are cleared.
   - No delete changes (`new ItemChange(id, rev, null, null, null)`) are included in the push payload.
   - The local store is hydrated with the server collections without risking cloud data loss.
-- Consequence: deleting the last collection on a device is not sent either, nor is anything else deleted while it has none.
+- Changed 2026-12-31: an empty store counts as lost only if it has never synced (cursor 0, no push waiting for its answer). Before, any store without collections did, so deleting the last collection was never sent, nor was anything else deleted while there was none. A lost or quarantined `data.json` starts at cursor 0 with no queued deletes, so it is still covered; a synced store only has deletes the user made.
 
 ```mermaid
 flowchart TD
@@ -84,7 +85,7 @@ flowchart TD
     FetchWS --> SettleReceipts
     SettleReceipts --> Pull["PullScopeAsync(workspaceId, revision)"]
     Pull --> Apply["Apply remote collections, folders, requests"]
-    Apply --> Guard{"Empty local store or Quarantined?"}
+    Apply --> Guard{"Empty and never synced, or Quarantined?"}
     Guard -- Yes --> AbortDeletes["Discard pending deletes; do not send wipe changes"]
     Guard -- No --> NormalDeletes["Include verified local pending deletes"]
     AbortDeletes --> Push["Push local dirty items only"]

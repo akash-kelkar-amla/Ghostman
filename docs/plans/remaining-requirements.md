@@ -196,7 +196,7 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 | #299 | `QA-072`: **Get New Access Token** ignores `{{variables}}` | S2 | **Fixed** in `feature/oauth2-token-fixes`; close on GitHub |
 | #300 | `QA-073`: with personal sync on, sharing a collection uploads nothing | S2 | **Fixed** in `feature/sync-share-and-lost-reply`; close on GitHub |
 | #301 | `QA-074`: deleting an item after its first upload's reply was lost can leave it on the server | S2 | **Fixed** in `feature/sync-share-and-lost-reply`; close on GitHub |
-| (not filed) | With personal sync on, deleting a collection, folder, request or environment, clearing the globals or moving a request to another collection never reached the server | S2 | **Fixed** in `feature/personal-sync-deletes` (ADR 0054). Deleting the last collection is still held back by the anti-wipe guard. What was deleted before the fix is still in the cloud |
+| (not filed) | With personal sync on, deleting a collection, folder, request or environment, clearing the globals or moving a request to another collection never reached the server | S2 | **Fixed** in `feature/personal-sync-deletes`, and for the last collection in `feature/delete-last-collection` (ADR 0054). What was deleted before the fix is still in the cloud |
 | #60 | Known gaps vs Postman | S4 | Tracking only, see §9 and groomed backlog in §12 |
 
 ## 9. Not required (deferred or out of scope)
