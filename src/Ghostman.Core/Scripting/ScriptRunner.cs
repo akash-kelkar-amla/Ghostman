@@ -103,11 +103,8 @@ public static class ScriptRunner
         return Engine.PrepareModule(reader.ReadToEnd(), fileName);
     });
 
-    private static JsValue LoadVendorModule(Engine engine, string name, Dictionary<string, JsValue> loadedModules, ref bool rngRegistered)
+    private static JsValue LoadVendorModule(Engine engine, string name, ref bool rngRegistered)
     {
-        if (loadedModules.TryGetValue(name, out var cached))
-            return cached;
-
         if (!PreparedModules.TryGetValue(name, out var prepared))
             return JsValue.Undefined;
 
@@ -119,9 +116,7 @@ public static class ScriptRunner
         }
 
         engine.Modules.Add(name, builder => builder.AddModule(prepared.Value));
-        var exported = engine.Modules.Import(name).Get("default");
-        loadedModules[name] = exported;
-        return exported;
+        return engine.Modules.Import(name).Get("default");
     }
 
     private sealed class RngState(Engine engine)
@@ -179,9 +174,8 @@ public static class ScriptRunner
         try
         {
             var (engine, chaiExpect, chaiUse) = CreateEngine(ct);
-            var loadedModules = new Dictionary<string, JsValue>(StringComparer.Ordinal);
             var rngRegistered = false;
-            bridge.Bind(engine, chaiExpect, chaiUse, name => LoadVendorModule(engine, name, loadedModules, ref rngRegistered));
+            bridge.Bind(engine, chaiExpect, chaiUse, name => LoadVendorModule(engine, name, ref rngRegistered));
             // A script that awaits runs as the body of an async function, so `await pm.sendRequest(...)` works at the
             // top level as in Postman (#217). The wrapper opens on the script's first line, so line numbers stay true.
             var done = JsValue.Undefined;
