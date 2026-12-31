@@ -188,6 +188,38 @@ internal static class StoreRules
             throw new TooLargeException($"This team has {memberAndInviteCount} members and invites, the most this server allows.");
     }
 
+    public static void CheckInviteRole(string myRole, string role, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles)
+    {
+        if (role == "owner")
+            throw new InvalidInputException("Cannot invite a member as owner.");
+        CheckRoleExists(role, customRoles);
+        if (role == "admin" && !TeamRbac.EnforceTeam(myRole, customRoles, "member", "manage_roles"))
+            throw new AccessDeniedException("Only the team owner can invite admins.");
+        if (role != "member" && !MayAssignRoles(myRole, customRoles))
+            throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+    }
+
+    public static void CheckRoleChange(string myRole, string targetRole, string role, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles)
+    {
+        if (string.Equals(targetRole, "owner", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidInputException("Transfer ownership before changing the owner's role.");
+        CheckRoleExists(role, customRoles);
+        if ((role == "admin" || string.Equals(targetRole, "admin", StringComparison.OrdinalIgnoreCase))
+            && !TeamRbac.EnforceTeam(myRole, customRoles, "member", "manage_roles"))
+            throw new AccessDeniedException("Only the team owner can promote or demote admins.");
+        if (!MayAssignRoles(myRole, customRoles))
+            throw new AccessDeniedException("You do not have permission to change member roles.");
+    }
+
+    static void CheckRoleExists(string role, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles)
+    {
+        if (role is not ("admin" or "member") && !customRoles.ContainsKey(role))
+            throw new InvalidInputException($"Unknown team role \"{role}\".");
+    }
+
+    static bool MayAssignRoles(string myRole, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles) =>
+        TeamRbac.EnforceTeam(myRole, customRoles, "member", "manage_roles") || TeamRbac.EnforceTeam(myRole, customRoles, "role", "manage_roles");
+
     public static string CheckCustomRoleName(string roleName)
     {
         var trimmed = (roleName ?? "").Trim().ToLowerInvariant();

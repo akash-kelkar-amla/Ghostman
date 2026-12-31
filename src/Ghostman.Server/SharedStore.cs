@@ -902,16 +902,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         lock (gate)
         {
             var (t, me) = GetTeam(user, teamId, "member", "invite");
-            if (normalizedRole == "owner")
-                throw new InvalidInputException("Cannot invite a member as owner.");
-            if (normalizedRole is not ("admin" or "member") && !t.CustomRoles.ContainsKey(normalizedRole))
-                throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
-            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can invite admins.");
-            if (normalizedRole != "member"
-                && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+            StoreRules.CheckInviteRole(me.Role, normalizedRole, CustomRoleDict(t));
 
             if (t.Members.Any(m => m.Email == email) || t.Invitations.Any(i => i.Email == email))
                 return Task.CompletedTask;
@@ -943,20 +934,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var target = t.Members.FirstOrDefault(m => m.Email == email)
                 ?? throw new InvalidInputException("No such member.");
 
-            if (string.Equals(target.Role, "owner", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidInputException("Transfer ownership before changing the owner's role.");
-
-            if (role is not ("admin" or "member") && !t.CustomRoles.ContainsKey(role))
-                throw new InvalidInputException($"Unknown team role \"{role}\".");
-
-            var isAdminChange = string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(target.Role, "admin", StringComparison.OrdinalIgnoreCase);
-            if (isAdminChange && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can promote or demote admins.");
-
-            if (!TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to change member roles.");
+            StoreRules.CheckRoleChange(me.Role, target.Role, role, CustomRoleDict(t));
 
             var updated = t.Copy();
             updated.Members.First(m => m.UserKey == target.UserKey).Role = role;

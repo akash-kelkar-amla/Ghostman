@@ -910,17 +910,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         {
             var (tid, me) = await GetTeam(c, tx, user, teamId, "member", "invite", ct);
             await Exec(c, tx, "select 1 from teams where id = @tid for update", ct, ("tid", tid));
-            if (normalizedRole == "owner")
-                throw new InvalidInputException("Cannot invite a member as owner.");
-            var custom = await LoadCustomRoles(c, tx, tid, ct);
-            if (normalizedRole is not ("admin" or "member") && !custom.ContainsKey(normalizedRole))
-                throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
-            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can invite admins.");
-            if (normalizedRole != "member"
-                && !TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(me.Role, custom, "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+            StoreRules.CheckInviteRole(me.Role, normalizedRole, await LoadCustomRoles(c, tx, tid, ct));
 
             if (await Count(c, tx, "select count(*) from team_members where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0
                 || await Count(c, tx, "select count(*) from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0)
@@ -950,21 +940,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 r => (UserId: r.GetGuid(0), Email: r.GetString(1), Role: r.GetString(2)), ct, ("tid", tid), ("email", email))).FirstOrDefault();
             if (target.UserId == Guid.Empty) throw new InvalidInputException("No such member.");
 
-            if (string.Equals(target.Role, "owner", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidInputException("Transfer ownership before changing the owner's role.");
-
-            var custom = await LoadCustomRoles(c, tx, tid, ct);
-            if (role is not ("admin" or "member") && !custom.ContainsKey(role))
-                throw new InvalidInputException($"Unknown team role \"{role}\".");
-
-            var isAdminChange = string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(target.Role, "admin", StringComparison.OrdinalIgnoreCase);
-            if (isAdminChange && !TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can promote or demote admins.");
-
-            if (!TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(me.Role, custom, "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to change member roles.");
+            StoreRules.CheckRoleChange(me.Role, target.Role, role, await LoadCustomRoles(c, tx, tid, ct));
 
             await Exec(c, tx, "update team_members set role = @role where team_id = @tid and user_id = @tuid", ct,
                 ("role", role), ("tid", tid), ("tuid", target.UserId));
