@@ -592,17 +592,8 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
         await Tx(async (c, tx) =>
         {
-            await Exec(c, tx, "delete from team_roles", ct);
-            await Exec(c, tx, "delete from collection_team_shares", ct);
-            await Exec(c, tx, "delete from team_invitations", ct);
-            await Exec(c, tx, "delete from team_members", ct);
-            await Exec(c, tx, "delete from teams", ct);
-            await Exec(c, tx, "delete from push_receipts", ct);
-            await Exec(c, tx, "delete from audit", ct);
-            await Exec(c, tx, "delete from items", ct);
-            await Exec(c, tx, "delete from members", ct);
-            await Exec(c, tx, "delete from scopes", ct);
-            await Exec(c, tx, "delete from users", ct);
+            // The tables under these go with them (on delete cascade); scopes before users.
+            await Exec(c, tx, "delete from teams; delete from scopes; delete from users; delete from audit", ct);
             await Insert(c, tx, backup, ct);
         }, ct);
     }
