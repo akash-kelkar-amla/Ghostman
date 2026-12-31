@@ -13,18 +13,10 @@ public sealed class CookieJarStore(string path, IDeviceKeyStore keys)
 
     const string Unread = "\0";
     string? written = Unread;   // what the file holds now (null: no file); a save that would write the same is skipped
-    SecretCipher? cipher;
-    bool cipherAsked;
+    readonly Lazy<SecretCipher?> cipher = new(() => keys.Key() is { Length: 32 } key ? new(key) : null);
 
     /// <summary>The cookies file of the data file at <paramref name="dataPath"/>.</summary>
     public static string PathFor(string dataPath) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(dataPath))!, "cookies.json");
-
-    SecretCipher? Cipher()
-    {
-        if (cipherAsked) return cipher;
-        cipherAsked = true;
-        return cipher = keys.Key() is { Length: 32 } key ? new(key) : null;
-    }
 
     /// <summary>Adds the saved cookies that have not expired to <paramref name="jar"/>.</summary>
     public void Load(CookieContainer jar)
@@ -33,7 +25,7 @@ public sealed class CookieJarStore(string path, IDeviceKeyStore keys)
         if (!File.Exists(path)) return;
         try
         {
-            var plain = Cipher()?.Unprotect(File.ReadAllText(path)) ?? throw new InvalidDataException("not written with this device's key");
+            var plain = cipher.Value?.Unprotect(File.ReadAllText(path)) ?? throw new InvalidDataException("not written with this device's key");
             foreach (var s in JsonSerializer.Deserialize<List<Saved>>(plain) ?? [])
             {
                 // A host-only cookie (set without a Domain attribute) is added for its host, so it never reaches subdomains.
@@ -58,14 +50,14 @@ public sealed class CookieJarStore(string path, IDeviceKeyStore keys)
     /// </summary>
     public void Save(CookieContainer jar, bool keep = true)
     {
-        var plain = keep && Cipher() != null ? Snapshot(jar) : null;
+        var plain = keep && cipher.Value != null ? Snapshot(jar) : null;
         if (plain == written) return;
         if (plain == null) { if (File.Exists(path)) File.Delete(path); }
         else
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, Cipher()!.Protect(plain));
+            File.WriteAllText(temp, cipher.Value!.Protect(plain));
             File.Move(temp, path, overwrite: true);
         }
         written = plain;
