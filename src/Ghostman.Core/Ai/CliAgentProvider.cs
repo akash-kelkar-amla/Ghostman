@@ -16,26 +16,22 @@ public sealed class CliAgentProvider : IAiProvider
     readonly string? configuredExecutable;
     readonly string? defaultModel;
     readonly string? extraArgs;
-    readonly TimeSpan timeout;
 
     public CliAgentProvider(
         AiProviderKind kind,
         string displayName,
         IAiCliRunner runner,
-        string defaultCommand,
         string? configuredExecutable = null,
         string? defaultModel = null,
-        string? extraArgs = null,
-        TimeSpan? timeout = null)
+        string? extraArgs = null)
     {
         Kind = kind;
         DisplayName = displayName;
         this.runner = runner ?? throw new ArgumentNullException(nameof(runner));
-        this.defaultCommand = defaultCommand?.Trim() ?? "";
+        this.defaultCommand = DefaultCommandFor(kind);
         this.configuredExecutable = configuredExecutable?.Trim();
         this.defaultModel = defaultModel?.Trim();
         this.extraArgs = extraArgs?.Trim();
-        this.timeout = timeout ?? DefaultTimeout;
     }
 
     public AiProviderKind Kind { get; }
@@ -75,7 +71,7 @@ public sealed class CliAgentProvider : IAiProvider
         var args = BuildArguments(Kind, defaultModel, extraArgs);
         var stdin = FormatStdinPrompt(request);
 
-        var result = await runner.RunAsync(executable, args, stdin, timeout, cancellationToken);
+        var result = await runner.RunAsync(executable, args, stdin, DefaultTimeout, cancellationToken);
         if (result.ExitCode != 0)
         {
             var detail = !string.IsNullOrWhiteSpace(result.StdErr)

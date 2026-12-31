@@ -88,7 +88,6 @@ public sealed class AiProviderFactory
                     kind,
                     descriptor.DisplayName,
                     cliRunner,
-                    CliAgentProvider.DefaultCommandFor(kind),
                     config?.ExecutablePath,
                     model,
                     config?.ExtraArgs),
