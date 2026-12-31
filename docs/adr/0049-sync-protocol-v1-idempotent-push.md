@@ -39,6 +39,12 @@ the field at once.
    whose conflict carries the content that was sent, and for a delete whose conflict is a tombstone. This covers a
    push sent twice below the client, and a device that crashed back to a save made before it learned of its push
    (its receipt key is gone with the crash).
+   When the content differs instead, the item cannot simply look never-synced any more: a pull has moved the cursor past
+   the server's version, and a delete here would tell the server nothing (#301). The item's revision becomes
+   `ISyncItem.Unacknowledged` (-1): it matches no server revision, so the conflict is still reported, and a delete is
+   sent and answered with the conflict "deleted here, changed there". *Added 2026-12-31.*
+   "Keep mine" takes the server's content hash together with its revision, so editing the item back to what was last
+   synced is still sent. *Added 2026-12-31.*
 5. **Unknown fields survive.** Requests and folders keep JSON properties this version does not know
    (`[JsonExtensionData]`), in `data.json` and on the wire, and send them back unchanged. They count toward the content
    hash like any other field.
@@ -70,7 +76,7 @@ the field at once.
 ## How it is verified
 - `SyncInvariantsTests` I04 and I14 run (not skipped): a lost answer then a retry gives no conflict and one server
   item; a field from a newer client survives the round trip.
-- The simulator's known-gap test (seed 58) runs, and the script deletes items whose push was never acknowledged
+- The simulator's former known-gap seeds (58, 62, 532, 972, 1142) run, and the script deletes items whose push was never acknowledged
   like any other.
 - Store tests: a repeated key returns the first answer and changes nothing; receipts are kept per collection and
   pruned; a receipt is visible only to members.

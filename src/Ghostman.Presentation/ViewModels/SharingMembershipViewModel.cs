@@ -155,7 +155,7 @@ public partial class SharingMembershipViewModel : ObservableObject
         try
         {
             var id = await client.CreateAsync(collection.Name);
-            collection.SharedId = id;
+            collection.Share(id);
             roles[id] = "owner";
             await client.ShareCollectionWithTeamAsync(id, teamId, role);
             sharedViaTeamIds[id] = [teamId];
@@ -251,8 +251,9 @@ public partial class SharingMembershipViewModel : ObservableObject
     {
         if (!await EnsureSignedInAsync()) return;
         var c = Target!;
-        c.SharedId = await client!.CreateAsync(c.Name);
-        roles[c.SharedId] = "owner";
+        var id = await client!.CreateAsync(c.Name);
+        c.Share(id);
+        roles[id] = "owner";
         RaiseTarget();
         await syncAsync(); // uploads the requests
         await RefreshMembersAsync();

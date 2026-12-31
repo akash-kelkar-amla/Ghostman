@@ -354,8 +354,8 @@ There is no injectable clock yet because the engine does not use time; it is add
 Found by the simulator, a consequence of the invariant 4 gap: when a device's first push of an item reaches the
 server but the device never learns of it (answer lost, sent twice, or a crash before the next save), the item
 still looks never-synced locally. Deleting it then tells the server nothing, so it stays on the server for
-everyone else and never returns to that device. Seed 58 reproduces it; the test is skipped until 3.2, and the
-default script avoids that one action so that every other fault stays covered.
+everyone else and never returns to that device. Closed by step 3.2 and, for an item whose server version differs from
+the local one, by #301 (ADR 0049, point 4); the script now deletes such items like any other.
 
 ## 10. Test strategy and release gates
 
