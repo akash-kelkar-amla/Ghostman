@@ -11,29 +11,39 @@ namespace Ghostman.Server;
 /// </summary>
 public static partial class LegalPages
 {
-    public static string TermsHtml => RenderResource("Ghostman.Server.Legal.terms.md", "Ghostman — Terms of Service", "privacy");
-    public static string PrivacyHtml => RenderResource("Ghostman.Server.Legal.privacy.md", "Ghostman — Privacy Policy", "terms");
+    public static string TermsHtml => RenderResource("Ghostman.Server.Legal.terms.md", "Ghostman — Terms of Service");
+    public static string PrivacyHtml => RenderResource("Ghostman.Server.Legal.privacy.md", "Ghostman — Privacy Policy");
 
-    static string RenderResource(string resourceName, string title, string siblingSlug)
+    static string RenderResource(string resourceName, string title)
     {
         var assembly = typeof(LegalPages).Assembly;
         using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Missing embedded legal resource '{resourceName}'.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
-        return MarkdownToHtml(reader.ReadToEnd(), title, siblingSlug);
+        return MarkdownToHtml(reader.ReadToEnd(), title);
     }
 
-    public static string MarkdownToHtml(string markdown, string title, string? siblingSlug = null)
+    public static string MarkdownToHtml(string markdown, string title)
     {
         var body = new StringBuilder();
         var lines = markdown.Replace("\r\n", "\n").Split('\n');
-        var inUl = false;
-        var inOl = false;
+        string? list = null; // the open list: "ul" or "ol"
 
         void CloseLists()
         {
-            if (inUl) { body.AppendLine("</ul>"); inUl = false; }
-            if (inOl) { body.AppendLine("</ol>"); inOl = false; }
+            if (list != null) body.AppendLine($"</{list}>");
+            list = null;
+        }
+
+        void AddItem(string kind, string text)
+        {
+            if (list != kind)
+            {
+                CloseLists();
+                body.AppendLine($"<{kind}>");
+                list = kind;
+            }
+            body.AppendLine($"<li>{Inline(text)}</li>");
         }
 
         foreach (var raw in lines)
@@ -50,37 +60,22 @@ public static partial class LegalPages
                 body.AppendLine("<hr/>");
                 continue;
             }
-            if (line.StartsWith("### "))
+            var h = line.TakeWhile(ch => ch == '#').Count();
+            if (h is >= 1 and <= 3 && line.Length > h && line[h] == ' ')
             {
                 CloseLists();
-                body.Append("<h3>").Append(Inline(line[4..])).AppendLine("</h3>");
-                continue;
-            }
-            if (line.StartsWith("## "))
-            {
-                CloseLists();
-                body.Append("<h2>").Append(Inline(line[3..])).AppendLine("</h2>");
-                continue;
-            }
-            if (line.StartsWith("# "))
-            {
-                CloseLists();
-                body.Append("<h1>").Append(Inline(line[2..])).AppendLine("</h1>");
+                body.AppendLine($"<h{h}>{Inline(line[(h + 1)..])}</h{h}>");
                 continue;
             }
             if (line.StartsWith("- "))
             {
-                if (inOl) { body.AppendLine("</ol>"); inOl = false; }
-                if (!inUl) { body.AppendLine("<ul>"); inUl = true; }
-                body.Append("<li>").Append(Inline(line[2..])).AppendLine("</li>");
+                AddItem("ul", line[2..]);
                 continue;
             }
             var olMatch = OrderedListRegex().Match(line);
             if (olMatch.Success)
             {
-                if (inUl) { body.AppendLine("</ul>"); inUl = false; }
-                if (!inOl) { body.AppendLine("<ol>"); inOl = true; }
-                body.Append("<li>").Append(Inline(olMatch.Groups[1].Value)).AppendLine("</li>");
+                AddItem("ol", olMatch.Groups[1].Value);
                 continue;
             }
             CloseLists();
@@ -88,12 +83,7 @@ public static partial class LegalPages
         }
         CloseLists();
 
-        var nav = siblingSlug switch
-        {
-            "privacy" => "<nav><a href=\"/legal/terms\">Terms of Service</a> &middot; <a href=\"/legal/privacy\">Privacy Policy</a></nav>",
-            "terms" => "<nav><a href=\"/legal/terms\">Terms of Service</a> &middot; <a href=\"/legal/privacy\">Privacy Policy</a></nav>",
-            _ => ""
-        };
+        const string nav = "<nav><a href=\"/legal/terms\">Terms of Service</a> &middot; <a href=\"/legal/privacy\">Privacy Policy</a></nav>";
 
         return $$"""
             <!DOCTYPE html>
