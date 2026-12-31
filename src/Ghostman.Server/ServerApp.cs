@@ -565,21 +565,11 @@ public static class ServerApp
     static string ResolveRateLimitPartitionKey(HttpContext httpContext, IReadOnlyList<IssuerSettings> issuers)
     {
         var p = httpContext.User;
-        if (p.Identity?.IsAuthenticated == true)
-        {
-            var rawIss = p.FindFirstValue("iss");
-            if (!string.IsNullOrEmpty(rawIss))
-            {
-                var iss = User.NormIssuer(rawIss);
-                var entry = issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == iss);
-                if (entry != null)
-                {
-                    var subject = p.FindFirstValue(entry.SubjectClaim);
-                    if (!string.IsNullOrEmpty(subject))
-                        return $"user:{iss}|{subject}";
-                }
-            }
-        }
+        if (p.Identity?.IsAuthenticated == true
+            && p.FindFirstValue("iss") is { Length: > 0 } issuer
+            && issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == User.NormIssuer(issuer)) is { } entry
+            && p.FindFirstValue(entry.SubjectClaim) is { Length: > 0 } subject)
+            return $"user:{User.NormIssuer(issuer)}|{subject}";
 
         return httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip
             ? $"ip:{ip}"
