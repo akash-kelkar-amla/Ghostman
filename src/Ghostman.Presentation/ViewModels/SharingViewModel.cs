@@ -89,8 +89,6 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     /// </summary>
     public Func<IReadOnlyList<TokenScanMatch>, Task<bool>>? AskTokenLeakWarning { get; set; }
 
-    public AppData? Data => data;
-    public IAppDataStore? Store => store;
     public bool IsConfigured => client != null;
 
     public const string FirstSyncQuestion = """
