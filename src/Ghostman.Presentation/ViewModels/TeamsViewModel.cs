@@ -302,16 +302,6 @@ public partial class TeamsViewModel : ObservableObject
         }
     }
 
-    public async Task UpdateMemberRoleAsync(TeamMember? member, string role)
-    {
-        if (member == null || SelectedTeam == null || client == null) return;
-        await RunAsync(async () =>
-        {
-            await client.UpdateTeamMemberRoleAsync(SelectedTeam.Id, member.Email, role);
-            await RefreshCoreAsync();
-        });
-    }
-
     async Task RefreshCoreAsync()
     {
         if (client == null || !IsSignedIn) return;
