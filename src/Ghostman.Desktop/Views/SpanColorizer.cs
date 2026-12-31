@@ -19,8 +19,6 @@ namespace Ghostman.Desktop.Views;
 public class SpanColorizer : DocumentColorizingTransformer
 {
     readonly Control? element;
-    ColouredText? colouredText;
-    TextSpan? highlightSpan;
 
     public static readonly IReadOnlyDictionary<JsonTokenKind, string> BrushKeys = new Dictionary<JsonTokenKind, string>
     {
@@ -38,17 +36,9 @@ public class SpanColorizer : DocumentColorizingTransformer
         this.element = element;
     }
 
-    public ColouredText? ColouredText
-    {
-        get => colouredText;
-        set => colouredText = value;
-    }
+    public ColouredText? ColouredText { get; set; }
 
-    public TextSpan? HighlightSpan
-    {
-        get => highlightSpan;
-        set => highlightSpan = value;
-    }
+    public TextSpan? HighlightSpan { get; set; }
 
     public IBrush? ResolveBrush(string key) => ResolveBrush(element, key);
 
@@ -73,7 +63,7 @@ public class SpanColorizer : DocumentColorizingTransformer
         var lineStart = line.Offset;
         var lineEnd = line.EndOffset;
 
-        if (colouredText?.Tokens is { Count: > 0 } tokens)
+        if (ColouredText?.Tokens is { Count: > 0 } tokens)
         {
             var firstIdx = FindFirstRelevantToken(tokens, lineStart);
             for (var i = firstIdx; i < tokens.Count; i++)
@@ -83,8 +73,6 @@ public class SpanColorizer : DocumentColorizingTransformer
 
                 var tokenStart = token.Start;
                 var tokenEnd = token.Start + token.Length;
-                if (tokenEnd <= lineStart) continue;
-
                 var from = Math.Max(lineStart, tokenStart);
                 var to = Math.Min(lineEnd, tokenEnd);
                 if (to <= from) continue;
@@ -97,24 +85,15 @@ public class SpanColorizer : DocumentColorizingTransformer
             }
         }
 
-        if (highlightSpan is { Length: > 0 } span)
+        if (HighlightSpan is { Length: > 0 } span)
         {
             var hStart = span.Start;
             var hEnd = span.Start + span.Length;
 
-            if (hEnd > lineStart && hStart < lineEnd)
-            {
-                var from = Math.Max(lineStart, hStart);
-                var to = Math.Min(lineEnd, hEnd);
-                if (to > from)
-                {
-                    var matchBrush = GetMatchBrush();
-                    if (matchBrush != null)
-                    {
-                        ChangeLinePart(from, to, el => el.BackgroundBrush = matchBrush);
-                    }
-                }
-            }
+            var from = Math.Max(lineStart, hStart);
+            var to = Math.Min(lineEnd, hEnd);
+            if (to > from && GetMatchBrush() is { } matchBrush)
+                ChangeLinePart(from, to, el => el.BackgroundBrush = matchBrush);
         }
     }
 
