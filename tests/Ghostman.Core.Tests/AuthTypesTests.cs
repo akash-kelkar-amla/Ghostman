@@ -155,6 +155,38 @@ public class AuthTypesTests
         Assert.Equal("ref_1", result.RefreshToken);
     }
 
+    [Theory] // QA-071
+    [InlineData("https://{{host}}/token")]
+    [InlineData("{{tokenUrl}}")]
+    [InlineData("login.example/token")]
+    [InlineData("http://bad host/token")]
+    [InlineData("ftp://login.example/token")]
+    public async Task OAuth2_RequestTokenAsync_UnusableTokenUrl_ReturnsAnErrorAndSendsNothing(string tokenUrl)
+    {
+        var handler = new StubHandler();
+        var auth = new AuthDef { Type = AuthType.OAuth2, OAuth2GrantType = "client_credentials", OAuth2TokenUrl = tokenUrl };
+
+        var result = await new OAuth2TokenClientService(new HttpClient(handler)).RequestTokenAsync(auth, null);
+
+        Assert.False(result.Success);
+        Assert.Contains(tokenUrl, result.Error);
+        Assert.Empty(handler.Sent);
+    }
+
+    [Theory] // QA-071: any reply that is not a token object used to escape the same way
+    [InlineData("[]")]
+    [InlineData("""{"access_token":123}""")]
+    [InlineData("<html>")]
+    public async Task OAuth2_RequestTokenAsync_UnexpectedReply_ReturnsAnError(string reply)
+    {
+        var auth = new AuthDef { Type = AuthType.OAuth2, OAuth2GrantType = "client_credentials", OAuth2TokenUrl = "https://auth.example.com/token" };
+
+        var result = await new OAuth2TokenClientService(new HttpClient(new StubHandler(reply))).RequestTokenAsync(auth, null);
+
+        Assert.False(result.Success);
+        Assert.NotEqual("", result.Error);
+    }
+
     // ---- Digest ----
 
     [Fact]

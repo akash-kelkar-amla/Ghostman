@@ -707,9 +707,10 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RunningMockSummary));
     }
 
-    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> (ADR 0092).</summary>
-    public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, EnvironmentSet? env = null, CancellationToken ct = default) =>
-        oauth2TokenClient.RequestTokenAsync(auth, env, ct);
+    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> (ADR 0092), with the variables the selected tab can use.</summary>
+    public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, CancellationToken ct = default) =>
+        oauth2TokenClient.RequestTokenAsync(auth,
+            Tabs.Selected.ParentSettings is { Scope: var scope } ? scope.ScopeFor(scope.Collection) : ScopeOf(Tabs.Selected), ct);
 
     void OpenMockServer(Collection collection)
     {

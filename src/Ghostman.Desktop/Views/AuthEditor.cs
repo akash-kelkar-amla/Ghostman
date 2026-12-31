@@ -334,7 +334,9 @@ public class AuthEditor : UserControl
                 status.Text = res.Error;
             }
         };
-        oauth2Section.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0), Children = { btn, status } });
+        status.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(btn, Dock.Left);
+        oauth2Section.Children.Add(new DockPanel { Margin = new Thickness(0, 6, 0, 0), Children = { btn, status } });   // not a StackPanel: a long error has to wrap
     }
 
     void BuildDigestSection()

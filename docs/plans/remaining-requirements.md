@@ -192,6 +192,8 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 | #59 | Cryptic send and import errors | S4 | **Fixed** in `92f3bdd` |
 | #55 | Esc on Environments dialog; no "No environment" | S4 | **Fixed** in `df2c2d8` (WPF) and earlier in Desktop |
 | #204 | `QA-056`: SettingsTabView clips right-hand controls at 820x520 | S3 | **Fixed** in `91e50d7` (PR `#205`); close on GitHub |
+| #298 | `QA-071`: app crashes on **Get New Access Token** when the token URL is not a valid absolute URL | S1 | **Fixed** in `feature/oauth2-token-fixes`; close on GitHub |
+| #299 | `QA-072`: **Get New Access Token** ignores `{{variables}}` | S2 | **Fixed** in `feature/oauth2-token-fixes`; close on GitHub |
 | #60 | Known gaps vs Postman | S4 | Tracking only, see §9 and groomed backlog in §12 |
 
 ## 9. Not required (deferred or out of scope)

@@ -45,6 +45,37 @@ public class VariableScopeTests
         return (new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient(http))), http, stored);
     }
 
+    [Theory] // QA-072
+    [InlineData(false)]
+    [InlineData(true)]   // from the collection's own settings tab
+    public async Task GetNewAccessToken_ResolvesTheTabsVariables(bool fromCollectionSettings)
+    {
+        var stored = new RequestDef { Name = "users" };
+        var shop = new Collection { Name = "Shop", Requests = [stored], Variables = [V("host", "shop.test"), V("id", "col")] };
+        var env = new EnvironmentSet { Name = "dev", Vars = [V("id", "env")] };
+        var data = new AppData { Envs = [env], ActiveEnvId = env.Id };
+        data.Collections.Add(shop);
+        data.Globals.Add(V("scope", "read"));
+        var http = new StubHandler("""{"access_token":"t"}""");
+        var vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient()), oauth2TokenClient: new OAuth2TokenClientService(new HttpClient(http)));
+        if (fromCollectionSettings) vm.Collections.OnSelectionChanged(shop);
+        else vm.Tabs.Open(stored, stored);
+
+        var result = await vm.RequestOAuth2TokenAsync(new AuthDef
+        {
+            Type = AuthType.OAuth2,
+            OAuth2GrantType = "client_credentials",
+            OAuth2TokenUrl = "https://{{host}}/token",
+            OAuth2ClientId = "cid-{{id}}",
+            OAuth2Scope = "{{scope}}",
+        });
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("https://shop.test/token", http.Sent.Single().RequestUri!.AbsoluteUri);
+        Assert.Contains("client_id=cid-env", http.Bodies.Single());
+        Assert.Contains("scope=read", http.Bodies.Single());
+    }
+
     static async Task SendSelected(MainViewModel vm)
     {
         await vm.Tabs.Selected.SendCommand.ExecuteAsync(null); // the whole send: no time budget to run out under load
