@@ -101,14 +101,12 @@ public static class MockMatcher
         IReadOnlyList<MockRoute> routes,
         string method,
         string rawPath,
-        IReadOnlyDictionary<string, string>? queryParams = null,
         IReadOnlyDictionary<string, string>? headers = null,
         string? body = null)
     {
         var normMethod = method.Trim().ToUpperInvariant();
-        var (path, parsedQuery) = SplitPathAndQuery(rawPath);
+        var (path, query) = SplitPathAndQuery(rawPath);
         var incomingSegments = SplitSegments(path);
-        var query = MergeQuery(parsedQuery, queryParams);
 
         MockRoute? best = null;
         int bestWildcards = int.MaxValue;
@@ -165,14 +163,14 @@ public static class MockMatcher
 
         if (headers != null)
         {
-            var wantedName = GetHeader(headers, ResponseNameHeader);
+            var wantedName = headers.GetValueOrDefault(ResponseNameHeader);
             if (!string.IsNullOrWhiteSpace(wantedName))
             {
                 var byName = responses.FirstOrDefault(r => string.Equals(r.Name, wantedName.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (byName != null) return byName;
             }
 
-            var wantedCode = GetHeader(headers, ResponseCodeHeader);
+            var wantedCode = headers.GetValueOrDefault(ResponseCodeHeader);
             if (!string.IsNullOrWhiteSpace(wantedCode) && int.TryParse(wantedCode.Trim(), out var code))
             {
                 var byCode = responses.FirstOrDefault(r => r.Status == code);
@@ -265,14 +263,6 @@ public static class MockMatcher
         segment.StartsWith(':') ||
         (segment.StartsWith("{{", StringComparison.Ordinal) && segment.EndsWith("}}", StringComparison.Ordinal));
 
-    static Dictionary<string, string> MergeQuery(Dictionary<string, string> parsed, IReadOnlyDictionary<string, string>? extra)
-    {
-        if (extra == null || extra.Count == 0) return parsed;
-        foreach (var (k, v) in extra)
-            parsed[k] = v;
-        return parsed;
-    }
-
     static int ScoreQuery(Dictionary<string, string> routeQuery, Dictionary<string, string> incomingQuery)
     {
         if (routeQuery.Count == 0 || incomingQuery.Count == 0) return 0;
@@ -283,13 +273,5 @@ public static class MockMatcher
             score += string.Equals(v, incomingVal, StringComparison.Ordinal) ? 2 : 1;
         }
         return score;
-    }
-
-    static string? GetHeader(IReadOnlyDictionary<string, string> headers, string name)
-    {
-        if (headers.TryGetValue(name, out var direct)) return direct;
-        foreach (var (k, v) in headers)
-            if (string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) return v;
-        return null;
     }
 }
