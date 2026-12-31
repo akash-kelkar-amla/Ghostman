@@ -58,13 +58,6 @@ internal static class StoreRules
     public static bool ShouldFullResync(long since, long compactedRevision) =>
         since > 0 && since < compactedRevision;
 
-    public static bool IsTombstone(RemoteItem item) =>
-        item.Request == null &&
-        item.Folder == null &&
-        item.Collection == null &&
-        item.Environment == null &&
-        item.Globals == null;
-
     public static string Kind(RemoteItem item) =>
         item.Request != null ? "request" :
         item.Folder != null ? "folder" :

@@ -312,7 +312,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 (ok, bad) = StoreRules.EvaluatePush(changes, by, ref rev, itemId => s.Items.GetValueOrDefault(itemId), (item, _) =>
                 {
                     s.Items[item.Id] = item;
-                    if (StoreRules.IsTombstone(item)) s.TombstoneDates[item.Id] = DateTime.UtcNow;
+                    if (item.IsTombstone()) s.TombstoneDates[item.Id] = DateTime.UtcNow;
                     else s.TombstoneDates.Remove(item.Id);
                 });
                 s.Revision = rev;
@@ -603,7 +603,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             foreach (var i in sb.Items)
             {
                 var item = StoreRules.DeserializeItem(i.Id, i.Revision, i.Kind, i.Body, i.UpdatedBy);
-                if (StoreRules.IsTombstone(item))
+                if (item.IsTombstone())
                     s.TombstoneDates[i.Id] = i.UpdatedAt;
 
                 s.Items[i.Id] = item;
@@ -766,7 +766,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 foreach (var old in next.Values.ToList())
                 {
                     var tombstonesToDelete = old.Items.Values
-                        .Where(StoreRules.IsTombstone)
+                        .Where(i => i.IsTombstone())
                         .Where(i => !old.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
                         .ToList();
 
