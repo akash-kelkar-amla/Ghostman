@@ -41,7 +41,6 @@ public partial class GeminiViewModel : ObservableObject
     bool canInsertTests;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasTestStatus))]
     [NotifyPropertyChangedFor(nameof(TestFailed))]
     string testStatusText = "";
 
@@ -73,8 +72,7 @@ public partial class GeminiViewModel : ObservableObject
     public bool IsNotBusy => !IsBusy;
     public bool HasResult => !string.IsNullOrWhiteSpace(ResultText);
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
-    public bool HasTestStatus => !string.IsNullOrWhiteSpace(TestStatusText);
-    public bool TestFailed => HasTestStatus && !TestSucceeded;
+    public bool TestFailed => !string.IsNullOrWhiteSpace(TestStatusText) && !TestSucceeded;
 
     public IReadOnlyList<AiProviderDescriptor> Providers => providerFactory?.SupportedProviders ?? AiProviderFactory.Catalog;
 
@@ -96,13 +94,10 @@ public partial class GeminiViewModel : ObservableObject
     public string ProviderDisplayName => SelectedProviderInfo.DisplayName;
     public bool IsCliProvider => SelectedProviderInfo.IsCliAgent;
     public bool IsApiProvider => !SelectedProviderInfo.IsCliAgent;
-    public bool RequiresApiKey => SelectedProviderInfo.RequiresApiKey;
     public bool SupportsBaseUrl => SelectedProviderInfo.SupportsBaseUrl;
     public string DefaultBaseUrlWatermark => string.IsNullOrWhiteSpace(SelectedProviderInfo.DefaultBaseUrl)
         ? "https://your-endpoint/v1"
         : SelectedProviderInfo.DefaultBaseUrl;
-
-    public bool HasApiKey => !IsApiProvider || !RequiresApiKey || !string.IsNullOrEmpty(ResolveActiveApiKey());
 
     public string ApiKey
     {
@@ -120,7 +115,6 @@ public partial class GeminiViewModel : ObservableObject
                 settings.GeminiApiKey = normalized;
             TestStatusText = "";
             OnPropertyChanged();
-            OnPropertyChanged(nameof(HasApiKey));
         }
     }
 
@@ -221,18 +215,14 @@ public partial class GeminiViewModel : ObservableObject
 
     public RelayCommand CopyResultCommand { get; }
 
-    public void RefreshApiKeyState()
+    void RefreshCliState()
     {
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(CliDetectionStatus));
         OnPropertyChanged(nameof(IsCliFound));
     }
 
     string DefaultStatusText() =>
         $"Ask {ProviderDisplayName} to explain a response, generate gm.test(...) assertions, or build a request from a prompt.";
-
-    string ResolveActiveApiKey() =>
-        providerFactory?.ResolveApiKey(SelectedProvider, settings) ?? AiProviderFactory.FindApiKey(SelectedProvider, settings);
 
     void NotifyProviderChanged()
     {
@@ -241,10 +231,8 @@ public partial class GeminiViewModel : ObservableObject
         OnPropertyChanged(nameof(ProviderDisplayName));
         OnPropertyChanged(nameof(IsCliProvider));
         OnPropertyChanged(nameof(IsApiProvider));
-        OnPropertyChanged(nameof(RequiresApiKey));
         OnPropertyChanged(nameof(SupportsBaseUrl));
         OnPropertyChanged(nameof(DefaultBaseUrlWatermark));
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(ApiKey));
         OnPropertyChanged(nameof(ApiKeyHelpText));
         OnPropertyChanged(nameof(Models));
@@ -281,7 +269,7 @@ public partial class GeminiViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            RefreshApiKeyState();
+            RefreshCliState();
         }
     }
 
@@ -414,7 +402,7 @@ public partial class GeminiViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            RefreshApiKeyState();
+            RefreshCliState();
         }
     }
 }
