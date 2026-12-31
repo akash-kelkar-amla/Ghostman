@@ -208,13 +208,7 @@ public static class WorkspaceSync
         var losingLocal = conflict.Local;
         data.PendingDeletes.RemoveAll(d => d.Id == conflict.Remote.Id);
 
-        if (conflict.Remote.Globals is { } gDef)
-        {
-            data.CopyGlobalsFrom(gDef);
-            data.GlobalsRevision = conflict.Remote.Revision;
-            data.GlobalsSyncedHash = data.GlobalsContentHash();
-        }
-        else if (conflict.Remote.IsTombstone())
+        if (conflict.Remote.IsTombstone())
         {
             RemoveAny(data, conflict.Remote.Id);
         }
