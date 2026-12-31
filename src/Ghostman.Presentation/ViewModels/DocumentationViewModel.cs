@@ -13,7 +13,7 @@ namespace Ghostman.ViewModels;
 public partial class DocumentationViewModel : ObservableObject
 {
     readonly RequestSettings settings;
-    readonly IGeminiClient client;
+    readonly IAiClient client;
     readonly Action? onChanged;
     CancellationTokenSource? cts;
 
@@ -47,21 +47,19 @@ public partial class DocumentationViewModel : ObservableObject
         Collection collection,
         Folder? folder,
         RequestSettings settings,
-        IGeminiClient? client = null,
+        IAiClient? client = null,
         Action? onChanged = null)
     {
         Collection = collection ?? throw new ArgumentNullException(nameof(collection));
         Folder = folder;
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        this.client = client ?? new GeminiClient();
+        this.client = client ?? AiClient.Default;
         this.onChanged = onChanged;
 
         if (Target is INotifyPropertyChanged npc)
             npc.PropertyChanged += OnTargetPropertyChanged;
 
-        GenerateCommand = new(GenerateAsync);
         CancelCommand = new(() => cts?.Cancel());
-        RefreshCommand = new(Refresh);
         CopyMarkdownCommand = new(() => CopyToClipboard?.Invoke(ComposedMarkdown));
         ExportMarkdownCommand = new(ExportMarkdownInternalAsync);
         ToggleEditOverviewCommand = new(() => IsEditingOverview = !IsEditingOverview);
@@ -71,7 +69,6 @@ public partial class DocumentationViewModel : ObservableObject
     public Folder? Folder { get; }
     public IRequestParent Target => (IRequestParent?)Folder ?? Collection;
     public string TargetName => Target.Name;
-    public bool IsFolder => Folder != null;
     public string ScopeLabel => Folder != null ? $"Folder: {Folder.Name}" : $"Collection: {Collection.Name}";
 
     public static IReadOnlyList<DocumentationGenerationMode> GenerationModes { get; } =
@@ -79,7 +76,6 @@ public partial class DocumentationViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
-    public bool HasApiKey => !string.IsNullOrEmpty(GeminiClient.ResolveApiKey(settings));
 
     public string Overview
     {
@@ -102,18 +98,16 @@ public partial class DocumentationViewModel : ObservableObject
     public Action<string>? CopyToClipboard { get; set; }
     public Func<string, string, Task>? ExportMarkdownAsync { get; set; }
 
-    public AsyncRelayCommand GenerateCommand { get; }
     public RelayCommand CancelCommand { get; }
-    public RelayCommand RefreshCommand { get; }
     public RelayCommand CopyMarkdownCommand { get; }
     public AsyncRelayCommand ExportMarkdownCommand { get; }
     public RelayCommand ToggleEditOverviewCommand { get; }
 
+    [RelayCommand]
     public void Refresh()
     {
         OnPropertyChanged(nameof(Overview));
         OnPropertyChanged(nameof(ComposedMarkdown));
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(TargetName));
         OnPropertyChanged(nameof(ScopeLabel));
     }
@@ -135,20 +129,17 @@ public partial class DocumentationViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task GenerateAsync()
     {
         if (IsBusy) return;
         ErrorMessage = "";
-        var apiKey = GeminiClient.ResolveApiKey(settings);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (AiProviderFactory.MissingKeyMessage(settings) is { } missingKey)
         {
-            var descriptor = AiProviderFactory.Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
-            var envHint = string.IsNullOrEmpty(descriptor.ApiKeyEnvVar) ? "" : $" or set {descriptor.ApiKeyEnvVar}";
-            ErrorMessage = $"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName}{envHint}.";
+            ErrorMessage = missingKey;
             return;
         }
 
-        var model = string.IsNullOrWhiteSpace(settings.GeminiModel) ? GeminiClient.DefaultModel : settings.GeminiModel;
         var generator = new DocumentationGenerator(client);
 
         IsBusy = true;
@@ -160,15 +151,15 @@ public partial class DocumentationViewModel : ObservableObject
 
         try
         {
-            var progress = new Progress<DocumentationProgress>(p =>
+            var progress = new Progress<AiBatchProgress>(p =>
             {
                 ProgressPercent = p.Total > 0 ? Math.Clamp(p.Completed * 100.0 / p.Total, 0, 100) : 0;
                 ProgressText = $"{p.Completed}/{p.Total}: {p.CurrentItemName}";
             });
 
             var result = Folder != null
-                ? await generator.GenerateForFolderAsync(Collection, Folder, SelectedMode, Instructions, apiKey, model, progress, localCts.Token)
-                : await generator.GenerateForCollectionAsync(Collection, SelectedMode, Instructions, apiKey, model, progress, localCts.Token);
+                ? await generator.GenerateForFolderAsync(Collection, Folder, SelectedMode, Instructions, settings, progress, localCts.Token)
+                : await generator.GenerateForCollectionAsync(Collection, SelectedMode, Instructions, settings, progress, localCts.Token);
 
             Refresh();
             onChanged?.Invoke();

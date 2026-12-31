@@ -418,17 +418,7 @@ public class CodeEditor : TextEditor
         variableCompletionWindow.Show();
     }
 
-    public string? VariableAt(int index)
-    {
-        if (index < 0 || Document == null || index >= Document.TextLength) return null;
-        var text = Text;
-        foreach (var t in VariableScanner.Find(text))
-        {
-            if (index >= t.Start && index < t.Start + t.Length)
-                return VariableScanner.NameOf(text.Substring(t.Start, t.Length));
-        }
-        return null;
-    }
+    public string? VariableAt(int index) => VariableScanner.NameAt(Text, index);
 
     public string? VariableAtPoint(Point pos)
     {
@@ -450,29 +440,6 @@ public class CodeEditor : TextEditor
         string.Join("\n\n", (Problems ?? []).Where(p => offset >= p.Start && offset < p.Start + Math.Max(1, p.Length)).Select(p => p.Message)
             .Append(DescribeSource?.Invoke(Text, offset) ?? "").Where(t => t != ""));
 
-    public object? TipFor(string name)
-    {
-        if (VariableTextBox.GetSource(this) is not { } source) return null;
-        if (source.Lookup(name) is not var (value, scope)) return source.MissingMessage(name);
-        var valueText = new TextBlock
-        {
-            Text = value,
-            MaxWidth = 420,
-            TextWrapping = TextWrapping.Wrap,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas")
-        };
-        var scopeText = new TextBlock
-        {
-            Text = scope,
-            FontSize = 11,
-            Margin = new Thickness(0, 3, 0, 0)
-        };
-        if (colorizer.ResolveBrush("MutedBrush") is { } muted)
-            scopeText.Foreground = muted;
-
-        return new StackPanel { Children = { valueText, scopeText } };
-    }
-
     public void UpdateHover(Point pos)
     {
         var name = VariableAtPoint(pos);
@@ -486,7 +453,7 @@ public class CodeEditor : TextEditor
             return;
         }
 
-        var card = name != null ? TipFor(name) : new TextBlock { Text = about, MaxWidth = 420, TextWrapping = TextWrapping.Wrap };
+        var card = name != null ? VariableTextBox.TipFor(this, name) : new TextBlock { Text = about, MaxWidth = 420, TextWrapping = TextWrapping.Wrap };
         ToolTip.SetTip(this, card);
         ToolTip.SetIsOpen(this, card != null);
     }
@@ -496,16 +463,6 @@ public class CodeEditor : TextEditor
         hovered = null;
         ToolTip.SetIsOpen(this, false);
         ToolTip.SetTip(this, null);
-    }
-
-    public Rect GetRectFromCharacterIndex(int index)
-    {
-        if (Document == null || index < 0 || index > Document.TextLength) return default;
-        var loc = Document.GetLocation(index);
-        var pos = new TextViewPosition(loc);
-        var pTop = TextArea.TextView.GetVisualPosition(pos, VisualYPosition.LineTop);
-        var pBottom = TextArea.TextView.GetVisualPosition(pos, VisualYPosition.LineBottom);
-        return new Rect(pTop, new Size(8, Math.Max(16, pBottom.Y - pTop.Y)));
     }
 
     internal sealed class VariableCompletionData(string name) : ICompletionData

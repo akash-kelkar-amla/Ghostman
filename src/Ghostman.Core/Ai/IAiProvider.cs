@@ -7,16 +7,11 @@ namespace Ghostman.Core.Ai;
 public sealed record AiCompletionRequest(
     string SystemInstruction,
     string Prompt,
-    JsonObject? ResponseSchema = null,
-    string? Model = null);
+    JsonObject? ResponseSchema = null);
 
 /// <summary>Transport-level abstraction for an AI backend (ADR 0093).</summary>
 public interface IAiProvider
 {
-    AiProviderKind Kind { get; }
-    string DisplayName { get; }
-    bool RequiresApiKey { get; }
-    IReadOnlyList<string> DefaultModels { get; }
     Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -24,18 +19,13 @@ public interface IAiProvider
 public sealed record AiProviderDescriptor(
     AiProviderKind Kind,
     string DisplayName,
-    bool IsCliAgent,
-    bool RequiresApiKey,
-    bool SupportsBaseUrl,
-    string DefaultBaseUrl,
-    string ApiKeyEnvVar,
-    string DefaultModel,
-    IReadOnlyList<string> DefaultModels);
-
-/// <summary>Resolves an <see cref="IAiProvider"/> from <see cref="RequestSettings"/> without exposing concrete HTTP/CLI types.</summary>
-public interface IAiProviderFactory
+    bool IsCliAgent = false,
+    bool RequiresApiKey = false,
+    bool SupportsBaseUrl = false,
+    string DefaultBaseUrl = "",
+    string ApiKeyEnvVar = "",
+    IReadOnlyList<string>? DefaultModels = null)
 {
-    IReadOnlyList<AiProviderDescriptor> SupportedProviders { get; }
-    IAiProvider Create(AiProviderKind kind, RequestSettings settings);
-    string ResolveApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null);
+    public IReadOnlyList<string> DefaultModels { get; } = DefaultModels ?? [];
+    public string DefaultModel => DefaultModels.FirstOrDefault() ?? "";
 }

@@ -7,18 +7,6 @@ namespace Ghostman.Tests;
 
 public class TeamsViewModelTests
 {
-    sealed class FakeSignIn(string? account = "alice@x.com") : ISignIn
-    {
-        public string? Account { get; set; } = account;
-        public string Issuer => "https://issuer.test";
-        public string? Subject => "oid-alice";
-        public Task<string> TokenAsync() => Task.FromResult("tok");
-        public Task SignInAsync() => Task.CompletedTask;
-        public void SignOut() { Account = null; }
-        public Task SignOutAsync() { Account = null; return Task.CompletedTask; }
-        public void Remember(string folder, Ghostman.Core.Storage.IDeviceKeyStore keys) { }
-    }
-
     sealed class FakeSharingClient : ISharingClient
     {
         public bool TeamsEnabled { get; set; } = true;
@@ -86,7 +74,7 @@ public class TeamsViewModelTests
             Task.FromResult<IReadOnlyList<TeamMember>>(MembersByTeam.GetValueOrDefault(teamId)?.ToList() ?? []);
         public int ResentCount { get; set; }
         public int InviteCount { get; set; }
-        public Task InviteTeamMemberAsync(string teamId, string email)
+        public Task InviteTeamMemberAsync(string teamId, string email, string? role = null)
         {
             InviteCount++;
             MembersByTeam.TryAdd(teamId, []);
@@ -183,8 +171,8 @@ public class TeamsViewModelTests
     public async Task Create_invite_rename_and_custom_role_flow_updates_capabilities()
     {
         var client = new FakeSharingClient();
-        var signIn = new FakeSignIn();
-        var vm = new TeamsViewModel(client, signIn, () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message);
+        var signIn = new FakeSignIn("alice@x.com");
+        var vm = new TeamsViewModel(client, signIn, () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message, () => Task.FromResult(true));
 
         await vm.RefreshStatusAndTeamsAsync();
         Assert.True(vm.TeamsEnabled);
@@ -212,7 +200,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         client.TeamInvites.Add(new TeamInvitation("t-99", "Platform", "owner@x.com", DateTime.UtcNow));
-        var vm = new TeamsViewModel(client, new FakeSignIn(), () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message, () => Task.FromResult(true));
 
         await vm.RefreshStatusAndTeamsAsync();
         Assert.Single(vm.Invitations);
@@ -232,7 +220,7 @@ public class TeamsViewModelTests
         var col = new Collection { Name = "Orders", SharedId = "col-1" };
         var items = new ObservableCollection<Collection> { col };
 
-        var membership = new SharingMembershipViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message, _ => { });
+        var membership = new SharingMembershipViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, _ => { });
         membership.TeamsEnabled = true;
         membership.UpdateVisibleState(
             [new SharedCollectionInfo("col-1", "Orders", "owner", ["Platform"], ["collection:read", "collection:push", "collection:share"])],
@@ -256,7 +244,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         await client.CreateTeamAsync("Platform");
-        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
 
         var teamChanges = 0;
@@ -283,7 +271,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         await client.CreateTeamAsync("Platform");
-        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
 
         vm.NewMemberEmail = invalidEmail;
@@ -300,7 +288,7 @@ public class TeamsViewModelTests
         var client = new FakeSharingClient();
         var t1 = await client.CreateTeamAsync("Platform");
         var t2 = await client.CreateTeamAsync("Mobile");
-        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
 
         Assert.True(vm.ShowTeamSwitcher);
@@ -309,11 +297,9 @@ public class TeamsViewModelTests
         vm.SwitchTeamCommand.Execute(t1.Id);
         Assert.Equal(t1.Id, vm.ActiveTeamId);
         Assert.Equal("Platform", vm.ActiveTeamLabel);
-        Assert.Equal(t1, vm.ActiveTeam);
 
         vm.SwitchTeamCommand.Execute(TeamsViewModel.PersonalScopeId);
         Assert.Equal("Personal", vm.ActiveTeamLabel);
-        Assert.Null(vm.ActiveTeam);
 
         // Switching to t2, then removing t2 on server -> falls back to All workspaces
         vm.SwitchTeamCommand.Execute(t2.Id);
@@ -356,7 +342,7 @@ public class TeamsViewModelTests
         data.Collections.Add(team2Col);
 
         var store = new InMemoryAppDataStore(data);
-        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         vm.Sharing.Membership.UpdateVisibleState(
             [
                 new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id]),
@@ -381,7 +367,7 @@ public class TeamsViewModelTests
         vm.CaptureUiState();
         Assert.Equal(t1.Id, data.Ui.ActiveTeamId);
 
-        var vm2 = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm2 = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         vm2.Sharing.Membership.UpdateVisibleState(
             [
                 new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id]),
@@ -401,7 +387,7 @@ public class TeamsViewModelTests
         var t1 = await client.CreateTeamAsync("Platform");
         var data = new AppData();
         var store = new InMemoryAppDataStore(data);
-        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
 
         vm.Sharing.Teams.SwitchTeamCommand.Execute(t1.Id);
@@ -424,7 +410,7 @@ public class TeamsViewModelTests
         client.MembersByTeam[team.Id].Add(new("bob@x.com", "member", DateTime.UtcNow));
         client.MembersByTeam[team.Id].Add(new("pending@x.com", "invited"));
 
-        var vm = new TeamsViewModel(client, new FakeSignIn(), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
         await Task.Delay(50);
 
@@ -468,7 +454,7 @@ public class TeamsViewModelTests
         data.Collections.Add(t1Col);
         data.Collections.Add(bothCol);
 
-        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         vm.Sharing.Membership.UpdateVisibleState(
             [
                 new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id]),
@@ -511,7 +497,7 @@ public class TeamsViewModelTests
         var data = new AppData();
         data.Collections.Add(t1Col);
 
-        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         vm.Sharing.Membership.UpdateVisibleState(
             [new SharedCollectionInfo("s1", "Platform API", "editor", ["Platform"], null, [t1.Id])],
             [],
@@ -536,7 +522,7 @@ public class TeamsViewModelTests
         var client = new FakeSharingClient();
         var t1 = await client.CreateTeamAsync("Platform");
         var data = new AppData();
-        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
 
         var prompts = 0;
@@ -559,7 +545,7 @@ public class TeamsViewModelTests
         var client = new FakeSharingClient();
         var t1 = await client.CreateTeamAsync("Platform");
         var data = new AppData();
-        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn());
+        var vm = new MainViewModel(new InMemoryAppDataStore(data), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
         await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
 
         var dirtyNewTab = vm.Tabs.Selected;

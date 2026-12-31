@@ -4,10 +4,6 @@
              xmlns:views="clr-namespace:Ghostman.Desktop.Views"
              x:Class="Ghostman.Desktop.Views.GraphQLView"
              x:DataType="vm:GraphQLViewModel">
-    <UserControl.Resources>
-        <views:TreeIndentConverter x:Key="TreeIndent"/>
-    </UserControl.Resources>
-
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*"/>
@@ -110,7 +106,7 @@
                                             Background="Transparent" AutomationProperties.Name="Schema explorer">
                             <views:TreeLineList.ItemTemplate>
                                 <DataTemplate x:DataType="vm:GraphQLExplorerNode">
-                                    <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
+                                    <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={x:Static views:ResponseConverters.TreeIndent}}">
                                         <Panel Width="16">
                                             <ToggleButton Classes="treeToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay}" IsVisible="{Binding HasChildren}"
                                                           AutomationProperties.Name="Expand or collapse"/>

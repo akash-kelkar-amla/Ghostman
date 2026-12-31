@@ -19,7 +19,7 @@ Step 5.3 of the Avalonia port requires feature parity for the Response viewer (c
 
 ### 2. Large Response Rendering: AvaloniaEdit vs Plain TextBox Fallback
 - For standard and formatted responses (< 200,000 characters), `CodeEditor` (AvaloniaEdit `TextEditor`) provides line numbers, syntax highlighting tokens via `SpanColorizer`, search match background highlight, and bracket matching.
-- For extremely large responses (> 200,000 characters up to 5+ MB), calculating tens of thousands of rich syntax tokens would stall the UI thread. `ResponseViewModel` automatically switches to `UsePlainBox = true` (`Coloured = null`), rendering into a virtualized monospace `TextBox` to guarantee sub-second rendering per RQ-5.3.2.5.
+- For extremely large responses (> 200,000 characters up to 5+ MB), calculating tens of thousands of rich syntax tokens would stall the UI thread. `ResponseViewModel` automatically drops the colours (`Coloured = null`), rendering into a virtualized monospace `TextBox` to guarantee sub-second rendering per RQ-5.3.2.5.
 
 ### 3. Tree View Implementation
 - JSON tree representation uses Avalonia's native `TreeView` bound to `Response.JsonTree` of `JsonTreeNode` items.
@@ -34,8 +34,8 @@ Step 5.3 of the Avalonia port requires feature parity for the Response viewer (c
 
 ## Decision
 1. Implement the Response pane in `MainWindow.axaml` with a status bar, action buttons, and a 5-tab `TabControl` (Body, Headers, Cookies, Test Results, Console).
-2. Use `StatusBrushConverter` to dynamically colour the status line by HTTP status class.
-3. Use `CodeEditor` for rich syntax viewing and fallback to `TextBox` when `Response.UsePlainBox` is true for 5 MB responses.
+2. Colour the status line by HTTP status class (style classes `ok`, `redirect`, `clientError`, `serverError`, set by `RequestWorkspaceView`).
+3. Use `CodeEditor` for rich syntax viewing and fallback to `TextBox` when `Response.Coloured` is null for 5 MB responses.
 4. Render cookies using `ListBox` with row columns and single-item selection wired to `Cookies.DeleteCommand`.
 5. Support Find in body with Enter (next match) and Shift+Enter (previous match), updating `HighlightSpan` in text view and `CurrentTreeMatch` with ancestor expansion in tree view.
 6. Provide full accessibility attributes (`AutomationProperties.Name`, `AutomationProperties.LiveSetting = "Polite"`) on all controls.

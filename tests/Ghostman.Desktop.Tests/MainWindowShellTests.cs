@@ -336,7 +336,7 @@ public class ShellCompositionTests
         Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Storage.IFileSystem)));
         Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Sharing.ISignIn)));
         Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Sharing.ISharingClient)));
-        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Ai.IGeminiClient)));
+        Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Ai.IAiClient)));
         Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Updates.IUpdateChecker)));
         Assert.NotNull(shell.Services.GetService(typeof(Ghostman.Core.Http.IOAuth2TokenClient)));
         Assert.NotNull(shell.Services.GetService(typeof(Func<Ghostman.Core.Models.Collection, Ghostman.Core.Mock.IMockServer>)));
@@ -381,7 +381,7 @@ public class PaletteParityTests
     public void Desktop_palettes_have_all_required_keys()
     {
         var expectedKeys = Read(DesktopPalette(ThemeChoice.Light)).Keys.OrderBy(k => k).ToArray();
-        Assert.Equal(24, expectedKeys.Length);
+        Assert.Equal(23, expectedKeys.Length);
         foreach (var choice in ThemeVariants.Palettes.Keys)
         {
             var desktop = Read(DesktopPalette(choice));

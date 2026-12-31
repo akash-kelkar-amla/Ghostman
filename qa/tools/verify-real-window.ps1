@@ -15,29 +15,24 @@ New-Item -ItemType Directory -Force $scratchDir | Out-Null
 $dataFile = Join-Path $scratchDir "data.json"
 Write-Host "Scratch data file: $dataFile"
 
-$seedScript = "$Repo/qa/reports/2026-11-13-1103/harness/seed.ps1"
-if (Test-Path $seedScript) {
-    & pwsh $seedScript -Path $dataFile
-} else {
-    @{
-        SchemaVersion = 4
-        Collections = @(
-            @{
-                Id = "col-shop"
-                Name = "Shop"
-                IsExpanded = $true
-                Requests = @(
-                    @{ Id = "req-1"; Name = "Root inherit"; Method = "GET"; Url = "http://127.0.0.1:8765/echo" }
-                )
-            }
-        )
-        Envs = @(
-            @{ Id = "env-empty"; Name = "Empty"; Vars = @() },
-            @{ Id = "env-dev"; Name = "Dev"; Vars = @(@{ Key = "host"; Value = "127.0.0.1:8765"; Enabled = $true; Secret = $false }) }
-        )
-        ActiveEnvId = "env-dev"
-    } | ConvertTo-Json -Depth 10 | Set-Content $dataFile
-}
+@{
+    SchemaVersion = 4
+    Collections = @(
+        @{
+            Id = "col-shop"
+            Name = "Shop"
+            IsExpanded = $true
+            Requests = @(
+                @{ Id = "req-1"; Name = "Root inherit"; Method = "GET"; Url = "http://127.0.0.1:8765/echo" }
+            )
+        }
+    )
+    Envs = @(
+        @{ Id = "env-empty"; Name = "Empty"; Vars = @() },
+        @{ Id = "env-dev"; Name = "Dev"; Vars = @(@{ Key = "host"; Value = "127.0.0.1:8765"; Enabled = $true; Secret = $false }) }
+    )
+    ActiveEnvId = "env-dev"
+} | ConvertTo-Json -Depth 10 | Set-Content $dataFile
 if (-not (Test-Path $dataFile)) { throw "Failed to seed data file" }
 
 # 2. Start local echo server in background job

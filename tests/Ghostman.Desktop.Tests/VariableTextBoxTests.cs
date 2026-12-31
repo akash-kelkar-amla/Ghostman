@@ -34,15 +34,14 @@ public class VariableTextBoxTests
     }
 
     [AvaloniaFact]
-    public void MissingAt_identifies_undefined_variables()
+    public void TipFor_an_undefined_variable_says_it_is_missing()
     {
         var vm = CreateVariables("host");
         var box = new VariableTextBox { Text = "{{host}}/api/{{missing}}" };
         VariableTextBox.SetSource(box, vm);
 
-        Assert.Null(box.MissingAt(2)); // known
-        Assert.NotNull(box.MissingAt(16)); // missing
-        Assert.Contains("missing", box.MissingAt(16));
+        Assert.IsNotType<string>(VariableTextBox.TipFor(box, "host"));
+        Assert.StartsWith("\"missing\" is not defined in", Assert.IsType<string>(VariableTextBox.TipFor(box, "missing")));
     }
 
     [AvaloniaFact]
@@ -64,7 +63,7 @@ public class VariableTextBoxTests
         var box = new VariableTextBox();
         VariableTextBox.SetSource(box, vm);
 
-        var tip = box.TipFor("apiKey");
+        var tip = VariableTextBox.TipFor(box, "apiKey");
         Assert.NotNull(tip);
     }
 }

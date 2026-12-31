@@ -16,6 +16,7 @@ public class DialogWindow : Window
     {
         CanMinimize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
     }
 
     protected override void OnOpened(EventArgs e)

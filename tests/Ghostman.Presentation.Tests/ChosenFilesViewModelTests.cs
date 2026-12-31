@@ -8,13 +8,7 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0084: a file picked through the app's pickers is recorded as chosen, so its request uploads it.</summary>
 public class ChosenFilesViewModelTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
-    static MainViewModel Vm() => new(new MemoryStore(new AppData()), new RequestExecutor(new HttpClient()));
+    static MainViewModel Vm() => new(new MemStore(new AppData()), new RequestExecutor(new HttpClient()));
 
     static RequestEditorViewModel Editor(MainViewModel vm) => vm.Tabs.Selected!.Editor;
 
@@ -32,28 +26,12 @@ public class ChosenFilesViewModelTests
     }
 
     [Fact]
-    public void Picking_form_data_files_records_each_as_chosen()
+    public async Task A_cancelled_pick_records_nothing()
     {
         var vm = Vm();
-        var paths = new[] { Path.GetFullPath("a.png"), Path.GetFullPath("b.png") };
-        vm.AskFilePaths = () => paths;
-        var field = new FormField { Key = "f" };
-        Editor(vm).FormDataFields.Add(field);
+        vm.AskBinaryFilePathAsync = () => Task.FromResult<string?>(null);
 
-        Editor(vm).BrowseFileCommand.Execute(field);
-
-        Assert.Equal(paths, vm.Settings.ChosenFiles);
-    }
-
-    [Fact]
-    public void A_cancelled_pick_records_nothing()
-    {
-        var vm = Vm();
-        vm.AskFilePaths = () => null;
-        var field = new FormField { Key = "f" };
-        Editor(vm).FormDataFields.Add(field);
-
-        Editor(vm).BrowseFileCommand.Execute(field);
+        await Editor(vm).BrowseBinaryFileCommand.ExecuteAsync(null);
 
         Assert.Empty(vm.Settings.ChosenFiles);
     }

@@ -13,9 +13,10 @@ namespace Ghostman.Core.Http;
 public static partial class ReadableJson
 {
     static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    static readonly JsonSerializerOptions[] Indented = [.. Enumerable.Range(0, 11).Select(n => new JsonSerializerOptions(Compact) { WriteIndented = true, IndentSize = n })];
 
-    public static string Serialize<T>(T value, bool indented = false) => Unescape(JsonSerializer.Serialize(value, indented ? Indented : Compact));
+    /// <summary>On one line, or indented by <paramref name="indent"/> (0 to 10) spaces per level.</summary>
+    public static string Serialize<T>(T value, int? indent = null) => Unescape(JsonSerializer.Serialize(value, indent is { } n ? Indented[n] : Compact));
 
     // An escaped high surrogate followed by an escaped low one, not preceded by an odd number of backslashes: a typed
     // "\\uD83D" (backslash, then the letters) stays as it is.

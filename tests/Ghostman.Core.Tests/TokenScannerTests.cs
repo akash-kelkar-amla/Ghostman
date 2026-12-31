@@ -194,28 +194,12 @@ public class TokenScannerTests
             Headers = new() { new KeyValue { Key = "Authorization", Value = "Bearer sk_live_8888888888888888" } }
         });
 
-        var matches = TokenScanner.Scan(col);
+        var matches = TokenScanner.ScanDirty(new AppData { Collections = { col } });
         // Should find the non-secret variable and the request header, but NOT the secret variable!
         Assert.Equal(2, matches.Count);
         Assert.Contains(matches, m => m.Location == "Collection variable 'live_secret'");
         Assert.Contains(matches, m => m.Location == "Header 'Authorization'");
         Assert.DoesNotContain(matches, m => m.Location == "Collection variable 'vault_secret'");
-    }
-
-    [Fact]
-    public void Scan_ItemChange_Inspects_Payload()
-    {
-        var req = new RequestDef
-        {
-            Name = "Payload Req",
-            Url = "https://example.com",
-            Headers = new() { new KeyValue { Key = "Authorization", Value = "Bearer xoxb-1234567890-abcdef123456" } }
-        };
-        var change = new ItemChange(req.Id, 0, req);
-
-        var matches = TokenScanner.Scan(change);
-        Assert.Single(matches);
-        Assert.Equal("Slack bot token", matches[0].Description);
     }
 
     // ---- Redact (ADR 0083) ----

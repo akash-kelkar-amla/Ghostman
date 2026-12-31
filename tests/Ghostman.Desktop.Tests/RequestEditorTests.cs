@@ -16,6 +16,7 @@ using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
 using Xunit;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -24,24 +25,6 @@ namespace Ghostman.Desktop.Tests;
 /// </summary>
 public class RequestEditorTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
-    static T Find<T>(Control root, string name) where T : Control =>
-        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
-
     [AvaloniaFact]
     public void Params_grid_renders_rows_checkbox_add_and_remove()
     {
@@ -76,6 +59,39 @@ public class RequestEditorTests
         Assert.Single(vm.Editor.Params);
         Assert.Equal("page", vm.Editor.Params[0].Key);
 
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(KeyValueGridKind.Standard, "Key|Value|Description", 1)]
+    [InlineData(KeyValueGridKind.Headers, "Key|Value|Description", 1)]
+    [InlineData(KeyValueGridKind.PathVariables, "Key|Value|Description", 0)]
+    [InlineData(KeyValueGridKind.FormData, "Key|File|Value / file path|Description", 2)]
+    [InlineData(KeyValueGridKind.Files, "Variable|File path|Description", 1)]
+    public void Grid_kind_lines_up_titles_with_cells_that_edit_the_row(KeyValueGridKind kind, string titles, int checks)
+    {
+        TestShell.NewWindow(out _); // app resources
+        var row = new FormField { Key = "k", Value = "v", Description = "d" };
+        var grid = new KeyValueGrid { Kind = kind, ItemsSource = new ObservableCollection<FormField> { row } };
+        var window = new Window { Width = 800, Height = 200, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        T[] Visible<T>() where T : Control => grid.GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible).ToArray();
+        double Left(Control c) => c.TranslatePoint(default, grid)!.Value.X;
+
+        var header = Visible<TextBlock>().Where(t => titles.Split('|').Contains(t.Text) && t.FontSize == 12).ToArray();
+        Assert.Equal(titles.Split('|'), header.Select(t => t.Text));
+        var boxes = Visible<TextBox>();
+        Assert.Equal(Left(header[^1]) - 8, Left(boxes[^1]) - 2, 1.0); // description title over its box
+        Assert.Equal(Left(header[^2]) - 8, Left(boxes[^2]) - 2, 1.0); // value
+
+        boxes[^1].Text = "new description";
+        boxes[^2].Text = "new value";
+        Assert.Equal(("new value", "new description"), (row.Value, row.Description));
+        var ticks = Visible<CheckBox>();
+        Assert.Equal(checks, ticks.Length);
+        foreach (var tick in ticks) tick.IsChecked = !tick.IsChecked;
+        Assert.Equal((checks == 0, checks == 2), (row.Enabled, row.IsFile));
         window.Close();
     }
 

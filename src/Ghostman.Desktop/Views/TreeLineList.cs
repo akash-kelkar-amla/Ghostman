@@ -1,11 +1,9 @@
 using System;
-using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
-using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Ghostman.Core.Http;
 using Ghostman.ViewModels;
@@ -84,13 +82,4 @@ public sealed class TreeLineRow : ListBoxItem
         public void Expand() { if (Node is { } n) n.IsExpanded = true; }
         public void Collapse() { if (Node is { } n) n.IsExpanded = false; }
     }
-}
-
-/// <summary>Indents a tree line by its node's depth.</summary>
-public sealed class TreeIndentConverter : IValueConverter
-{
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        new Thickness(value is int depth ? depth * 16 : 0, 0, 0, 0);
-
-    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

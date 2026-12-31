@@ -3,6 +3,8 @@
      (Themes/<Palette>.axaml) with DynamicResource, so switching theme restyles live. -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Ghostman.ViewModels"
+        xmlns:scripting="using:Ghostman.Core.Scripting"
         xmlns:views="using:Ghostman.Desktop.Views">
     <Styles.Resources>
         <!-- Fluent sizes: body text instead of Fluent's 14 px, WPF's 6 px corners. -->
@@ -86,6 +88,54 @@
                 <MenuItem.Icon><views:Icon Data="{StaticResource CopyIcon}"/></MenuItem.Icon>
             </MenuItem>
         </MenuFlyout>
+
+        <DrawingImage x:Key="GeminiLogo">
+            <GeometryDrawing Geometry="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
+                <GeometryDrawing.Brush>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#4285F4" Offset="0"/>
+                        <GradientStop Color="#9B72CB" Offset="0.55"/>
+                        <GradientStop Color="#D96570" Offset="1"/>
+                    </LinearGradientBrush>
+                </GeometryDrawing.Brush>
+            </GeometryDrawing>
+        </DrawingImage>
+
+        <!-- Result rows of the collection runner and the AI test runner. -->
+        <DataTemplate x:Key="RunnerStepRow" x:DataType="vm:RunnerStepViewModel">
+            <DockPanel Margin="2,3">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding NextRequestRequested, StringFormat='→ {0}'}" Foreground="{DynamicResource AccentBrush}" FontSize="11"
+                               IsVisible="{Binding NextRequestRequested, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Text="{Binding TestSummary}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="{Binding DurationText}" FontSize="12" Foreground="{DynamicResource MutedBrush}" MinWidth="56" TextAlignment="Right"/>
+                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" FontSize="12" MinWidth="70" TextAlignment="Right"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Iteration, StringFormat='#{0}'}" Foreground="{DynamicResource MutedBrush}" FontSize="11" MinWidth="24"/>
+                    <TextBlock Text="{Binding Method}" FontWeight="Bold" FontSize="11"
+                               Foreground="{Binding Method, Converter={x:Static views:MethodBrush.Instance}}"/>
+                    <TextBlock Text="{Binding RequestName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="RunnerTestRow" x:DataType="scripting:ScriptTest">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2">
+                <TextBlock Text="PASS" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource AccentBrush}"
+                           IsVisible="{Binding Passed}"/>
+                <TextBlock Text="FAIL" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource MissingVariableBrush}"
+                           IsVisible="{Binding !Passed}"/>
+                <TextBlock Text="{Binding Name}"/>
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource MissingVariableBrush}"
+                           IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="RunnerConsoleRow" x:DataType="scripting:ConsoleLine">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2">
+                <TextBlock Text="{Binding Level}" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource MutedBrush}" MinWidth="40"/>
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </DataTemplate>
     </Styles.Resources>
 
     <Style Selector="Window">
@@ -310,6 +360,43 @@
     </Style>
     <Style Selector="ListBoxItem">
         <Setter Property="Padding" Value="8,5"/>
+        <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <!-- Lists in Settings and Teams; after the ListBoxItem style, whose padding it replaces. -->
+    <Style Selector="Border.listFrame">
+        <Setter Property="Background" Value="{DynamicResource WindowBackground}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="4"/>
+    </Style>
+    <!-- A settings row (Settings, and a request's own settings): its line, name and help text. -->
+    <Style Selector="Border.row">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="0,12"/>
+    </Style>
+    <Style Selector="TextBlock.name">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.help">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,2,24,0"/>
+    </Style>
+    <Style Selector="Border.pill">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="7,2"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBlock.pillText">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    </Style>
+    <Style Selector="ListBox.demarcated ListBoxItem">
+        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="Margin" Value="0,1"/>
         <Setter Property="CornerRadius" Value="4"/>
     </Style>
     <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">

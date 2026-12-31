@@ -27,18 +27,13 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public RequestEditorViewModel()
     {
-        BrowseFileCommand = new(o => { if (o is FormField field) BrowseFile(field); }, o => o is FormField);
-        BrowseBinaryFileCommand = new(BrowseBinaryFileAsync);
         ClearBinaryFileCommand = new(() => BinaryFilePath = "");
-        BeautifyCommand = new(Beautify);
-        ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
-        ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
         GenerateDocumentationCommand = new(GenerateDocumentationInternalAsync);
-        CancelGenerateDocumentationCommand = new(() => docsCts?.Cancel());
+        CancelGenerateDocumentationCommand = new(GenerateDocumentationCommand.Cancel);
         ToggleDocsPreviewCommand = new(() => IsDocsPreview = !IsDocsPreview);
         CopyDocumentationCommand = new(() => CopyToClipboard?.Invoke(ComposedDocumentation));
         GenerateTestsCommand = new(GenerateTestsInternalAsync);
-        CancelGenerateTestsCommand = new(() => testsCts?.Cancel());
+        CancelGenerateTestsCommand = new(GenerateTestsCommand.Cancel);
         Watch();
         RefreshParentAuthSummary();
     }
@@ -240,7 +235,6 @@ public partial class RequestEditorViewModel : ObservableObject
 
     /// <summary>The raw body with its colour tokens, for the coloured copy shown under the editor; null when the language has no colours.</summary>
     public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, VariableScanner.Flag(tokens, Body, IsKnownVariable ?? (_ => true))) : null;
-    public bool UseColouredBody => BodyColoured != null;
 
     /// <summary>Tells whether a {{variable}} exists in the active environment; set by the app. Until set, every variable counts as known.</summary>
     public Func<string, bool>? IsKnownVariable { get; set; }
@@ -251,7 +245,6 @@ public partial class RequestEditorViewModel : ObservableObject
     void RaiseBodyColoured()
     {
         OnPropertyChanged(nameof(BodyColoured));
-        OnPropertyChanged(nameof(UseColouredBody));
         OnPropertyChanged(nameof(GraphQLVariablesColoured));
     }
     public ObservableCollection<KeyValue> Params => Request.Params;
@@ -262,35 +255,22 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public string ParamsBulkButtonText => IsParamsBulkEdit ? "Key-Value Edit" : "Bulk Edit";
 
+    [ObservableProperty]
     string paramsBulkText = "";
-    public string ParamsBulkText
+
+    partial void OnParamsBulkTextChanged(string value)
     {
-        get => paramsBulkText;
-        set
-        {
-            if (SetProperty(ref paramsBulkText, value ?? ""))
-            {
-                if (IsParamsBulkEdit)
-                {
-                    SyncCollection(Params, BulkEdit.Parse(paramsBulkText, Params));
-                    RaiseContent();
-                }
-            }
-        }
+        if (IsParamsBulkEdit) ApplyBulk(Params, value);
     }
 
-    public RelayCommand ToggleParamsBulkEditCommand { get; }
-
+    [RelayCommand]
     void ToggleParamsBulkEdit()
     {
         IsParamsBulkEdit = !IsParamsBulkEdit;
         if (IsParamsBulkEdit)
             ParamsBulkText = BulkEdit.ToText(Params);
         else
-        {
-            SyncCollection(Params, BulkEdit.Parse(ParamsBulkText, Params));
-            RaiseContent();
-        }
+            ApplyBulk(Params, ParamsBulkText);
     }
 
     /// <summary>One row per <c>/:name</c> segment of the URL (ADR 0025); the user fills in the values.</summary>
@@ -311,48 +291,35 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public string HeadersBulkButtonText => IsHeadersBulkEdit ? "Key-Value Edit" : "Bulk Edit";
 
+    [ObservableProperty]
     string headersBulkText = "";
-    public string HeadersBulkText
+
+    partial void OnHeadersBulkTextChanged(string value)
     {
-        get => headersBulkText;
-        set
-        {
-            if (SetProperty(ref headersBulkText, value ?? ""))
-            {
-                if (IsHeadersBulkEdit)
-                {
-                    SyncCollection(Headers, BulkEdit.Parse(headersBulkText, Headers));
-                    RaiseContent();
-                }
-            }
-        }
+        if (IsHeadersBulkEdit) ApplyBulk(Headers, value);
     }
 
-    public RelayCommand ToggleHeadersBulkEditCommand { get; }
-
+    [RelayCommand]
     void ToggleHeadersBulkEdit()
     {
         IsHeadersBulkEdit = !IsHeadersBulkEdit;
         if (IsHeadersBulkEdit)
             HeadersBulkText = BulkEdit.ToText(Headers);
         else
-        {
-            SyncCollection(Headers, BulkEdit.Parse(HeadersBulkText, Headers));
-            RaiseContent();
-        }
+            ApplyBulk(Headers, HeadersBulkText);
     }
 
-    static void SyncCollection(ObservableCollection<KeyValue> collection, List<KeyValue> items)
+    void ApplyBulk(ObservableCollection<KeyValue> rows, string? text)
     {
-        collection.Clear();
-        foreach (var item in items)
-            collection.Add(item);
+        var parsed = BulkEdit.Parse(text, rows);
+        rows.Clear();
+        foreach (var row in parsed) rows.Add(row);
+        RaiseContent();
     }
+
     public AuthDef Auth => Request.Auth;
 
     RequestDef? origin;
-    Collection? collection;
-    Func<Collection?>? getCollection;
 
     /// <summary>The stored request this editor is editing (null if unsaved or history).</summary>
     public RequestDef? Origin
@@ -368,31 +335,9 @@ public partial class RequestEditorViewModel : ObservableObject
         }
     }
 
-    /// <summary>The collection this request belongs to; may be set directly or resolved via GetCollection.</summary>
-    public Collection? Collection
-    {
-        get => collection ?? getCollection?.Invoke();
-        set
-        {
-            if (collection == value) return;
-            collection = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsStoredInCollection));
-            RefreshParentAuthSummary();
-        }
-    }
-
-    /// <summary>Callback to resolve the parent collection dynamically (e.g. from MainViewModel).</summary>
-    public Func<Collection?>? GetCollection
-    {
-        get => getCollection;
-        set
-        {
-            getCollection = value;
-            OnPropertyChanged(nameof(IsStoredInCollection));
-            RefreshParentAuthSummary();
-        }
-    }
+    /// <summary>Finds the collection this request belongs to. Set it before <see cref="Origin"/>, which refreshes the inherited auth summary.</summary>
+    public Func<Collection?>? GetCollection { get; set; }
+    public Collection? Collection => GetCollection?.Invoke();
 
     /// <summary>True when the request is stored in a collection (QA-048).</summary>
     public bool IsStoredInCollection => Origin != null || Collection != null;
@@ -424,8 +369,9 @@ public partial class RequestEditorViewModel : ObservableObject
         return $"Inheriting {AuthTypeName(provider.Auth.Type)} from {kind} '{provider.Name}'.";
     }
 
-    static string AuthTypeName(AuthType type) => type switch
+    public static string AuthTypeName(AuthType type) => type switch
     {
+        AuthType.Inherit => "Inherit auth from parent",
         AuthType.Bearer => "Bearer Token",
         AuthType.Basic => "Basic Auth",
         AuthType.ApiKey => "API Key",
@@ -569,40 +515,17 @@ public partial class RequestEditorViewModel : ObservableObject
     public ObservableCollection<KeyValue> UrlEncodedFields => Request.UrlEncodedFields;
     public ObservableCollection<FormField> FormDataFields => Request.FormDataFields;
 
-    /// <summary>Set by the view: lets the user pick one or more files to upload; null or empty when cancelled.</summary>
-    public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
-
-    /// <summary>
-    /// Picks files for a form-data row and marks it as a file field. The first file goes in the row; each further
-    /// file gets a row of its own right below with the same key, which is how several files for one field are sent.
-    /// </summary>
     /// <summary>Set by the view: lets the user pick a single binary file asynchronously; null when cancelled.</summary>
     public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
 
-    public RelayCommand<object?> BrowseFileCommand { get; }
-    public AsyncRelayCommand BrowseBinaryFileCommand { get; }
     public RelayCommand ClearBinaryFileCommand { get; }
 
+    [RelayCommand]
     async Task BrowseBinaryFileAsync()
     {
         var path = AskBinaryFilePathAsync != null ? await AskBinaryFilePathAsync() : null;
-        if (string.IsNullOrEmpty(path) && AskFilePaths?.Invoke() is { Count: > 0 } paths)
-            path = paths[0];
         if (!string.IsNullOrEmpty(path)) BinaryFilePath = path;
     }
-
-    void BrowseFile(FormField field)
-    {
-        if (AskFilePaths?.Invoke() is not { Count: > 0 } paths) return;
-        field.Value = paths[0];
-        field.IsFile = true;
-        var next = FormDataFields.IndexOf(field) is var i and >= 0 ? i + 1 : FormDataFields.Count;
-        foreach (var path in paths.Skip(1))
-            FormDataFields.Insert(next++, new FormField { Key = field.Key, Value = path, IsFile = true, Enabled = field.Enabled });
-    }
-
-    /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>
-    public RelayCommand BeautifyCommand { get; }
 
     [ObservableProperty]
     string beautifyMessage = "";
@@ -610,6 +533,8 @@ public partial class RequestEditorViewModel : ObservableObject
     /// <summary>Spaces per indent level for Beautify, read from Settings each time; set by the app. Until set, 2.</summary>
     public Func<int>? BeautifyIndent { get; set; }
 
+    /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>
+    [RelayCommand]
     void Beautify()
     {
         if (IsGraphQLBody)
@@ -649,17 +574,9 @@ public partial class RequestEditorViewModel : ObservableObject
         return true;
     }
 
-    CancellationTokenSource? docsCts;
-
     /// <summary>Set by the host: generates Markdown documentation for the current request.</summary>
     public Func<string?, CancellationToken, Task<string>>? GenerateDocumentationAsync { get; set; }
     public Action<string>? CopyToClipboard { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotGeneratingDocs))]
-    bool isGeneratingDocs;
-
-    public bool IsNotGeneratingDocs => !IsGeneratingDocs;
 
     [ObservableProperty]
     bool isDocsPreview;
@@ -678,17 +595,13 @@ public partial class RequestEditorViewModel : ObservableObject
     public RelayCommand ToggleDocsPreviewCommand { get; }
     public RelayCommand CopyDocumentationCommand { get; }
 
-    async Task GenerateDocumentationInternalAsync()
+    async Task GenerateDocumentationInternalAsync(CancellationToken ct)
     {
-        if (IsGeneratingDocs || GenerateDocumentationAsync == null) return;
+        if (GenerateDocumentationAsync == null) return;
         DocsErrorMessage = "";
-        IsGeneratingDocs = true;
-        using var cts = new CancellationTokenSource();
-        docsCts = cts;
         try
         {
-            var generated = await GenerateDocumentationAsync(DocsInstructions, cts.Token);
-            Documentation = generated;
+            Documentation = await GenerateDocumentationAsync(DocsInstructions, ct);
         }
         catch (OperationCanceledException)
         {
@@ -698,23 +611,10 @@ public partial class RequestEditorViewModel : ObservableObject
         {
             DocsErrorMessage = ex.Message;
         }
-        finally
-        {
-            docsCts = null;
-            IsGeneratingDocs = false;
-        }
     }
-
-    CancellationTokenSource? testsCts;
 
     /// <summary>Set by the host: generates Ghostman post-response tests for the current request.</summary>
     public Func<string?, CancellationToken, Task<string>>? GenerateTestsAsync { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotGeneratingTests))]
-    bool isGeneratingTests;
-
-    public bool IsNotGeneratingTests => !IsGeneratingTests;
 
     [ObservableProperty]
     string testInstructions = "";
@@ -728,16 +628,13 @@ public partial class RequestEditorViewModel : ObservableObject
     public AsyncRelayCommand GenerateTestsCommand { get; }
     public RelayCommand CancelGenerateTestsCommand { get; }
 
-    async Task GenerateTestsInternalAsync()
+    async Task GenerateTestsInternalAsync(CancellationToken ct)
     {
-        if (IsGeneratingTests || GenerateTestsAsync == null) return;
+        if (GenerateTestsAsync == null) return;
         TestsErrorMessage = "";
-        IsGeneratingTests = true;
-        using var cts = new CancellationTokenSource();
-        testsCts = cts;
         try
         {
-            var generated = await GenerateTestsAsync(TestInstructions, cts.Token);
+            var generated = await GenerateTestsAsync(TestInstructions, ct);
             if (!string.IsNullOrWhiteSpace(generated))
             {
                 PostResponseScript = string.IsNullOrWhiteSpace(PostResponseScript)
@@ -752,11 +649,6 @@ public partial class RequestEditorViewModel : ObservableObject
         catch (Exception ex)
         {
             TestsErrorMessage = ex.Message;
-        }
-        finally
-        {
-            testsCts = null;
-            IsGeneratingTests = false;
         }
     }
 

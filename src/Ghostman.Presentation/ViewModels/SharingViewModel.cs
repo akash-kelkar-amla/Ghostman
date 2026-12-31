@@ -40,10 +40,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     string status = "";
 
-    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn)
-        : this(items, client, signIn, null, null) { }
-
-    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn, AppData? data, IAppDataStore? store = null)
+    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn, AppData? data = null, IAppDataStore? store = null)
     {
         this.items = items;
         this.client = client;
@@ -65,7 +62,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
             Describe,
             target => ConflictResolution.RemoveForCollection(target),
             err => Status = err);
-        Teams = new TeamsViewModel(client, signIn, SyncAsync, Describe);
+        Teams = new TeamsViewModel(client, signIn, SyncAsync, Describe, Membership.SignInHereAsync);
         Teams.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TeamsViewModel.TeamsEnabled))
@@ -92,8 +89,6 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     /// </summary>
     public Func<IReadOnlyList<TokenScanMatch>, Task<bool>>? AskTokenLeakWarning { get; set; }
 
-    public AppData? Data => data;
-    public IAppDataStore? Store => store;
     public bool IsConfigured => client != null;
 
     public const string FirstSyncQuestion = """
@@ -145,7 +140,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     /// <summary>Pulls teammates' changes and pushes ours for every shared collection; also picks up collections shared with us. Never throws: problems show in <see cref="Status"/>.</summary>
     public async Task SyncAsync()
     {
-        if (client == null || signIn == null || IsSyncing || Membership.IsMoving || Teams.IsMoving) return;
+        if (client == null || signIn == null || IsSyncing || Membership.IsMoving) return;
         if (!Membership.IsSignedIn) { Status = "Sign in to sync shared collections."; return; }
         IsSyncing = true;
         Status = "Syncing...";
@@ -215,13 +210,12 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     public void SyncSoon() { _ = SyncAsync(); } // SyncAsync handles its own errors
 
     /// <summary>Starts a periodic sync loop that respects <see cref="CurrentBackoffSeconds"/>; calling again replaces any previous loop.</summary>
-    public void StartPeriodicSync(TimeSpan? interval = null)
+    public void StartPeriodicSync()
     {
         StopPeriodicSync();
         var cts = new CancellationTokenSource();
         periodicCts = cts;
-        var baseInterval = interval ?? TimeSpan.FromSeconds(5);
-        _ = RunPeriodicAsync(baseInterval, cts.Token);
+        _ = RunPeriodicAsync(cts.Token);
     }
 
     /// <summary>Stops any active periodic sync loop.</summary>
@@ -232,16 +226,13 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         periodicCts = null;
     }
 
-    async Task RunPeriodicAsync(TimeSpan baseInterval, CancellationToken ct)
+    async Task RunPeriodicAsync(CancellationToken ct)
     {
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                var delay = CurrentBackoffSeconds > 0
-                    ? TimeSpan.FromSeconds(Math.Max(baseInterval.TotalSeconds, CurrentBackoffSeconds))
-                    : baseInterval;
-                await Task.Delay(delay, ct);
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(5, CurrentBackoffSeconds)), ct);
                 try { await SyncAsync(); }
                 catch (Exception) when (!ct.IsCancellationRequested) { }
             }
@@ -325,20 +316,8 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         return await WorkspaceSync.SyncAsync(data, client);
     }
 
-    public int NextBackoff()
-    {
-        var seconds = consecutiveFailures switch
-        {
-            0 => 5,
-            1 => 10,
-            2 => 20,
-            3 => 40,
-            _ => 60
-        };
-        consecutiveFailures++;
-        CurrentBackoffSeconds = seconds;
-        return seconds;
-    }
+    /// <summary>Doubles the wait from 5 seconds up to a minute.</summary>
+    public int NextBackoff() => CurrentBackoffSeconds = Math.Min(60, 5 << Math.Min(consecutiveFailures++, 4));
 
     public void ResetBackoff()
     {
@@ -352,25 +331,17 @@ public partial class SharingViewModel : ObservableObject, IDisposable
         SharingException { Status: HttpStatusCode.Unauthorized } => "Sign in again to sync shared collections.",
         SharingException { IsKillSwitchActive: true } => "Sync temporarily paused for maintenance.",
         SharingException { IsClientOutdated: true } => "App update required to sync.",
-        SharingException { IsRateLimited: true } s => DescribeRateLimited(s),
-        HttpRequestException or TaskCanceledException or SocketException => DescribeNetworkOffline(),
+        SharingException { IsRateLimited: true } s => Offline(s.RetryAfter),
+        HttpRequestException or TaskCanceledException or SocketException => Offline(null),
         SharingException s => $"Server refused: {s.Message}",
         _ => $"Sync failed: {e.Message}",
     };
 
-    string DescribeRateLimited(SharingException s)
+    string Offline(TimeSpan? retryAfter)
     {
-        var delay = s.RetryAfter is { } ra && ra.TotalSeconds > 0
-            ? (int)Math.Ceiling(ra.TotalSeconds)
-            : NextBackoff();
-        CurrentBackoffSeconds = delay;
-        return $"Offline (retrying in {delay}s)";
-    }
-
-    string DescribeNetworkOffline()
-    {
-        var delay = NextBackoff();
-        return $"Offline (retrying in {delay}s)";
+        if (retryAfter is { TotalSeconds: > 0 } wait) CurrentBackoffSeconds = (int)Math.Ceiling(wait.TotalSeconds);
+        else NextBackoff();
+        return $"Offline (retrying in {CurrentBackoffSeconds}s)";
     }
 
     public void Dispose() => StopPeriodicSync();

@@ -16,6 +16,9 @@ public sealed partial class RunnerRequestItem : ObservableObject
     public RequestDef Request { get; }
     public string Name => Request.Name;
     public string Method => Request.Method;
+    public bool HasTests => !string.IsNullOrWhiteSpace(Request.PostResponseScript);
+
+    public void NotifyTestsChanged() => OnPropertyChanged(nameof(HasTests));
 }
 
 public sealed class RunnerStepViewModel
@@ -43,7 +46,6 @@ public sealed class RunnerStepViewModel
 
     public RunStepResult Step { get; }
     public int Iteration => Step.Iteration;
-    public int StepIndex => Step.StepIndex;
     public string RequestName => Step.RequestName;
     public string Method => Step.Method;
     public string Url => Step.Url;
@@ -56,7 +58,6 @@ public sealed class RunnerStepViewModel
     public int PassedCount { get; }
     public int FailedCount { get; }
     public string TestSummary => PassedCount + FailedCount == 0 ? "—" : $"{PassedCount}/{PassedCount + FailedCount} passed";
-    public bool HasFailures => FailedCount > 0 || !string.IsNullOrEmpty(Step.Error);
     public string? NextRequestRequested => Step.NextRequestRequested;
     public string? Error => Step.Error;
     public IReadOnlyList<ScriptTest> Tests { get; }
@@ -128,15 +129,10 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         Folder = folder;
         this.executeRun = executeRun;
 
-        RunCommand = new(RunAsync, CanRun);
-        StopCommand = new(Stop, () => IsRunning);
-        BrowseDataFileCommand = new(BrowseDataFileAsync);
-        ClearDataFileCommand = new(ClearDataFile);
         SelectAllCommand = new(() => SetAllSelected(true));
         DeselectAllCommand = new(() => SetAllSelected(false));
         MoveUpCommand = new(() => MoveSelected(-1), () => CanMoveSelected(-1));
         MoveDownCommand = new(() => MoveSelected(1), () => CanMoveSelected(1));
-        ClearResultsCommand = new(ClearResults);
 
         RefreshRequests();
     }
@@ -152,15 +148,10 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
 
     public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
 
-    public AsyncRelayCommand RunCommand { get; }
-    public RelayCommand StopCommand { get; }
-    public AsyncRelayCommand BrowseDataFileCommand { get; }
-    public RelayCommand ClearDataFileCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand DeselectAllCommand { get; }
     public RelayCommand MoveUpCommand { get; }
     public RelayCommand MoveDownCommand { get; }
-    public RelayCommand ClearResultsCommand { get; }
 
     public void RefreshRequests()
     {
@@ -223,6 +214,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         RunCommand.NotifyCanExecuteChanged();
     }
 
+    [RelayCommand]
     async Task BrowseDataFileAsync()
     {
         if (AskDataFilePathAsync == null) return;
@@ -250,6 +242,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     public void ClearDataFile()
     {
         DataFilePath = "";
@@ -259,6 +252,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         if (Iterations < 1) Iterations = 1;
     }
 
+    [RelayCommand]
     public void ClearResults()
     {
         Results.Clear();
@@ -270,6 +264,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         StatusText = "Ready";
     }
 
+    [RelayCommand(CanExecute = nameof(CanRun))]
     async Task RunAsync()
     {
         var selected = Requests.Where(r => r.IsSelected).Select(r => r.Request).ToList();
@@ -312,6 +307,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(IsRunning))]
     void Stop() => runCts?.Cancel();
 
     public void Unhook() => runCts?.Cancel();

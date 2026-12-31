@@ -106,7 +106,7 @@ To prevent bloat and maintain architectural clarity, the migration adopts only t
   All public property and command names **must remain exactly identical** to their pre-migration names. XAML bindings in `Ghostman.App` and automation identifiers used by UI tests depend strictly on these names.
 
 ## Preservation of 5 Critical Behaviors
-To prevent regressions, the migration must strictly preserve five core behavioral contracts. Equivalence tests in `tests/Ghostman.Presentation.Tests/MvvmEquivalenceTests.cs` verify these contracts prior to and following the migration:
+To prevent regressions, the migration must strictly preserve five core behavioral contracts. Equivalence tests in `tests/Ghostman.Presentation.Tests/MvvmEquivalenceTests.cs` verify these contracts prior to and following the migration: (Since 2026-12-24 only the tests on Ghostman's own view models remain; those that tested the toolkit itself were removed.)
 
 1. **`RelayCommand<T>.CanExecute` Null and Type Safety:**
    - *Current implementation:* `parameter is T` returns `false` if `parameter` is `null` (for value types and unassigned reference types) or if an incompatible type is provided.

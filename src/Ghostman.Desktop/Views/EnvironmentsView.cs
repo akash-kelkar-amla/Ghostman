@@ -26,7 +26,7 @@ public sealed class EnvironmentsView : UserControl
             return arr.Length == 2 && arr[0] is EnvironmentSet item && ReferenceEquals(item, arr[1]);
         });
 
-    /// <summary>A list row: the environment's name, with a "Default" badge when it is the default (shared with <see cref="EnvironmentDialog"/>).</summary>
+    /// <summary>A list row: the environment's name, with a "Default" badge when it is the default.</summary>
     internal static readonly IDataTemplate RowTemplate = new FuncDataTemplate<EnvironmentSet>((_, _) =>
     {
         var badge = new TextBlock
@@ -78,9 +78,7 @@ public sealed class EnvironmentsView : UserControl
         return editorHeader;
     }
 
-    public EnvironmentsView() : this(null) { }
-
-    public EnvironmentsView(EnvironmentsViewModel? vm)
+    public EnvironmentsView()
     {
         list = new ListBox
         {
@@ -168,13 +166,6 @@ public sealed class EnvironmentsView : UserControl
         Grid.SetColumn(right, 1);
         layout.Children.AddRange([left, right]);
         Content = layout;
-
-        if (vm != null) DataContext = vm;
-    }
-
-    public void ScrollSelectedIntoView()
-    {
-        if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
     }
 
     TextBlock Muted(string text)

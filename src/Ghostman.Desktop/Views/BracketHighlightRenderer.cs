@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using Avalonia.Styling;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -56,48 +55,22 @@ public class BracketHighlightRenderer : IBackgroundRenderer
 
     void FindMatching(TextDocument doc, int offset)
     {
+        const string Pairs = "(){}[]";
         var ch = doc.GetCharAt(offset);
-        char open, close;
-        int dir;
-        if (ch is '(' or '{' or '[')
-        {
-            open = ch;
-            close = ch == '(' ? ')' : ch == '{' ? '}' : ']';
-            dir = 1;
-        }
-        else
-        {
-            close = ch;
-            open = ch == ')' ? '(' : ch == '}' ? '{' : '[';
-            dir = -1;
-        }
+        var at = Pairs.IndexOf(ch);
+        var mate = Pairs[at ^ 1];
+        var dir = at % 2 == 0 ? 1 : -1;   // an opening bracket looks forward, a closing one back
 
-        int depth = 0;
-        int maxScan = Math.Min(50000, dir > 0 ? doc.TextLength - offset : offset);
-        for (int i = offset + dir, count = 0; count < maxScan && i >= 0 && i < doc.TextLength; i += dir, count++)
+        var depth = 1;
+        for (int i = offset + dir, count = 0; count < 50000 && i >= 0 && i < doc.TextLength; i += dir, count++)
         {
             var c = doc.GetCharAt(i);
-            if (c == open)
+            if (c == ch) depth++;
+            else if (c == mate && --depth == 0)
             {
-                if (dir > 0) depth++;
-                else if (depth == 0)
-                {
-                    openBracket = new TextSegment { StartOffset = i, Length = 1 };
-                    closeBracket = new TextSegment { StartOffset = offset, Length = 1 };
-                    return;
-                }
-                else depth--;
-            }
-            else if (c == close)
-            {
-                if (dir < 0) depth++;
-                else if (depth == 0)
-                {
-                    openBracket = new TextSegment { StartOffset = offset, Length = 1 };
-                    closeBracket = new TextSegment { StartOffset = i, Length = 1 };
-                    return;
-                }
-                else depth--;
+                openBracket = new TextSegment { StartOffset = Math.Min(i, offset), Length = 1 };
+                closeBracket = new TextSegment { StartOffset = Math.Max(i, offset), Length = 1 };
+                return;
             }
         }
     }
@@ -106,21 +79,8 @@ public class BracketHighlightRenderer : IBackgroundRenderer
     {
         if (openBracket == null || closeBracket == null || !textView.VisualLinesValid) return;
 
-        var theme = editor.ActualThemeVariant ?? Application.Current?.ActualThemeVariant ?? ThemeVariant.Default;
-        IBrush? brush = null;
-        if (editor.TryFindResource("MatchBrush", theme, out var res) && res is IBrush b)
-            brush = b;
-        else if (Application.Current != null && Application.Current.TryFindResource("MatchBrush", theme, out var appRes) && appRes is IBrush ab)
-            brush = ab;
-        brush ??= Brushes.Yellow;
-
-        IBrush? borderBrush = null;
-        if (editor.TryFindResource("BorderBrushX", theme, out var bRes) && bRes is IBrush bb)
-            borderBrush = bb;
-        else if (Application.Current != null && Application.Current.TryFindResource("BorderBrushX", theme, out var appBRes) && appBRes is IBrush abb)
-            borderBrush = abb;
-        borderBrush ??= Brushes.Gray;
-
+        var brush = SpanColorizer.ResolveBrush(editor, "MatchBrush") ?? Brushes.Yellow;
+        var borderBrush = SpanColorizer.ResolveBrush(editor, "BorderBrushX") ?? Brushes.Gray;
         var pen = new Pen(borderBrush, 1.0);
 
         foreach (var seg in new[] { openBracket, closeBracket })

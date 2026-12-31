@@ -18,6 +18,16 @@ public static partial class VariableScanner
         return tokens;
     }
 
+    /// <summary>The name of the {{variable}} that covers <paramref name="index"/>; null when there is none.</summary>
+    public static string? NameAt(string? text, int index)
+    {
+        if (string.IsNullOrEmpty(text) || index < 0) return null;
+        foreach (var t in Find(text))
+            if (index >= t.Start && index < t.Start + t.Length)
+                return NameOf(text.AsSpan(t.Start, t.Length));
+        return null;
+    }
+
     /// <summary>The name inside a {{token}}, without braces or surrounding blanks.</summary>
     public static string NameOf(string token) => NameOf(token.AsSpan());
 

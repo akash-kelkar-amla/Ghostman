@@ -1,48 +1,23 @@
+using Ghostman.Core.Scripting;
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
+using Ghostman.Tests;
 
 namespace Ghostman.Core.Tests;
 
 public class AiTestGeneratorTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<string> Bodies { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            Bodies.Add(body);
-            return respond(request, body);
-        }
-    }
-
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_test",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public async Task GenerateRequestTestsAsync_without_response_redacts_sensitive_headers_and_tokens()
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("```javascript\ngm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });\n```"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("```javascript\ngm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });\n```"), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
 
         var req = new RequestDef
         {
@@ -57,7 +32,7 @@ public class AiTestGeneratorTests
             Body = "{\"token\":\"ghp_1234567890abcdefghijklmnopqrstuvwxyz\"}",
         };
 
-        var result = await client.GenerateRequestTestsAsync(req, response: null, "Check status 200", "api-key");
+        var result = await client.GenerateRequestTestsAsync(req, response: null, "Check status 200", new RequestSettings { GeminiApiKey = "api-key" });
 
         Assert.Equal("gm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });", result);
         var sentBody = Assert.Single(handler.Bodies);
@@ -75,13 +50,13 @@ public class AiTestGeneratorTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("gm.test('has id', function () { gm.expect(gm.response.json()).to.have.property('id'); });"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("gm.test('has id', function () { gm.expect(gm.response.json()).to.have.property('id'); });"), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef { Name = "Get User", Method = "GET", Url = "https://api.example.com/users/1" };
         var res = new ResponseResult(200, "OK", 42, 18, "Content-Type: application/json", "{\"id\":1}", null);
 
-        var script = await client.GenerateRequestTestsAsync(req, res, "Assert id field", "api-key");
+        var script = await client.GenerateRequestTestsAsync(req, res, "Assert id field", new RequestSettings { GeminiApiKey = "api-key" });
 
         Assert.Contains("gm.test('has id'", script);
         var sentBody = Assert.Single(handler.Bodies);
@@ -98,10 +73,10 @@ public class AiTestGeneratorTests
             calls++;
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"gm.test('t{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"gm.test('t{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
             };
         });
-        var generator = new TestSuiteGenerator(new GeminiClient(new HttpClient(handler)));
+        var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(handler))));
 
         var col = new Collection { Name = "Users" };
         var r1 = new RequestDef { Name = "Existing", Method = "GET", Url = "/existing", PostResponseScript = "gm.test('keep', function () {});" };
@@ -109,10 +84,10 @@ public class AiTestGeneratorTests
         col.Requests.Add(r1);
         col.Requests.Add(r2);
 
-        var reported = new List<TestGenerationProgress>();
-        var progress = new Progress<TestGenerationProgress>(p => reported.Add(p));
+        var reported = new List<AiBatchProgress>();
+        var progress = new Progress<AiBatchProgress>(p => reported.Add(p));
 
-        var result = await generator.GenerateForCollectionAsync(col, TestGenerationMode.MissingOnly, null, "api-key", progress: progress);
+        var result = await generator.GenerateForRequestsAsync(CollectionRunner.CollectRequests(col), TestGenerationMode.MissingOnly, null, new RequestSettings { GeminiApiKey = "api-key" }, progress: progress);
 
         Assert.Equal(1, result.GeneratedCount);
         Assert.Equal(1, result.SkippedCount);
@@ -126,12 +101,12 @@ public class AiTestGeneratorTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("gm.test('new', function () {});"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("gm.test('new', function () {});"), Encoding.UTF8, "application/json"),
         });
-        var generator = new TestSuiteGenerator(new GeminiClient(new HttpClient(handler)));
+        var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(handler))));
 
         var req = new RequestDef { Name = "R1", Method = "GET", Url = "/r1", PostResponseScript = "gm.test('old', function () {});" };
-        var result = await generator.GenerateForRequestsAsync([req], TestGenerationMode.AppendToExisting, null, "api-key");
+        var result = await generator.GenerateForRequestsAsync([req], TestGenerationMode.AppendToExisting, null, new RequestSettings { GeminiApiKey = "api-key" });
 
         Assert.Equal(1, result.GeneratedCount);
         Assert.Contains("gm.test('old'", req.PostResponseScript);
@@ -154,10 +129,10 @@ public class AiTestGeneratorTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"gm.test('ok{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"gm.test('ok{calls}', function () {{}});"), Encoding.UTF8, "application/json"),
             };
         });
-        var generator = new TestSuiteGenerator(new GeminiClient(new HttpClient(handler)));
+        var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(handler))));
 
         var col = new Collection { Name = "API" };
         var folder = col.AddFolder("V1");
@@ -166,7 +141,7 @@ public class AiTestGeneratorTests
         col.Requests.Add(r1);
         col.Requests.Add(r2);
 
-        var result = await generator.GenerateForFolderAsync(col, folder, TestGenerationMode.RegenerateAll, null, "api-key");
+        var result = await generator.GenerateForRequestsAsync(CollectionRunner.CollectRequests(col, folder), TestGenerationMode.RegenerateAll, null, new RequestSettings { GeminiApiKey = "api-key" });
 
         Assert.Equal(1, result.GeneratedCount);
         Assert.Equal(0, result.SkippedCount);
@@ -180,10 +155,10 @@ public class AiTestGeneratorTests
     {
         var cts = new CancellationTokenSource();
         cts.Cancel();
-        var generator = new TestSuiteGenerator(new GeminiClient(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)))));
+        var generator = new TestSuiteGenerator(new AiClient(new AiProviderFactory(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK))))));
         var req = new RequestDef { Name = "R1", Method = "GET", Url = "/r1" };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            generator.GenerateForRequestsAsync([req], TestGenerationMode.RegenerateAll, null, "api-key", cancellationToken: cts.Token));
+            generator.GenerateForRequestsAsync([req], TestGenerationMode.RegenerateAll, null, new RequestSettings { GeminiApiKey = "api-key" }, cancellationToken: cts.Token));
     }
 }

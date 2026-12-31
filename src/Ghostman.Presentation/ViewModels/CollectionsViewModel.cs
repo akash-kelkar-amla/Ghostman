@@ -17,16 +17,7 @@ public partial class CollectionsViewModel : ObservableObject
     Folder? currentFolder;       // folder inside it that Save defaults to (null = the collection itself)
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanMove))]
-    [NotifyPropertyChangedFor(nameof(MoveTargets))]
-    [NotifyPropertyChangedFor(nameof(IsCollectionSelected))]
-    [NotifyPropertyChangedFor(nameof(IsFolderSelected))]
-    [NotifyPropertyChangedFor(nameof(IsRequestSelected))]
-    [NotifyPropertyChangedFor(nameof(CanCreateFolder))]
     object? selected;
-
-    [ObservableProperty]
-    string newName = "";
 
     [ObservableProperty]
     string notice = "";
@@ -54,20 +45,11 @@ public partial class CollectionsViewModel : ObservableObject
         {
             current = col;
             currentFolder = folder;
-            OnPropertyChanged(nameof(MoveTargets));
-            OnPropertyChanged(nameof(CanMove));
         });
 
-        AddCommand = new(Add);
-        DeleteCommand = new(DeleteAsync);
-        ImportCommand = new(ImportAsync);
         ExportCommand = new(o => ExportAsync(o as Collection));
-        RenameCommand = new(RenameAsync);
-        DuplicateCommand = new(Duplicate);
         MoveCommand = new(o => { if (o is MoveTarget t) MoveTo(t); }, o => o is MoveTarget);
-        NewFolderCommand = new(NewFolderAsync);
         NewFolderInCommand = new(o => o is Collection c ? NewFolderInAsync(c) : Task.CompletedTask, o => o is Collection);
-        NewCollectionCommand = new(NewCollectionAsync);
         SortCommand = new(o => { if (o is RequestSort s) SortRequests(s); }, o => o is RequestSort);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
@@ -78,7 +60,6 @@ public partial class CollectionsViewModel : ObservableObject
         OpenAiTestRunnerCommand = new(() => RequestAiTests(autoGenerate: false));
         GenerateAiTestsCommand = new(() => RequestAiTests(autoGenerate: true));
         ClearFilterCommand = new(() => Filter = "");
-        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MoveTargets));
     }
 
     public ObservableCollection<Collection> Items { get; }
@@ -102,22 +83,16 @@ public partial class CollectionsViewModel : ObservableObject
 
     /// <summary>Raised after the user creates a new collection via <see cref="NewCollectionCommand"/>.</summary>
     public event Action<Collection>? CollectionCreated;
-    public RelayCommand AddCommand { get; }
-    public AsyncRelayCommand DeleteCommand { get; }
-    public AsyncRelayCommand ImportCommand { get; }
     public AsyncRelayCommand<object?> ExportCommand { get; }
-    public AsyncRelayCommand RenameCommand { get; }
-    public RelayCommand DuplicateCommand { get; }
     public RelayCommand<object?> MoveCommand { get; }
-    public AsyncRelayCommand NewFolderCommand { get; }
     /// <summary>New folder at the root of the given collection (the sidebar's New menu).</summary>
     public AsyncRelayCommand<object?> NewFolderInCommand { get; }
-    /// <summary>Asks for a name and adds a collection (the sidebar's New menu).</summary>
-    public AsyncRelayCommand NewCollectionCommand { get; }
 
     /// <summary>Set by the view: asks for a new collection's name; null when cancelled.</summary>
     public Func<Task<string?>>? AskCollectionName { get; set; }
 
+    /// <summary>Asks for a name and adds a collection (the sidebar's New menu).</summary>
+    [RelayCommand]
     async Task NewCollectionAsync()
     {
         var name = (AskCollectionName != null ? await AskCollectionName() : null)?.Trim();
@@ -147,10 +122,7 @@ public partial class CollectionsViewModel : ObservableObject
 
     void RequestMockServer()
     {
-        if (Selected is Collection col)
-            MockServerRequested?.Invoke(col);
-        else if (Selected != null && OwnerOf(Selected) is { } owner)
-            MockServerRequested?.Invoke(owner);
+        if (Selected is { } selected && OwnerOf(selected) is { } owner) MockServerRequested?.Invoke(owner);
     }
 
     /// <summary>Opens or AI-generates documentation for the selected collection, folder, or request.</summary>
@@ -160,10 +132,7 @@ public partial class CollectionsViewModel : ObservableObject
 
     void RequestDocumentation(bool autoGenerate)
     {
-        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
-            DocumentationRequested?.Invoke(owner, parent, autoGenerate);
-        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
-            DocumentationRequested?.Invoke(reqOwner, req, autoGenerate);
+        if (Selected is { } selected && OwnerOf(selected) is { } owner) DocumentationRequested?.Invoke(owner, selected, autoGenerate);
     }
 
     /// <summary>Opens the AI Test Generator &amp; Runner or generates AI tests for the selected collection, folder, or request.</summary>
@@ -173,24 +142,13 @@ public partial class CollectionsViewModel : ObservableObject
 
     void RequestAiTests(bool autoGenerate)
     {
-        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
-            AiTestsRequested?.Invoke(owner, parent, autoGenerate);
-        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
-            AiTestsRequested?.Invoke(reqOwner, req, autoGenerate);
+        if (Selected is { } selected && OwnerOf(selected) is { } owner) AiTestsRequested?.Invoke(owner, selected, autoGenerate);
     }
 
     public bool IsFiltering => treeFilter.IsFiltering;
 
     /// <summary>How many requests match the filter, across all collections.</summary>
     public int MatchCount => treeFilter.MatchCount;
-
-    /// <summary>True when a collection (not a request or folder) is selected; only collections can be sorted or shared.</summary>
-    public bool IsCollectionSelected => Selected is Collection;
-    public bool IsFolderSelected => Selected is Folder;
-    public bool IsRequestSelected => Selected is RequestDef;
-
-    /// <summary>A new folder can go in a selected collection or folder.</summary>
-    public bool CanCreateFolder => Selected is Collection or Folder;
 
     /// <summary>Set by the view: asks for the name of a new folder; null when cancelled.</summary>
     public Func<Task<string?>>? AskFolderName { get; set; }
@@ -203,13 +161,6 @@ public partial class CollectionsViewModel : ObservableObject
 
     /// <summary>Set by the view: asks user to type the collection name to confirm deletion; returns the entered text or null if cancelled.</summary>
     public Func<Collection, Task<string?>>? ConfirmDeleteCollection { get; set; }
-
-    /// <summary>Alias for ConfirmDeleteCollection.</summary>
-    public Func<Collection, Task<string?>>? AskConfirmDeleteCollection
-    {
-        get => ConfirmDeleteCollection;
-        set => ConfirmDeleteCollection = value;
-    }
 
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, Task<string?>>? AskRename { get; set; }
@@ -225,9 +176,6 @@ public partial class CollectionsViewModel : ObservableObject
     public Func<string, Task<string?>>? AskExportPath { get; set; }
 
     public event Action<RequestDef>? RequestOpened;
-
-    /// <summary>True when the selected request or folder could go somewhere else.</summary>
-    public bool CanMove => MoveTargets.Count > 0;
 
     /// <summary>
     /// Where the selected item can go. A request: the root and every folder of every collection except where it is now.
@@ -325,6 +273,7 @@ public partial class CollectionsViewModel : ObservableObject
         return collection.Name;
     }
 
+    [RelayCommand]
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;
@@ -390,16 +339,10 @@ public partial class CollectionsViewModel : ObservableObject
         return (safe == "" ? "collection" : safe) + ".postman_collection.json";
     }
 
-    void Add()
-    {
-        if (NewName.Trim() == "") return;
-        Create(NewName);
-        NewName = "";
-    }
-
     /// <summary>Raised when an item moves, is added or removed, or a collection, folder or request is renamed - where a request sits, or what its path reads, may have changed.</summary>
     public event Action? TreeChanged;
 
+    [RelayCommand]
     async Task RenameAsync()
     {
         switch (Selected)
@@ -421,13 +364,16 @@ public partial class CollectionsViewModel : ObservableObject
         }
     }
 
+    Task<string?> AskAsync(string current) => AskNameAsync(AskRename, current);
+
     // The trimmed new name, or null when cancelled, blank or unchanged.
-    async Task<string?> AskAsync(string current)
+    internal static async Task<string?> AskNameAsync(Func<string, Task<string?>>? ask, string current)
     {
-        var name = (AskRename != null ? await AskRename(current) : null)?.Trim();
+        var name = (ask != null ? await ask(current) : null)?.Trim();
         return string.IsNullOrEmpty(name) || name == current ? null : name;
     }
 
+    [RelayCommand]
     void Duplicate()
     {
         switch (Selected)
@@ -449,6 +395,7 @@ public partial class CollectionsViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task NewFolderAsync()
     {
         var (collection, parent) = Selected switch
@@ -493,6 +440,7 @@ public partial class CollectionsViewModel : ObservableObject
             CollectionOrganizer.SortRequests(collection, mode);
     }
 
+    [RelayCommand]
     async Task DeleteAsync()
     {
         switch (Selected)

@@ -9,22 +9,22 @@ namespace Ghostman.Core.Ai;
 /// </summary>
 public static class DocumentationComposer
 {
-    public static string ComposeRequest(RequestDef request, int headingLevel = 1)
+    public static string ComposeRequest(RequestDef request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var sb = new StringBuilder();
-        AppendRequest(sb, request, headingLevel);
+        AppendRequest(sb, request, 1);
         return sb.ToString().TrimEnd();
     }
 
-    public static string ComposeFolder(Collection collection, Folder folder, int headingLevel = 1)
+    public static string ComposeFolder(Collection collection, Folder folder)
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(folder);
 
         var layout = FolderTree.LayoutOf(collection);
         var sb = new StringBuilder();
-        AppendFolder(sb, layout, folder, headingLevel);
+        AppendFolder(sb, layout, folder, 1);
         return sb.ToString().TrimEnd();
     }
 
@@ -37,16 +37,7 @@ public static class DocumentationComposer
         sb.Append("# ").AppendLine(string.IsNullOrWhiteSpace(collection.Name) ? "Untitled Collection" : collection.Name);
         sb.AppendLine();
 
-        if (!string.IsNullOrWhiteSpace(collection.Documentation))
-        {
-            sb.AppendLine(collection.Documentation.Trim());
-            sb.AppendLine();
-        }
-        else
-        {
-            sb.AppendLine("*No collection overview yet.*");
-            sb.AppendLine();
-        }
+        sb.AppendLine(string.IsNullOrWhiteSpace(collection.Documentation) ? "*No collection overview yet.*" : collection.Documentation.Trim()).AppendLine();
 
         var rootRequests = layout.RequestsIn(FolderTree.Root);
         foreach (var req in rootRequests)
@@ -65,16 +56,7 @@ public static class DocumentationComposer
         sb.Append(hashes).Append(' ').AppendLine(string.IsNullOrWhiteSpace(folder.Name) ? "Untitled Folder" : folder.Name);
         sb.AppendLine();
 
-        if (!string.IsNullOrWhiteSpace(folder.Documentation))
-        {
-            sb.AppendLine(folder.Documentation.Trim());
-            sb.AppendLine();
-        }
-        else
-        {
-            sb.AppendLine("*No folder overview yet.*");
-            sb.AppendLine();
-        }
+        sb.AppendLine(string.IsNullOrWhiteSpace(folder.Documentation) ? "*No folder overview yet.*" : folder.Documentation.Trim()).AppendLine();
 
         foreach (var req in layout.RequestsIn(folder.Id))
             AppendRequest(sb, req, level + 1);
@@ -92,15 +74,6 @@ public static class DocumentationComposer
         sb.Append("`").Append(req.Method).Append(' ').Append(string.IsNullOrWhiteSpace(req.Url) ? "(no URL)" : req.Url).AppendLine("`");
         sb.AppendLine();
 
-        if (!string.IsNullOrWhiteSpace(req.Documentation))
-        {
-            sb.AppendLine(req.Documentation.Trim());
-            sb.AppendLine();
-        }
-        else
-        {
-            sb.AppendLine("*No documentation yet.*");
-            sb.AppendLine();
-        }
+        sb.AppendLine(string.IsNullOrWhiteSpace(req.Documentation) ? "*No documentation yet.*" : req.Documentation.Trim()).AppendLine();
     }
 }

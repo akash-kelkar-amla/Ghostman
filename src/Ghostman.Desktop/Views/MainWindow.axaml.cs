@@ -41,10 +41,9 @@ public partial class MainWindow : Window
 
         ThemeVariants.Use(vm.Theme);
         ApplyEditorSettings();
-        vm.SettingsRequested += () => vm.Tabs.OpenSettings();
         vm.PostToUi = action => Dispatcher.UIThread.Post(action);
         vm.CodeRequested += code => _ = new CodeDialog(code).ShowDialog(this);
-        vm.AttachPrompts(new AvaloniaWorkspacePrompts(this));
+        new AvaloniaWorkspacePrompts(this).Attach(vm);
         vm.PropertyChanged += OnViewModelChanged;
         WireTabs();
         WireEnvironments();

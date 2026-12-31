@@ -86,8 +86,7 @@ public static class DynamicProtoCodec
         {
             case FieldType.Message: WriteExample(writer, field.MessageType, open); break;
             case FieldType.Enum: writer.WriteStringValue(field.EnumType.Values[0].Name); break;
-            case FieldType.String: writer.WriteStringValue(""); break;
-            case FieldType.Bytes: writer.WriteStringValue(""); break;
+            case FieldType.String or FieldType.Bytes: writer.WriteStringValue(""); break;
             case FieldType.Bool: writer.WriteBooleanValue(false); break;
             case FieldType.Int64 or FieldType.SInt64 or FieldType.SFixed64 or FieldType.UInt64 or FieldType.Fixed64: writer.WriteStringValue("0"); break;
             default: writer.WriteNumberValue(0); break;
@@ -179,14 +178,8 @@ public static class DynamicProtoCodec
     /// <summary>A map key (always a JSON string) as the JSON value its key type expects.</summary>
     static JsonElement MapKeyAsJson(FieldDescriptor keyField, string key, string path)
     {
-        var text = keyField.FieldType switch
-        {
-            FieldType.String => JsonSerializer.Serialize(key),
-            FieldType.Bool => key is "true" or "false" ? key : throw new FormatException($"{Where(path)}a bool map key must be \"true\" or \"false\"."),
-            _ => JsonSerializer.Serialize(key),   // integer keys: the string form, which WriteScalar accepts
-        };
-        using var doc = JsonDocument.Parse(text);
-        return doc.RootElement.Clone();
+        if (keyField.FieldType != FieldType.Bool) return JsonSerializer.SerializeToElement(key);   // integer keys too: WriteScalar accepts the string form
+        return key is "true" or "false" ? JsonSerializer.SerializeToElement(key == "true") : throw new FormatException($"{Where(path)}a bool map key must be \"true\" or \"false\".");
     }
 
     static void WriteValue(CodedOutputStream writer, FieldDescriptor field, JsonElement json, string path, int depth)
@@ -238,14 +231,7 @@ public static class DynamicProtoCodec
     static double Floating(JsonElement json, string path) => json.ValueKind switch
     {
         JsonValueKind.Number => json.GetDouble(),
-        JsonValueKind.String => json.GetString() switch
-        {
-            "NaN" => double.NaN,
-            "Infinity" => double.PositiveInfinity,
-            "-Infinity" => double.NegativeInfinity,
-            var s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => d,
-            _ => throw new FormatException($"{Where(path)}expected a number."),
-        },
+        JsonValueKind.String when double.TryParse(json.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => d,   // NaN and Infinity too
         _ => throw new FormatException($"{Where(path)}expected a number."),
     };
 
@@ -370,9 +356,7 @@ public static class DynamicProtoCodec
             case long l: writer.WriteStringValue(l.ToString(CultureInfo.InvariantCulture)); break;
             case ulong u: writer.WriteStringValue(u.ToString(CultureInfo.InvariantCulture)); break;
             case uint u: writer.WriteNumberValue(u); break;
-            case double d when double.IsNaN(d): writer.WriteStringValue("NaN"); break;
-            case double d when double.IsPositiveInfinity(d): writer.WriteStringValue("Infinity"); break;
-            case double d when double.IsNegativeInfinity(d): writer.WriteStringValue("-Infinity"); break;
+            case double d when !double.IsFinite(d): writer.WriteStringValue(d.ToString(CultureInfo.InvariantCulture)); break;
             case double d when field.FieldType == FieldType.Float: writer.WriteNumberValue((float)d); break;
             case double d: writer.WriteNumberValue(d); break;
             case int n when field.FieldType == FieldType.Enum:

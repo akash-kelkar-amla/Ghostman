@@ -56,7 +56,6 @@ public partial class ResponseViewModel : ObservableObject
 
     public ResponseViewModel()
     {
-        CopyCommand = new(Copy);
         ExpandAllCommand = new(() => SetExpanded(true));
         CollapseAllCommand = new(() => SetExpanded(false));
         NextMatchCommand = new(() => StepMatch(+1));
@@ -157,11 +156,6 @@ public partial class ResponseViewModel : ObservableObject
         return start.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) || start.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
     }
 
-    public bool UseRichView => Coloured != null;
-
-    /// <summary>The plain text box is shown only for bodies too large for the rich view.</summary>
-    public bool UsePlainBox => IsTextView && Coloured == null && Body.Length > 0;
-
     /// <summary>The text that Copy and Export use: the raw body in Raw view, otherwise indented when it is JSON.</summary>
     public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body, IndentSize?.Invoke() ?? 2);
 
@@ -186,11 +180,10 @@ public partial class ResponseViewModel : ObservableObject
 
     // ---- copy ----
 
-    public RelayCommand CopyCommand { get; }
-
     /// <summary>Set by the view: puts text on the clipboard.</summary>
     public Action<string>? CopyToClipboard { get; set; }
 
+    [RelayCommand]
     void Copy()
     {
         if (!HasResponse || CopyToClipboard == null) return;
@@ -510,8 +503,6 @@ public partial class ResponseViewModel : ObservableObject
     {
         Body = DisplayText;
         Coloured = ComputeColoured();
-        OnPropertyChanged(nameof(UseRichView));
-        OnPropertyChanged(nameof(UsePlainBox));
         RebuildTree();
         RecomputeMatches();      // after Body so the highlight lands on the new text
         OnPropertyChanged(nameof(DisplayText));
@@ -549,22 +540,18 @@ public partial class ResponseViewModel : ObservableObject
 
     // Brings TreeRows in line with the expanded nodes. An expand or collapse changes one run of lines, so only that run
     // is removed and inserted: the list keeps its scroll position and selection.
-    void RefreshRows()
-    {
-        var rows = new List<JsonTreeNode>();
-        foreach (var root in JsonTree) Add(root);
-        SyncRows(TreeRows, rows);
+    void RefreshRows() => SyncRows(TreeRows, JsonTree, n => n.IsExpanded ? n.Children : []);
 
-        void Add(JsonTreeNode node)
+    /// <summary>Makes <paramref name="shown"/> the lines of the open tree under <paramref name="roots"/> by replacing only the run of lines that differs.</summary>
+    internal static void SyncRows<T>(ObservableCollection<T> shown, IEnumerable<T> roots, Func<T, IEnumerable<T>> children) where T : class
+    {
+        var rows = new List<T>();
+        void Add(T node)
         {
             rows.Add(node);
-            if (node.IsExpanded) foreach (var child in node.Children) Add(child);
+            foreach (var child in children(node)) Add(child);
         }
-    }
-
-    /// <summary>Makes <paramref name="shown"/> equal to <paramref name="rows"/> by replacing only the run of lines that differs.</summary>
-    internal static void SyncRows<T>(ObservableCollection<T> shown, List<T> rows) where T : class
-    {
+        foreach (var root in roots) Add(root);
         var same = 0;
         while (same < rows.Count && same < shown.Count && rows[same] == shown[same]) same++;
         var tail = 0;

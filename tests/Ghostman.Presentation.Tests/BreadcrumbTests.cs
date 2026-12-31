@@ -8,12 +8,6 @@ namespace Ghostman.Tests;
 /// <summary>The breadcrumb above the URL: collection > folders > editable request name.</summary>
 public class BreadcrumbTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     static (MainViewModel Vm, Collection C, Folder Inner, RequestDef Stored) Setup()
     {
         var outer = new Folder { Name = "Cart" };
@@ -22,7 +16,7 @@ public class BreadcrumbTests
         var c = new Collection { Name = "Knox 10x", Folders = [outer, inner], Requests = [stored] };
         var data = new AppData();
         data.Collections.Add(c);
-        return (new MainViewModel(new MemoryStore(data), new RequestExecutor(new HttpClient())), c, inner, stored);
+        return (new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient())), c, inner, stored);
     }
 
     [Fact]

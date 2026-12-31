@@ -7,14 +7,6 @@
              x:Class="Ghostman.Desktop.Views.RequestWorkspaceView"
              x:DataType="vm:MainViewModel">
 
-    <UserControl.Resources>
-        <views:StatusBrushConverter x:Key="StatusBrush"/>
-        <views:ConsoleLevelBrushConverter x:Key="ConsoleLevelBrush"/>
-        <views:PassFailBrushConverter x:Key="PassFailBrush"/>
-        <views:PassFailTextConverter x:Key="PassFailText"/>
-        <views:TreeIndentConverter x:Key="TreeIndent"/>
-    </UserControl.Resources>
-
     <UserControl.Styles>
         <Style Selector="Border.treeMatch">
             <Setter Property="Background" Value="{DynamicResource MatchBrush}"/>
@@ -128,7 +120,6 @@
                                 <Panel>
                                     <views:KeyValueGrid Name="ParamsGrid"
                                                         ItemsSource="{Binding Editor.Params}"
-                                                        Kind="Standard"
                                                         AddText="+ Add param"
                                                         IsVisible="{Binding !Editor.IsParamsBulkEdit}"/>
                                     <TextBox Name="ParamsBulkTextBox"
@@ -258,7 +249,6 @@
                                     </Border>
                                     <views:KeyValueGrid Name="UrlEncodedGrid"
                                                         ItemsSource="{Binding Editor.UrlEncodedFields}"
-                                                        Kind="Standard"
                                                         AddText="+ Add field"
                                                         IsVisible="{Binding Editor.IsUrlEncodedBody}"/>
                                     <views:KeyValueGrid Name="FormDataGrid"
@@ -339,7 +329,7 @@
                                     <DockPanel Margin="0,8,0,0">
                                         <StackPanel Name="RequestTestsProgressPanel" DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,6"
                                                     DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                                    IsVisible="{Binding IsGeneratingTests}">
+                                                    IsVisible="{Binding GenerateTestsCommand.IsRunning}">
                                             <DockPanel>
                                                 <Button Name="CancelGenerateRequestTestsButton" DockPanel.Dock="Right"
                                                         Classes="quiet" Content="Cancel" Padding="6,2"
@@ -381,8 +371,8 @@
                                     MinHeight="34"
                                     Height="34"
                                     DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                    IsVisible="False"
-                                    IsEnabled="{Binding IsNotGeneratingTests}"
+                                    IsVisible="{Binding #PostResponseScriptTab.IsSelected}"
+                                    IsEnabled="{Binding !GenerateTestsCommand.IsRunning}"
                                     ToolTip.Tip="Generate post-response tests with AI"
                                     AutomationProperties.Name="Generate tests">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -392,7 +382,7 @@
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedRight">
                                         <StackPanel Width="320" Spacing="10"
-                                                    DataContext="{Binding}" x:DataType="vm:RequestEditorViewModel">
+                                                    x:DataType="vm:RequestEditorViewModel">
                                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"
                                                             TextElement.Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
@@ -412,7 +402,7 @@
                                                         Content="Generate"
                                                         Command="{Binding GenerateTestsCommand}"
                                                         Click="CloseGenerateTestsFlyout_Click"
-                                                        IsVisible="{Binding IsNotGeneratingTests}"
+                                                        IsVisible="{Binding !GenerateTestsCommand.IsRunning}"
                                                         AutomationProperties.Name="Generate"/>
                                                 <TextBlock Text="Appends to script" FontSize="11"
                                                            Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
@@ -436,19 +426,6 @@
                         <ScrollViewer>
                             <StackPanel Margin="0,4,0,0" MaxWidth="760" HorizontalAlignment="Left"
                                         DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel">
-                                <StackPanel.Styles>
-                                    <Style Selector="Border.row">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushX}"/>
-                                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                                        <Setter Property="Padding" Value="0,12"/>
-                                    </Style>
-                                    <Style Selector="TextBlock.name"><Setter Property="FontWeight" Value="SemiBold"/></Style>
-                                    <Style Selector="TextBlock.help">
-                                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-                                        <Setter Property="TextWrapping" Value="Wrap"/>
-                                        <Setter Property="Margin" Value="0,2,24,0"/>
-                                    </Style>
-                                </StackPanel.Styles>
                                 <TextBlock Classes="help" Margin="0,0,0,4"
                                            Text="Change how this request is sent. Anything left on the global value follows Settings."/>
                                 <Border Classes="row">
@@ -564,7 +541,7 @@
                                     <Button Grid.Column="1" Name="GenerateRequestDocsButton" Classes="accent"
                                             Command="{Binding GenerateDocumentationCommand}"
                                             AutomationProperties.Name="Generate documentation with AI"
-                                            IsVisible="{Binding IsNotGeneratingDocs}">
+                                            IsVisible="{Binding !GenerateDocumentationCommand.IsRunning}">
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"/>
                                             <TextBlock Text="Generate" VerticalAlignment="Center"/>
@@ -572,7 +549,7 @@
                                     </Button>
                                     <Button Grid.Column="1" Name="CancelRequestDocsButton"
                                             Content="Cancel" Command="{Binding CancelGenerateDocumentationCommand}"
-                                            IsVisible="{Binding IsGeneratingDocs}"/>
+                                            IsVisible="{Binding GenerateDocumentationCommand.IsRunning}"/>
                                     <Button Grid.Column="2" Name="ToggleRequestDocsPreviewButton" Classes="quiet"
                                             Content="Preview" Command="{Binding ToggleDocsPreviewCommand}"
                                             IsVisible="{Binding !IsDocsPreview}"/>
@@ -582,7 +559,7 @@
                                     <Button Grid.Column="3" Name="CopyRequestDocsButton" Classes="quiet"
                                             Content="Copy" Command="{Binding CopyDocumentationCommand}"/>
                                 </Grid>
-                                <StackPanel Name="RequestDocsProgressPanel" Spacing="4" IsVisible="{Binding IsGeneratingDocs}">
+                                <StackPanel Name="RequestDocsProgressPanel" Spacing="4" IsVisible="{Binding GenerateDocumentationCommand.IsRunning}">
                                     <ProgressBar IsIndeterminate="True" Height="4"/>
                                     <TextBlock Text="Generating documentation with AI..." FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
                                 </StackPanel>
@@ -744,7 +721,7 @@
                                                        LoadExternal="{Binding Response.LoadExternalResources}"/>
 
                                 <!-- Tree View (JSON Tree) -->
-                                <Grid IsVisible="{Binding Response.IsTreeView}">
+                                <Grid>
                                     <!-- A virtualized list of the visible lines, not a TreeView: see TreeLineList (#214). -->
                                     <views:TreeLineList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
                                               IsVisible="{Binding Response.IsTreeView}"
@@ -753,7 +730,7 @@
                                               AutomationProperties.Name="JSON tree">
                                         <views:TreeLineList.ItemTemplate>
                                             <DataTemplate x:DataType="http:JsonTreeNode">
-                                                <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={StaticResource TreeIndent}}">
+                                                <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={x:Static views:ResponseConverters.TreeIndent}}">
                                                     <Panel Width="16">
                                                         <ToggleButton Classes="treeToggle" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
                                                                       IsVisible="{Binding HasChildren}"
@@ -938,8 +915,8 @@
                                             <DockPanel Margin="0,3">
                                                 <Border DockPanel.Dock="Left" Width="44" Padding="0,1" Margin="0,0,8,0" CornerRadius="3"
                                                         Background="Transparent">
-                                                    <TextBlock Text="{Binding Passed, Converter={StaticResource PassFailText}}"
-                                                               Foreground="{Binding Passed, Converter={StaticResource PassFailBrush}}"
+                                                    <TextBlock Text="{Binding Passed, Converter={x:Static views:ResponseConverters.PassFailText}}"
+                                                               Foreground="{Binding Passed, Converter={x:Static views:ResponseConverters.PassFailBrush}}"
                                                                FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
                                                 </Border>
                                                 <StackPanel Spacing="2">
@@ -967,7 +944,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="scripting:ConsoleLine">
                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
-                                                   Foreground="{Binding Level, Converter={StaticResource ConsoleLevelBrush}}"/>
+                                                   Foreground="{Binding Level, Converter={x:Static views:ResponseConverters.ConsoleLevelBrush}}"/>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
@@ -978,17 +955,7 @@
                     <TabItem Name="GeminiTab" AutomationProperties.Name="{Binding Gemini.ProviderDisplayName}">
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <Viewbox Width="13" Height="13" VerticalAlignment="Center">
-                                    <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
-                                        <Path.Fill>
-                                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                                <GradientStop Color="#4285F4" Offset="0"/>
-                                                <GradientStop Color="#9B72CB" Offset="0.55"/>
-                                                <GradientStop Color="#D96570" Offset="1"/>
-                                            </LinearGradientBrush>
-                                        </Path.Fill>
-                                    </Path>
-                                </Viewbox>
+                                <Image Source="{StaticResource GeminiLogo}" Width="13" Height="13" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding Gemini.ProviderDisplayName}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </TabItem.Header>
@@ -1016,17 +983,7 @@
                                                 Command="{Binding Gemini.ClearCommand}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <Viewbox Width="14" Height="14" VerticalAlignment="Center">
-                                            <Path Data="M12,2 C12.6,7.5 16.5,11.4 22,12 C16.5,12.6 12.6,16.5 12,22 C11.4,16.5 7.5,12.6 2,12 C7.5,11.4 11.4,7.5 12,2 Z">
-                                                <Path.Fill>
-                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                                        <GradientStop Color="#4285F4" Offset="0"/>
-                                                        <GradientStop Color="#9B72CB" Offset="0.55"/>
-                                                        <GradientStop Color="#D96570" Offset="1"/>
-                                                    </LinearGradientBrush>
-                                                </Path.Fill>
-                                            </Path>
-                                        </Viewbox>
+                                        <Image Source="{StaticResource GeminiLogo}" Width="14" Height="14" VerticalAlignment="Center"/>
                                         <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
                                                    Text="{Binding Gemini.StatusText}"/>
                                     </StackPanel>

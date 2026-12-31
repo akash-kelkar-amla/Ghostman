@@ -72,8 +72,6 @@ public static class CodeGenerator
         return options;
     }
 
-    static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
-
     // ---- cURL (bash) ----
 
     static string Sh(string s) => "'" + s.Replace("'", "'\\''") + "'";
@@ -132,7 +130,7 @@ public static class CodeGenerator
         }
         lines.Add($"$response = {args}");
         lines.Add("$response | ConvertTo-Json -Depth 10");
-        return Lines(lines);
+        return string.Join("\n", lines);
     }
 
     // ---- C# and JavaScript: a JSON string literal is a valid literal in both ----
@@ -147,15 +145,9 @@ public static class CodeGenerator
             $"using var request = new HttpRequestMessage(new HttpMethod({Str(p.Method)}), {Str(p.Url)});",
         };
         lines.AddRange(p.Headers.Where(h => !h.IsContent).Select(h => $"request.Headers.TryAddWithoutValidation({Str(h.Name)}, {Str(h.Value)});"));
-        if (p.Body != null)
+        if (p.Body != null || p.BinaryFile != null)
         {
-            lines.Add($"request.Content = new StringContent({Str(p.Body)});");
-            lines.Add("request.Content.Headers.ContentType = null;");
-            lines.AddRange(p.Headers.Where(h => h.IsContent).Select(h => $"request.Content.Headers.TryAddWithoutValidation({Str(h.Name)}, {Str(h.Value)});"));
-        }
-        if (p.BinaryFile != null)
-        {
-            lines.Add($"request.Content = new StreamContent(File.OpenRead({Str(p.BinaryFile)}));");
+            lines.Add($"request.Content = {(p.Body != null ? $"new StringContent({Str(p.Body)})" : $"new StreamContent(File.OpenRead({Str(p.BinaryFile!)}))")};");
             lines.Add("request.Content.Headers.ContentType = null;");
             lines.AddRange(p.Headers.Where(h => h.IsContent).Select(h => $"request.Content.Headers.TryAddWithoutValidation({Str(h.Name)}, {Str(h.Value)});"));
         }
@@ -170,7 +162,7 @@ public static class CodeGenerator
         lines.AddRange(events
             ? ["using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);", "await response.Content.CopyToAsync(Console.OpenStandardOutput());   // each event as it arrives"]
             : ["using var response = await client.SendAsync(request);", "Console.WriteLine(await response.Content.ReadAsStringAsync());"]);
-        return Lines(lines);
+        return string.Join("\n", lines);
     }
 
     static string Fetch(ResolvedRequest p, bool events)
@@ -208,6 +200,6 @@ public static class CodeGenerator
                "    for (let part; !(part = await reader.read()).done;) console.log(part.value); // each event as it arrives", "  })"]
             : ["  .then(response => response.text())", "  .then(console.log)"]);
         lines.Add("  .catch(console.error);");
-        return Lines(lines);
+        return string.Join("\n", lines);
     }
 }

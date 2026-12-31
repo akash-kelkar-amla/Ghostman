@@ -4,7 +4,6 @@ using Ghostman.Core.Models;
 using Ghostman.Core.Security;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -51,6 +50,8 @@ public class CanarySecretTests : IDisposable
             try { File.Delete(tempFile); } catch { }
     }
 
+    static void AssertNoCanary(string text) => Assert.All(AllCanaries, canary => Assert.DoesNotContain(canary, text));
+
     [Fact]
     public async Task Canary_Secrets_Never_Appear_In_Wire_Logs_Export_Or_Json_Store()
     {
@@ -59,19 +60,12 @@ public class CanarySecretTests : IDisposable
 
         var recordingHandler = new RecordingHttpHandler(wireCaptures);
 
-        await using var server = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            store,
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            syncState: new SyncState { PersonalSyncEnabled = true },
-            configureLogging: logging =>
+        await using var server = await TestServer.Start(store, syncState: new SyncState { PersonalSyncEnabled = true }, configureLogging: logging =>
             {
                 logging.ClearProviders();
                 logging.AddProvider(loggerProvider);
                 logging.SetMinimumLevel(LogLevel.Trace);
             });
-        await server.StartAsync();
 
         var http = new HttpClient(recordingHandler) { BaseAddress = new Uri(server.Urls.First()) };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "a|alice@canary.test");
@@ -110,7 +104,7 @@ public class CanarySecretTests : IDisposable
         data.Globals.Add(new Variable { Key = "globSec", Value = CANARY_GLOBALS_SECRET, Initial = CANARY_GLOBALS_SECRET, Secret = true });
 
         // Pre-upload token scan on safe models should pass without detecting local variables as leaks
-        var leaks = TokenScanner.Scan(data);
+        var leaks = TokenScanner.ScanDirty(data);
         Assert.Empty(leaks);
 
         // Perform synchronization to personal cloud workspace
@@ -120,39 +114,21 @@ public class CanarySecretTests : IDisposable
 
         // 1. Assert Wire Payloads: None of the canaries appear in any HTTP request body or URL
         Assert.NotEmpty(wireCaptures);
-        foreach (var capture in wireCaptures)
-        {
-            foreach (var canary in AllCanaries)
-            {
-                Assert.DoesNotContain(canary, capture);
-            }
-        }
+        Assert.All(wireCaptures, AssertNoCanary);
 
         // 2. Assert Store on Disk (JSON file): None of the canaries appear in the file
         Assert.True(File.Exists(tempFile));
         var fileContents = await File.ReadAllTextAsync(tempFile);
-        foreach (var canary in AllCanaries)
-        {
-            Assert.DoesNotContain(canary, fileContents);
-        }
+        AssertNoCanary(fileContents);
 
         // 3. Assert Account Export: GDPR/Data export payload does NOT contain any secret canaries
         var exportJson = await client.ExportAccountAsync();
-        foreach (var canary in AllCanaries)
-        {
-            Assert.DoesNotContain(canary, exportJson);
-        }
+        AssertNoCanary(exportJson);
 
         // 4. Assert Server Structured Logs: None of the canaries appear in any server log line
-        var logs = loggerProvider.Logs.Select(l => l.Message).ToList();
+        var logs = loggerProvider.Snapshot().Select(l => l.Message).ToList();
         Assert.NotEmpty(logs);
-        foreach (var log in logs)
-        {
-            foreach (var canary in AllCanaries)
-            {
-                Assert.DoesNotContain(canary, log);
-            }
-        }
+        Assert.All(logs, AssertNoCanary);
     }
 
 #if PG_TESTS
@@ -210,57 +186,23 @@ public class CanarySecretTests : IDisposable
             using var c = new Npgsql.NpgsqlConnection(connection);
             await c.OpenAsync();
 
-            // Check items table
-            using var cmdItems = new Npgsql.NpgsqlCommand("select id, kind, body::text from items where scope_id = @id", c);
-            cmdItems.Parameters.AddWithValue("id", Guid.Parse(scope.Id));
-            using (var reader = await cmdItems.ExecuteReaderAsync())
+            foreach (var sql in new[]
             {
-                while (await reader.ReadAsync())
-                {
-                    var body = reader.IsDBNull(2) ? "" : reader.GetString(2);
-                    foreach (var canary in AllCanaries)
-                    {
-                        Assert.DoesNotContain(canary, body);
-                    }
-                }
-            }
-
-            // Check push_receipts table
-            using var cmdReceipts = new Npgsql.NpgsqlCommand("select result::text from push_receipts where scope_id = @id", c);
-            cmdReceipts.Parameters.AddWithValue("id", Guid.Parse(scope.Id));
-            using (var reader = await cmdReceipts.ExecuteReaderAsync())
+                "select body::text from items where scope_id = @id",
+                "select result::text from push_receipts where scope_id = @id",
+                "select detail::text from audit where scope_id = @id",
+            })
             {
+                using var command = new Npgsql.NpgsqlCommand(sql, c);
+                command.Parameters.AddWithValue("id", Guid.Parse(scope.Id));
+                using var reader = await command.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
-                {
-                    var result = reader.GetString(0);
-                    foreach (var canary in AllCanaries)
-                    {
-                        Assert.DoesNotContain(canary, result);
-                    }
-                }
-            }
-
-            // Check audit table
-            using var cmdAudit = new Npgsql.NpgsqlCommand("select detail::text from audit where scope_id = @id", c);
-            cmdAudit.Parameters.AddWithValue("id", Guid.Parse(scope.Id));
-            using (var reader = await cmdAudit.ExecuteReaderAsync())
-            {
-                while (await reader.ReadAsync())
-                {
-                    var detail = reader.GetString(0);
-                    foreach (var canary in AllCanaries)
-                    {
-                        Assert.DoesNotContain(canary, detail);
-                    }
-                }
+                    AssertNoCanary(reader.IsDBNull(0) ? "" : reader.GetString(0));
             }
 
             // Check account export from PgSharedStore
             var exportJson = System.Text.Json.JsonSerializer.Serialize(await store.ExportAccount(alice));
-            foreach (var canary in AllCanaries)
-            {
-                Assert.DoesNotContain(canary, exportJson);
-            }
+            AssertNoCanary(exportJson);
         }
         finally
         {
@@ -283,24 +225,6 @@ public class CanarySecretTests : IDisposable
                 captures.Add(text);
             }
             return await base.SendAsync(request, cancellationToken);
-        }
-    }
-
-    class MemoryLoggerProvider : ILoggerProvider
-    {
-        public List<(string Category, string Message)> Logs { get; } = new();
-        public ILogger CreateLogger(string categoryName) => new MemoryLogger(this, categoryName);
-        public void Dispose() { }
-
-        class MemoryLogger(MemoryLoggerProvider provider, string category) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => true;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                var msg = formatter(state, exception);
-                lock (provider.Logs) provider.Logs.Add((category, msg));
-            }
         }
     }
 }

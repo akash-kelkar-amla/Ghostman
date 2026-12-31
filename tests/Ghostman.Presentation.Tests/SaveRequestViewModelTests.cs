@@ -20,36 +20,22 @@ public class SaveRequestViewModelTests
     {
         var vm = new SaveRequestViewModel([A], null, "   ");
 
-        Assert.False(vm.CanSave);
+        Assert.False(vm.Validate());
 
         vm.Name = "login";
-        Assert.True(vm.CanSave);
+        Assert.True(vm.Validate());
     }
 
     [Fact]
     public void Without_collections_a_new_collection_name_is_required()
     {
         var vm = new SaveRequestViewModel([], null, "login");
-        Assert.False(vm.CanSave);
+        Assert.False(vm.Validate());
 
         vm.NewCollectionName = "Auth";
-        Assert.True(vm.CanSave);
+        Assert.True(vm.Validate());
 
         vm.NewCollectionName = "  ";
-        Assert.False(vm.CanSave);
-    }
-
-    [Fact]
-    public void CanSave_changes_raise_property_changed()
-    {
-        var vm = new SaveRequestViewModel([A], null, "");
-        var raised = new List<string?>();
-        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
-
-        vm.Name = "x";
-        vm.SelectedCollection = null;
-        vm.NewCollectionName = "y";
-
-        Assert.Equal(3, raised.Count(n => n == nameof(SaveRequestViewModel.CanSave)));
+        Assert.False(vm.Validate());
     }
 }

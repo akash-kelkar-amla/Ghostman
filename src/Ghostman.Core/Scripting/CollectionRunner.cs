@@ -85,12 +85,6 @@ public static class CollectionRunner
         {
             for (var iter = 0; iter < iterations; iter++)
             {
-                if (ct.IsCancellationRequested)
-                {
-                    cancelled = true;
-                    break;
-                }
-
                 var iterData = options.DataRows != null && iter < options.DataRows.Count
                     ? options.DataRows[iter]
                     : null;
@@ -100,11 +94,7 @@ public static class CollectionRunner
                 var stepInIter = 0;
                 while (index >= 0 && index < requests.Count)
                 {
-                    if (ct.IsCancellationRequested)
-                    {
-                        cancelled = true;
-                        break;
-                    }
+                    ct.ThrowIfCancellationRequested();
 
                     if (stepInIter >= maxSteps)
                         break;
@@ -131,38 +121,13 @@ public static class CollectionRunner
                         ?? result.PostResponse?.Error
                         ?? (result.Response.IsHttpResponse ? null : result.Response.Error);
 
-                    var nextIndex = index + 1;
-                    if (hasNext)
-                    {
-                        if (nextTarget == null)
-                        {
-                            nextIndex = -1;
-                        }
-                        else
-                        {
-                            var found = FindRequestIndex(requests, nextTarget);
-                            if (found >= 0)
-                            {
-                                nextIndex = found;
-                            }
-                            else
-                            {
-                                stepError ??= $"setNextRequest: request '{nextTarget}' was not found in this run.";
-                                nextIndex = -1;
-                            }
-                        }
-                    }
+                    var nextIndex = !hasNext ? index + 1 : nextTarget == null ? -1 : FindRequestIndex(requests, nextTarget);
+                    if (nextIndex < 0 && nextTarget != null)
+                        stepError ??= $"setNextRequest: request '{nextTarget}' was not found in this run.";
 
-                    if (result.PreRequest != null)
-                    {
-                        passedTests += result.PreRequest.Tests.Count(t => t.Passed);
-                        failedTests += result.PreRequest.Tests.Count(t => !t.Passed);
-                    }
-                    if (result.PostResponse != null)
-                    {
-                        passedTests += result.PostResponse.Tests.Count(t => t.Passed);
-                        failedTests += result.PostResponse.Tests.Count(t => !t.Passed);
-                    }
+                    var tests = (result.PreRequest?.Tests ?? []).Concat(result.PostResponse?.Tests ?? []).ToList();
+                    passedTests += tests.Count(t => t.Passed);
+                    failedTests += tests.Count(t => !t.Passed);
 
                     var step = new RunStepResult(
                         iter + 1,
@@ -177,16 +142,10 @@ public static class CollectionRunner
                     steps.Add(step);
                     progress?.Report(step);
 
-                    if (ct.IsCancellationRequested)
-                    {
-                        cancelled = true;
-                        break;
-                    }
+                    ct.ThrowIfCancellationRequested();
 
                     index = nextIndex;
                 }
-
-                if (cancelled) break;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

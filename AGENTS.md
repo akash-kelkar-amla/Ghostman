@@ -21,7 +21,7 @@ Follow the working agreement in `CLAUDE.md` (git rules, workflow, architecture s
 
 ## Dependency Injection & Loose Coupling
 - **Keep DI container usage at composition roots only** (`src/Ghostman.Desktop/Shell.cs` via `Microsoft.Extensions.DependencyInjection`, and `src/Ghostman.Server/ServerApp.cs` via ASP.NET Core `IServiceCollection`). Do **not** add DI-container references to `Ghostman.Core` or `Ghostman.Presentation` (ADR 0092).
-- **Depend on interfaces at I/O boundaries**: inject abstractions (`IAppDataStore`, `ISharingClient`, `ISignIn`, `IDeviceKeyStore`, `IUpdateChecker`, `IGeminiClient`, `IOAuth2TokenClient`, `IMockServer`, `IFileSystem`, `ISharedStore`, `IInviteEmailSender`) through constructors rather than concrete classes.
+- **Depend on interfaces at I/O boundaries**: inject abstractions (`IAppDataStore`, `ISharingClient`, `ISignIn`, `IDeviceKeyStore`, `IUpdateChecker`, `IAiClient`, `IOAuth2TokenClient`, `IMockServer`, `IFileSystem`, `ISharedStore`, `IInviteEmailSender`) through constructors rather than concrete classes.
 - **Never hide hard dependencies inside ViewModels or Views**:
   - Do not call `File.*`, `Directory.*`, or static HTTP helpers directly from Views or ViewModels — route them through injected services.
   - Do not create `new HttpClient()` or `new DisposableService()` fallbacks inside child ViewModels; resolve shared instances from the composition root so their lifetime and disposal are managed in one place.

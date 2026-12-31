@@ -134,10 +134,4 @@ public class PostmanEnvironmentTests : IDisposable
         Assert.Equal("x", Assert.Single(Assert.Single(vm.Collections.Items).Variables).Value);
         Assert.Contains("1 collection variables", vm.Collections.Notice);
     }
-
-    class MemStore(AppData data) : Ghostman.Core.Storage.IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
 }

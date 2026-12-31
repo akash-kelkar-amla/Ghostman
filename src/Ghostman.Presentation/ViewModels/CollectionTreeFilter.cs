@@ -20,7 +20,7 @@ internal sealed class CollectionTreeFilter
         this.items = items;
         foreach (var c in items) Track(c);
         items.CollectionChanged += OnCollectionsChanged;
-        RefreshFilter();
+        Refresh();
     }
 
     public ObservableCollection<Collection> VisibleItems { get; } = new();
@@ -32,7 +32,7 @@ internal sealed class CollectionTreeFilter
         {
             if (filter == value) return;
             filter = value;
-            RefreshFilter();
+            Refresh();
         }
     }
 
@@ -43,11 +43,9 @@ internal sealed class CollectionTreeFilter
         {
             if (ReferenceEquals(scopeFilter, value)) return;
             scopeFilter = value;
-            RefreshFilter();
+            Refresh();
         }
     }
-
-    public void Refresh() => RefreshFilter();
 
     public bool IsFiltering => filter.Trim() != "";
 
@@ -68,14 +66,14 @@ internal sealed class CollectionTreeFilter
             foreach (var untrack in untrackers.Values.ToList()) untrack();
             untrackers.Clear();
             foreach (var c in items) Track(c);
-            RefreshFilter();
+            Refresh();
             return;
         }
         if (e.OldItems != null)
             foreach (Collection c in e.OldItems) Untrack(c);
         if (e.NewItems != null)
             foreach (Collection c in e.NewItems) Track(c);
-        RefreshFilter();
+        Refresh();
     }
 
     void Track(Collection collection)
@@ -89,7 +87,7 @@ internal sealed class CollectionTreeFilter
         PropertyChangedEventHandler onItem = (sender, e) =>
         {
             if (e.PropertyName is "FolderId" or "ParentId" or "" or null) Rebuild(collection);
-            else if (e.PropertyName == nameof(RequestDef.Name) && sender is RequestDef) RefreshFilter();
+            else if (e.PropertyName == nameof(RequestDef.Name) && sender is RequestDef) Refresh();
             else if (e.PropertyName == nameof(Folder.Name) && sender is Folder) TreeChanged?.Invoke();
         };
         void Hook(System.Collections.IEnumerable list) { foreach (INotifyPropertyChanged i in list) i.PropertyChanged += onItem; }
@@ -102,7 +100,7 @@ internal sealed class CollectionTreeFilter
         {
             if (e.OldItems != null) Unhook(e.OldItems);
             if (e.NewItems != null) Hook(e.NewItems);
-            RefreshFilter();
+            Refresh();
         };
         collection.Requests.CollectionChanged += changed;
         collection.Folders.CollectionChanged += changed;
@@ -129,7 +127,7 @@ internal sealed class CollectionTreeFilter
         TreeChanged?.Invoke();
     }
 
-    void RefreshFilter()
+    public void Refresh()
     {
         FilterStateChanged?.Invoke();
         foreach (var c in items) Rebuild(c);

@@ -41,16 +41,12 @@ public class SyncState
 
     public bool IsTeamsEnabledFor(User user) => IsFeatureEnabledFor(user, TeamsEnabled, TeamsUsers);
 
-    static bool IsFeatureEnabledFor(User user, bool globalFlag, HashSet<string> allowList)
-    {
-        if (globalFlag) return true;
-        if (allowList.Count == 0) return false;
-        if (allowList.Contains("*")) return true;
-        if (allowList.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")) return true;
-        if (allowList.Contains(user.Subject)) return true;
-        if (user.EmailVerified && !string.IsNullOrWhiteSpace(user.Email) && allowList.Contains(user.Email)) return true;
-        return false;
-    }
+    static bool IsFeatureEnabledFor(User user, bool on, HashSet<string> allowList) =>
+        on
+        || allowList.Contains("*")
+        || allowList.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")
+        || allowList.Contains(user.Subject)
+        || (user.EmailVerified && allowList.Contains(user.Email));
 }
 
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
@@ -92,9 +88,6 @@ public static class ServerApp
         IReadOnlyList<IssuerSettings> issuers,
         Action<AuthenticationBuilder> auth,
         string? requiredScope = null,
-        Action<RateLimiterOptions>? configureRateLimiting = null,
-        bool? killSwitch = null,
-        string? minClientVersion = null,
         SyncState? syncState = null,
         Action<ILoggingBuilder>? configureLogging = null,
         StoreLimits? limits = null,
@@ -138,8 +131,8 @@ public static class ServerApp
 
         var sync = syncState ?? new SyncState
         {
-            KillSwitch = killSwitch ?? (bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks),
-            MinClientVersion = !string.IsNullOrWhiteSpace(minClientVersion) ? minClientVersion : builder.Configuration["Sync:MinClientVersion"],
+            KillSwitch = bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks,
+            MinClientVersion = builder.Configuration["Sync:MinClientVersion"],
             PersonalSyncEnabled = bool.TryParse(builder.Configuration["Sync:PersonalSyncEnabled"], out var pse) && pse,
             TeamsEnabled = !bool.TryParse(builder.Configuration["Sync:TeamsEnabled"], out var te) || te
         };
@@ -191,8 +184,6 @@ public static class ServerApp
 
             logging.ResponseHeaders.Clear();
             logging.ResponseHeaders.Add("X-Ghostman-KillSwitch");
-            logging.ResponseHeaders.Add("X-Ghostman-Min-Version");
-            logging.ResponseHeaders.Add("X-Ghostman-Client-Outdated");
             logging.ResponseHeaders.Add("X-Ghostman-Upgrade-Required");
             logging.ResponseHeaders.Add("X-Ghostman-Full-Resync");
             logging.ResponseHeaders.Add("Retry-After");
@@ -224,25 +215,18 @@ public static class ServerApp
                     QueueLimit = 0
                 }));
 
-            if (configureRateLimiting != null)
+            var limit = int.TryParse(builder.Configuration["RateLimit:PermitLimit"], out var l) ? l : 100;
+            var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
+            options.AddPolicy("v1", httpContext =>
             {
-                configureRateLimiting(options);
-            }
-            else
-            {
-                var limit = int.TryParse(builder.Configuration["RateLimit:PermitLimit"], out var l) ? l : 100;
-                var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
-                options.AddPolicy("v1", httpContext =>
+                var partitionKey = ResolveRateLimitPartitionKey(httpContext, issuers);
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
                 {
-                    var partitionKey = ResolveRateLimitPartitionKey(httpContext, issuers);
-                    return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = limit,
-                        Window = TimeSpan.FromSeconds(window),
-                        QueueLimit = 0
-                    });
+                    PermitLimit = limit,
+                    Window = TimeSpan.FromSeconds(window),
+                    QueueLimit = 0
                 });
-            }
+            });
         });
 
         var emailSettings = EmailSettings.FromConfig(builder.Configuration);
@@ -269,19 +253,8 @@ public static class ServerApp
         // Kill switch and client version enforcement on sync routes
         app.Use(async (ctx, next) =>
         {
-            var p = ctx.Request.Path.Value ?? "";
-            var isSyncRoute = p.StartsWith("/v1/collections", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/collections", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/scopes", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/scopes", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/workspace", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/workspace", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/teams", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/teams", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/v1/team-invitations", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWith("/team-invitations", StringComparison.OrdinalIgnoreCase);
+            var isSyncRoute = ctx.Request.Path.StartsWithSegments("/v1", out var rest)
+                && !rest.StartsWithSegments("/status") && !rest.StartsWithSegments("/account");
 
             if (isSyncRoute)
             {
@@ -299,8 +272,6 @@ public static class ServerApp
                     if (string.IsNullOrWhiteSpace(clientVerHeader) || IsVersionLessThan(clientVerHeader, sync.MinClientVersion))
                     {
                         ctx.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
-                        ctx.Response.Headers["X-Ghostman-Min-Version"] = sync.MinClientVersion;
-                        ctx.Response.Headers["X-Ghostman-Client-Outdated"] = "true";
                         ctx.Response.Headers["X-Ghostman-Upgrade-Required"] = "true";
                         await ctx.Response.WriteAsync($"App update required to sync. Minimum version is {sync.MinClientVersion}.");
                         return;
@@ -361,38 +332,30 @@ public static class ServerApp
         });
 
         // Status endpoint (ADR 0050, ADR 0071): unauthenticated, returns service status and caller-scoped feature flags
-        foreach (var prefix in new[] { "/v1/status", "/status" })
+        app.MapGet("/v1/status", (HttpContext ctx) =>
         {
-            app.MapGet(prefix, (HttpContext ctx) =>
+            var teamsEnabled = sync.TeamsEnabled;
+            if (!teamsEnabled && ctx.User.Identity?.IsAuthenticated == true)
             {
-                var teamsEnabled = sync.TeamsEnabled;
-                if (!teamsEnabled && ctx.User.Identity?.IsAuthenticated == true)
-                {
-                    try { teamsEnabled = sync.IsTeamsEnabledFor(Who(ctx.User)); }
-                    catch (AccessDeniedException) { teamsEnabled = false; }
-                }
-                return Results.Ok(new
-                {
-                    status = sync.KillSwitch ? "maintenance" : "ok",
-                    maintenance = sync.KillSwitch,
-                    killSwitch = sync.KillSwitch,
-                    minClientVersion = sync.MinClientVersion,
-                    teamsEnabled
-                });
+                try { teamsEnabled = sync.IsTeamsEnabledFor(Who(ctx.User)); }
+                catch (AccessDeniedException) { teamsEnabled = false; }
+            }
+            return Results.Ok(new
+            {
+                status = sync.KillSwitch ? "maintenance" : "ok",
+                maintenance = sync.KillSwitch,
+                killSwitch = sync.KillSwitch,
+                minClientVersion = sync.MinClientVersion,
+                teamsEnabled
             });
-        }
+        });
 
         // Legal documents (ADR 0052, RQ-L5): unauthenticated, available even during maintenance.
         app.MapGet("/legal/terms", () => Results.Content(LegalPages.TermsHtml, "text/html; charset=utf-8"));
         app.MapGet("/legal/privacy", () => Results.Content(LegalPages.PrivacyHtml, "text/html; charset=utf-8"));
 
-        // /v1 is the protocol (ADR 0049); the unversioned routes are the same v1, kept for clients installed before it.
-        foreach (var prefix in new[] { "/v1", "" })
-            Map(app.MapGroup(prefix).RequireRateLimiting("v1").WithMetadata(new RequestSizeLimitAttribute(MaxSmallBody)));
-        return app;
-
-        void Map(RouteGroupBuilder root)
-        {
+        // /v1 is the protocol (ADR 0049).
+        var root = app.MapGroup("/v1").RequireRateLimiting("v1").WithMetadata(new RequestSizeLimitAttribute(MaxSmallBody));
         var api = root.MapGroup("/collections").RequireAuthorization();
         api.MapPost("/", async (ClaimsPrincipal p, NameBody b, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(new { id = await sharedStore.Create(Who(p), b.Name, ct) }));
         api.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.List(Who(p), ct)));
@@ -492,7 +455,7 @@ public static class ServerApp
 
         var teamInvites = root.MapGroup("/team-invitations").RequireAuthorization();
         teamInvites.MapGet("/", async (ClaimsPrincipal p, ISharedStore sharedStore, CancellationToken ct) => Results.Ok(await sharedStore.TeamInvitations(Who(p), ct)));
-        }
+        return app;
 
         void MapScopeSyncRoutes(RouteGroupBuilder group)
         {
@@ -509,8 +472,6 @@ public static class ServerApp
             // A push carries at most a whole collection (a first share), and a little JSON around it.
             var pushBody = new RequestSizeLimitAttribute((limits ?? StoreLimits.Default).MaxCollectionBytes + 1_000_000);
             group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, ISharedStore sharedStore, CancellationToken ct) =>
-                Results.Ok(await sharedStore.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
-            group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, ISharedStore sharedStore, CancellationToken ct) =>
                 Results.Ok(await sharedStore.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
             group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, ISharedStore sharedStore, CancellationToken ct) =>
                 await sharedStore.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
@@ -586,21 +547,11 @@ public static class ServerApp
     static string ResolveRateLimitPartitionKey(HttpContext httpContext, IReadOnlyList<IssuerSettings> issuers)
     {
         var p = httpContext.User;
-        if (p.Identity?.IsAuthenticated == true)
-        {
-            var rawIss = p.FindFirstValue("iss");
-            if (!string.IsNullOrEmpty(rawIss))
-            {
-                var iss = User.NormIssuer(rawIss);
-                var entry = issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == iss);
-                if (entry != null)
-                {
-                    var subject = p.FindFirstValue(entry.SubjectClaim);
-                    if (!string.IsNullOrEmpty(subject))
-                        return $"user:{iss}|{subject}";
-                }
-            }
-        }
+        if (p.Identity?.IsAuthenticated == true
+            && p.FindFirstValue("iss") is { Length: > 0 } issuer
+            && issuers.FirstOrDefault(i => User.NormIssuer(i.Issuer) == User.NormIssuer(issuer)) is { } entry
+            && p.FindFirstValue(entry.SubjectClaim) is { Length: > 0 } subject)
+            return $"user:{User.NormIssuer(issuer)}|{subject}";
 
         return httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip
             ? $"ip:{ip}"

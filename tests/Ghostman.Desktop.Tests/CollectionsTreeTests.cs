@@ -1,7 +1,3 @@
-using System;
-using System.Collections.ObjectModel;
-using System.Linq;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -9,11 +5,11 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Ghostman.Core.Http;
+
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
-using Xunit;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
@@ -22,21 +18,6 @@ namespace Ghostman.Desktop.Tests;
 /// </summary>
 public class CollectionsTreeTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
     [AvaloniaFact]
     public void Collections_tree_renders_collections_folders_requests_and_saved_responses()
     {
@@ -293,39 +274,54 @@ public class CollectionsTreeTests
     [AvaloniaFact]
     public void Delete_collection_dialog_requires_typing_exact_name_to_confirm()
     {
-        var dialog = new DeleteCollectionDialog("Production API");
-        dialog.Show();
-        Dispatcher.UIThread.RunJobs();
+        var (window, vm) = Shown();
+        var col = new Collection { Name = "Production API" };
+        vm.Collections.Items.Add(col);
+        vm.Collections.Selected = col;
 
-        var input = dialog.FindControl<TextBox>("Input")!;
-        var deleteBtn = dialog.FindControl<Button>("DeleteButton")!;
-        var cancelBtn = dialog.FindControl<Button>("CancelButton")!;
+        TextPromptDialog Open()
+        {
+            vm.Collections.DeleteCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            return Assert.IsType<TextPromptDialog>(Assert.Single(window.OwnedWindows));
+        }
 
-        var error = dialog.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "InputError");
+        var dialog = Open();
+        var input = Named<TextBox>(dialog, "PromptInput");
+        var error = Named<TextBlock>(dialog, "PromptError");
+        var delete = Named<Button>(dialog, "OkButton");
+        Assert.Equal("Delete", delete.Content);
+        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), t => t.IsVisible && t.Text!.StartsWith("This will permanently delete the collection \"Production API\""));
         Assert.False(error.IsVisible);
 
         // A blank or wrong name deletes nothing: the dialog stays open and says why
-        foreach (var (text, message) in new[] { ("", "Collection name is required."), ("prod", "The name does not match the collection name."), ("production api", "The name does not match the collection name.") })
+        foreach (var (text, message) in new[] { (null, "Collection name is required."), ("", "Collection name is required."), ("prod", "The name does not match the collection name."),
+            ("production api", "The name does not match the collection name."), ("Production API ", "The name does not match the collection name.") })
         {
             input.Text = text;
             Dispatcher.UIThread.RunJobs();
-            Click(deleteBtn);
+            Click(delete);
             Assert.True(dialog.IsVisible);
-            Assert.Null(dialog.Value);
+            Assert.Contains(col, vm.Collections.Items);
             Assert.True(error.IsVisible);
             Assert.Equal(message, error.Text);
         }
 
-        // Typing clears the error
+        // Typing clears the error; Cancel deletes nothing, even with the right name
         input.Text = "Production API";
         Dispatcher.UIThread.RunJobs();
         Assert.False(error.IsVisible);
+        Click(Named<Button>(dialog, "CancelButton"));
+        Assert.Empty(window.OwnedWindows);
+        Assert.Contains(col, vm.Collections.Items);
 
-        // Clicking Delete sets Value
-        Click(deleteBtn);
-        Assert.Equal("Production API", dialog.Value);
+        dialog = Open();
+        Named<TextBox>(dialog, "PromptInput").Text = "Production API";
+        Click(Named<Button>(dialog, "OkButton"));
+        Assert.Empty(window.OwnedWindows);
+        Assert.DoesNotContain(col, vm.Collections.Items);
 
-        dialog.Close();
+        window.Close();
     }
 
     [AvaloniaFact]
@@ -529,27 +525,24 @@ public class CollectionsTreeTests
     }
 
     [AvaloniaFact]
-    public void Parent_settings_dialog_edits_auth_scripts_and_collection_variables()
+    public void Parent_settings_tab_edits_auth_scripts_and_collection_variables()
     {
         var (window, vm) = Shown();
         var col = new Collection { Name = "Secure API" };
         vm.Collections.Items.Add(col);
         Dispatcher.UIThread.RunJobs();
 
-        var scope = new VariablesViewModel(vm.Environments, new ObservableCollection<Variable>()) { Collection = col };
-        var settingsVm = new ParentSettingsViewModel(col, scope);
-
-        var dialog = new ParentSettingsDialog(settingsVm);
-        dialog.Show();
+        vm.Collections.OnSelectionChanged(col); // selecting a collection opens its settings tab
+        var view = window.FindControl<ParentSettingsView>("ParentSettingsTabView")!;
         Dispatcher.UIThread.RunJobs();
 
         // Check tabs exist
-        var tabs = dialog.FindControl<TabControl>("SettingsTabs")!;
+        var tabs = view.FindControl<TabControl>("SettingsTabs")!;
         Assert.Equal(4, tabs.Items.Count); // Auth, Pre-request, Post-response, Variables
 
-        var preBox = dialog.FindControl<CodeEditor>("ParentPreRequestBox")!;
-        var postBox = dialog.FindControl<CodeEditor>("ParentPostResponseBox")!;
-        var varsGrid = dialog.FindControl<VariablesGrid>("ParentVariables")!;
+        var preBox = view.FindControl<CodeEditor>("ParentPreRequestBox")!;
+        var postBox = view.FindControl<CodeEditor>("ParentPostResponseBox")!;
+        var varsGrid = view.FindControl<VariablesGrid>("ParentVariables")!;
 
         Assert.NotNull(preBox);
         Assert.NotNull(postBox);
@@ -562,10 +555,11 @@ public class CollectionsTreeTests
         // Add a variable
         varsGrid.ItemsSource!.Add(new Variable { Key = "baseUrl", Value = "https://api.example.com", Enabled = true });
 
-        // Close dialog -> commits to collection
-        dialog.Close();
+        // Edits go straight to the collection
+        ((AuthDef)view.FindControl<AuthEditor>("ParentAuth")!.DataContext!).Type = AuthType.Bearer;
         Dispatcher.UIThread.RunJobs();
 
+        Assert.Equal(AuthType.Bearer, col.Auth!.Type);
         Assert.Equal("gm.environment.set('token', 'abc');", col.PreRequestScript);
         Assert.Equal("gm.test('Status is 200', () => pm.response.to.have.status(200));", col.PostResponseScript);
         Assert.Single(col.Variables);

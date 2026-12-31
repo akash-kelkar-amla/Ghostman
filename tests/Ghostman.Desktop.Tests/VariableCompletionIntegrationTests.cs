@@ -139,18 +139,15 @@ public class VariableCompletionIntegrationTests
         // {{apiHost}} is known
         var apiHostIdx = box.Text.IndexOf("apiHost");
         Assert.Equal("apiHost", box.VariableAt(apiHostIdx));
-        Assert.Null(box.MissingAt(apiHostIdx));
 
         // {{port}} is known
         var portIdx = box.Text.IndexOf("port");
         Assert.Equal("port", box.VariableAt(portIdx));
-        Assert.Null(box.MissingAt(portIdx));
 
         // {{unknownVar}} is missing
         var unknownIdx = box.Text.IndexOf("unknownVar");
         Assert.Equal("unknownVar", box.VariableAt(unknownIdx));
-        Assert.NotNull(box.MissingAt(unknownIdx));
-        Assert.Contains("unknownVar", box.MissingAt(unknownIdx));
+        Assert.Contains("\"unknownVar\" is not defined", Assert.IsType<string>(VariableTextBox.TipFor(box, "unknownVar")));
     }
 
     [AvaloniaFact]

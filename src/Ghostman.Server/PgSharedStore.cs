@@ -117,7 +117,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             {
                 var key = Key(kv.Key);
                 var role = kv.Value.Role!;
-                var perms = TeamRbac.ResolveCollectionPermissions(user, key, role);
+                var perms = TeamRbac.ResolveCollectionPermissions(role);
                 return new SharedCollectionInfo(
                     key,
                     kv.Value.Name,
@@ -187,8 +187,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             await Exec(c, tx, "delete from members where scope_id = @id and email = @email and user_id is null", ct,
                 ("id", scope), ("email", StoreRules.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
-        var uid = await UserId(c, tx, user, ct);
-        await Audit(c, tx, uid, scope, "decline", ct, new { email = StoreRules.Norm(user.Email) });
+        await Audit(c, tx, user, scope, "decline", ct, new { email = StoreRules.Norm(user.Email) });
     }, ct);
 
     public Task RemoveMember(User user, string id, string? email, CancellationToken ct = default) => Tx(async (c, tx) =>
@@ -200,8 +199,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             if (directMe == null) return;
             if (directMe.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
             await Exec(c, tx, "delete from members where scope_id = @id and email = @email", ct, ("id", scope), ("email", directMe.Email));
-            var uid0 = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid0, scope, "remove_member", ct, new { email = directMe.Email, role = directMe.Role });
+            await Audit(c, tx, user, scope, "remove_member", ct, new { email = directMe.Email, role = directMe.Role });
             return;
         }
         if (directMe?.Role != "owner") throw new AccessDeniedException("Only the owner can do that.");
@@ -210,15 +208,13 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         if (target == null) return;
         if (target.Role == "owner") throw new InvalidInputException("The owner cannot be removed; delete the collection instead.");
         await Exec(c, tx, "delete from members where scope_id = @id and email = @email", ct, ("id", scope), ("email", target.Email));
-        var uid = await UserId(c, tx, user, ct);
-        await Audit(c, tx, uid, scope, "remove_member", ct, new { email = target.Email, role = target.Role });
+        await Audit(c, tx, user, scope, "remove_member", ct, new { email = target.Email, role = target.Role });
     }, ct);
 
     public Task Delete(User user, string id, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         var (scope, _) = await Get(c, tx, user, id, ct, owner: true);
-        var uid = await UserId(c, tx, user, ct);
-        await Audit(c, tx, uid, scope, "delete", ct, new { id });
+        await Audit(c, tx, user, scope, "delete", ct, new { id });
         await Exec(c, tx, "delete from scopes where id = @id", ct, ("id", scope)); // members and items go with it
     }, ct);
 
@@ -315,8 +311,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                     """, ct, ("scope", scope), ("key", key!), ("result", receiptJson));
                 await Exec(c, tx, "delete from push_receipts where scope_id = @scope and created_at < now() - interval '7 days'", ct, ("scope", scope));
             }
-            var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, scope, "push", ct, new { revision, accepted = ok.Count, key });
+            await Audit(c, tx, user, scope, "push", ct, new { revision, accepted = ok.Count, key });
         }
         return new PushResult(revision, ok, bad);
     }, ct: ct);
@@ -337,7 +332,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
     {
         if (Parse(id) is not { } scope || await Find(c, tx, scope, user, ct, lockSeat) is not { } me) throw new AccessDeniedException("No such collection.");
         if (owner && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that.");
-        if (!TeamRbac.EnforceCollection(user, id, me.Role, "collection", act))
+        if (!TeamRbac.EnforceCollection(me.Role, "collection", act))
             throw new AccessDeniedException($"Your role \"{me.Role}\" does not allow {act} on this collection.");
         return (scope, me);
     }
@@ -419,34 +414,12 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         return cmd;
     }
 
-    static Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid? userId, Guid? scopeId, string action, CancellationToken ct, object? detail = null)
-    {
-        var json = detail == null ? null : JsonSerializer.Serialize(detail);
-        return Exec(c, tx, "insert into audit (user_id, scope_id, action, detail, at) values (@uid, @scope, @action, @detail, now())", ct,
-            ("uid", (object?)userId ?? DBNull.Value),
-            ("scope", (object?)scopeId ?? DBNull.Value),
-            ("action", action),
-            ("detail", (object?)json ?? DBNull.Value));
-    }
+    static Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, Guid? userId, Guid? scopeId, string action, CancellationToken ct, object detail) =>
+        Exec(c, tx, "insert into audit (user_id, scope_id, action, detail, at) values (@uid, @scope, @action, @detail, now())", ct,
+            ("uid", userId), ("scope", scopeId), ("action", action), ("detail", JsonSerializer.Serialize(detail)));
 
-    internal record AuditRecord(long Id, DateTime At, Guid? UserId, Guid? ScopeId, string Action, string? Detail);
-
-    internal async Task<IReadOnlyList<AuditRecord>> GetAudit(string? collectionId = null, CancellationToken ct = default) => await Tx(async (c, tx) =>
-    {
-        var scope = collectionId != null ? Parse(collectionId) : null;
-        var sql = scope != null
-            ? "select id, at, user_id, scope_id, action, detail::text from audit where scope_id = @id order by id"
-            : "select id, at, user_id, scope_id, action, detail::text from audit order by id";
-        return await Rows(c, tx, sql, r => new AuditRecord(
-            r.GetInt64(0),
-            r.GetDateTime(1),
-            r.IsDBNull(2) ? null : r.GetGuid(2),
-            r.IsDBNull(3) ? null : r.GetGuid(3),
-            r.GetString(4),
-            r.IsDBNull(5) ? null : r.GetString(5)),
-            ct,
-            scope != null ? [("id", scope)] : []);
-    }, ct: ct);
+    static async Task Audit(NpgsqlConnection c, NpgsqlTransaction tx, User user, Guid? scopeId, string action, CancellationToken ct, object detail) =>
+        await Audit(c, tx, await UserId(c, tx, user, ct), scopeId, action, ct, detail);
 
     static async Task<int> Count(NpgsqlConnection c, NpgsqlTransaction tx, string sql, CancellationToken ct, params (string, object?)[] args)
     {
@@ -551,16 +524,11 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                     }
                 ), ct);
 
-            var membersByScope = members.GroupBy(m => m.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Member).ToList());
-            var itemsByScope = items.GroupBy(i => i.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Item).ToList());
-            var receiptsByScope = receipts.GroupBy(rc => rc.ScopeId).ToDictionary(g => g.Key, g => g.Select(x => x.Receipt).ToList());
-
+            var membersOf = members.ToLookup(m => m.ScopeId, m => m.Member);
+            var itemsOf = items.ToLookup(i => i.ScopeId, i => i.Item);
+            var receiptsOf = receipts.ToLookup(rc => rc.ScopeId, rc => rc.Receipt);
             foreach (var s in scopes)
-            {
-                if (membersByScope.TryGetValue(s.Id, out var mList)) s.Members = mList;
-                if (itemsByScope.TryGetValue(s.Id, out var iList)) s.Items = iList;
-                if (receiptsByScope.TryGetValue(s.Id, out var rList)) s.Receipts = rList;
-            }
+                (s.Members, s.Items, s.Receipts) = (membersOf[s.Id].ToList(), itemsOf[s.Id].ToList(), receiptsOf[s.Id].ToList());
 
             data.Scopes = scopes;
 
@@ -592,17 +560,13 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             var teamRoles = await Rows(c, tx, "select team_id, role_name, permissions::text from team_roles order by role_name",
                 r => (TeamId: r.GetGuid(0), Role: new TeamRoleBackup { RoleName = r.GetString(1), Permissions = JsonSerializer.Deserialize<List<string>>(r.GetString(2)) ?? new() }), ct);
 
-            var tmByTeam = teamMembers.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Member).ToList());
-            var tiByTeam = teamInvites.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Invite).ToList());
-            var tsByTeam = teamShares.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Share).ToList());
-            var trByTeam = teamRoles.GroupBy(x => x.TeamId).ToDictionary(g => g.Key, g => g.Select(x => x.Role).ToList());
+            var membersOfTeam = teamMembers.ToLookup(x => x.TeamId, x => x.Member);
+            var invitesOf = teamInvites.ToLookup(x => x.TeamId, x => x.Invite);
+            var sharesOf = teamShares.ToLookup(x => x.TeamId, x => x.Share);
+            var rolesOf = teamRoles.ToLookup(x => x.TeamId, x => x.Role);
             foreach (var t in teamRows)
-            {
-                if (tmByTeam.TryGetValue(t.Id, out var ml)) t.Members = ml;
-                if (tiByTeam.TryGetValue(t.Id, out var il)) t.Invitations = il;
-                if (tsByTeam.TryGetValue(t.Id, out var sl)) t.CollectionShares = sl;
-                if (trByTeam.TryGetValue(t.Id, out var rl)) t.CustomRoles = rl;
-            }
+                (t.Members, t.Invitations, t.CollectionShares, t.CustomRoles) =
+                    (membersOfTeam[t.Id].ToList(), invitesOf[t.Id].ToList(), sharesOf[t.Id].ToList(), rolesOf[t.Id].ToList());
             data.Teams = teamRows;
 
             return data;
@@ -619,17 +583,8 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
         await Tx(async (c, tx) =>
         {
-            await Exec(c, tx, "delete from team_roles", ct);
-            await Exec(c, tx, "delete from collection_team_shares", ct);
-            await Exec(c, tx, "delete from team_invitations", ct);
-            await Exec(c, tx, "delete from team_members", ct);
-            await Exec(c, tx, "delete from teams", ct);
-            await Exec(c, tx, "delete from push_receipts", ct);
-            await Exec(c, tx, "delete from audit", ct);
-            await Exec(c, tx, "delete from items", ct);
-            await Exec(c, tx, "delete from members", ct);
-            await Exec(c, tx, "delete from scopes", ct);
-            await Exec(c, tx, "delete from users", ct);
+            // The tables under these go with them (on delete cascade); scopes before users.
+            await Exec(c, tx, "delete from teams; delete from scopes; delete from users; delete from audit", ct);
             await Insert(c, tx, backup, ct);
         }, ct);
     }
@@ -767,88 +722,60 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
         var uid = (Guid)uidObj;
 
-        var memberships = await Rows(c, tx, "select scope_id, role from members where user_id = @uid",
-            r => (ScopeId: r.GetGuid(0), Role: r.GetString(1)), ct, ("uid", uid));
-
-        foreach (var (scopeId, role) in memberships)
+        var ownedScopes = await Rows(c, tx, "select scope_id from members where user_id = @uid and role = 'owner'",
+            r => r.GetGuid(0), ct, ("uid", uid));
+        foreach (var scopeId in ownedScopes)
         {
-            if (role == "owner")
+            // Only a bound editor takes over: an open invite would make whoever accepts it the owner (#231).
+            var nextOwner = (await Rows(c, tx, """
+                select email from members
+                where scope_id = @sid and user_id <> @uid and role = 'editor'
+                order by added_at limit 1
+                """, r => r.GetString(0), ct, ("sid", scopeId), ("uid", uid))).FirstOrDefault();
+
+            if (nextOwner != null)
             {
-                var otherMembers = await Rows(c, tx, """
-                    select email, user_id, role from members
-                    where scope_id = @sid and (user_id is null or user_id <> @uid)
-                    order by added_at
-                    """, r => (Email: r.GetString(0), UserId: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Role: r.GetString(2)),
-                    ct, ("sid", scopeId), ("uid", uid));
-
-                // Only a bound editor takes over: an open invite would make whoever accepts it the owner (#231).
-                var nextOwner = otherMembers.FirstOrDefault(m => m.UserId != null && m.Role == "editor");
-
-                if (nextOwner.Email != null)
-                {
-                    await Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email", ct,
-                        ("sid", scopeId), ("email", nextOwner.Email));
-                    await Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid", ct,
-                        ("sid", scopeId), ("uid", uid));
-                    await Audit(c, tx, uid, scopeId, "transfer_ownership", ct, new { new_owner = nextOwner.Email });
-                }
-                else
-                {
-                    await Exec(c, tx, "delete from scopes where id = @sid", ct, ("sid", scopeId));
-                    await Audit(c, tx, uid, scopeId, "delete_orphan_scope", ct, new { id = Key(scopeId) });
-                }
+                await Exec(c, tx, "update members set role = 'owner' where scope_id = @sid and email = @email", ct,
+                    ("sid", scopeId), ("email", nextOwner));
+                await Audit(c, tx, uid, scopeId, "transfer_ownership", ct, new { new_owner = nextOwner });
             }
             else
             {
-                await Exec(c, tx, "delete from members where scope_id = @sid and user_id = @uid", ct,
-                    ("sid", scopeId), ("uid", uid));
+                await Exec(c, tx, "delete from scopes where id = @sid", ct, ("sid", scopeId));
+                await Audit(c, tx, uid, scopeId, "delete_orphan_scope", ct, new { id = Key(scopeId) });
             }
         }
 
         await Exec(c, tx, "delete from members where user_id = @uid or email = @email", ct,
             ("uid", uid), ("email", StoreRules.Norm(user.Email)));
 
-        var teamMemberships = await Rows(c, tx, "select team_id, role from team_members where user_id = @uid",
-            r => (TeamId: r.GetGuid(0), Role: r.GetString(1)), ct, ("uid", uid));
-
-        foreach (var (teamId, role) in teamMemberships)
+        var ownedTeams = await Rows(c, tx, "select team_id from team_members where user_id = @uid and lower(role) = 'owner'",
+            r => r.GetGuid(0), ct, ("uid", uid));
+        foreach (var teamId in ownedTeams)
         {
-            if (string.Equals(role, "owner", StringComparison.OrdinalIgnoreCase))
+            // An admin takes over before anyone else, then whoever joined first.
+            var heirs = await Rows(c, tx, """
+                select user_id, email from team_members
+                where team_id = @tid and user_id <> @uid
+                order by (lower(role) = 'admin') desc, joined_at limit 1
+                """, r => (UserId: r.GetGuid(0), Email: r.GetString(1)), ct, ("tid", teamId), ("uid", uid));
+
+            if (heirs is [var nextOwner])
             {
-                var otherMembers = await Rows(c, tx, """
-                    select user_id, email, role from team_members
-                    where team_id = @tid and user_id <> @uid
-                    order by joined_at
-                    """, r => (UserId: r.GetGuid(0), Email: r.GetString(1), Role: r.GetString(2)),
-                    ct, ("tid", teamId), ("uid", uid));
-
-                var nextOwner = otherMembers.FirstOrDefault(m => string.Equals(m.Role, "admin", StringComparison.OrdinalIgnoreCase));
-                if (nextOwner.UserId == Guid.Empty)
-                    nextOwner = otherMembers.FirstOrDefault();
-
-                if (nextOwner.UserId != Guid.Empty)
-                {
-                    await Exec(c, tx, "update team_members set role = 'owner' where team_id = @tid and user_id = @nextUid", ct,
-                        ("tid", teamId), ("nextUid", nextOwner.UserId));
-                    await Exec(c, tx, "delete from team_members where team_id = @tid and user_id = @uid", ct,
-                        ("tid", teamId), ("uid", uid));
-                    await Audit(c, tx, uid, null, "transfer_team_ownership", ct, new { team_id = Key(teamId), new_owner = nextOwner.Email });
-                }
-                else
-                {
-                    await Exec(c, tx, "delete from teams where id = @tid", ct, ("tid", teamId));
-                    await Audit(c, tx, uid, null, "delete_orphan_team", ct, new { team_id = Key(teamId) });
-                }
+                await Exec(c, tx, "update team_members set role = 'owner' where team_id = @tid and user_id = @nextUid", ct,
+                    ("tid", teamId), ("nextUid", nextOwner.UserId));
+                await Audit(c, tx, uid, null, "transfer_team_ownership", ct, new { team_id = Key(teamId), new_owner = nextOwner.Email });
             }
             else
             {
-                await Exec(c, tx, "delete from team_members where team_id = @tid and user_id = @uid", ct,
-                    ("tid", teamId), ("uid", uid));
+                await Exec(c, tx, "delete from teams where id = @tid", ct, ("tid", teamId));
+                await Audit(c, tx, uid, null, "delete_orphan_team", ct, new { team_id = Key(teamId) });
             }
         }
 
         await Exec(c, tx, "delete from team_invitations where email = @email", ct, ("email", StoreRules.Norm(user.Email)));
 
+        // Takes the memberships of their teams with it (team_members cascades).
         await Exec(c, tx, "delete from users where id = @uid", ct, ("uid", uid));
 
         await Audit(c, tx, uid, null, "account_delete", ct, new { email = user.Email, issuer = user.Issuer, subject = user.Subject });
@@ -875,7 +802,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
         if (deleted > 0)
         {
-            await Audit(c, tx, null, null, "compact_tombstones", ct, new { deleted, retention_days = retention.TotalDays });
+            await Audit(c, tx, (Guid?)null, null, "compact_tombstones", ct, new { deleted, retention_days = retention.TotalDays });
         }
 
         return deleted;
@@ -902,7 +829,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 ("tid", id), ("uid", uid), ("ukey", createdBy), ("email", StoreRules.Norm(user.Email)), ("at", now));
             await Audit(c, tx, uid, null, "create_team", ct, new { team_id = Key(id), name = trimmed });
             var key = Key(id);
-            return new TeamInfo(key, trimmed, "owner", now, createdBy, TeamRbac.ResolveTeamPermissions(user, key, "owner", null));
+            return new TeamInfo(key, trimmed, "owner", now, createdBy, TeamRbac.ResolveTeamPermissions("owner", null));
         }, ct: ct);
     }
 
@@ -921,7 +848,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         {
             var custom = await LoadCustomRoles(c, tx, r.Id, ct);
             var key = Key(r.Id);
-            var perms = TeamRbac.ResolveTeamPermissions(user, key, r.Role, custom);
+            var perms = TeamRbac.ResolveTeamPermissions(r.Role, custom);
             list.Add(new TeamInfo(key, r.Name, r.Role, r.CreatedAt, r.CreatedBy, perms));
         }
         return list;
@@ -934,16 +861,14 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         {
             var (tid, _) = await GetTeam(c, tx, user, teamId, "team", "share", ct);
             await Exec(c, tx, "update teams set name = @name where id = @tid", ct, ("name", name.Trim()), ("tid", tid));
-            var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, null, "rename_team", ct, new { team_id = teamId, name = name.Trim() });
+            await Audit(c, tx, user, null, "rename_team", ct, new { team_id = teamId, name = name.Trim() });
         }, ct: ct);
     }
 
     public Task DeleteTeam(User user, string teamId, CancellationToken ct = default) => Tx(async (c, tx) =>
     {
         var (tid, _) = await GetTeam(c, tx, user, teamId, "team", "delete", ct);
-        var uid = await UserId(c, tx, user, ct);
-        await Audit(c, tx, uid, null, "delete_team", ct, new { team_id = teamId });
+        await Audit(c, tx, user, null, "delete_team", ct, new { team_id = teamId });
         await Exec(c, tx, "delete from teams where id = @tid", ct, ("tid", tid));
     }, ct: ct);
 
@@ -967,17 +892,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         {
             var (tid, me) = await GetTeam(c, tx, user, teamId, "member", "invite", ct);
             await Exec(c, tx, "select 1 from teams where id = @tid for update", ct, ("tid", tid));
-            if (normalizedRole == "owner")
-                throw new InvalidInputException("Cannot invite a member as owner.");
-            var custom = await LoadCustomRoles(c, tx, tid, ct);
-            if (normalizedRole is not ("admin" or "member") && !custom.ContainsKey(normalizedRole))
-                throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
-            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can invite admins.");
-            if (normalizedRole != "member"
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+            StoreRules.CheckInviteRole(me.Role, normalizedRole, await LoadCustomRoles(c, tx, tid, ct));
 
             if (await Count(c, tx, "select count(*) from team_members where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0
                 || await Count(c, tx, "select count(*) from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0)
@@ -989,8 +904,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
             await Exec(c, tx, "insert into team_invitations (team_id, email, role, invited_by) values (@tid, @email, @role, @by) on conflict do nothing", ct,
                 ("tid", tid), ("email", email), ("role", normalizedRole), ("by", me.Email));
-            var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, null, "invite_team_member", ct, new { team_id = teamId, email, role = normalizedRole });
+            await Audit(c, tx, user, null, "invite_team_member", ct, new { team_id = teamId, email, role = normalizedRole });
         }, ct: ct);
     }
 
@@ -1008,27 +922,11 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 r => (UserId: r.GetGuid(0), Email: r.GetString(1), Role: r.GetString(2)), ct, ("tid", tid), ("email", email))).FirstOrDefault();
             if (target.UserId == Guid.Empty) throw new InvalidInputException("No such member.");
 
-            var uid = await UserId(c, tx, user, ct);
-
-            if (string.Equals(target.Role, "owner", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidInputException("Transfer ownership before changing the owner's role.");
-
-            var custom = await LoadCustomRoles(c, tx, tid, ct);
-            if (role is not ("admin" or "member") && !custom.ContainsKey(role))
-                throw new InvalidInputException($"Unknown team role \"{role}\".");
-
-            var isAdminChange = string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(target.Role, "admin", StringComparison.OrdinalIgnoreCase);
-            if (isAdminChange && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can promote or demote admins.");
-
-            if (!TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to change member roles.");
+            StoreRules.CheckRoleChange(me.Role, target.Role, role, await LoadCustomRoles(c, tx, tid, ct));
 
             await Exec(c, tx, "update team_members set role = @role where team_id = @tid and user_id = @tuid", ct,
                 ("role", role), ("tid", tid), ("tuid", target.UserId));
-            await Audit(c, tx, uid, null, "update_team_member_role", ct, new { team_id = teamId, email, role });
+            await Audit(c, tx, user, null, "update_team_member_role", ct, new { team_id = teamId, email, role });
         }, ct: ct);
     }
 
@@ -1078,7 +976,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         }
 
         var custom = await LoadCustomRoles(c, tx, tid, ct);
-        if (!TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "remove_member"))
+        if (!TeamRbac.EnforceTeam(me.Role, custom, "member", "remove_member"))
             throw new AccessDeniedException("You do not have permission to remove team members.");
 
         if (await Exec(c, tx, "delete from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", normEmail)) > 0)
@@ -1142,8 +1040,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             await Exec(c, tx, "delete from team_invitations where team_id = @tid and email = @email", ct,
                 ("tid", tid), ("email", StoreRules.Norm(user.Email))) == 0)
             throw new AccessDeniedException("No such invite.");
-        var uid = await UserId(c, tx, user, ct);
-        await Audit(c, tx, uid, null, "decline_team_invite", ct, new { team_id = teamId });
+        await Audit(c, tx, user, null, "decline_team_invite", ct, new { team_id = teamId });
     }, ct: ct);
 
     public async Task<IReadOnlyList<CollectionTeamShare>> CollectionTeams(User user, string collectionId, CancellationToken ct = default) => await Tx(async (c, tx) =>
@@ -1174,7 +1071,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
             var custom = await LoadCustomRoles(c, tx, tid, ct);
             var isColOwner = colMe.Role == "owner";
-            var canTeamShare = TeamRbac.EnforceTeam(user, teamId, teamMe.Role, custom, "collection", "share");
+            var canTeamShare = TeamRbac.EnforceTeam(teamMe.Role, custom, "collection", "share");
             if (!isColOwner && (!canTeamShare || StoreRules.CollectionRoleRank(colMe.Role) < StoreRules.CollectionRoleRank("editor")))
                 throw new AccessDeniedException("You do not have permission to share this collection with that team.");
 
@@ -1183,8 +1080,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 values (@cid, @tid, @role, @by, now())
                 on conflict (collection_id, team_id) do update set role = excluded.role, shared_by = excluded.shared_by, shared_at = excluded.shared_at
                 """, ct, ("cid", scope), ("tid", tid), ("role", role), ("by", StoreRules.Norm(user.Email)));
-            var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, scope, "share_collection_team", ct, new { team_id = teamId, role });
+            await Audit(c, tx, user, scope, "share_collection_team", ct, new { team_id = teamId, role });
         }, ct: ct);
     }
 
@@ -1196,13 +1092,12 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         var custom = await LoadCustomRoles(c, tx, tid, ct);
 
         var isColOwner = colMe.Role == "owner";
-        var canTeamShare = teamMe != null && TeamRbac.EnforceTeam(user, teamId, teamMe.Role, custom, "collection", "share");
+        var canTeamShare = teamMe != null && TeamRbac.EnforceTeam(teamMe.Role, custom, "collection", "share");
         if (!isColOwner && !canTeamShare)
             throw new AccessDeniedException("You do not have permission to unshare this collection from that team.");
 
         await Exec(c, tx, "delete from collection_team_shares where collection_id = @cid and team_id = @tid", ct, ("cid", scope), ("tid", tid));
-        var uid = await UserId(c, tx, user, ct);
-        await Audit(c, tx, uid, scope, "unshare_collection_team", ct, new { team_id = teamId });
+        await Audit(c, tx, user, scope, "unshare_collection_team", ct, new { team_id = teamId });
     }, ct: ct);
 
     public async Task<IReadOnlyList<TeamRoleInfo>> TeamRoles(User user, string teamId, CancellationToken ct = default) => await Tx(async (c, tx) =>
@@ -1224,8 +1119,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 values (@tid, @name, @permissions)
                 on conflict (team_id, role_name) do update set permissions = excluded.permissions
                 """, ct, ("tid", tid), ("name", roleName), ("permissions", JsonSerializer.Serialize(clean)));
-            var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, null, "upsert_team_role", ct, new { team_id = teamId, role_name = roleName, permissions = clean });
+            await Audit(c, tx, user, null, "upsert_team_role", ct, new { team_id = teamId, role_name = roleName, permissions = clean });
         }, ct: ct);
     }
 
@@ -1237,8 +1131,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             var (tid, _) = await GetTeam(c, tx, user, teamId, "role", "manage_roles", ct);
             await Exec(c, tx, "delete from team_roles where team_id = @tid and role_name = @name", ct, ("tid", tid), ("name", roleName));
             await Exec(c, tx, "update team_members set role = 'member' where team_id = @tid and lower(role) = @name", ct, ("tid", tid), ("name", roleName));
-            var uid = await UserId(c, tx, user, ct);
-            await Audit(c, tx, uid, null, "delete_team_role", ct, new { team_id = teamId, role_name = roleName });
+            await Audit(c, tx, user, null, "delete_team_role", ct, new { team_id = teamId, role_name = roleName });
         }, ct: ct);
     }
 
@@ -1247,7 +1140,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         if (Parse(teamId) is not { } tid || await FindTeamMember(c, tx, tid, user, ct) is not { } me)
             throw new AccessDeniedException("No such team.");
         var custom = await LoadCustomRoles(c, tx, tid, ct);
-        if (!TeamRbac.EnforceTeam(user, teamId, me.Role, custom, obj, act))
+        if (!TeamRbac.EnforceTeam(me.Role, custom, obj, act))
             throw new AccessDeniedException($"Your role \"{me.Role}\" does not allow that action.");
         return (tid, me);
     }

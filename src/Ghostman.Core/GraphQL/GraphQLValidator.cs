@@ -32,11 +32,7 @@ public static partial class GraphQLValidator
         var declared = operation.Variables?.Items.ToDictionary2(v => v.Variable.Name.StringValue) ?? [];
         var masked = Quoted().Replace(variables, m => m.Groups["string"].Success ? m.Value : "\"__masked__\"");
         JsonElement root;
-        try
-        {
-            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(masked) ? "{}" : masked, NoRepeats);
-            root = doc.RootElement.Clone();
-        }
+        try { root = JsonElement.Parse(string.IsNullOrWhiteSpace(masked) ? "{}" : masked, NoRepeats); }
         catch (JsonException e)
         {
             return [e.LineNumber is { } line ? $"The variables are not valid JSON (line {line + 1})." : "The variables JSON gives a name twice."];

@@ -58,13 +58,6 @@ internal static class StoreRules
     public static bool ShouldFullResync(long since, long compactedRevision) =>
         since > 0 && since < compactedRevision;
 
-    public static bool IsTombstone(RemoteItem item) =>
-        item.Request == null &&
-        item.Folder == null &&
-        item.Collection == null &&
-        item.Environment == null &&
-        item.Globals == null;
-
     public static string Kind(RemoteItem item) =>
         item.Request != null ? "request" :
         item.Folder != null ? "folder" :
@@ -79,17 +72,14 @@ internal static class StoreRules
         item.Environment != null ? JsonSerializer.Serialize(item.Environment) :
         item.Globals != null ? JsonSerializer.Serialize(item.Globals) : null;
 
-    public static RemoteItem DeserializeItem(string id, long revision, string kind, string? body, string? updatedBy) =>
-        new(
-            id,
-            revision,
-            kind == "request" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<RequestDef>(body) : null,
-            kind == "folder" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<Folder>(body) : null,
-            updatedBy,
-            kind == "collection" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<CollectionDef>(body, JsonOptions) : null,
-            kind == "environment" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<EnvironmentDef>(body, JsonOptions) : null,
-            kind == "globals" && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<GlobalsDef>(body, JsonOptions) : null
-        );
+    public static RemoteItem DeserializeItem(string id, long revision, string kind, string? body, string? updatedBy)
+    {
+        T? As<T>(string k, JsonSerializerOptions? options = null) where T : class =>
+            kind == k && !string.IsNullOrEmpty(body) ? JsonSerializer.Deserialize<T>(body, options) : null;
+
+        return new(id, revision, As<RequestDef>("request"), As<Folder>("folder"), updatedBy,
+            As<CollectionDef>("collection", JsonOptions), As<EnvironmentDef>("environment", JsonOptions), As<GlobalsDef>("globals", JsonOptions));
+    }
 
     /// <summary>Bytes an item counts for against the caps: its JSON as stored.</summary>
     public static long Size(RemoteItem item) => JsonSerializer.SerializeToUtf8Bytes(item).Length;
@@ -187,6 +177,38 @@ internal static class StoreRules
         if (memberAndInviteCount >= caps.MaxMembersPerTeam)
             throw new TooLargeException($"This team has {memberAndInviteCount} members and invites, the most this server allows.");
     }
+
+    public static void CheckInviteRole(string myRole, string role, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles)
+    {
+        if (role == "owner")
+            throw new InvalidInputException("Cannot invite a member as owner.");
+        CheckRoleExists(role, customRoles);
+        if (role == "admin" && !TeamRbac.EnforceTeam(myRole, customRoles, "member", "manage_roles"))
+            throw new AccessDeniedException("Only the team owner can invite admins.");
+        if (role != "member" && !MayAssignRoles(myRole, customRoles))
+            throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+    }
+
+    public static void CheckRoleChange(string myRole, string targetRole, string role, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles)
+    {
+        if (string.Equals(targetRole, "owner", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidInputException("Transfer ownership before changing the owner's role.");
+        CheckRoleExists(role, customRoles);
+        if ((role == "admin" || string.Equals(targetRole, "admin", StringComparison.OrdinalIgnoreCase))
+            && !TeamRbac.EnforceTeam(myRole, customRoles, "member", "manage_roles"))
+            throw new AccessDeniedException("Only the team owner can promote or demote admins.");
+        if (!MayAssignRoles(myRole, customRoles))
+            throw new AccessDeniedException("You do not have permission to change member roles.");
+    }
+
+    static void CheckRoleExists(string role, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles)
+    {
+        if (role is not ("admin" or "member") && !customRoles.ContainsKey(role))
+            throw new InvalidInputException($"Unknown team role \"{role}\".");
+    }
+
+    static bool MayAssignRoles(string myRole, IReadOnlyDictionary<string, IReadOnlyList<string>> customRoles) =>
+        TeamRbac.EnforceTeam(myRole, customRoles, "member", "manage_roles") || TeamRbac.EnforceTeam(myRole, customRoles, "role", "manage_roles");
 
     public static string CheckCustomRoleName(string roleName)
     {

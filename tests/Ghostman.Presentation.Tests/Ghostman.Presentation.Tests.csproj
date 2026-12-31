@@ -2,10 +2,6 @@
 
   <!-- Portable view-model tests (ADR 0032): no WPF, so they run on Windows, Linux and macOS. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -26,9 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared with the Core test project: the stub sign-in for the in-process server, and the fixed device key. -->
+    <!-- Shared with the Core test project: the stub sign-in for the in-process server, the fixed device key and the stub HTTP handler. -->
     <Compile Include="..\Ghostman.Core.Tests\TestAuth.cs" Link="TestAuth.cs" />
     <Compile Include="..\Ghostman.Core.Tests\TestKeys.cs" Link="TestKeys.cs" />
+    <Compile Include="..\Ghostman.Core.Tests\StubHandler.cs" Link="StubHandler.cs" />
     <Compile Include="..\Ghostman.Core.Tests\EchoGrpcServer.cs" Link="EchoGrpcServer.cs" />
     <Compile Include="..\Ghostman.Core.Tests\GraphQLTestServer.cs" Link="GraphQLTestServer.cs" />
     <Protobuf Include="..\Ghostman.Core.Tests\Protos\echo.proto" Link="Protos\echo.proto" GrpcServices="Server" />

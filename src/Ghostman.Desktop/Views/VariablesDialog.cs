@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Ghostman.Core.Models;
 
@@ -15,7 +14,6 @@ public sealed class VariablesDialog : DialogWindow
         Title = title;
         Width = 760;
         Height = 400;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var close = new Button { Name = "CloseButton", Content = "Close", MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = true };
         close.Click += (_, _) => Close();
@@ -38,11 +36,5 @@ public sealed class VariablesDialog : DialogWindow
         panel.Children.Add(bottom);
         panel.Children.Add(new VariablesGrid { Name = "VariableList", ItemsSource = variables });
         Content = panel;
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) { Close(); e.Handled = true; }
-        base.OnKeyDown(e);
     }
 }

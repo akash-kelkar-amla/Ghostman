@@ -11,22 +11,23 @@ namespace Ghostman.Desktop.Tests;
 public class UpdateUiTests
 {
     [AvaloniaFact]
-    public void SettingsDialog_ShowsVersionAndUpdateControls()
+    public void Settings_ShowsVersionAndUpdateControls()
     {
         var vm = TestShell.NewViewModel();
-        var dialog = new SettingsDialog(vm);
-        dialog.Show();
+        var view = new SettingsView { DataContext = vm };
+        var window = new Window { Content = view };
+        window.Show();
 
-        var version = dialog.FindControl<TextBlock>("AppVersionText");
-        var toggle = dialog.FindControl<ToggleSwitch>("CheckForUpdatesCheck");
-        var checkBtn = dialog.FindControl<Button>("CheckForUpdatesButton");
+        var version = view.FindControl<TextBlock>("AppVersionText");
+        var toggle = view.FindControl<ToggleSwitch>("CheckForUpdatesCheck");
+        var checkBtn = view.FindControl<Button>("CheckForUpdatesButton");
 
         Assert.NotNull(version);
         Assert.Equal(AppVersion.Current, version!.Text);
         Assert.NotNull(toggle);
         Assert.True(toggle!.IsChecked);
         Assert.NotNull(checkBtn);
-        dialog.Close();
+        window.Close();
     }
 
     [AvaloniaTheory]
@@ -34,21 +35,15 @@ public class UpdateUiTests
     [InlineData(false)]
     public void Settings_HideUpdateControls_OnlyInTheStorePackage(bool store)
     {
-        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key), new RequestExecutor(),
+        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey), new RequestExecutor(),
             updateChecker: store ? new StoreUpdateChecker() : TestShell.NoUpdates.Instance);
         var view = new SettingsView { DataContext = vm };
         var window = new Window { Content = view };
         window.Show();
-        var dialog = new SettingsDialog(vm);
-        dialog.Show();
 
-        foreach (var settings in new Control[] { view, dialog })
-        {
-            Assert.Equal(!store, settings.FindControl<Border>("CheckForUpdatesRow")!.IsVisible);
-            Assert.Equal(!store, settings.FindControl<Button>("CheckForUpdatesButton")!.IsVisible);
-            Assert.Equal(store, settings.FindControl<TextBlock>("UpdateStatusText")!.IsVisible);
-        }
-        dialog.Close();
+        Assert.Equal(!store, view.FindControl<Border>("CheckForUpdatesRow")!.IsVisible);
+        Assert.Equal(!store, view.FindControl<Button>("CheckForUpdatesButton")!.IsVisible);
+        Assert.Equal(store, view.FindControl<TextBlock>("UpdateStatusText")!.IsVisible);
         window.Close();
     }
 
@@ -56,7 +51,7 @@ public class UpdateUiTests
     public async Task MainWindow_ShowsUpdateBanner_AndHidesOnDismiss()
     {
         var checker = new FakeChecker(new UpdateCheckResult(true, "1.0.0", new ReleaseInfo("2.0.0", "https://example.test/v2.0.0")));
-        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.Key), new RequestExecutor(), updateChecker: checker);
+        var vm = new MainViewModel(new JsonAppDataStore(TestShell.ScratchDataPath(), TestShell.DeviceKey), new RequestExecutor(), updateChecker: checker);
         var window = new MainWindow(vm);
         window.Show();
 

@@ -10,6 +10,20 @@ namespace Ghostman.Desktop.Tests;
 public class AiTestRunnerViewTests
 {
     [AvaloniaFact]
+    public void Console_rows_of_both_runners_show_the_level_and_the_text()
+    {
+        var template = (Avalonia.Controls.Templates.IDataTemplate)Avalonia.Application.Current!.FindResource("RunnerConsoleRow")!;
+        var line = new Ghostman.Core.Scripting.ConsoleLine("warn", "slow answer");
+        var row = template.Build(line)!;
+        row.DataContext = line;
+        var window = new Window { Content = row };
+        window.Show();
+
+        Assert.Equal(["warn", "slow answer"], row.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void Collection_folder_and_request_context_menus_have_ai_test_items_and_open_tab()
     {
         var window = TestShell.NewWindow(out var vm);
@@ -74,6 +88,7 @@ public class AiTestRunnerViewTests
         Assert.NotNull(cancelButton);
         Assert.False(progressPanel.IsVisible);
 
+        window.FindControl<TabControl>("RequestTabs")!.SelectedItem = scriptTabs.FindLogicalAncestorOfType<TabItem>();   // the Scripts tab
         scriptTabs.SelectedItem = preTab;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.False(triggerButton.IsVisible);

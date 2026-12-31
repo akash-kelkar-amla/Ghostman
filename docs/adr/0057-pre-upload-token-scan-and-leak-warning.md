@@ -18,7 +18,7 @@ Ghostman requires a client-side pre-upload scanner to detect literal credentials
 
 ### 1. Pre-Upload Token Scanner (`TokenScanner`)
 Implemented in `Ghostman.Core.Security.TokenScanner`:
-- Scans `RequestDef`, `Collection`, `ItemChange`, and dirty `AppData` entities prior to upload.
+- Scans each `RequestDef` and the dirty items of an `AppData` (requests, and collection, environment and global variables) prior to upload. Separate scans of a `Collection` and an `ItemChange` had no caller and were removed 2026-12-24.
 - Detects the following credential signatures:
   - **Well-known Token Prefixes**:
     - Stripe: `sk_live_`, `rk_live_`

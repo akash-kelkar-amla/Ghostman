@@ -267,7 +267,7 @@ public class PgSharedStoreTests : SharedStoreContract
 
             Assert.Equal(fileBefore, File.ReadAllBytes(file));
             Assert.Equal(await json.Members(alice, id), await pg.Members(alice, id));
-            Assert.Equal(await json.List(bob), await pg.List(bob));
+            Assert.Equivalent(await json.List(bob), await pg.List(bob), strict: true);
             var want = await json.Pull(alice, id, 0);
             var got = await pg.Pull(alice, id, 0);
             Assert.Equal(want.Revision, got.Revision);

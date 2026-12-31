@@ -45,7 +45,7 @@ flowchart TB
     subgraph Server["src/Ghostman.Server (ASP.NET Core .NET 10)"]
         ServerApp["ServerApp / Program.cs (REST API & Middleware)"]
         JwtAuth["JwtBearer Auth (Multi-Issuer OIDC)"]
-        Rbac["TeamRbac (Casbin.NET 2.21)"]
+        Rbac["TeamRbac (role tables)"]
         Email["InviteEmailSender (Optional SMTP)"]
         Legal["LegalPages (/legal/terms, /legal/privacy)"]
         IShared["ISharedStore & StoreRules"]
@@ -154,7 +154,7 @@ flowchart LR
     subgraph SharingServer["Ghostman.Server"]
         Endpoints["ServerApp Endpoints"]
         Auth["Multi-Issuer JwtBearer"]
-        Casbin["TeamRbac (Casbin.NET)"]
+        Rbac["TeamRbac (role tables)"]
         Store["ISharedStore (PgSharedStore / SharedStore)"]
         Rules["StoreRules (Size Caps & Conflict Checks)"]
         Mailer["InviteEmailSender"]
@@ -170,7 +170,7 @@ flowchart LR
     WsSync --> Client
     Client -->|"JWT Bearer"| Endpoints
     Endpoints --> Auth
-    Endpoints --> Casbin
+    Endpoints --> Rbac
     Endpoints --> Rules
     Endpoints --> Mailer
     Rules --> Store
@@ -183,7 +183,7 @@ flowchart LR
 | [Ghostman.Core](../src/Ghostman.Core/Ghostman.Core.csproj) | `net10.0` | `Jint 4.17.0` (embedded `chai.js`), `Google.Protobuf`, `Grpc.Net.Client`, `Grpc.Reflection` (ADR 0080), `GraphQL-Parser` (ADR 0094) | UI-free domain models, variable resolution, HTTP execution/auth, Jint scripting, storage/encryption, OIDC & sync engines, Postman import/export, gRPC and GraphQL clients, mock server, Gemini AI, update checks. |
 | [Ghostman.Presentation](../src/Ghostman.Presentation/Ghostman.Presentation.csproj) | `net10.0` | `CommunityToolkit.Mvvm 8.4.0` | Feature-scoped ViewModels wired in `MainViewModel`; OS dialogs, pickers, and clipboard accessed via delegates. |
 | [Ghostman.Desktop](../src/Ghostman.Desktop/Ghostman.Desktop.csproj) | `net10.0` | `Avalonia 11.3.23`, `AvaloniaEdit 11.4.1`, `ProtectedData`, `WebView2` | Cross-platform desktop shell (`Shell.cs`), views/themes, OS key stores (DPAPI, Keychain, Secret Service), WebView2 preview & bot-check fallback, `UiDriver`. |
-| [Ghostman.Server](../src/Ghostman.Server/Ghostman.Server.csproj) | `net10.0` | `JwtBearer 10.0.11`, `Casbin.NET 2.21.4`, `Npgsql 10.0.3`, `Microsoft.Bcl.Cryptography` (pinned) | Optional ASP.NET Core sharing/sync server supporting PostgreSQL (`Migrations/001`–`008`) or JSON file store, Casbin RBAC teams, SMTP invites, and embedded legal pages. |
+| [Ghostman.Server](../src/Ghostman.Server/Ghostman.Server.csproj) | `net10.0` | `JwtBearer 10.0.11`, `Npgsql 10.0.3`, `Microsoft.Bcl.Cryptography` (pinned) | Optional ASP.NET Core sharing/sync server supporting PostgreSQL (`Migrations/001`–`008`) or JSON file store, teams with roles, SMTP invites, and embedded legal pages. |
 | `Ghostman.Core.Tests` | `net10.0` | xUnit | Unit and integration tests for Core and Server (Windows, macOS, Linux). |
 | `Ghostman.Presentation.Tests` | `net10.0` | xUnit | ViewModel behavior tests (Windows, macOS, Linux). |
 | `Ghostman.Desktop.Tests` | `net10.0` | xUnit + Avalonia headless | Window, control, and UI tests (Windows, macOS, Linux). |

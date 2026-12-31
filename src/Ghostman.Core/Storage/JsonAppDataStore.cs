@@ -31,23 +31,15 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
     public string? BackupToRestore { get; private set; }
     public string? Notice { get; private set; }
 
-    SecretCipher? cipher;
-    bool cipherAsked;
-
     /// <summary>What encrypts secret values; null when this system gives no key, and then a secret is never written.</summary>
-    SecretCipher? Cipher()
-    {
-        if (cipherAsked) return cipher;
-        cipherAsked = true;
-        return cipher = keys.Key() is { Length: 32 } key ? new(key) : null;
-    }
+    readonly Lazy<SecretCipher?> cipher = new(() => keys.Key() is { Length: 32 } key ? new(key) : null);
 
     void Warn(string text) => Warning = Warning == null ? text : $"{Warning}\n\n{text}";
     void AddDetails(string text) => WarningDetails = WarningDetails == null ? text : $"{WarningDetails}\n\n{text}";
 
     public AppData Load()
     {
-        if (Cipher() == null)
+        if (cipher.Value == null)
             Warn("This system gives Ghostman no way to protect secret values (passwords, tokens, API keys and secret variables). " +
                  "They are kept until Ghostman closes and are not saved.");
         try
@@ -87,7 +79,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
             else
                 Secrets.Transform(root, stored =>
                 {
-                    var plain = Cipher()?.Unprotect(stored);
+                    var plain = cipher.Value?.Unprotect(stored);
                     if (plain == null) unreadable++;
                     return plain ?? "";
                 }, headers: version >= HeadersEncryptedFrom); // an older file's credential headers are plain text and load as they are
@@ -107,7 +99,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
                         Warn($"{unreadable} secret value(s) in {path} could not be read on this device and show as empty; enter them again. " +
                              "This happens when the data was copied from another device or user, or its key was lost. " +
                              $"The file as it was is kept as\n{backup}");
-                    else if (plainSecrets > 0 && Cipher() != null && version < SecretsEncryptedFrom)
+                    else if (plainSecrets > 0 && cipher.Value != null && version < SecretsEncryptedFrom)
                         Notice = "Passwords, tokens, API keys and secret variables are now saved encrypted. " +
                                  $"The backup made before this upgrade leaves them out, so an older Ghostman opened on it asks for them again:\n{backup}";
                 }
@@ -154,7 +146,7 @@ public class JsonAppDataStore(string path, IDeviceKeyStore keys, Func<DateTime>?
         var root = JsonSerializer.SerializeToNode(data)!.AsObject();
         var plain = root.ToJsonString(); // compared before encrypting: cipher text differs on every save
         if (plain == lastSaved) return;
-        Secrets.Transform(root, value => Cipher()?.Protect(value) ?? "");
+        Secrets.Transform(root, value => cipher.Value?.Protect(value) ?? "");
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";

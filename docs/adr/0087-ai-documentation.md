@@ -34,7 +34,7 @@ We need a documentation feature where:
    - `GeminiClient` adds `GenerateRequestDocumentationAsync`, `GenerateFolderOverviewAsync`, and `GenerateCollectionOverviewAsync`, keeping `store: false` (ADR 0069) and redacting all request/response/context payloads via `SensitiveHeaderNames` + `TokenScanner.Redact` (ADR 0083).
    - `DocumentationGenerator` orchestrates recursive generation for a folder or collection bottom-up (requests -> nested folders -> target folder/collection overview) with:
      - `DocumentationGenerationMode`: `MissingOnly` (default, preserves existing docs), `RegenerateAll`, and `OverviewOnly`.
-     - `IProgress<DocumentationProgress>` reporting and `CancellationToken` support.
+     - `IProgress<AiBatchProgress>` reporting and `CancellationToken` support.
      - Partial-success resilience: already-generated items are retained if a later item fails or is cancelled.
 
 4. **Presentation & Desktop UI (`DocumentationViewModel`, Request Docs tab, Collection/Folder Documentation window)**:

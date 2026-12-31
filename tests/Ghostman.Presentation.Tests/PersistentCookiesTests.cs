@@ -16,16 +16,10 @@ public sealed class PersistentCookiesTests : IDisposable
         try { Directory.Delete(Path.GetDirectoryName(file)!, true); } catch (DirectoryNotFoundException) { }
     }
 
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     (MainViewModel Vm, RequestExecutor Executor) Start(AppData? data = null)
     {
         var executor = new RequestExecutor(new HttpClient());
-        return (new MainViewModel(new MemoryStore(data ?? new AppData()), executor, cookieJar: new CookieJarStore(file, TestKeys.Fixed)), executor);
+        return (new MainViewModel(new MemStore(data ?? new AppData()), executor, cookieJar: new CookieJarStore(file, TestKeys.Fixed)), executor);
     }
 
     static void SetCookie(RequestExecutor executor) => executor.Cookies.SetCookies(new Uri("https://app.test/"), "sid=abc; Path=/");
@@ -109,7 +103,7 @@ public sealed class PersistentCookiesTests : IDisposable
     [Fact]
     public void WithoutAStore_TheJarIsMemoryOnly_AsBefore()
     {
-        var vm = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor(new HttpClient()));
+        var vm = new MainViewModel(new MemStore(new AppData()), new RequestExecutor(new HttpClient()));
 
         Assert.Contains("Cleared when Ghostman closes.", vm.Cookies.Lifetime);
     }

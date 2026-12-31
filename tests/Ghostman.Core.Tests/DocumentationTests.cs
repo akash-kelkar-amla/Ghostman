@@ -5,37 +5,12 @@ using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
+using Ghostman.Tests;
 
 namespace Ghostman.Core.Tests;
 
 public class DocumentationTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<string> Bodies { get; } = new();
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            Bodies.Add(body);
-            return respond(request, body);
-        }
-    }
-
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_doc",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
-
     [Fact]
     public void RequestDef_documentation_preserves_hash_when_null_and_copies_on_clone()
     {
@@ -89,9 +64,9 @@ public class DocumentationTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("```markdown\n### Login\nAuthenticates a user.\n```"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("```markdown\n### Login\nAuthenticates a user.\n```"), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var req = new RequestDef
         {
             Name = "Login",
@@ -102,7 +77,7 @@ public class DocumentationTests
             RawLanguage = RawLanguage.Json,
         };
 
-        var doc = await client.GenerateRequestDocumentationAsync(req, null, "Keep it brief", "test-key");
+        var doc = await client.GenerateRequestDocumentationAsync(req, null, "Keep it brief", new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.Equal("### Login\nAuthenticates a user.", doc);
         var sent = Assert.Single(handler.Bodies);
@@ -155,10 +130,10 @@ public class DocumentationTests
             prompts.Add(body);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"Generated #{prompts.Count}"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"Generated #{prompts.Count}"), Encoding.UTF8, "application/json"),
             };
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var generator = new DocumentationGenerator(client);
 
         var col = new Collection { Name = "API" };
@@ -171,14 +146,14 @@ public class DocumentationTests
         col.Requests.Add(existingReq);
         col.Requests.Add(missingReq);
 
-        var progressReports = new List<DocumentationProgress>();
+        var progressReports = new List<AiBatchProgress>();
         var result = await generator.GenerateForFolderAsync(
             col,
             parent,
             DocumentationGenerationMode.MissingOnly,
             instructions: null,
-            apiKey: "test-key",
-            progress: new Progress<DocumentationProgress>(p => progressReports.Add(p)));
+            settings: new RequestSettings { GeminiApiKey = "test-key" },
+            progress: new Progress<AiBatchProgress>(p => progressReports.Add(p)));
 
         Assert.Equal(3, result.GeneratedCount); // missingReq + child + parent
         Assert.Equal(1, result.SkippedCount);   // existingReq
@@ -202,10 +177,10 @@ public class DocumentationTests
                 return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{\"error\":{\"message\":\"boom\"}}", Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson($"Doc #{call}"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json($"Doc #{call}"), Encoding.UTF8, "application/json"),
             };
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var generator = new DocumentationGenerator(client);
 
         var col = new Collection { Name = "Orders" };
@@ -214,7 +189,7 @@ public class DocumentationTests
         col.Requests.Add(r1);
         col.Requests.Add(r2);
 
-        var result = await generator.GenerateForCollectionAsync(col, DocumentationGenerationMode.RegenerateAll, null, "test-key");
+        var result = await generator.GenerateForCollectionAsync(col, DocumentationGenerationMode.RegenerateAll, null, new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.Equal(2, result.GeneratedCount); // OkReq + Collection overview
         Assert.Single(result.Errors);
@@ -224,7 +199,7 @@ public class DocumentationTests
     }
 
     [Fact]
-    public async Task GeminiClient_retries_transient_503_and_falls_back_to_next_model()
+    public async Task GeminiProvider_retries_transient_503_and_falls_back_to_next_model()
     {
         var requestedModels = new List<string>();
         var handler = new StubHandler((_, body) =>
@@ -232,19 +207,19 @@ public class DocumentationTests
             using var doc = JsonDocument.Parse(body);
             var model = doc.RootElement.GetProperty("model").GetString() ?? "";
             requestedModels.Add(model);
-            if (model == GeminiClient.DefaultModel)
+            if (model == GeminiProvider.DefaultModel)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"error\":{\"message\":\"high demand\"}}", Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(InteractionJson("Fallback doc"), Encoding.UTF8, "application/json"),
+                Content = new StringContent(AiReply.Json("Fallback doc"), Encoding.UTF8, "application/json"),
             };
         });
-        var client = new GeminiClient(new HttpClient(handler), GeminiClient.DefaultEndpoint, (_, _) => Task.CompletedTask);
+        var client = new GeminiProvider(new HttpClient(handler), "test-key", delayAsync: (_, _) => Task.CompletedTask);
         var req = new RequestDef { Name = "Ping", Method = "GET", Url = "https://api.example.com/ping" };
 
-        var doc = await client.GenerateRequestDocumentationAsync(req, null, null, "test-key");
+        var doc = await client.CompleteAsync(AiPrompts.BuildRequestDocumentation(req, null, null));
 
         Assert.Equal("Fallback doc", doc);
-        Assert.Equal([GeminiClient.DefaultModel, GeminiClient.DefaultModel, "gemini-4-argon"], requestedModels);
+        Assert.Equal([GeminiProvider.DefaultModel, GeminiProvider.DefaultModel, "gemini-4-argon"], requestedModels);
     }
 }

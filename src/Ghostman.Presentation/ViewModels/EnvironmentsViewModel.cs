@@ -12,9 +12,6 @@ namespace Ghostman.ViewModels;
 public partial class EnvironmentsViewModel : ObservableObject
 {
     [ObservableProperty]
-    string newName = "";
-
-    [ObservableProperty]
     string notice = "";
 
     [ObservableProperty]
@@ -40,14 +37,10 @@ public partial class EnvironmentsViewModel : ObservableObject
         if (selected != null) selected.PropertyChanged += OnSelectedPropertyChanged;
         watcher = new(() => VariablesChanged?.Invoke());
         watcher.Watch(selected?.Vars);
-        AddCommand = new(Add);
         DeleteCommand = new(o => DeleteAsync(o as EnvironmentSet));
-        RemoveCommand = DeleteCommand;
         RenameCommand = new(o => RenameAsync(o as EnvironmentSet));
-        NewEnvironmentCommand = new(NewEnvironmentAsync);
         EditCommand = new(o => Edit(o as EnvironmentSet));
         GlobalsCommand = new(() => GlobalsRequested?.Invoke());
-        ImportCommand = new(ImportAsync);
         ExportCommand = new(o => ExportAsync(o as EnvironmentSet));
         SetDefaultCommand = new(o => ToggleDefault(o as EnvironmentSet));
         Items.CollectionChanged += (_, _) =>
@@ -81,25 +74,21 @@ public partial class EnvironmentsViewModel : ObservableObject
 
     void OnSelectedPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(EnvironmentSet.Name))
-            OnPropertyChanged(nameof(PickerToolTip));
+        if (e.PropertyName != nameof(EnvironmentSet.Name)) return;
+        OnPropertyChanged(nameof(PickerToolTip));
+        VariablesChanged?.Invoke();
     }
 
-    /// <summary>Raised when the active environment, or one of its variables, changes - what counts as a known variable has moved.</summary>
+    /// <summary>Raised when the active environment, its name or one of its variables changes - what counts as a known variable has moved.</summary>
     public event Action? VariablesChanged;
 
     /// <summary>Opens the global variables (ADR 0024) from the Environments dialog.</summary>
     public RelayCommand GlobalsCommand { get; }
     public event Action? GlobalsRequested;
 
-    public RelayCommand AddCommand { get; }
-    public AsyncRelayCommand<object?> RemoveCommand { get; }
     public AsyncRelayCommand<object?> DeleteCommand { get; }
     public AsyncRelayCommand<object?> RenameCommand { get; }
-    /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
-    public AsyncRelayCommand NewEnvironmentCommand { get; }
     public RelayCommand<object?> EditCommand { get; }
-    public AsyncRelayCommand ImportCommand { get; }
     public AsyncRelayCommand<object?> ExportCommand { get; }
     public RelayCommand<object?> SetDefaultCommand { get; }
 
@@ -118,13 +107,6 @@ public partial class EnvironmentsViewModel : ObservableObject
     /// <summary>Set by the view: asked before deleting an environment; false keeps it.</summary>
     public Func<EnvironmentSet, Task<bool>>? ConfirmDelete { get; set; }
 
-    /// <summary>Alias for ConfirmDelete.</summary>
-    public Func<EnvironmentSet, Task<bool>>? ConfirmDeleteEnvironment
-    {
-        get => ConfirmDelete;
-        set => ConfirmDelete = value;
-    }
-
     /// <summary>Set by the view to show the editor dialog; null when tested headlessly.</summary>
     public Action? EditRequested { get; set; }
 
@@ -136,6 +118,8 @@ public partial class EnvironmentsViewModel : ObservableObject
         EditRequested?.Invoke();
     }
 
+    /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
+    [RelayCommand]
     async Task NewEnvironmentAsync()
     {
         var name = (AskEnvironmentName != null ? await AskEnvironmentName() : null)?.Trim();
@@ -150,15 +134,9 @@ public partial class EnvironmentsViewModel : ObservableObject
     {
         var env = target ?? Editing;
         if (env == null) return;
-        var name = await AskAsync(env.Name);
+        var name = await CollectionsViewModel.AskNameAsync(AskRename, env.Name);
         if (name == null) return;
         env.Name = CollectionsViewModel.UniqueName(name, Items.Where(e => e != env).Select(e => e.Name));
-    }
-
-    async Task<string?> AskAsync(string current)
-    {
-        var name = (AskRename != null ? await AskRename(current) : null)?.Trim();
-        return string.IsNullOrEmpty(name) || name == current ? null : name;
     }
 
     void ToggleDefault(EnvironmentSet? target = null)
@@ -176,15 +154,6 @@ public partial class EnvironmentsViewModel : ObservableObject
         Items.Remove(env);
     }
 
-    void Add()
-    {
-        if (NewName.Trim() == "") return;
-        var env = new EnvironmentSet { Name = NewName.Trim() };
-        Items.Add(env);
-        Editing = env;
-        NewName = "";
-    }
-
     /// <summary>Adds an environment under a name not already taken, and opens it in the editor.</summary>
     public void AddImported(EnvironmentSet env)
     {
@@ -193,6 +162,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         Editing = env;
     }
 
+    [RelayCommand]
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;

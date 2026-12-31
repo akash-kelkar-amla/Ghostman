@@ -84,7 +84,7 @@ public class VariablesGrid : UserControl
 
         var mainStack = new StackPanel
         {
-            Children = { emptyHint, Ruled(header, 30), rowsPanel, addButton },
+            Children = { emptyHint, KeyValueGrid.Ruled(header, 30), rowsPanel, addButton },
         };
 
         var scroll = new ScrollViewer
@@ -99,13 +99,6 @@ public class VariablesGrid : UserControl
     }
 
     /// <summary>A table line, as in KeyValueGrid: a hairline under the row, cells borderless until hovered or focused (Styles.axaml).</summary>
-    Border Ruled(Control row, double height)
-    {
-        var line = new Border { Child = row, MinHeight = height, BorderThickness = new Thickness(0, 0, 0, 1) };
-        line[!Border.BorderBrushProperty] = this.GetResourceObservable("BorderBrushX").ToBinding();
-        return line;
-    }
-
     Grid BuildHeader()
     {
         var grid = new Grid
@@ -173,7 +166,7 @@ public class VariablesGrid : UserControl
 
         foreach (var v in ItemsSource)
         {
-            rowsPanel.Children.Add(Ruled(BuildRow(v), 34));
+            rowsPanel.Children.Add(KeyValueGrid.Ruled(BuildRow(v), 34));
         }
     }
 

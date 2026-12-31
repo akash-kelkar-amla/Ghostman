@@ -2,7 +2,7 @@
 
 A baseline for whoever continues development: what exists, how it is built, how to work on it, and what is left.
 Rewritten 2026-11-23 against `main` at `1720961` (PostgreSQL soak test merged); last updated 2026-12-22 against `dev`
-at `64ab633` (GraphQL client ADR 0094, gRPC requests ADR 0080, multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, Casbin RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
+at `64ab633` (GraphQL client ADR 0094, gRPC requests ADR 0080, multi-provider AI with HTTP APIs and local CLI agents ADR 0093, dependency injection at the composition roots ADR 0092, script `require` modules ADR 0091, local mock server, Postman docs round-trip, collection-level auth & scripts sync, Teams, RBAC, SMTP invites, live team switcher with tab closing on switch, team ownership transfer, inline account removal, dialog and sidebar UI polish, AI documentation, AI test generator & runner, per-request settings, persistent cookies, proxy/certificates, HTML preview, dynamic variables, URL↔Params sync, Collection Runner, `gm.sendRequest`, Binary body).
 
 Ghostman is a Postman-style HTTP client: a cross-platform desktop app in **Avalonia on .NET 10** (`src/Ghostman.Desktop`, WPF retired in RQ-5.6) and a sharing / sync server in **ASP.NET Core** (`src/Ghostman.Server`, PostgreSQL or a JSON file, hosted on Azure App Service).
 96 ADRs (98 files), 2,896 tests. Latest release: **v1.3.0** (2026-12-22).
@@ -45,7 +45,7 @@ dotnet test                                 # all three test projects
 src/Ghostman.Core          net10.0  UI-free logic. Packages: Jint (ADR 0035), Google.Protobuf, Grpc.Net.Client, Grpc.Reflection (ADR 0080), GraphQL-Parser (ADR 0094).
   Models/  Http/  Variables/  Postman/  Scripting/  Storage/  Sharing/  Security/  Ai/  Grpc/  GraphQL/  Mock/
 src/Ghostman.Presentation  net10.0  all UI logic (view models). Package: CommunityToolkit.Mvvm (ADR 0045).
-src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, stores, `Migrations/001..008`). Packages: JwtBearer, Npgsql, Casbin.NET (ADR 0074), Microsoft.Bcl.Cryptography (ADR 0085).
+src/Ghostman.Server        net10.0  ASP.NET Core sharing / sync server (`LegalPages.cs`, `ServerApp.cs`, `TeamRbac.cs`, `InviteEmailSender.cs`, stores, `Migrations/001..008`). Packages: JwtBearer, Npgsql, Microsoft.Bcl.Cryptography (ADR 0085).
 src/Ghostman.Desktop       net10.0  Avalonia desktop app: shell (`Shell.cs` composition root, `Themes/`, `Views/MainWindow`), tab strip, editors (`CodeEditor`, `VariableTextBox`, `MarkdownView`),
                                     `Storage/` (DPAPI, Keychain, Secret Service key stores), `UiDriver` (ADR 0065). Avalonia 11.3, AvaloniaEdit 11.4, ProtectedData, WebView2, Microsoft.Extensions.DependencyInjection (ADRs 0058, 0059, 0064, 0092).
 packaging/                 Windows (Inno Setup; Microsoft Store MSIX, ADR 0097), macOS (.app/.dmg), Linux (.deb/AppImage) packaging scripts (ADR 0066).
@@ -62,7 +62,7 @@ Rules of thumb (ADR 0001, 0032): logic goes in **Core**, UI state in a **view mo
 feature, wired in `MainViewModel`, which holds no feature logic). Views stay thin. Dialogs, file pickers and the
 clipboard reach view models as **delegates the window sets** (`Ask…`, `Confirm…`, `SetClipboardText`); tests set
 fakes. Depend on an interface only at an I/O boundary (`IAppDataStore`, `ISharingClient`, `ISharedStore`,
-`IGeminiClient`, `IAiProvider`, `IOAuth2TokenClient`, `IFileSystem`, `IMockServer`).
+`IAiClient`, `IAiProvider`, `IOAuth2TokenClient`, `IFileSystem`, `IMockServer`).
 New packages in `src` need an ADR.
 
 **Wiring (ADR 0092).** Desktop's `Shell.cs` builds one `ServiceCollection` that registers every I/O service
@@ -110,12 +110,12 @@ unknown fields kept):
   A pre-upload `TokenScanner` can warn about literal tokens before a push.
 - Both handle full resync after tombstone compaction, a restored (older) server, backoff on errors and 429s, the
   server's kill switch (503) and minimum client version (426).
-- **Teams & RBAC (`TeamsViewModel`, `TeamRbac`, `InviteEmailSender`):** create teams, invite members by email with role assignment (optional SMTP delivery), manage custom Casbin RBAC roles in Settings > Team Roles, share collections with teams, and switch live in-app between **All workspaces**, **Personal**, or a specific **Team** (`ActiveTeamId` in `UiState`, ADR 0089).
+- **Teams & RBAC (`TeamsViewModel`, `TeamRbac`, `InviteEmailSender`):** create teams, invite members by email with role assignment (optional SMTP delivery), manage custom roles in Settings > Team Roles, share collections with teams, and switch live in-app between **All workspaces**, **Personal**, or a specific **Team** (`ActiveTeamId` in `UiState`, ADR 0089).
 `SharingViewModel` drives sync on a 5 s timer and right after Save.
 
 **Server (ADR 0046, 0049–0053, 0071–0074).** `ISharedStore` with `SharedStore` (JSON file) and `PgSharedStore` (PostgreSQL 16+,
 migrations under `Migrations/`, run at start-up). Issuer allow-list (`Auth:Issuers`), users keyed on issuer +
-subject. Casbin.NET RBAC for team roles (`TeamRbac`), optional SMTP invites (`InviteEmailSender`). Quotas and caps, per-user rate limits, append-only audit table, logs without bodies, `GET /health`,
+subject. Role tables for team roles (`TeamRbac`, ADR 0098), optional SMTP invites (`InviteEmailSender`). Quotas and caps, per-user rate limits, append-only audit table, logs without bodies, `GET /health`,
 `GET /v1/status`, kill switch, account export (`GET /v1/account/export`) and delete with ownership transfer
 (`DELETE /v1/account`). CLI: `backup <file>`, `restore <file>`, `import <store.json>` (JSON store into an empty PostgreSQL database, ADR 0046), `compact-tombstones [--days n]`.
 
@@ -128,8 +128,8 @@ LM Studio, vLLM) and `AnthropicProvider` share the root `HttpClient`; `CliAgentP
 `codex` or a custom command through `IAiCliRunner` (`ProcessStartInfo.ArgumentList`, never a shell; prompt on stdin; `claude` runs with `--safe-mode`;
 timeout and cancellation). `AiProviderFactory` picks the provider from `AiSettings.ActiveProvider`. `AiSettings`
 replaces `GeminiApiKey` / `GeminiModel` (migrated on load); every key is encrypted at rest, and `GEMINI_API_KEY`,
-`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is saved. `IGeminiClient` stays as the facade the older
-view models call. Settings > AI Provider has the picker and "Test connection" (`GeminiViewModel`).
+`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is saved. Every AI feature goes through `IAiClient`, batch
+documentation and tests included, so all of them use the selected provider. Settings > AI Provider has the picker and "Test connection" (`GeminiViewModel`).
 
 **Script modules (ADR 0091).** `require` accepts only `lodash`, `moment`, `crypto-js`, `uuid` and `cheerio` (slim),
 bundled as ESM under `Core/Scripting/Vendor/` and embedded. Each is parsed once per process and imported only when a
@@ -149,7 +149,7 @@ body types incl. multipart files and binary, GraphQL client ADR 0094, beautify, 
 inheritance, variable scopes + dynamic `{{$...}}` variables with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`
 alias, `gm.sendRequest`, `setNextRequest`, Chai assertions, CryptoJS, `require` of `lodash` / `moment` / `crypto-js` / `uuid` / `cheerio` ADR 0091, script autocomplete), Collection Runner & AI Test Generator/Runner (ADR 0088), multi-provider AI assistant (HTTP APIs & local CLI agents, ADR 0093; explain response, generate tests, draft request, recursive collection/folder docs), response viewer (pretty / raw / tree / HTML preview ADR 0075, find, saved responses), cookies (session or encrypted persistent `cookies.json`, added or edited by hand, ADR 0077),
 code generation, cURL paste, Postman collection and environment import / export, a default environment picked at every start, folders with drag and drop,
-history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, AI Provider ADR 0093, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & Casbin RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
+history, settings (General, Appearance, Proxy & Certificates/Custom CA ADR 0076, AI Provider ADR 0093, Team Roles; persisted on Ctrl+S / Cmd+S alongside Environments), themes (system / light / dark plus named themes), pane layout, Cloudflare fallback, sharing, Teams & RBAC with live in-app team switcher (ADRs 0071–0074, 0089),
 accounts and personal sync (server-side feature flag, ADR 0068).
 
 ## 5. Data model – things that are easy to get wrong
@@ -215,7 +215,7 @@ accounts and personal sync (server-side feature flag, ADR 0068).
     into it): a test that does everything before the first layout pass hid #184 in both apps.
 13. `ScriptRunner.DepthLimit` is 64, not 256: `cheerio`'s selector parser recurses deeply and overflowed the thread
     stack before Jint's limit was reached (ADR 0091). Do not raise it without a cheerio stress test.
-14. `client ?? new GeminiClient()` in a view model leaked an `HttpClient` per instance. Services that own sockets come
+14. `client ?? new GeminiClient()` (since removed) in a view model leaked an `HttpClient` per instance; the fallback is now the shared `AiClient.Default`. Services that own sockets come
     from `Shell.cs` and are disposed with the `ServiceProvider` (ADR 0092).
 
 ## 9. What is left
@@ -230,11 +230,11 @@ stacked / side-by-side layout, placement and split remembered, and a real reques
 (PR #171): tab strip, + and open-tabs drop-down, tab menu, Ctrl+T / Ctrl+W / Ctrl+Alt+W, the close question. **5.3 request editor is done**
 (ADR 0060): Params, Headers, Path Variables grids (`KeyValueGrid`), Bulk edit, Authorization tab (Inherit context note, Basic password Show toggle), Body tab (Raw, Beautify, UrlEncoded, FormData with file picker), Scripts tab (Pre-request, Post-response `CodeEditor`s), Save (Ctrl+S, silent overwrite for stored) and Save As (Ctrl+Shift+S, collection/folder dialog), breadcrumb with inline name edit, and cURL paste in the URL box. **5.3 response viewer is done**
 (ADR 0061): Status line coloured by HTTP status class and 'via Edge' notice, Body with Pretty/Raw/Tree views, syntax colouring, Copy, Export, Find in body with wrap/count/next/prev, collapsible JSON tree (capped at 5,000 nodes), Headers tab, Cookies tab (session jar with count badge, delete selected, delete all), Test results tab (PASS/FAIL badges, script error notice), Console tab (warn/error log colouring), saved responses (save, rename via modal prompt, delete), virtualized 5 MB rendering in sub-second, and screen-reader live announcements (#142). **5.3 collections tree and history is done**
-(ADR 0062): Sidebar Collections tab with real-time case-insensitive filtering, auto-expanding matches, count summary, Esc to clear; Collections TreeView with heterogeneous DataTemplates for collections (shared badge), nested folders, requests with HTTP method colour (MethodBrush), and saved responses (e.g. badge); full context menus for every node type (new folder, rename, duplicate, sort requests, settings, share, export, delete with confirmation #47); DeleteCollectionDialog requiring exact name typing; native drag-and-drop (TreeDragDrop) reordering and moving requests/folders; "+ New" drop-down menu with Request, Folder in... (per collection), Collection, Environment; Postman v2.0/v2.1 import/export; History tab listing newest first (cap 100) and opening requests in tabs; ParentSettingsDialog and VariablesGrid for collection/folder auth, scripts, and variables (ADR 0036); and empty states for collections, filtered collections, and history.
+(ADR 0062): Sidebar Collections tab with real-time case-insensitive filtering, auto-expanding matches, count summary, Esc to clear; Collections TreeView with heterogeneous DataTemplates for collections (shared badge), nested folders, requests with HTTP method colour (MethodBrush), and saved responses (e.g. badge); full context menus for every node type (new folder, rename, duplicate, sort requests, settings, share, export, delete with confirmation #47); `TextPromptDialog` requiring exact name typing; native drag-and-drop (TreeDragDrop) reordering and moving requests/folders; "+ New" drop-down menu with Request, Folder in... (per collection), Collection, Environment; Postman v2.0/v2.1 import/export; History tab listing newest first (cap 100) and opening requests in tabs; `ParentSettingsView` (a tab) and VariablesGrid for collection/folder auth, scripts, and variables (ADR 0036); and empty states for collections, filtered collections, and history.
 **5.3 environments and variables is done**: the sidebar picker (x goes back to "No environment", #55; its drop-down ends with Environment Settings, whose tab has a New Environment button above the list), Quick Look
-(three scopes, secrets masked, copy), the Environments dialog (Set as default, Rename / Export / Delete, Import, Globals, Esc closes; the default environment, `AppData.DefaultEnvId` from data version 22, wins over the last active one at start) and a
-variables dialog for globals and collection variables (`MainWindow.Environments.cs`, `EnvironmentDialog`, `VariablesDialog`).
-**5.3 settings is done**: `SettingsDialog` (General and Appearance, as WPF) from the ⚙ beside the theme picker; editor
+(three scopes, secrets masked, copy), the Environments tab (Set as default, Rename / Export / Delete, Import, Globals; the default environment, `AppData.DefaultEnvId` from data version 22, wins over the last active one at start) and a
+variables dialog for globals and collection variables (`MainWindow.Environments.cs`, `EnvironmentsView`, `VariablesDialog`).
+**5.3 settings is done**: `SettingsView`, a tab (General and Appearance, as WPF) from the ⚙ beside the theme picker; editor
 font, size and wrap are app resources that every Desktop code editor reads (style in `App.axaml`).
 **5.3 cookies and code dialog is done**: the cookie jar is the response's Cookies tab (ADR 0061); `CodeDialog` opens from
 </> beside Send.
@@ -271,7 +271,7 @@ packaging, signing, notarisation, updates (done, ADR 0066: `packaging/`, `.githu
 **Deliberately not done (plan section 12):** secret sync (R1), push notifications instead of polling (R2),
 field-level merge (R3), viewer role / version history (R4), SQLite local store (R5), per-device sign-out (R6).
 Product gaps vs Postman: #60 is closed and split into issues #240–#252. Shipped from that list: proxy & certificates (#240 / PR #239, ADR 0076), per-request settings (#241, ADR 0086: timeout, redirects, SSL), dynamic variables (#242: core `{{$guid}}`/`{{$timestamp}}` set shipped, `DynamicVariables.cs`; faker names not), persistent and hand-added cookies (#244, ADR 0077 `CookieJarStore`, `ManualCookies`), HTML Preview (#237 / #245, ADR 0075; Visualizer not), common script modules via `require` (#246, ADR 0091: `lodash`, `moment`, `crypto-js`, `uuid`, `cheerio`), local mock server (#250, ADR 0081), collection-level auth & scripts sync (#251, `b40983c`), Markdown / AI documentation (#252, ADR 0087, Postman round-trip in `ca9261c`), binary bodies, URL ↔ Query Params two-way sync, the collection runner, `gm.sendRequest`, and initial vs current variable values (#243, ADR 0095, schema version 29: `Variable.Initial` is what exports and sync carry). Still open: SSE (#247, ADR 0078), and WebSocket (#248, ADR 0079). Shipped since: gRPC (#249, ADR 0080): the Core engine `Ghostman.Core.Grpc` (schema version 27) and the gRPC tab (`GrpcViewModel`, `GrpcView`, **New > Request > gRPC**; the Auth tab sends Bearer, Basic, API key and OAuth 2.0 as metadata; `.proto` text files and saved responses deferred), and the GraphQL client (ADR 0094): `Ghostman.Core.GraphQL` (schema version 28, `GraphQL-Parser`), `GraphQLViewModel` and `GraphQLView`; its WebSocket and SSE code serves GraphQL subscriptions only, so #247 and #248 stay open.
-Also shipped: multi-provider AI with local CLI agents (ADR 0093), dependency injection at the composition roots (ADR 0092), AI Test Generator & Runner (ADR 0088) and Teams + Casbin RBAC + SMTP invites + live in-app team switcher (ADRs 0071–0074, 0089).
+Also shipped: multi-provider AI with local CLI agents (ADR 0093), dependency injection at the composition roots (ADR 0092), AI Test Generator & Runner (ADR 0088) and Teams + RBAC + SMTP invites + live in-app team switcher (ADRs 0071–0074, 0089).
 Security findings from 2026-12-09 (#228–#236) are all fixed and closed (PRs #253–#261).
 
 ## 10. Where to look for…

@@ -14,9 +14,7 @@ public partial class GeminiViewModel : ObservableObject
 {
     readonly RequestSettings settings;
     readonly Func<RequestTabViewModel> getActiveTab;
-    readonly IGeminiClient client;
-    readonly IAiClient? aiClient;
-    readonly IAiProviderFactory? providerFactory;
+    readonly IAiClient aiClient;
     readonly IAiCliRunner cliRunner;
 
     [ObservableProperty]
@@ -42,7 +40,6 @@ public partial class GeminiViewModel : ObservableObject
     bool canInsertTests;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasTestStatus))]
     [NotifyPropertyChangedFor(nameof(TestFailed))]
     string testStatusText = "";
 
@@ -53,16 +50,12 @@ public partial class GeminiViewModel : ObservableObject
     public GeminiViewModel(
         RequestSettings settings,
         Func<RequestTabViewModel> getActiveTab,
-        IGeminiClient? client = null,
         IAiClient? aiClient = null,
-        IAiProviderFactory? providerFactory = null,
         IAiCliRunner? cliRunner = null)
     {
         this.settings = settings;
         this.getActiveTab = getActiveTab;
-        this.client = client ?? new GeminiClient();
-        this.aiClient = aiClient;
-        this.providerFactory = providerFactory;
+        this.aiClient = aiClient ?? AiClient.Default;
         this.cliRunner = cliRunner ?? ProcessAiCliRunner.Instance;
 
         this.settings.Ai ??= new AiSettings();
@@ -70,22 +63,15 @@ public partial class GeminiViewModel : ObservableObject
 
         StatusText = DefaultStatusText();
 
-        ExplainResponseCommand = new(ExplainResponseAsync);
-        GenerateTestsCommand = new(GenerateTestsAsync);
-        InsertTestsCommand = new(InsertTests);
-        BuildRequestCommand = new(BuildRequestAsync);
-        TestConnectionCommand = new(TestConnectionAsync, () => IsNotBusy);
         CopyResultCommand = new(() => { if (HasResult) CopyToClipboard?.Invoke(ResultText); });
-        ClearCommand = new(Clear);
     }
 
     public bool IsNotBusy => !IsBusy;
     public bool HasResult => !string.IsNullOrWhiteSpace(ResultText);
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
-    public bool HasTestStatus => !string.IsNullOrWhiteSpace(TestStatusText);
-    public bool TestFailed => HasTestStatus && !TestSucceeded;
+    public bool TestFailed => !string.IsNullOrWhiteSpace(TestStatusText) && !TestSucceeded;
 
-    public IReadOnlyList<AiProviderDescriptor> Providers => providerFactory?.SupportedProviders ?? AiProviderFactory.Catalog;
+    public IReadOnlyList<AiProviderDescriptor> Providers => AiProviderFactory.Catalog;
 
     public AiProviderKind SelectedProvider
     {
@@ -103,15 +89,13 @@ public partial class GeminiViewModel : ObservableObject
 
     public AiProviderDescriptor SelectedProviderInfo => AiProviderFactory.Describe(SelectedProvider);
     public string ProviderDisplayName => SelectedProviderInfo.DisplayName;
+    string ProviderLabel => string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
     public bool IsCliProvider => SelectedProviderInfo.IsCliAgent;
     public bool IsApiProvider => !SelectedProviderInfo.IsCliAgent;
-    public bool RequiresApiKey => SelectedProviderInfo.RequiresApiKey;
     public bool SupportsBaseUrl => SelectedProviderInfo.SupportsBaseUrl;
     public string DefaultBaseUrlWatermark => string.IsNullOrWhiteSpace(SelectedProviderInfo.DefaultBaseUrl)
         ? "https://your-endpoint/v1"
         : SelectedProviderInfo.DefaultBaseUrl;
-
-    public bool HasApiKey => !IsApiProvider || !RequiresApiKey || !string.IsNullOrEmpty(ResolveActiveApiKey());
 
     public string ApiKey
     {
@@ -129,7 +113,6 @@ public partial class GeminiViewModel : ObservableObject
                 settings.GeminiApiKey = normalized;
             TestStatusText = "";
             OnPropertyChanged();
-            OnPropertyChanged(nameof(HasApiKey));
         }
     }
 
@@ -155,7 +138,7 @@ public partial class GeminiViewModel : ObservableObject
             var normalized = string.IsNullOrWhiteSpace(value) ? SelectedProviderInfo.DefaultModel : value.Trim();
             settings.Ai.GetOrCreate(SelectedProvider).Model = normalized;
             if (SelectedProvider == AiProviderKind.Gemini)
-                settings.GeminiModel = string.IsNullOrWhiteSpace(normalized) ? GeminiClient.DefaultModel : normalized;
+                settings.GeminiModel = string.IsNullOrWhiteSpace(normalized) ? GeminiProvider.DefaultModel : normalized;
             TestStatusText = "";
             OnPropertyChanged();
         }
@@ -196,17 +179,7 @@ public partial class GeminiViewModel : ObservableObject
         }
     }
 
-    public string? DetectedCliPath
-    {
-        get
-        {
-            if (!IsCliProvider) return null;
-            if (!string.IsNullOrWhiteSpace(ExecutablePath))
-                return cliRunner.FindExecutable(ExecutablePath) ?? (File.Exists(ExecutablePath) ? ExecutablePath : null);
-            var defaultCmd = CliAgentProvider.DefaultCommandFor(SelectedProvider);
-            return string.IsNullOrWhiteSpace(defaultCmd) ? null : cliRunner.FindExecutable(defaultCmd);
-        }
-    }
+    public string? DetectedCliPath => IsCliProvider ? CliAgentProvider.ResolveExecutablePath(cliRunner, SelectedProvider, ExecutablePath) : null;
 
     public bool IsCliFound => DetectedCliPath != null;
 
@@ -228,30 +201,16 @@ public partial class GeminiViewModel : ObservableObject
 
     public Action<string>? CopyToClipboard { get; set; }
 
-    public AsyncRelayCommand ExplainResponseCommand { get; }
-    public AsyncRelayCommand GenerateTestsCommand { get; }
-    public RelayCommand InsertTestsCommand { get; }
-    public AsyncRelayCommand BuildRequestCommand { get; }
-    public AsyncRelayCommand TestConnectionCommand { get; }
     public RelayCommand CopyResultCommand { get; }
-    public RelayCommand ClearCommand { get; }
 
-    public void RefreshApiKeyState()
+    void RefreshCliState()
     {
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(CliDetectionStatus));
         OnPropertyChanged(nameof(IsCliFound));
     }
 
     string DefaultStatusText() =>
         $"Ask {ProviderDisplayName} to explain a response, generate gm.test(...) assertions, or build a request from a prompt.";
-
-    string ResolveActiveApiKey()
-    {
-        if (providerFactory != null)
-            return providerFactory.ResolveApiKey(SelectedProvider, settings);
-        return SelectedProvider == AiProviderKind.Gemini ? GeminiClient.ResolveApiKey(settings) : ApiKey.Trim();
-    }
 
     void NotifyProviderChanged()
     {
@@ -260,10 +219,8 @@ public partial class GeminiViewModel : ObservableObject
         OnPropertyChanged(nameof(ProviderDisplayName));
         OnPropertyChanged(nameof(IsCliProvider));
         OnPropertyChanged(nameof(IsApiProvider));
-        OnPropertyChanged(nameof(RequiresApiKey));
         OnPropertyChanged(nameof(SupportsBaseUrl));
         OnPropertyChanged(nameof(DefaultBaseUrlWatermark));
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(ApiKey));
         OnPropertyChanged(nameof(ApiKeyHelpText));
         OnPropertyChanged(nameof(Models));
@@ -276,6 +233,7 @@ public partial class GeminiViewModel : ObservableObject
         OnPropertyChanged(nameof(IsCliFound));
     }
 
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
     async Task TestConnectionAsync()
     {
         if (IsBusy) return;
@@ -285,34 +243,22 @@ public partial class GeminiViewModel : ObservableObject
         var sw = Stopwatch.StartNew();
         try
         {
-            if (aiClient != null)
-            {
-                await aiClient.TestConnectionAsync(SelectedProvider, settings);
-            }
-            else
-            {
-                var apiKey = ResolveActiveApiKey();
-                var req = new Core.Models.RequestDef { Method = "GET", Url = "https://example.com" };
-                var res = new Core.Http.ResponseResult(200, "OK", 1, 2, "", "OK", null);
-                await client.ExplainResponseAsync(req, res, "Reply with OK.", apiKey, SelectedModel);
-            }
-            sw.Stop();
+            await aiClient.TestConnectionAsync(SelectedProvider, settings);
             TestSucceeded = true;
             TestStatusText = $"Connected to {ProviderDisplayName} ({sw.ElapsedMilliseconds} ms).";
         }
         catch (Exception ex)
         {
-            sw.Stop();
-            TestSucceeded = false;
             TestStatusText = ex.Message;
         }
         finally
         {
             IsBusy = false;
-            RefreshApiKeyState();
+            RefreshCliState();
         }
     }
 
+    [RelayCommand]
     async Task ExplainResponseAsync()
     {
         var tab = getActiveTab();
@@ -325,14 +271,12 @@ public partial class GeminiViewModel : ObservableObject
         await RunAsync($"Explaining response with {ProviderDisplayName}...", async ct =>
         {
             CanInsertTests = false;
-            ResultText = aiClient != null
-                ? await aiClient.ExplainResponseAsync(tab.Editor.Request, response, Prompt, settings, ct)
-                : await client.ExplainResponseAsync(tab.Editor.Request, response, Prompt, ResolveActiveApiKey(), SelectedModel, ct);
-            var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
-            StatusText = $"Explained using {label}.";
+            ResultText = await aiClient.ExplainResponseAsync(tab.Editor.Request, response, Prompt, settings, ct);
+            StatusText = $"Explained using {ProviderLabel}.";
         });
     }
 
+    [RelayCommand]
     async Task GenerateTestsAsync()
     {
         var tab = getActiveTab();
@@ -344,15 +288,13 @@ public partial class GeminiViewModel : ObservableObject
 
         await RunAsync($"Generating Post-response tests with {ProviderDisplayName}...", async ct =>
         {
-            ResultText = aiClient != null
-                ? await aiClient.GenerateTestsAsync(tab.Editor.Request, response, settings, ct)
-                : await client.GenerateTestsAsync(tab.Editor.Request, response, ResolveActiveApiKey(), SelectedModel, ct);
+            ResultText = await aiClient.GenerateRequestTestsAsync(tab.Editor.Request, response, null, settings, ct);
             CanInsertTests = !string.IsNullOrWhiteSpace(ResultText);
-            var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
-            StatusText = $"Generated tests using {label}. Click 'Insert into Post-response' to apply.";
+            StatusText = $"Generated tests using {ProviderLabel}. Click 'Insert into Post-response' to apply.";
         });
     }
 
+    [RelayCommand]
     void InsertTests()
     {
         if (string.IsNullOrWhiteSpace(ResultText)) return;
@@ -365,6 +307,7 @@ public partial class GeminiViewModel : ObservableObject
         StatusText = "Inserted generated tests into the Post-response script tab.";
     }
 
+    [RelayCommand]
     async Task BuildRequestAsync()
     {
         if (string.IsNullOrWhiteSpace(Prompt))
@@ -376,15 +319,12 @@ public partial class GeminiViewModel : ObservableObject
         await RunAsync($"Building request with {ProviderDisplayName}...", async ct =>
         {
             CanInsertTests = false;
-            var generated = aiClient != null
-                ? await aiClient.BuildRequestFromPromptAsync(Prompt, settings, ct)
-                : await client.BuildRequestFromPromptAsync(Prompt, ResolveActiveApiKey(), SelectedModel, ct);
+            var generated = await aiClient.BuildRequestFromPromptAsync(Prompt, settings, ct);
             ApplyGeneratedRequest(getActiveTab().Editor, generated);
             ResultText = $"Built {generated.Method} {generated.Url}" +
                          (generated.Headers.Count > 0 ? $"\nHeaders: {generated.Headers.Count}" : "") +
                          (!string.IsNullOrWhiteSpace(generated.Body) ? $"\nBody ({generated.RawLanguage}):\n{generated.Body}" : "");
-            var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
-            StatusText = $"Applied generated request using {label}.";
+            StatusText = $"Applied generated request using {ProviderLabel}.";
         });
     }
 
@@ -417,6 +357,7 @@ public partial class GeminiViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     void Clear()
     {
         ResultText = "";
@@ -443,7 +384,7 @@ public partial class GeminiViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            RefreshApiKeyState();
+            RefreshCliState();
         }
     }
 }

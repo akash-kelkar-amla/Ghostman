@@ -166,15 +166,11 @@ public static class CurlImporter
             r.Body = body;
             return;
         }
-        var pairs = body.Split('&');
-        if (pairs.All(p => p.IndexOf('=') > 0 && !p.Any(char.IsWhiteSpace)))
+        if (body.Split('&').All(p => p.IndexOf('=') > 0 && !p.Any(char.IsWhiteSpace)))
         {
             r.BodyType = BodyType.UrlEncoded;
-            foreach (var p in pairs)
-            {
-                var eq = p.IndexOf('=');
-                r.UrlEncodedFields.Add(new() { Key = WebUtility.UrlDecode(p[..eq]), Value = WebUtility.UrlDecode(p[(eq + 1)..]) });
-            }
+            foreach (var (key, value) in QueryParams.Parse(body))
+                r.UrlEncodedFields.Add(new() { Key = WebUtility.UrlDecode(key), Value = WebUtility.UrlDecode(value) });
             return;
         }
         r.Body = body;

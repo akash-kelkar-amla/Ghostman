@@ -9,18 +9,6 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0043: a request a bot check challenges is resent through the browser engine, and its host is remembered.</summary>
 public class BrowserFallbackTests
 {
-    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Seen { get; } = [];
-        public List<string?> Bodies { get; } = [];
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Seen.Add(request);
-            Bodies.Add(request.Content == null ? null : await request.Content.ReadAsStringAsync(ct));
-            return respond(request);
-        }
-    }
-
     static HttpResponseMessage Challenge()
     {
         var res = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("<title>Just a moment...</title>") };
@@ -50,7 +38,7 @@ public class BrowserFallbackTests
         Assert.Equal(200, r.Status);
         Assert.True(r.ViaBrowser);
         Assert.False(r.BotCheckBlocked);
-        Assert.Single(browser.Seen);
+        Assert.Single(browser.Sent);
         Assert.Equal(["api.test"], settings.BrowserHosts);
     }
 
@@ -62,9 +50,9 @@ public class BrowserFallbackTests
 
         await ex.ExecuteAsync(Post(), null, settings);
 
-        Assert.Equal(HttpMethod.Post, browser.Seen[0].Method);
+        Assert.Equal(HttpMethod.Post, browser.Sent[0].Method);
         Assert.Equal("{\"ClientKey\":\"k\"}", browser.Bodies[0]);
-        Assert.True(browser.Seen[0].Options.TryGetValue(RequestExecutor.SettingsOption, out var sent));
+        Assert.True(browser.Sent[0].Options.TryGetValue(RequestExecutor.SettingsOption, out var sent));
         Assert.Same(settings, sent);
     }
 
@@ -81,7 +69,7 @@ public class BrowserFallbackTests
         var r = await ex.ExecuteAsync(Post(), null, new RequestSettings());
 
         Assert.True(r.ViaBrowser);
-        Assert.Single(browser.Seen);
+        Assert.Single(browser.Sent);
     }
 
     [Theory]
@@ -102,7 +90,7 @@ public class BrowserFallbackTests
 
         Assert.Equal(status, r.Status);
         Assert.False(r.ViaBrowser);
-        Assert.Empty(browser.Seen);
+        Assert.Empty(browser.Sent);
         Assert.Empty(settings.BrowserHosts);
     }
 
@@ -116,8 +104,8 @@ public class BrowserFallbackTests
 
         Assert.Null(r.Error);
         Assert.True(r.ViaBrowser);
-        Assert.Empty(direct.Seen);
-        Assert.Single(browser.Seen);
+        Assert.Empty(direct.Sent);
+        Assert.Single(browser.Sent);
     }
 
     [Fact]
@@ -131,8 +119,8 @@ public class BrowserFallbackTests
         Assert.Equal(403, r.Status);
         Assert.False(r.ViaBrowser);
         Assert.True(r.BotCheckBlocked); // the view says why it is a check page (ADR 0064)
-        Assert.Single(direct.Seen);
-        Assert.Empty(browser.Seen);
+        Assert.Single(direct.Sent);
+        Assert.Empty(browser.Sent);
     }
 
     [Fact]

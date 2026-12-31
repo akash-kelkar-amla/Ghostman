@@ -87,7 +87,7 @@ public class AuthEditor : UserControl
         // Type Picker setup
         AutomationProperties.SetName(typePicker, "Auth type");
         typePicker.ItemsSource = RequestEditorViewModel.AuthTypes;
-        typePicker.ItemTemplate = new FuncDataTemplate<AuthType>((t, _) => new TextBlock { Text = AuthTypeName(t) });
+        typePicker.ItemTemplate = new FuncDataTemplate<AuthType>((t, _) => new TextBlock { Text = RequestEditorViewModel.AuthTypeName(t) });
         typePicker.SelectionChanged += (_, _) =>
         {
             if (currentAuth != null && typePicker.SelectedItem is AuthType selected)
@@ -96,7 +96,7 @@ public class AuthEditor : UserControl
         };
 
         // Bearer Section
-        var tokenLabel = FirstLabel("Token");
+        var tokenLabel = Label("Token", isFirst: true);
         var tokenHelper = new TextBlock
         {
             Text = "Sent as the Authorization header: Bearer <token>.",
@@ -109,7 +109,7 @@ public class AuthEditor : UserControl
         bearerSection.Children.AddRange(new Control[] { tokenLabel, authTokenBox, tokenHelper });
 
         // Basic Section
-        var userLabel = FirstLabel("Username");
+        var userLabel = Label("Username", isFirst: true);
         AutomationProperties.SetName(authUserBox, "Username");
         authUserBox.Bind(TextBox.TextProperty, new Binding(nameof(AuthDef.User)) { Mode = BindingMode.TwoWay });
 
@@ -140,7 +140,7 @@ public class AuthEditor : UserControl
         basicSection.Children.AddRange(new Control[] { userLabel, authUserBox, passHeader, passPanel });
 
         // API Key Section
-        var keyLabel = FirstLabel("Key");
+        var keyLabel = Label("Key", isFirst: true);
         AutomationProperties.SetName(apiKeyNameBox, "API key name");
         apiKeyNameBox.Bind(TextBox.TextProperty, new Binding(nameof(AuthDef.KeyName)) { Mode = BindingMode.TwoWay });
         var valLabel = Label("Value");
@@ -163,7 +163,7 @@ public class AuthEditor : UserControl
             Spacing = 6,
             Children =
             {
-                FirstLabel("Auth Type"),
+                Label("Auth Type", isFirst: true),
                 typePicker,
                 authTypeDescription
             }
@@ -219,36 +219,12 @@ public class AuthEditor : UserControl
         DataContextChanged += (_, _) => OnDataContextChanged();
     }
 
-    static TextBlock FirstLabel(string text) => new()
+    static TextBlock Label(string text, bool isFirst = false) => new()
     {
         Text = text,
         FontWeight = FontWeight.SemiBold,
         FontSize = 12,
-        Margin = new Thickness(0, 0, 0, 2)
-    };
-
-    static TextBlock Label(string text) => new()
-    {
-        Text = text,
-        FontWeight = FontWeight.SemiBold,
-        FontSize = 12,
-        Margin = new Thickness(0, 4, 0, 2)
-    };
-
-    static string AuthTypeName(AuthType type) => type switch
-    {
-        AuthType.None => "No Auth",
-        AuthType.Inherit => "Inherit auth from parent",
-        AuthType.Bearer => "Bearer Token",
-        AuthType.Basic => "Basic Auth",
-        AuthType.ApiKey => "API Key",
-        AuthType.OAuth1 => "OAuth 1.0",
-        AuthType.OAuth2 => "OAuth 2.0",
-        AuthType.Digest => "Digest Auth",
-        AuthType.Aws => "AWS Signature",
-        AuthType.Ntlm => "NTLM Authentication",
-        AuthType.Hawk => "Hawk Authentication",
-        _ => type.ToString()
+        Margin = new Thickness(0, isFirst ? 0 : 4, 0, 2)
     };
 
     static (StackPanel Left, StackPanel Right) TwoColumnGrid(StackPanel host)
@@ -270,7 +246,7 @@ public class AuthEditor : UserControl
 
     static VariableTextBox VarField(StackPanel section, string label, string name, string property, bool isFirst = false, string? watermark = null)
     {
-        section.Children.Add(isFirst ? FirstLabel(label) : Label(label));
+        section.Children.Add(Label(label, isFirst));
         var box = new VariableTextBox { Name = name, Watermark = watermark ?? label, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(box, label);
         box.Bind(TextBox.TextProperty, new Binding(property) { Mode = BindingMode.TwoWay });
@@ -280,7 +256,7 @@ public class AuthEditor : UserControl
 
     static ComboBox ComboField(StackPanel section, string label, string name, string property, string[] items, bool isFirst = false)
     {
-        section.Children.Add(isFirst ? FirstLabel(label) : Label(label));
+        section.Children.Add(Label(label, isFirst));
         var combo = new ComboBox { Name = name, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = items };
         AutomationProperties.SetName(combo, label);
         combo.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(property) { Mode = BindingMode.TwoWay });
@@ -343,12 +319,9 @@ public class AuthEditor : UserControl
         var btn = new Button { Name = "OAuth2GetTokenButton", Content = "Get New Access Token" };
         btn.Click += async (_, _) =>
         {
-            if (currentAuth == null) return;
+            if (currentAuth == null || GetOAuth2TokenHandler(this) is not { } handler) return;   // the main window sets it
             status.Text = "Requesting token...";
-            var handler = GetOAuth2TokenHandler(this);
-            var res = handler != null
-                ? await handler(currentAuth)
-                : await Ghostman.Core.Http.OAuth2TokenClient.RequestTokenAsync(currentAuth, null);
+            var res = await handler(currentAuth);
             if (res.Success)
             {
                 currentAuth.OAuth2AccessToken = res.AccessToken;

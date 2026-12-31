@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
 using Ghostman.Core.Sharing;
 using Ghostman.ViewModels;
@@ -24,11 +23,5 @@ public partial class ShareDialog : DialogWindow
         {
             if (e.Source is Button { Name: "UnshareTeamButton", DataContext: CollectionTeamShare share }) vm.UnshareTeamCommand.Execute(share);
         });
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) { Close(); e.Handled = true; }
-        base.OnKeyDown(e);
     }
 }

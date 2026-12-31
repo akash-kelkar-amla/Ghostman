@@ -12,11 +12,10 @@ public partial class UpdatesViewModel : ObservableObject
     readonly IUpdateChecker checker;
     bool dismissed;
 
-    public UpdatesViewModel(RequestSettings settings, IUpdateChecker? checker = null, Action<string>? openUrl = null)
+    public UpdatesViewModel(RequestSettings settings, IUpdateChecker? checker = null)
     {
         this.settings = settings;
         this.checker = checker ?? new UpdateChecker();
-        OpenUrl = openUrl;
         if (UpdatedByStore) StatusMessage = "The Microsoft Store keeps Ghostman up to date.";
     }
 
@@ -43,13 +42,13 @@ public partial class UpdatesViewModel : ObservableObject
     public string BannerText => AvailableUpdate is { } u ? $"Ghostman {u.Version} is available." : "";
 
     /// <summary>Background check at startup: silent on errors and respects CheckForUpdates / SkippedUpdateVersion.</summary>
-    public async Task CheckOnStartupAsync(CancellationToken ct = default)
+    public async Task CheckOnStartupAsync()
     {
         if (UpdatedByStore || !settings.CheckForUpdates || IsChecking) return;
         IsChecking = true;
         try
         {
-            var result = await checker.CheckAsync(ct);
+            var result = await checker.CheckAsync();
             if (result.IsUpdateAvailable && result.Latest is { } latest &&
                 !string.Equals(latest.Version, settings.SkippedUpdateVersion, StringComparison.OrdinalIgnoreCase))
             {
@@ -58,7 +57,6 @@ public partial class UpdatesViewModel : ObservableObject
                 StatusMessage = $"Ghostman {latest.Version} is available.";
             }
         }
-        catch (OperationCanceledException) { }
         catch
         {
             // Startup check is best-effort and never surfaces offline/network errors.

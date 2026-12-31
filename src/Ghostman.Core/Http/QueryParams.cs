@@ -71,53 +71,27 @@ public static class QueryParams
         var pairs = Parse(query);
 
         var enabled = rows.Where(r => r.Enabled && (r.Key.Length > 0 || r.Value.Length > 0)).ToList();
-        if (enabled.Count == pairs.Count &&
-            enabled.Select(r => (r.Key, r.Value)).SequenceEqual(pairs))
-        {
-            return;
-        }
 
-        // Fast path: only values changed for the same ordered keys; update in place without collection churn.
-        if (enabled.Count == pairs.Count &&
-            enabled.Select(r => r.Key).SequenceEqual(pairs.Select(p => p.Key)))
+        // Same keys in the same order: only values can differ, so update in place without collection churn.
+        if (enabled.Select(r => r.Key).SequenceEqual(pairs.Select(p => p.Key)))
         {
             for (var i = 0; i < pairs.Count; i++)
                 enabled[i].Value = pairs[i].Value;
             return;
         }
 
-        var disabled = rows.Where(r => !r.Enabled).ToList();
-        var used = new bool[enabled.Count];
-        var nextEnabled = new List<KeyValue>(pairs.Count);
-
+        var next = new List<KeyValue>();
         foreach (var (key, value) in pairs)
         {
-            var matchIdx = -1;
-            for (var i = 0; i < enabled.Count; i++)
-            {
-                if (!used[i] && enabled[i].Key == key)
-                {
-                    matchIdx = i;
-                    break;
-                }
-            }
-
-            if (matchIdx >= 0)
-            {
-                used[matchIdx] = true;
-                var existing = enabled[matchIdx];
-                existing.Value = value;
-                nextEnabled.Add(existing);
-            }
-            else
-            {
-                nextEnabled.Add(new KeyValue { Key = key, Value = value });
-            }
+            var row = enabled.Find(r => r.Key == key) ?? new KeyValue { Key = key };
+            enabled.Remove(row);
+            row.Value = value;
+            next.Add(row);
         }
+        next.AddRange(rows.Where(r => !r.Enabled));
 
         rows.Clear();
-        foreach (var row in nextEnabled) rows.Add(row);
-        foreach (var row in disabled) rows.Add(row);
+        foreach (var row in next) rows.Add(row);
     }
 
     /// <summary>
@@ -131,31 +105,18 @@ public static class QueryParams
         var urlPairs = Parse(query);
         var hasEnabledRows = rows.Any(p => p.Enabled && p.Key.Length > 0);
 
-        if (urlPairs.Count > 0 && rows.Count == 0)
+        if (urlPairs.Count == 0) return hasEnabledRows ? ApplyToUrl(url, rows) : url;
+        if (rows.Count > 0 && Mirrors(query, rows)) return url;
+        if (!hasEnabledRows)
         {
             SyncFromUrl(url, rows);
             return url;
         }
 
-        if (urlPairs.Count == 0 && hasEnabledRows)
-        {
-            return ApplyToUrl(url, rows);
-        }
-
-        if (urlPairs.Count > 0 && !Mirrors(query, rows))
-        {
-            if (!hasEnabledRows)
-            {
-                SyncFromUrl(url, rows);
-                return url;
-            }
-            // Legacy request with separate URL query and Params rows: merge URL query rows first so nothing is lost.
-            var insertAt = 0;
-            foreach (var (key, value) in urlPairs)
-                rows.Insert(insertAt++, new KeyValue { Key = key, Value = value });
-            return ApplyToUrl(url, rows);
-        }
-
-        return url;
+        // Legacy request with separate URL query and Params rows: merge URL query rows first so nothing is lost.
+        var insertAt = 0;
+        foreach (var (key, value) in urlPairs)
+            rows.Insert(insertAt++, new KeyValue { Key = key, Value = value });
+        return ApplyToUrl(url, rows);
     }
 }
