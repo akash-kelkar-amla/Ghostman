@@ -47,10 +47,10 @@ public partial class RequestTabViewModel : ObservableObject
         Documentation = documentation;
         AiTestRunner = aiTestRunner;
         MockServer = mockServer;
-        if (parentSettings != null) parentSettings.PropertyChanged += OnParentSettingsPropertyChanged;
-        if (documentation != null) documentation.PropertyChanged += OnDocumentationPropertyChanged;
-        if (aiTestRunner != null) aiTestRunner.PropertyChanged += OnAiTestRunnerPropertyChanged;
-        if (mockServer != null) mockServer.PropertyChanged += OnMockServerPropertyChanged;
+        if (parentSettings != null) parentSettings.PropertyChanged += OnTitleSourceChanged;
+        if (documentation != null) documentation.PropertyChanged += OnTitleSourceChanged;
+        if (aiTestRunner != null) aiTestRunner.PropertyChanged += OnTitleSourceChanged;
+        if (mockServer != null) mockServer.PropertyChanged += OnTitleSourceChanged;
         Editor = new();
         if (host != null)
         {
@@ -205,24 +205,10 @@ public partial class RequestTabViewModel : ObservableObject
         }
     }
 
-    void OnParentSettingsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    // The name a runner, settings, documentation or mock server tab takes its title from.
+    void OnTitleSourceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ParentSettingsViewModel.Name) or "" or null) RaiseTitle();
-    }
-
-    void OnDocumentationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(DocumentationViewModel.TargetName) or "" or null) RaiseTitle();
-    }
-
-    void OnAiTestRunnerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(AiTestRunnerViewModel.TargetName) or "" or null) RaiseTitle();
-    }
-
-    void OnMockServerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(MockServerViewModel.TargetName) or nameof(MockServerViewModel.IsRunning) or "" or null) RaiseTitle();
+        if (e.PropertyName is nameof(ParentSettingsViewModel.Name) or nameof(DocumentationViewModel.TargetName) or nameof(MockServerViewModel.IsRunning) or "" or null) RaiseTitle();
     }
 
     /// <summary>Unsubscribes from external models when the tab is closed.</summary>
@@ -234,17 +220,17 @@ public partial class RequestTabViewModel : ObservableObject
         if (example != null) example.PropertyChanged -= OnExampleRenamed;
         if (ParentSettings != null)
         {
-            ParentSettings.PropertyChanged -= OnParentSettingsPropertyChanged;
+            ParentSettings.PropertyChanged -= OnTitleSourceChanged;
             ParentSettings.Unhook();
         }
         if (Documentation != null)
         {
-            Documentation.PropertyChanged -= OnDocumentationPropertyChanged;
+            Documentation.PropertyChanged -= OnTitleSourceChanged;
             Documentation.Unhook();
         }
         if (MockServer != null)
         {
-            MockServer.PropertyChanged -= OnMockServerPropertyChanged;
+            MockServer.PropertyChanged -= OnTitleSourceChanged;
             MockServer.Dispose();
         }
         graphQL?.CancelLoadCommand.Execute(null);
@@ -255,7 +241,7 @@ public partial class RequestTabViewModel : ObservableObject
         }
         if (AiTestRunner != null)
         {
-            AiTestRunner.PropertyChanged -= OnAiTestRunnerPropertyChanged;
+            AiTestRunner.PropertyChanged -= OnTitleSourceChanged;
             AiTestRunner.Unhook();
         }
         Runner?.Unhook();
