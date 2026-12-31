@@ -75,7 +75,6 @@ public partial class MainViewModel : ObservableObject
         if (account != null)
         {
             Sharing.Membership.SignedIn = account.SignedIn;
-            Sharing.Teams.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
             account.ForgetSession = () => Cookies?.ClearCommand.Execute(null);   // the close that follows saves the empty jar: the file goes
         }

@@ -241,7 +241,7 @@ public partial class SharingMembershipViewModel : ObservableObject
         await syncAsync();
     }
 
-    async Task<bool> SignInHereAsync()
+    internal async Task<bool> SignInHereAsync()
     {
         await signIn!.SignInAsync();
         if (SignedIn == null) return true;

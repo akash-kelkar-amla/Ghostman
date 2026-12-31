@@ -82,7 +82,7 @@ public class TeamsDialogTests
     [AvaloniaFact]
     public async Task TeamsView_renders_teams_invitations_and_create_team_flow()
     {
-        var vm = new TeamsViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
         var view = new TeamsView { DataContext = vm };
         var host = new Window { Width = 900, Height = 640, Content = view };
@@ -120,7 +120,7 @@ public class TeamsDialogTests
     [AvaloniaFact]
     public async Task TeamsView_organizes_details_into_members_and_settings_tabs()
     {
-        var vm = new TeamsViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(new FakeServer(), new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
         var view = new TeamsView { DataContext = vm };
         var host = new Window { Width = 900, Height = 640, Content = view };
@@ -233,7 +233,7 @@ public class TeamsDialogTests
     public async Task TeamsView_allows_choosing_role_when_inviting_member()
     {
         var server = new FakeServer();
-        var vm = new TeamsViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
         var view = new TeamsView { DataContext = vm };
         var host = new Window { Width = 900, Height = 640, Content = view };
@@ -338,7 +338,7 @@ public class TeamsDialogTests
     public async Task TeamsView_settings_shows_transfer_ownership_in_danger_zone()
     {
         var server = new FakeServer();
-        var vm = new TeamsViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message)
+        var vm = new TeamsViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true))
         {
             ConfirmAsync = _ => Task.FromResult(true)
         };

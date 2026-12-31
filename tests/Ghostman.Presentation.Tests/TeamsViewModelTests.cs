@@ -172,7 +172,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         var signIn = new FakeSignIn("alice@x.com");
-        var vm = new TeamsViewModel(client, signIn, () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message);
+        var vm = new TeamsViewModel(client, signIn, () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message, () => Task.FromResult(true));
 
         await vm.RefreshStatusAndTeamsAsync();
         Assert.True(vm.TeamsEnabled);
@@ -200,7 +200,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         client.TeamInvites.Add(new TeamInvitation("t-99", "Platform", "owner@x.com", DateTime.UtcNow));
-        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => { client.SyncCount++; return Task.CompletedTask; }, e => e.Message, () => Task.FromResult(true));
 
         await vm.RefreshStatusAndTeamsAsync();
         Assert.Single(vm.Invitations);
@@ -244,7 +244,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         await client.CreateTeamAsync("Platform");
-        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
 
         var teamChanges = 0;
@@ -271,7 +271,7 @@ public class TeamsViewModelTests
     {
         var client = new FakeSharingClient();
         await client.CreateTeamAsync("Platform");
-        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
 
         vm.NewMemberEmail = invalidEmail;
@@ -288,7 +288,7 @@ public class TeamsViewModelTests
         var client = new FakeSharingClient();
         var t1 = await client.CreateTeamAsync("Platform");
         var t2 = await client.CreateTeamAsync("Mobile");
-        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
 
         Assert.True(vm.ShowTeamSwitcher);
@@ -412,7 +412,7 @@ public class TeamsViewModelTests
         client.MembersByTeam[team.Id].Add(new("bob@x.com", "member", DateTime.UtcNow));
         client.MembersByTeam[team.Id].Add(new("pending@x.com", "invited"));
 
-        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message);
+        var vm = new TeamsViewModel(client, new FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, () => Task.FromResult(true));
         await vm.RefreshStatusAndTeamsAsync();
         await Task.Delay(50);
 
