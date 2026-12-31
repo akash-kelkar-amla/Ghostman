@@ -264,7 +264,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     public Collection Duplicate()
     {
         var copy = JsonSerializer.Deserialize<Collection>(JsonSerializer.Serialize(this))!;
-        copy.Id = Guid.NewGuid().ToString("N");
+        copy.ResetIdentity();
         copy.SharedId = null;
         copy.SyncRevision = 0;
         copy.PendingDeletes = new();

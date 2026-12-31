@@ -80,11 +80,12 @@ public class StableIdsTests : IDisposable
     [Fact]
     public void Duplicate_Collection_GivesTheCopyNewIdsThroughout()
     {
-        var original = new Collection { Name = "c", Requests = { WithSavedResponse() } };
+        var original = new Collection { Name = "c", Revision = 7, SyncedHash = "h", Requests = { WithSavedResponse() } };
 
         var copy = original.Duplicate();
 
         Assert.NotEqual(original.Id, copy.Id);
+        Assert.Equal((0, ""), (copy.Revision, copy.SyncedHash));   // new to the server
         Assert.NotEqual(original.Requests[0].Id, copy.Requests[0].Id);
         Assert.NotEqual(original.Requests[0].SavedResponses[0].Id, copy.Requests[0].SavedResponses[0].Id);
     }
