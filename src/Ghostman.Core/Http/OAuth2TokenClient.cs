@@ -34,6 +34,8 @@ public sealed class OAuth2TokenClientService(HttpClient http) : IOAuth2TokenClie
         var tokenUrl = Resolve(auth.OAuth2TokenUrl, env).Trim();
         if (string.IsNullOrWhiteSpace(tokenUrl))
             return new(false, "", "", "", "Access Token URL is required.");
+        if (!Uri.TryCreate(tokenUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            return new(false, "", "", "", $"Access Token URL is not a valid http:// or https:// URL: {tokenUrl}");
 
         var grant = (auth.OAuth2GrantType ?? "client_credentials").Trim().ToLowerInvariant();
         var clientId = Resolve(auth.OAuth2ClientId, env).Trim();
@@ -69,7 +71,7 @@ public sealed class OAuth2TokenClientService(HttpClient http) : IOAuth2TokenClie
             if (!clientInHeader && clientSecret.Length > 0) form.Add(new("client_secret", clientSecret));
         }
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, tokenUrl)
+        using var req = new HttpRequestMessage(HttpMethod.Post, uri)
         {
             Content = new FormUrlEncodedContent(form),
         };
@@ -103,7 +105,7 @@ public sealed class OAuth2TokenClientService(HttpClient http) : IOAuth2TokenClie
 
             return new(true, accessToken, tokenType, refreshToken, "");
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or UriFormatException)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException or InvalidOperationException)   // the last: JSON of another shape
         {
             return new(false, "", "", "", ex.Message);
         }
