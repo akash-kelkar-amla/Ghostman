@@ -85,7 +85,7 @@ public partial class MainViewModel : ObservableObject
         Network = new(data.Settings);
         Gemini = new(data.Settings, () => Tabs.Selected, this.aiClient, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
-        SettingsCommand = new(() => SettingsRequested?.Invoke());
+        SettingsCommand = new(() => Tabs.OpenSettings());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
         ToggleSidebarCommand = new(() => IsSidebarCollapsed = !IsSidebarCollapsed);
         CodeCommand = new(() =>
@@ -248,7 +248,6 @@ public partial class MainViewModel : ObservableObject
     }
 
     public RelayCommand SettingsCommand { get; }
-    public event Action? SettingsRequested;
 
     /// <summary>Choices for the pane layout picker in Settings.</summary>
     public static readonly IReadOnlyList<string> PaneLayouts = ["Stacked", "Side-by-side"];
