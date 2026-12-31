@@ -16,7 +16,7 @@ Follow the working agreement in `CLAUDE.md` (git rules, workflow, architecture s
 
 ## Theme Consistency
 - Every new or modified UI control, dialog, menu, tooltip, and pop-up (`FlyoutPresenter`, `ContextMenu`, `MenuFlyoutPresenter`, `Border`, etc.) must use Ghostman's theme resources (`DynamicResource`) instead of hardcoded colors or unstyled default Fluent surfaces.
-- Always verify resource keys exist in **all** supported theme palettes (`src/Ghostman.Desktop/Themes/`: `Light`, `Dark`, `Midnight`, `Mocha`, `Paper`, `Sakura`) or `App.axaml` — never reference undefined brush keys.
+- Always verify resource keys exist in **all** supported theme palettes (every palette `.axaml` in `src/Ghostman.Desktop/Themes/`) or `App.axaml` — never reference undefined brush keys.
 - Reuse shared styles and control classes from `src/Ghostman.Desktop/Themes/Styles.axaml` (`quiet`, `accent`, `danger`, etc.) so new UI feels native across every theme.
 
 ## Dependency Injection & Loose Coupling

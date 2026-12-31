@@ -18,3 +18,8 @@ ADR 0013 gave Ghostman a Light and a Dark palette. Users want more character tha
 ## Trade-offs
 - Adding a palette means a XAML file, an enum value and (if dark) one entry in `IsDarkPalette`; `ThemeTests` checks every palette has Light's keys and restyles the window.
 - The pass/fail/warn brushes and the method colours stay fixed across palettes.
+
+## Amendment (2026-12-31): ten more palettes
+- Dark: **Fjord** (slate blue-grey, ice blue), **Evergreen** (forest green, lime), **Neon** (violet-black, hot pink), **Merlot** (dark wine, rose), **Obsidian** (true black, gold) and **Abyss** (deep-sea blue, cyan). Light: **Glacier** (icy white, cobalt), **Matcha** (tea green, leaf green), **Lavender** (pale lilac, violet) and **Apricot** (peach cream, terracotta). Same keys, no new styles.
+- Data version 30 with an empty step, for the same reason as version 11: an older build must refuse a file that names a theme it does not know.
+- Adding a palette now means an `.axaml` file in `src/Ghostman.Desktop/Themes`, a `ThemeChoice` value, an entry in `ThemeVariants` (ADR 0059) and a data version. `PaletteParityTests` checks that every value has a palette, with all the keys and a readable accent fill.
