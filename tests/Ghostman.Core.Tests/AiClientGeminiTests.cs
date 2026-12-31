@@ -70,7 +70,7 @@ public class AiClientGeminiTests
             "{\"access_token\":\"response-token-123\",\"user\":\"ada\"}", null);
 
         await client.ExplainResponseAsync(req, res, null, new RequestSettings { GeminiApiKey = "test-key" });
-        await client.GenerateTestsAsync(req, res, new RequestSettings { GeminiApiKey = "test-key" });
+        await client.GenerateRequestTestsAsync(req, res, null, new RequestSettings { GeminiApiKey = "test-key" });
 
         foreach (var secret in new[] { "query-secret-123", "custom-header-secret", "body-password-123", "response-header-secret", "response-token-123" })
             Assert.DoesNotContain(secret, handler.Bodies[^1]);
@@ -79,7 +79,7 @@ public class AiClientGeminiTests
     }
 
     [Fact]
-    public async Task GenerateTestsAsync_strips_markdown_fences()
+    public async Task GenerateRequestTestsAsync_strips_markdown_fences()
     {
         var fenced = "```javascript\ngm.test('status 200', function () {\n  gm.expect(gm.response.status).to.equal(200);\n});\n```";
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
@@ -90,7 +90,7 @@ public class AiClientGeminiTests
         var req = new RequestDef { Method = "GET", Url = "https://api.example.com/ok" };
         var res = new ResponseResult(200, "OK", 15, 2, "", "{}", null);
 
-        var code = await client.GenerateTestsAsync(req, res, new RequestSettings { GeminiApiKey = "test-key" });
+        var code = await client.GenerateRequestTestsAsync(req, res, null, new RequestSettings { GeminiApiKey = "test-key" });
 
         Assert.StartsWith("gm.test(", code);
         Assert.DoesNotContain("```", code);

@@ -13,12 +13,6 @@ public interface IAiClient
         RequestSettings settings,
         CancellationToken cancellationToken = default);
 
-    Task<string> GenerateTestsAsync(
-        RequestDef request,
-        ResponseResult response,
-        RequestSettings settings,
-        CancellationToken cancellationToken = default);
-
     Task<string> GenerateRequestTestsAsync(
         RequestDef request,
         ResponseResult? response,
@@ -81,16 +75,6 @@ public sealed class AiClient : IAiClient
         RequestSettings settings,
         CancellationToken cancellationToken = default) =>
         SendAsync(settings, AiPrompts.BuildExplainResponse(request, response, question), cancellationToken);
-
-    public Task<string> GenerateTestsAsync(
-        RequestDef request,
-        ResponseResult response,
-        RequestSettings settings,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(response);
-        return GenerateRequestTestsAsync(request, response, instructions: null, settings, cancellationToken);
-    }
 
     public async Task<string> GenerateRequestTestsAsync(
         RequestDef request,

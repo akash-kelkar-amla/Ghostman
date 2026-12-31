@@ -325,7 +325,7 @@ public partial class GeminiViewModel : ObservableObject
 
         await RunAsync($"Generating Post-response tests with {ProviderDisplayName}...", async ct =>
         {
-            ResultText = await aiClient.GenerateTestsAsync(tab.Editor.Request, response, settings, ct);
+            ResultText = await aiClient.GenerateRequestTestsAsync(tab.Editor.Request, response, null, settings, ct);
             CanInsertTests = !string.IsNullOrWhiteSpace(ResultText);
             var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
             StatusText = $"Generated tests using {label}. Click 'Insert into Post-response' to apply.";

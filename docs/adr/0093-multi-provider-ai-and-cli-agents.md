@@ -15,7 +15,7 @@ Users want to choose which AI backend powers Ghostman:
 
 ## Decision
 1. **Split AI into a task/prompt layer and a transport layer in `Ghostman.Core.Ai`:**
-   - `IAiClient` / `AiClient` owns all 7 task methods (`ExplainResponseAsync`, `GenerateTestsAsync`, `GenerateRequestTestsAsync`, `GenerateRequestDocumentationAsync`, `GenerateFolderOverviewAsync`, `GenerateCollectionOverviewAsync`, `BuildRequestFromPromptAsync`), prompt formatting, sensitive header masking, `TokenScanner.Redact(...)`, `StripCodeFences(...)`, and `ParseGeneratedRequest(...)`.
+   - `IAiClient` / `AiClient` owns all 6 task methods (`ExplainResponseAsync`, `GenerateRequestTestsAsync`, `GenerateRequestDocumentationAsync`, `GenerateFolderOverviewAsync`, `GenerateCollectionOverviewAsync`, `BuildRequestFromPromptAsync`), prompt formatting, sensitive header masking, `TokenScanner.Redact(...)`, `StripCodeFences(...)`, and `ParseGeneratedRequest(...)`.
    - `IAiProvider` is a minimal transport interface:
      ```csharp
      public sealed record AiCompletionRequest(
