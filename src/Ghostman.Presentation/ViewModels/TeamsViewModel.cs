@@ -368,20 +368,10 @@ public partial class TeamsViewModel : ObservableObject
     }
 
     static bool SameTeam(TeamInfo? a, TeamInfo? b) =>
-        a is null && b is null ||
-        (a is not null && b is not null &&
-         a.Id == b.Id &&
-         a.Name == b.Name &&
-         a.Role == b.Role &&
-         a.CreatedBy == b.CreatedBy &&
-         SeqEqual(a.Permissions, b.Permissions));
+        a?.Id == b?.Id && a?.Name == b?.Name && a?.Role == b?.Role && a?.CreatedBy == b?.CreatedBy && SeqEqual(a?.Permissions, b?.Permissions);
 
-    static bool SameRole(TeamRoleInfo? a, TeamRoleInfo? b) =>
-        a is null && b is null ||
-        (a is not null && b is not null &&
-         a.Name == b.Name &&
-         a.IsBuiltIn == b.IsBuiltIn &&
-         SeqEqual(a.Permissions, b.Permissions));
+    static bool SameRole(TeamRoleInfo a, TeamRoleInfo b) =>
+        a.Name == b.Name && a.IsBuiltIn == b.IsBuiltIn && SeqEqual(a.Permissions, b.Permissions);
 
     static bool SeqEqual(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
         ReferenceEquals(a, b) || (a != null && b != null && a.SequenceEqual(b));
