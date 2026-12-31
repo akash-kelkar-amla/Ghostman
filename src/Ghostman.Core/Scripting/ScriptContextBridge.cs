@@ -303,7 +303,7 @@ internal sealed class ScriptContextBridge
         }
     }
 
-    private static string JsonText(JsonElement el) => el.ValueKind switch
+    internal static string JsonText(JsonElement el) => el.ValueKind switch
     {
         JsonValueKind.String => el.GetString() ?? "",
         JsonValueKind.Null or JsonValueKind.Undefined => "",

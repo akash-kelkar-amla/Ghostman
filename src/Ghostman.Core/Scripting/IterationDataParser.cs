@@ -65,16 +65,7 @@ public static class IterationDataParser
 
                 var dict = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var prop in item.EnumerateObject())
-                {
-                    dict[prop.Name] = prop.Value.ValueKind switch
-                    {
-                        JsonValueKind.String => prop.Value.GetString() ?? "",
-                        JsonValueKind.Null or JsonValueKind.Undefined => "",
-                        JsonValueKind.True => "true",
-                        JsonValueKind.False => "false",
-                        _ => prop.Value.GetRawText(),
-                    };
-                }
+                    dict[prop.Name] = ScriptContextBridge.JsonText(prop.Value);
                 rows.Add(dict);
             }
 
