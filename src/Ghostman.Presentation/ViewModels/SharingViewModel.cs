@@ -40,10 +40,7 @@ public partial class SharingViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     string status = "";
 
-    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn)
-        : this(items, client, signIn, null, null) { }
-
-    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn, AppData? data, IAppDataStore? store = null)
+    public SharingViewModel(ObservableCollection<Collection> items, ISharingClient? client, ISignIn? signIn, AppData? data = null, IAppDataStore? store = null)
     {
         this.items = items;
         this.client = client;
