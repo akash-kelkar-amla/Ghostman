@@ -41,27 +41,9 @@ public static partial class BodyHighlighter
         var name = tag.Groups["name"];
         if (name.Length > 0) tokens.Add(new(name.Index, name.Length, JsonTokenKind.Key));
         foreach (Capture c in tag.Groups["attr"].Captures) tokens.Add(new(c.Index, c.Length, JsonTokenKind.Literal));
-        foreach (Capture c in tag.Groups["value"].Captures) AddValue(tokens, text, c);
+        foreach (Capture c in tag.Groups["value"].Captures) JsonHighlighter.AddStringParts(tokens, text, c.Index, c.Index + c.Length, JsonTokenKind.String);
         foreach (Capture c in tag.Groups["punct"].Captures) tokens.Add(new(c.Index, c.Length, JsonTokenKind.Punctuation));
         tokens.Sort((a, b) => a.Start.CompareTo(b.Start));
-    }
-
-    // An attribute value is a String token, cut around any {{variable}} in it.
-    static void AddValue(List<JsonToken> tokens, string text, Capture value)
-    {
-        var from = value.Index;
-        var end = value.Index + value.Length;
-        for (var i = from; i < end;)
-        {
-            if (JsonHighlighter.VariableEnd(text, i) is var v and > 0 && v <= end)
-            {
-                if (i > from) tokens.Add(new(from, i - from, JsonTokenKind.String));
-                tokens.Add(new(i, v - i, JsonTokenKind.Variable));
-                from = i = v;
-            }
-            else i++;
-        }
-        if (end > from) tokens.Add(new(from, end - from, JsonTokenKind.String));
     }
 
     [GeneratedRegex("""
