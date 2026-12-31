@@ -42,9 +42,9 @@ public partial class MainViewModel : ObservableObject
         this.mockServerFactory = mockServerFactory;
         data = store.Load();
 
-        Collections = new(data.Collections, this.fileSystem);
+        Collections = new(data.Collections, this.fileSystem) { Deleted = c => WorkspaceSync.QueueDelete(data, c) };
         History = new(data.History);
-        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem);
+        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem) { Deleted = e => WorkspaceSync.QueueDelete(data, e) };
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
             async () => Chosen(await (AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null))),

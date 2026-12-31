@@ -104,6 +104,9 @@ public partial class EnvironmentsViewModel : ObservableObject
     /// <summary>Set by the view: takes the current name, returns the new one or null when cancelled.</summary>
     public Func<string, Task<string?>>? AskRename { get; set; }
 
+    /// <summary>Set by <see cref="MainViewModel"/>: told of each environment the user deleted, so personal sync deletes it in the cloud.</summary>
+    public Action<EnvironmentSet>? Deleted { get; set; }
+
     /// <summary>Set by the view: asked before deleting an environment; false keeps it.</summary>
     public Func<EnvironmentSet, Task<bool>>? ConfirmDelete { get; set; }
 
@@ -151,7 +154,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         var env = target ?? Editing;
         if (env == null) return;
         if (ConfirmDelete != null && !await ConfirmDelete(env)) return;
-        Items.Remove(env);
+        if (Items.Remove(env)) Deleted?.Invoke(env);
     }
 
     /// <summary>Adds an environment under a name not already taken, and opens it in the editor.</summary>
