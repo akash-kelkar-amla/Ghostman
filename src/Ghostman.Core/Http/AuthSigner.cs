@@ -68,11 +68,7 @@ public static partial class AuthSigner
                     signParams.Add((Resolve(f.Key, env), Resolve(f.Value, env) ?? ""));
         }
 
-        var normalized = string.Join("&", signParams
-            .Select(p => (K: Uri.EscapeDataString(p.Key), V: Uri.EscapeDataString(p.Value)))
-            .OrderBy(p => p.K, StringComparer.Ordinal)
-            .ThenBy(p => p.V, StringComparer.Ordinal)
-            .Select(p => $"{p.K}={p.V}"));
+        var normalized = CanonicalQuery(signParams);
 
         var baseUrl = $"{uri.Scheme.ToLowerInvariant()}://{uri.Authority.ToLowerInvariant()}{uri.AbsolutePath}";
         var baseString = $"{req.Method.Method.ToUpperInvariant()}&{Uri.EscapeDataString(baseUrl)}&{Uri.EscapeDataString(normalized)}";
@@ -274,14 +270,14 @@ public static partial class AuthSigner
             if (sessionToken.Length > 0) queryPairs.Add(("X-Amz-Security-Token", sessionToken));
             queryPairs.Add(("X-Amz-SignedHeaders", signedHeaders));
 
-            var canonicalQuery = CanonicalAwsQuery(queryPairs);
+            var canonicalQuery = CanonicalQuery(queryPairs);
             var canonicalHeaders = $"host:{req.Headers.Host}\n";
             var canonicalRequest = $"{req.Method.Method.ToUpperInvariant()}\n{canonicalUri}\n{canonicalQuery}\n{canonicalHeaders}\n{signedHeaders}\n{payloadHash}";
             var signature = ComputeAwsSignature(secretKey, dateStamp, region, service, amzDate, scope, canonicalRequest);
 
             queryPairs.Add(("X-Amz-Signature", signature));
             var baseUri = uri.GetLeftPart(UriPartial.Path);
-            req.RequestUri = new Uri($"{baseUri}?{CanonicalAwsQuery(queryPairs)}{uri.Fragment}");
+            req.RequestUri = new Uri($"{baseUri}?{CanonicalQuery(queryPairs)}{uri.Fragment}");
             return;
         }
 
@@ -298,7 +294,7 @@ public static partial class AuthSigner
 
         var signedHeaderNames = string.Join(";", headersToSign.Keys);
         var canonicalHeadersBlock = string.Concat(headersToSign.Select(kv => $"{kv.Key}:{kv.Value}\n"));
-        var canonicalQueryHeader = CanonicalAwsQuery(queryPairs);
+        var canonicalQueryHeader = CanonicalQuery(queryPairs);
         var canonicalReq = $"{req.Method.Method.ToUpperInvariant()}\n{canonicalUri}\n{canonicalQueryHeader}\n{canonicalHeadersBlock}\n{signedHeaderNames}\n{payloadHash}";
 
         var sig = ComputeAwsSignature(secretKey, dateStamp, region, service, amzDate, scope, canonicalReq);
@@ -320,7 +316,7 @@ public static partial class AuthSigner
     static string CanonicalAwsPath(string absolutePath) =>
         string.Join("/", absolutePath.Split('/').Select(s => Uri.EscapeDataString(Uri.UnescapeDataString(s))));
 
-    static string CanonicalAwsQuery(IEnumerable<(string Key, string Value)> pairs) =>
+    static string CanonicalQuery(IEnumerable<(string Key, string Value)> pairs) =>
         string.Join("&", pairs
             .Select(p => (K: Uri.EscapeDataString(p.Key), V: Uri.EscapeDataString(p.Value)))
             .OrderBy(p => p.K, StringComparer.Ordinal)
