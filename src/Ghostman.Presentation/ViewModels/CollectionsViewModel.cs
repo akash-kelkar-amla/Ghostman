@@ -81,8 +81,15 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Re-evaluates <see cref="VisibleItems"/> against the current <see cref="ScopeFilter"/> and <see cref="Filter"/>.</summary>
     public void RefreshScope() => treeFilter.Refresh();
 
-    /// <summary>Raised after the user creates a new collection via <see cref="NewCollectionCommand"/>.</summary>
+    /// <summary>Raised after the user adds a collection in any way (new, import, duplicate, save as), so it lands in the active team (ADR 0089). Not for collections that sync brings in.</summary>
     public event Action<Collection>? CollectionCreated;
+
+    void RaiseCreated(Collection collection, string notice = "")
+    {
+        Notice = notice;
+        CollectionCreated?.Invoke(collection);
+    }
+
     public AsyncRelayCommand<object?> ExportCommand { get; }
     public RelayCommand<object?> MoveCommand { get; }
     /// <summary>New folder at the root of the given collection (the sidebar's New menu).</summary>
@@ -99,7 +106,6 @@ public partial class CollectionsViewModel : ObservableObject
         if (string.IsNullOrEmpty(name)) return;
         var created = Create(UniqueName(name, Items.Select(c => c.Name)));
         created.IsExpanded = true;
-        CollectionCreated?.Invoke(created);
     }
     public RelayCommand<object?> SortCommand { get; }
     public RelayCommand ClearFilterCommand { get; }
@@ -262,6 +268,7 @@ public partial class CollectionsViewModel : ObservableObject
     {
         var collection = new Collection { Name = name.Trim() };
         Items.Add(collection);
+        RaiseCreated(collection);
         return collection;
     }
 
@@ -272,7 +279,7 @@ public partial class CollectionsViewModel : ObservableObject
         Items.Add(collection);
         current = collection;
         collection.IsExpanded = true;
-        CollectionCreated?.Invoke(collection);
+        RaiseCreated(collection);
         return collection.Name;
     }
 
@@ -289,7 +296,7 @@ public partial class CollectionsViewModel : ObservableObject
             current = result.Collection;
             var warnings = result.Warnings.Count == 0 ? "" : " Skipped: " + string.Join("; ", result.Warnings) + ".";
             var vars = result.Collection.Variables.Count == 0 ? "" : $" {result.Collection.Variables.Count} collection variables.";
-            Notice = $"Imported \"{result.Collection.Name}\" ({result.RequestCount} requests).{vars}{warnings}";
+            RaiseCreated(result.Collection, $"Imported \"{result.Collection.Name}\" ({result.RequestCount} requests).{vars}{warnings}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or PostmanFormatException)
         {
@@ -385,6 +392,7 @@ public partial class CollectionsViewModel : ObservableObject
                 var copy = c.Duplicate();
                 copy.Name = UniqueName(c.Name + " (copy)");
                 Items.Insert(Items.IndexOf(c) + 1, copy);
+                RaiseCreated(copy);
                 break;
             case RequestDef r:
                 var home = Items.First(x => x.Requests.Contains(r));

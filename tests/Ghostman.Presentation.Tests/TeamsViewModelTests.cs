@@ -139,8 +139,10 @@ public class TeamsViewModelTests
         }
         public Task<IReadOnlyList<CollectionTeamShare>> CollectionTeamsAsync(string collectionId) =>
             Task.FromResult<IReadOnlyList<CollectionTeamShare>>(ColTeams.GetValueOrDefault(collectionId)?.ToList() ?? []);
+        public bool RefuseTeamShare { get; set; }
         public Task ShareCollectionWithTeamAsync(string collectionId, string teamId, string role = "editor")
         {
+            if (RefuseTeamShare) throw new InvalidOperationException("refused");
             ColTeams.TryAdd(collectionId, []);
             var teamName = Teams.FirstOrDefault(t => t.Id == teamId)?.Name ?? teamId;
             ColTeams[collectionId].Add(new(collectionId, teamId, teamName, role, "alice@x.com", DateTime.UtcNow));
@@ -400,6 +402,133 @@ public class TeamsViewModelTests
         Assert.True(created.IsShared);
         Assert.Contains(created, vm.Collections.VisibleItems);
         Assert.Contains(client.ColTeams.Values.SelectMany(x => x), s => s.TeamId == t1.Id);
+    }
+
+    static async Task<(MainViewModel Vm, FakeSharingClient Client, string TeamId)> ScopedToTeamAsync()
+    {
+        var client = new FakeSharingClient();
+        var team = await client.CreateTeamAsync("Platform");
+        client.Teams[0] = team with { Role = "member", Permissions = ["team:read"] };
+        var vm = new MainViewModel(new InMemoryAppDataStore(new AppData()), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn("alice@x.com"));
+        await vm.Sharing.Teams.RefreshStatusAndTeamsAsync();
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(team.Id);
+        return (vm, client, team.Id);
+    }
+
+    static async Task ImportAsync(MainViewModel vm)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            // The unknown body mode makes the import report a warning.
+            File.WriteAllText(path, """
+                { "info": { "name": "Shop", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+                  "item": [ { "name": "a", "request": { "method": "POST", "url": "http://x/a", "body": { "mode": "unknown" } } } ] }
+                """);
+            vm.Collections.AskImportPath = () => Task.FromResult<string?>(path);
+            await vm.Collections.ImportCommand.ExecuteAsync(null);
+        }
+        finally { File.Delete(path); }
+    }
+
+    static void AssertInTeam(MainViewModel vm, FakeSharingClient client, string teamId, Collection collection)
+    {
+        Assert.Contains(collection, vm.Collections.VisibleItems);
+        Assert.Equal(teamId, vm.Sharing.Teams.ActiveTeamId);
+        Assert.Contains(client.ColTeams[collection.SharedId!], s => s.TeamId == teamId);
+    }
+
+    [Fact]
+    public async Task Import_while_scoped_to_team_as_a_member_shares_the_collection_with_that_team()
+    {
+        var (vm, client, teamId) = await ScopedToTeamAsync();
+
+        await ImportAsync(vm);
+
+        AssertInTeam(vm, client, teamId, Assert.Single(vm.Collections.Items));
+        Assert.StartsWith("Imported \"Shop\"", vm.Collections.Notice);
+    }
+
+    [Fact]
+    public async Task Import_by_a_plain_member_reaches_the_team_owner_through_the_real_server()
+    {
+        await using var app = await TestServer.Start(new Ghostman.Server.SharedStore());
+        var owner = app.Sharing("oid-bob|bob@x.com");
+        var member = app.Sharing("oid-ann|ann@x.com");
+        var team = await owner.CreateTeamAsync("Platform");
+        await owner.InviteTeamMemberAsync(team.Id, "ann@x.com", "member");
+        await member.AcceptTeamInvitationAsync(team.Id);
+        MainViewModel App(ISharingClient client, string email) =>
+            new(new InMemoryAppDataStore(new AppData()), new Ghostman.Core.Http.RequestExecutor(), client, new FakeSignIn(email));
+        var (ann, bob) = (App(member, "ann@x.com"), App(owner, "bob@x.com"));
+        await ann.Sharing.SyncAsync();
+        await ann.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(team.Id);
+
+        await ImportAsync(ann);
+        for (var i = 0; i < 1000 && !ann.Collections.Items.Any(c => c.SyncRevision > 0); i++) await Task.Delay(10);
+        await bob.Sharing.SyncAsync();
+        await bob.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(team.Id);
+
+        Assert.Equal("Shop", Assert.Single(ann.Collections.VisibleItems).Name);
+        Assert.Equal(team.Id, ann.Sharing.Teams.ActiveTeamId);
+        Assert.Equal("a", Assert.Single(Assert.Single(bob.Collections.VisibleItems).Requests).Name);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(TeamsViewModel.PersonalScopeId)]
+    public async Task Import_outside_a_team_stays_local(string? scope)
+    {
+        var (vm, client, _) = await ScopedToTeamAsync();
+        await vm.Sharing.Teams.SwitchTeamCommand.ExecuteAsync(scope);
+
+        await ImportAsync(vm);
+
+        Assert.False(Assert.Single(vm.Collections.VisibleItems).IsShared);
+        Assert.Empty(client.CreatedCols);
+    }
+
+    [Fact]
+    public async Task Import_that_cannot_be_shared_stays_visible_and_keeps_its_warnings()
+    {
+        var (vm, client, _) = await ScopedToTeamAsync();
+        client.RefuseTeamShare = true;
+
+        await ImportAsync(vm);
+
+        Assert.Null(vm.Sharing.Teams.ActiveTeamId);
+        Assert.Single(vm.Collections.VisibleItems);
+        Assert.Contains("Skipped:", vm.Collections.Notice);
+        Assert.Contains("could not be shared", vm.Collections.Notice);
+    }
+
+    [Fact]
+    public async Task Duplicating_a_collection_while_scoped_to_team_shares_the_copy_with_that_team()
+    {
+        var (vm, client, teamId) = await ScopedToTeamAsync();
+        await ImportAsync(vm);
+        var original = Assert.Single(vm.Collections.Items);
+
+        vm.Collections.Selected = original;
+        vm.Collections.DuplicateCommand.Execute(null);
+
+        Assert.Equal(2, vm.Collections.Items.Count);
+        AssertInTeam(vm, client, teamId, vm.Collections.Items[1]);
+        Assert.NotEqual(original.SharedId, vm.Collections.Items[1].SharedId);
+    }
+
+    [Fact]
+    public async Task Save_as_into_a_new_collection_while_scoped_to_team_shares_it_with_that_team()
+    {
+        var (vm, client, teamId) = await ScopedToTeamAsync();
+        vm.Tabs.Selected.Editor.Url = "http://x/a";
+        vm.AskSaveTarget = dialog => { dialog.Name = "a"; dialog.NewCollectionName = "Shop"; return Task.FromResult(true); };
+
+        await vm.SaveAsCommand.ExecuteAsync(null);
+
+        var created = Assert.Single(vm.Collections.Items);
+        AssertInTeam(vm, client, teamId, created);
+        Assert.Single(created.Requests);
     }
 
     [Fact]

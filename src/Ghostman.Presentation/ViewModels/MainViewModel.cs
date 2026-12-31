@@ -420,6 +420,7 @@ public partial class MainViewModel : ObservableObject
     {
         var active = Sharing.Teams.ActiveTeamId;
         if (string.IsNullOrEmpty(active) || active == TeamsViewModel.PersonalScopeId) return;
+        var notice = Collections.Notice;   // what an import skipped: still said when sharing fails
         var shared = await Sharing.Membership.ShareNewCollectionWithTeamAsync(created, active);
         if (shared)
         {
@@ -427,7 +428,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
         Sharing.Teams.ActiveTeamId = null;
-        Collections.Notice = "Created locally; switched to All workspaces because it could not be shared with the team.";
+        Collections.Notice = $"{notice} Created locally; switched to All workspaces because it could not be shared with the team.".TrimStart();
     }
 
     public static ThemeChoice[] Themes { get; } = Enum.GetValues<ThemeChoice>();
