@@ -150,6 +150,12 @@ public class KeyValueGrid : UserControl
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0)
             };
+            // A title wider than its fixed column ("File" in a wide font) would widen it and push the later titles off their cells.
+            if (headerGrid.ColumnDefinitions[i].Width is { IsAbsolute: true, Value: var width })
+            {
+                title.Margin = new Thickness(8, 0, 0, 0);
+                title.MaxWidth = width - 8;
+            }
             Grid.SetColumn(title, i);
             headerGrid.Children.Add(title);
         }

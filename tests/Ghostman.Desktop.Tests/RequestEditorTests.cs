@@ -67,12 +67,14 @@ public class RequestEditorTests
     [InlineData(KeyValueGridKind.Headers, "Key|Value|Description", 1)]
     [InlineData(KeyValueGridKind.PathVariables, "Key|Value|Description", 0)]
     [InlineData(KeyValueGridKind.FormData, "Key|File|Value / file path|Description", 2)]
+    [InlineData(KeyValueGridKind.FormData, "Key|File|Value / file path|Description", 2, "Courier New")] // a wide font, as on Linux
     [InlineData(KeyValueGridKind.Files, "Variable|File path|Description", 1)]
-    public void Grid_kind_lines_up_titles_with_cells_that_edit_the_row(KeyValueGridKind kind, string titles, int checks)
+    public void Grid_kind_lines_up_titles_with_cells_that_edit_the_row(KeyValueGridKind kind, string titles, int checks, string? font = null)
     {
         TestShell.NewWindow(out _); // app resources
         var row = new FormField { Key = "k", Value = "v", Description = "d" };
         var grid = new KeyValueGrid { Kind = kind, ItemsSource = new ObservableCollection<FormField> { row } };
+        if (font != null) grid.FontFamily = new Avalonia.Media.FontFamily(font);
         var window = new Window { Width = 800, Height = 200, Content = grid };
         window.Show();
         Dispatcher.UIThread.RunJobs();
