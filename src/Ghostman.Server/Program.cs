@@ -37,31 +37,18 @@ ISharedStore store = cfg["Data:ConnectionString"] is { Length: > 0 } pg
     ? new PgSharedStore(pg, caps)
     : new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: legacyIssuer);
 
-if (args.Length >= 1 && string.Equals(args[0], "backup", StringComparison.OrdinalIgnoreCase))
+if (args.Length >= 1 && args[0].ToLowerInvariant() is ("backup" or "restore") and var command)
 {
     if (args.Length < 2)
     {
-        Console.Error.WriteLine("Usage: Ghostman.Server backup <filePath>");
+        Console.Error.WriteLine($"Usage: Ghostman.Server {command} <filePath>");
         return 1;
     }
     var file = args[1];
-    Console.WriteLine($"Backing up store to {file}...");
-    await store.Backup(file);
-    Console.WriteLine("Backup completed successfully.");
-    return 0;
-}
-
-if (args.Length >= 1 && string.Equals(args[0], "restore", StringComparison.OrdinalIgnoreCase))
-{
-    if (args.Length < 2)
-    {
-        Console.Error.WriteLine("Usage: Ghostman.Server restore <filePath>");
-        return 1;
-    }
-    var file = args[1];
-    Console.WriteLine($"Restoring store from {file}...");
-    await store.Restore(file);
-    Console.WriteLine("Restore completed successfully.");
+    var isBackup = command == "backup";
+    Console.WriteLine(isBackup ? $"Backing up store to {file}..." : $"Restoring store from {file}...");
+    await (isBackup ? store.Backup(file) : store.Restore(file));
+    Console.WriteLine(isBackup ? "Backup completed successfully." : "Restore completed successfully.");
     return 0;
 }
 
