@@ -377,8 +377,9 @@ public partial class RequestEditorViewModel : ObservableObject
         return $"Inheriting {AuthTypeName(provider.Auth.Type)} from {kind} '{provider.Name}'.";
     }
 
-    static string AuthTypeName(AuthType type) => type switch
+    public static string AuthTypeName(AuthType type) => type switch
     {
+        AuthType.Inherit => "Inherit auth from parent",
         AuthType.Bearer => "Bearer Token",
         AuthType.Basic => "Basic Auth",
         AuthType.ApiKey => "API Key",

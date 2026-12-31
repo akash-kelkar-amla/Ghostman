@@ -87,7 +87,7 @@ public class AuthEditor : UserControl
         // Type Picker setup
         AutomationProperties.SetName(typePicker, "Auth type");
         typePicker.ItemsSource = RequestEditorViewModel.AuthTypes;
-        typePicker.ItemTemplate = new FuncDataTemplate<AuthType>((t, _) => new TextBlock { Text = AuthTypeName(t) });
+        typePicker.ItemTemplate = new FuncDataTemplate<AuthType>((t, _) => new TextBlock { Text = RequestEditorViewModel.AuthTypeName(t) });
         typePicker.SelectionChanged += (_, _) =>
         {
             if (currentAuth != null && typePicker.SelectedItem is AuthType selected)
@@ -233,22 +233,6 @@ public class AuthEditor : UserControl
         FontWeight = FontWeight.SemiBold,
         FontSize = 12,
         Margin = new Thickness(0, 4, 0, 2)
-    };
-
-    static string AuthTypeName(AuthType type) => type switch
-    {
-        AuthType.None => "No Auth",
-        AuthType.Inherit => "Inherit auth from parent",
-        AuthType.Bearer => "Bearer Token",
-        AuthType.Basic => "Basic Auth",
-        AuthType.ApiKey => "API Key",
-        AuthType.OAuth1 => "OAuth 1.0",
-        AuthType.OAuth2 => "OAuth 2.0",
-        AuthType.Digest => "Digest Auth",
-        AuthType.Aws => "AWS Signature",
-        AuthType.Ntlm => "NTLM Authentication",
-        AuthType.Hawk => "Hawk Authentication",
-        _ => type.ToString()
     };
 
     static (StackPanel Left, StackPanel Right) TwoColumnGrid(StackPanel host)
