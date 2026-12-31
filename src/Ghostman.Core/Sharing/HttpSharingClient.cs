@@ -49,8 +49,7 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
         {
             using var res = await Send(HttpMethod.Get, $"v1/{kind}/{Uri.EscapeDataString(id)}/changes?since={since}");
             var cs = (await res.Content.ReadFromJsonAsync<ChangeSet>())!;
-            var headerFlag = res.Headers.TryGetValues("X-Ghostman-Full-Resync", out var v) && v.Any(x => x.Equals("true", StringComparison.OrdinalIgnoreCase));
-            return headerFlag && !cs.FullResyncRequired ? cs with { FullResyncRequired = true } : cs;
+            return Flag(res, "X-Ghostman-Full-Resync") ? cs with { FullResyncRequired = true } : cs;
         }
         catch (SharingException e) when (e.Status == System.Net.HttpStatusCode.Gone || e.IsFullResyncRequired)
         {
@@ -76,11 +75,8 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     public async Task DeleteAccountAsync() =>
         await Send(HttpMethod.Delete, "v1/account");
 
-    public async Task<ScopeInfo> GetPersonalWorkspaceAsync()
-    {
-        using var res = await Send(HttpMethod.Get, "v1/workspace/personal");
-        return (await res.Content.ReadFromJsonAsync<ScopeInfo>())!;
-    }
+    public async Task<ScopeInfo> GetPersonalWorkspaceAsync() =>
+        await Read<ScopeInfo>(await Send(HttpMethod.Get, "v1/workspace/personal"));
 
     public Task<ChangeSet> PullScopeAsync(string scopeId, long since) => Pull("scopes", scopeId, since);
 
@@ -169,16 +165,12 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
             var msg = await Message(res);
             var retryAfter = res.Headers.RetryAfter?.Delta
                 ?? (res.Headers.RetryAfter?.Date is { } date ? (date > DateTimeOffset.UtcNow ? date - DateTimeOffset.UtcNow : TimeSpan.Zero) : null);
-            if (retryAfter == null && res.Headers.TryGetValues("Retry-After", out var raw) && int.TryParse(raw.FirstOrDefault(), out var sec))
-                retryAfter = TimeSpan.FromSeconds(sec);
 
-            var isKillSwitch = (res.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable &&
-                                (res.Headers.TryGetValues("X-Ghostman-KillSwitch", out var ks) && ks.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase))))
-                               || (res.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable && msg.Contains("maintenance", StringComparison.OrdinalIgnoreCase))
-                               || (res.Headers.TryGetValues("X-Ghostman-KillSwitch", out var ks2) && ks2.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase)));
+            var isKillSwitch = Flag(res, "X-Ghostman-KillSwitch")
+                               || (res.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable && msg.Contains("maintenance", StringComparison.OrdinalIgnoreCase));
 
             var isClientOutdated = res.StatusCode == (System.Net.HttpStatusCode)426
-                                  || (res.Headers.TryGetValues("X-Ghostman-Upgrade-Required", out var ur) && ur.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase)))
+                                  || Flag(res, "X-Ghostman-Upgrade-Required")
                                   || res.Headers.Contains("X-Ghostman-Min-Client-Version")
                                   || msg.Contains("update required", StringComparison.OrdinalIgnoreCase)
                                   || msg.Contains("upgrade required", StringComparison.OrdinalIgnoreCase)
@@ -186,7 +178,7 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
                                   || msg.Contains("minimum client version", StringComparison.OrdinalIgnoreCase);
 
             var isFullResync = res.StatusCode == System.Net.HttpStatusCode.Gone
-                              || (res.Headers.TryGetValues("X-Ghostman-Full-Resync", out var fr) && fr.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase)))
+                              || Flag(res, "X-Ghostman-Full-Resync")
                               || msg.Contains("full resync", StringComparison.OrdinalIgnoreCase);
 
             throw new SharingException(res.StatusCode, msg, retryAfter, isKillSwitch, isClientOutdated, isFullResync);
@@ -203,6 +195,9 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
             return await http.SendAsync(req);
         }
     }
+
+    static bool Flag(HttpResponseMessage res, string header) =>
+        res.Headers.TryGetValues(header, out var values) && values.Any(v => v.Equals("true", StringComparison.OrdinalIgnoreCase));
 
     static async Task<T> Read<T>(HttpResponseMessage res)
     {
