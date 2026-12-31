@@ -45,10 +45,9 @@ public sealed class AnthropicProvider : IAiProvider
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("Anthropic API key is not configured. Add it in Settings > General > AI Provider, or set ANTHROPIC_API_KEY.");
 
-        var model = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
         var payload = new JsonObject
         {
-            ["model"] = model,
+            ["model"] = defaultModel,
             ["max_tokens"] = DefaultMaxTokens,
             ["system"] = request.SystemInstruction,
             ["messages"] = new JsonArray(

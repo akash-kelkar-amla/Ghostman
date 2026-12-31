@@ -21,8 +21,7 @@ Users want to choose which AI backend powers Ghostman:
      public sealed record AiCompletionRequest(
          string SystemInstruction,
          string Prompt,
-         JsonObject? ResponseSchema = null,
-         string? Model = null);
+         JsonObject? ResponseSchema = null);
 
      public interface IAiProvider
      {

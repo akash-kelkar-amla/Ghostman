@@ -86,7 +86,7 @@ public sealed class AiClient : IAiClient
     {
         var raw = await SendAsync(
             settings,
-            AiPrompts.BuildRequestTests(request, response, instructions, model: null, includeExistingTestsToAvoid),
+            AiPrompts.BuildRequestTests(request, response, instructions, includeExistingTestsToAvoid),
             cancellationToken);
         return AiPrompts.StripCodeFences(raw);
     }

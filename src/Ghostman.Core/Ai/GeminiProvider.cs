@@ -47,11 +47,10 @@ public sealed class GeminiProvider : IAiProvider
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("Gemini API key is not configured. Add it in Settings > General > AI Provider, or set GEMINI_API_KEY.");
 
-        var effectiveModel = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
-        var modelsToTry = new List<string> { effectiveModel };
+        var modelsToTry = new List<string> { defaultModel };
         foreach (var candidate in SupportedModels)
         {
-            if (!string.Equals(candidate, effectiveModel, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(candidate, defaultModel, StringComparison.OrdinalIgnoreCase))
                 modelsToTry.Add(candidate);
         }
 

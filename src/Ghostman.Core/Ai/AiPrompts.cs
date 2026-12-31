@@ -28,7 +28,7 @@ public static class AiPrompts
         "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key", "X-Goog-Api-Key", "Api-Key", "X-Auth-Token",
     };
 
-    public static AiCompletionRequest BuildExplainResponse(RequestDef request, ResponseResult response, string? question, string? model = null)
+    public static AiCompletionRequest BuildExplainResponse(RequestDef request, ResponseResult response, string? question)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(response);
@@ -51,14 +51,13 @@ public static class AiPrompts
             prompt.AppendLine("Explain this response, highlight any issues or notable headers/fields, and suggest next steps if anything failed.");
         }
 
-        return new AiCompletionRequest(systemInstruction, prompt.ToString(), ResponseSchema: null, Model: model);
+        return new AiCompletionRequest(systemInstruction, prompt.ToString());
     }
 
     public static AiCompletionRequest BuildRequestTests(
         RequestDef request,
         ResponseResult? response,
         string? instructions,
-        string? model = null,
         bool includeExistingTestsToAvoid = true)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -106,14 +105,13 @@ public static class AiPrompts
                 : "Generate 3 to 5 meaningful gm.test(...) assertions appropriate for this request (expected status code, response time, headers/content-type, and expected JSON/body structure).");
         }
 
-        return new AiCompletionRequest(systemInstruction, prompt.ToString(), ResponseSchema: null, Model: model);
+        return new AiCompletionRequest(systemInstruction, prompt.ToString());
     }
 
     public static AiCompletionRequest BuildRequestDocumentation(
         RequestDef request,
         ResponseResult? response,
-        string? instructions,
-        string? model = null)
+        string? instructions)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -133,14 +131,13 @@ public static class AiPrompts
             prompt.Append("Additional instructions: ").AppendLine(TokenScanner.Redact(instructions.Trim()));
         }
 
-        return new AiCompletionRequest(systemInstruction, prompt.ToString(), ResponseSchema: null, Model: model);
+        return new AiCompletionRequest(systemInstruction, prompt.ToString());
     }
 
     public static AiCompletionRequest BuildFolderOverview(
         Folder folder,
         IReadOnlyList<string> childSummaries,
-        string? instructions,
-        string? model = null)
+        string? instructions)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(childSummaries);
@@ -168,14 +165,13 @@ public static class AiPrompts
             sb.Append("Additional instructions: ").AppendLine(instructions.Trim());
         }
 
-        return new AiCompletionRequest(systemInstruction, TokenScanner.Redact(sb.ToString()), ResponseSchema: null, Model: model);
+        return new AiCompletionRequest(systemInstruction, TokenScanner.Redact(sb.ToString()));
     }
 
     public static AiCompletionRequest BuildCollectionOverview(
         Collection collection,
         IReadOnlyList<string> sectionSummaries,
-        string? instructions,
-        string? model = null)
+        string? instructions)
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(sectionSummaries);
@@ -209,10 +205,10 @@ public static class AiPrompts
             sb.Append("Additional instructions: ").AppendLine(instructions.Trim());
         }
 
-        return new AiCompletionRequest(systemInstruction, TokenScanner.Redact(sb.ToString()), ResponseSchema: null, Model: model);
+        return new AiCompletionRequest(systemInstruction, TokenScanner.Redact(sb.ToString()));
     }
 
-    public static AiCompletionRequest BuildRequestFromPrompt(string prompt, string? model = null)
+    public static AiCompletionRequest BuildRequestFromPrompt(string prompt)
     {
         if (string.IsNullOrWhiteSpace(prompt))
             throw new ArgumentException("Describe the HTTP request you want to build.", nameof(prompt));
@@ -259,7 +255,7 @@ public static class AiPrompts
             ["required"] = new JsonArray("method", "url"),
         };
 
-        return new AiCompletionRequest(systemInstruction, prompt.Trim(), schema, model);
+        return new AiCompletionRequest(systemInstruction, prompt.Trim(), schema);
     }
 
     public static GeneratedRequest ParseGeneratedRequest(string json)

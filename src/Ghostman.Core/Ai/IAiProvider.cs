@@ -7,8 +7,7 @@ namespace Ghostman.Core.Ai;
 public sealed record AiCompletionRequest(
     string SystemInstruction,
     string Prompt,
-    JsonObject? ResponseSchema = null,
-    string? Model = null);
+    JsonObject? ResponseSchema = null);
 
 /// <summary>Transport-level abstraction for an AI backend (ADR 0093).</summary>
 public interface IAiProvider

@@ -67,13 +67,12 @@ public sealed class OpenAiCompatibleProvider : IAiProvider
         if (string.IsNullOrWhiteSpace(endpoint))
             throw new InvalidOperationException($"{displayName} base URL is not configured. Set it in Settings > General > AI Provider.");
 
-        var model = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
-        if (string.IsNullOrWhiteSpace(model))
+        if (string.IsNullOrWhiteSpace(defaultModel))
             throw new InvalidOperationException($"{displayName} model is not configured. Set a model name in Settings > General > AI Provider.");
 
         var payload = new JsonObject
         {
-            ["model"] = model,
+            ["model"] = defaultModel,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = request.SystemInstruction },
                 new JsonObject { ["role"] = "user", ["content"] = request.Prompt }),

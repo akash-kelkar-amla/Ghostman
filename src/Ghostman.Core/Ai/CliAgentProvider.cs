@@ -74,8 +74,7 @@ public sealed class CliAgentProvider : IAiProvider
             throw new InvalidOperationException($"{DisplayName} ('{target}') was not found on PATH. Install it or set its path in Settings > General > AI Provider.");
         }
 
-        var model = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
-        var args = BuildArguments(Kind, model, extraArgs);
+        var args = BuildArguments(Kind, defaultModel, extraArgs);
         var stdin = FormatStdinPrompt(request);
 
         var result = await runner.RunAsync(executable, args, stdin, timeout, cancellationToken);
