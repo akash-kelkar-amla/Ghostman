@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.ViewModels;
@@ -135,7 +136,7 @@ public partial class SidebarView : UserControl
         {
             if (e.GetCurrentPoint(CollectionsTree).Properties.IsRightButtonPressed)
             {
-                var item = TreeDragDrop.FindItem(e.Source as Visual);
+                var item = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
                 if (item?.DataContext != null)
                 {
                     rightClickSelecting = true;

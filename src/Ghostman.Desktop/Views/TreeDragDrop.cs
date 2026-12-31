@@ -49,7 +49,7 @@ public static class TreeDragDrop
         {
             if (e.GetCurrentPoint(tree).Properties.IsLeftButtonPressed)
             {
-                dragItem = FindItem(e.Source as Visual);
+                dragItem = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
                 startPoint = e.GetPosition(tree);
                 isDragging = false;
             }
@@ -91,7 +91,7 @@ public static class TreeDragDrop
         tree.AddHandler(DragDrop.DragOverEvent, (s, e) =>
         {
             var source = GetDragSource(e);
-            var targetItem = FindItem(e.Source as Visual);
+            var targetItem = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
             var target = targetItem?.DataContext;
             var vm = GetCollectionsViewModel(tree);
 
@@ -109,7 +109,7 @@ public static class TreeDragDrop
         tree.AddHandler(DragDrop.DropEvent, (s, e) =>
         {
             var source = GetDragSource(e);
-            var targetItem = FindItem(e.Source as Visual);
+            var targetItem = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
             var target = targetItem?.DataContext;
             var vm = GetCollectionsViewModel(tree);
 
@@ -134,14 +134,4 @@ public static class TreeDragDrop
             CollectionsViewModel cvm => cvm,
             _ => null,
         };
-
-    public static TreeViewItem? FindItem(Visual? visual)
-    {
-        while (visual != null)
-        {
-            if (visual is TreeViewItem tvi) return tvi;
-            visual = visual.GetVisualParent();
-        }
-        return null;
-    }
 }
