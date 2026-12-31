@@ -93,7 +93,7 @@ public partial class MainViewModel : ObservableObject
             var tab = Tabs.Selected;
             CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab), data.Settings));
         });
-        RestoreUi();
+        RestoreUiState();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         Collections.ExampleOpened += (r, example) => Tabs.OpenExample(r, example);
@@ -140,7 +140,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The user's data and open tabs, without window placement or splitter positions (those are not work).</summary>
     string Fingerprint()
     {
-        CaptureUi();
+        CaptureUiState();
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             data.Collections, data.Envs, data.Globals, data.History, data.Settings, data.Theme,
@@ -260,7 +260,7 @@ public partial class MainViewModel : ObservableObject
         get => paneLayout;
         set
         {
-            var normalized = NormalizeLayout(value);
+            var normalized = Core.Models.PaneLayout.Normalize(value);
             if (paneLayout == normalized) return;
             paneLayout = normalized;
             OnPropertyChanged();
@@ -288,8 +288,6 @@ public partial class MainViewModel : ObservableObject
     public string SidebarToggleTooltip => IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar";
 
     public RelayCommand ToggleSidebarCommand { get; }
-
-    public static string NormalizeLayout(string? layout) => Core.Models.PaneLayout.Normalize(layout);
 
     public double? StackedSplitRatio { get => data.Ui.StackedSplitRatio; set => data.Ui.StackedSplitRatio = value; }
     public double? SideBySideSplitRatio { get => data.Ui.SideBySideSplitRatio; set => data.Ui.SideBySideSplitRatio = value; }
@@ -361,11 +359,7 @@ public partial class MainViewModel : ObservableObject
 
     public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout, id => Sharing.Teams.ActiveTeamId = id);
 
-    void RestoreUi() => RestoreUiState();
-
     public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout, Sharing.Teams.ActiveTeamId);
-
-    void CaptureUi() => CaptureUiState();
 
     bool IsCollectionInActiveTeam(Collection collection) =>
         IsCollectionInTeamScope(collection, Sharing.Teams.ActiveTeamId);
@@ -477,7 +471,7 @@ public partial class MainViewModel : ObservableObject
         if (readOnlyStart != null) return Fingerprint() == readOnlyStart ? null : ReadOnlyChangesLost;
         data.ActiveEnvId = Environments.Selected?.Id;
         data.DefaultEnvId = Environments.DefaultEnvironment?.Id;
-        CaptureUi();
+        CaptureUiState();
         try
         {
             store.Save(data);
