@@ -364,10 +364,12 @@ public partial class CollectionsViewModel : ObservableObject
         }
     }
 
+    Task<string?> AskAsync(string current) => AskNameAsync(AskRename, current);
+
     // The trimmed new name, or null when cancelled, blank or unchanged.
-    async Task<string?> AskAsync(string current)
+    internal static async Task<string?> AskNameAsync(Func<string, Task<string?>>? ask, string current)
     {
-        var name = (AskRename != null ? await AskRename(current) : null)?.Trim();
+        var name = (ask != null ? await ask(current) : null)?.Trim();
         return string.IsNullOrEmpty(name) || name == current ? null : name;
     }
 

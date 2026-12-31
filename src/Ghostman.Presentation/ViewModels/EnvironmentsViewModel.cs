@@ -134,15 +134,9 @@ public partial class EnvironmentsViewModel : ObservableObject
     {
         var env = target ?? Editing;
         if (env == null) return;
-        var name = await AskAsync(env.Name);
+        var name = await CollectionsViewModel.AskNameAsync(AskRename, env.Name);
         if (name == null) return;
         env.Name = CollectionsViewModel.UniqueName(name, Items.Where(e => e != env).Select(e => e.Name));
-    }
-
-    async Task<string?> AskAsync(string current)
-    {
-        var name = (AskRename != null ? await AskRename(current) : null)?.Trim();
-        return string.IsNullOrEmpty(name) || name == current ? null : name;
     }
 
     void ToggleDefault(EnvironmentSet? target = null)
