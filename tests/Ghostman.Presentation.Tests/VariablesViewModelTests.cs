@@ -46,8 +46,7 @@ public class VariablesViewModelTests
         Assert.Empty(vm.ActiveEnvironmentVars);
         Assert.False(vm.IsActiveEnvironmentNone);
         Assert.True(vm.IsActiveEnvironmentEmpty);
-        Assert.Contains(nameof(vm.ActiveEnvironmentTitle), changedProps);
-        Assert.Contains(nameof(vm.ActiveEnvironmentVars), changedProps);
+        Assert.Contains("", changedProps);
 
         // 3. Add variable to environment
         changedProps.Clear();
@@ -56,19 +55,19 @@ public class VariablesViewModelTests
 
         Assert.Single(vm.ActiveEnvironmentVars);
         Assert.False(vm.IsActiveEnvironmentEmpty);
-        Assert.Contains(nameof(vm.IsActiveEnvironmentEmpty), changedProps);
+        Assert.Contains("", changedProps);
 
         // 4. Edit environment variable
         changedProps.Clear();
         envVar.Value = "new_env_val";
         Assert.Equal("new_env_val", vm.ActiveEnvironmentVars[0].Value);
-        Assert.Contains(nameof(vm.ActiveEnvironmentVars), changedProps);
+        Assert.Contains("", changedProps);
 
         // 5. Rename environment
         changedProps.Clear();
         devEnv.Name = "Dev 2";
         Assert.Equal("Dev 2", vm.ActiveEnvironmentTitle);
-        Assert.Contains(nameof(vm.ActiveEnvironmentTitle), changedProps);
+        Assert.Contains("", changedProps);
 
         // 6. Set Collection scope with variables
         changedProps.Clear();
@@ -80,14 +79,13 @@ public class VariablesViewModelTests
         Assert.Single(vm.CollectionScopeVars);
         Assert.False(vm.IsCollectionScopeNone);
         Assert.False(vm.IsCollectionScopeEmpty);
-        Assert.Contains(nameof(vm.CollectionScopeTitle), changedProps);
-        Assert.Contains(nameof(vm.CollectionScopeVars), changedProps);
+        Assert.Contains("", changedProps);
 
         // 7. Rename collection
         changedProps.Clear();
         col.Name = "Accounts API";
         Assert.Equal("Accounts API Variables", vm.CollectionScopeTitle);
-        Assert.Contains(nameof(vm.CollectionScopeTitle), changedProps);
+        Assert.Contains("", changedProps);
 
         // 8. Add global variable
         changedProps.Clear();
@@ -96,7 +94,7 @@ public class VariablesViewModelTests
 
         Assert.Single(vm.Globals);
         Assert.True(vm.HasGlobals);
-        Assert.Contains(nameof(vm.HasGlobals), changedProps);
+        Assert.Contains("", changedProps);
 
         // 9. Remove environment
         changedProps.Clear();
@@ -104,7 +102,7 @@ public class VariablesViewModelTests
         Assert.Equal("No environment", vm.ActiveEnvironmentTitle);
         Assert.Empty(vm.ActiveEnvironmentVars);
         Assert.True(vm.IsActiveEnvironmentNone);
-        Assert.Contains(nameof(vm.ActiveEnvironmentTitle), changedProps);
+        Assert.Contains("", changedProps);
     }
 
     [Fact]

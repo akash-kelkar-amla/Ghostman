@@ -107,16 +107,7 @@ public partial class VariablesViewModel : ObservableObject
     void Changed()
     {
         VariablesChanged?.Invoke();
-        OnPropertyChanged(nameof(ActiveEnvironmentTitle));
-        OnPropertyChanged(nameof(ActiveEnvironmentVars));
-        OnPropertyChanged(nameof(IsActiveEnvironmentNone));
-        OnPropertyChanged(nameof(IsActiveEnvironmentEmpty));
-        OnPropertyChanged(nameof(Collection));
-        OnPropertyChanged(nameof(CollectionScopeTitle));
-        OnPropertyChanged(nameof(CollectionScopeVars));
-        OnPropertyChanged(nameof(IsCollectionScopeNone));
-        OnPropertyChanged(nameof(IsCollectionScopeEmpty));
-        OnPropertyChanged(nameof(HasGlobals));
+        OnPropertyChanged(string.Empty);   // refreshes every binding
     }
 }
 
