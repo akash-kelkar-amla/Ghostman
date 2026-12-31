@@ -1,0 +1,424 @@
+{
+  "SchemaVersion": 29,
+  "Collections": [
+    {
+      "Id": "col-shop",
+      "Name": "Shop",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Zeta",
+          "Id": "r-zeta",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "POST",
+          "Url": "http://127.0.0.1:8765/echo?z=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "PostResponseScript": "gm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);",
+          "SavedResponses": []
+        },
+        {
+          "Name": "Alpha",
+          "Id": "r-alpha",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/echo?a=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "PostResponseScript": "gm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);",
+          "SavedResponses": [
+            {
+              "Id": "ex1",
+              "Name": "Example one",
+              "Status": 200,
+              "Reason": "OK",
+              "ElapsedMs": 0,
+              "SizeBytes": 0,
+              "Headers": "",
+              "Body": "{\u0022a\u0022:1}",
+              "SavedAt": "0001-01-01T00:00:00"
+            },
+            {
+              "Id": "ex2",
+              "Name": "Example two",
+              "Status": 404,
+              "Reason": "Not Found",
+              "ElapsedMs": 0,
+              "SizeBytes": 0,
+              "Headers": "",
+              "Body": "nope",
+              "SavedAt": "0001-01-01T00:00:00"
+            }
+          ]
+        },
+        {
+          "Name": "Users",
+          "Id": "r-users",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-admin",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/json",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "PostResponseScript": "gm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);",
+          "Documentation": "# Stub docs\n\nWritten by the stub.",
+          "SavedResponses": []
+        },
+        {
+          "Name": "Inner",
+          "Id": "r-inner",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-deep",
+          "Method": "DELETE",
+          "Url": "http://127.0.0.1:8765/echo",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "PostResponseScript": "gm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);",
+          "Documentation": "# Stub docs\n\nWritten by the stub.",
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Documentation": "# Stub docs\n\nWritten by the stub.",
+          "Id": "f-admin",
+          "Name": "Admin",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Documentation": "# Stub docs\n\nWritten by the stub.",
+          "Id": "f-deep",
+          "Name": "Deep",
+          "ParentId": "f-admin",
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "f-empty",
+          "Name": "Empty",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    },
+    {
+      "Id": "col-other",
+      "Name": "Other",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Solo",
+          "Id": "r-solo",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/text",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "f-target",
+          "Name": "Target",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    }
+  ],
+  "Envs": [
+    {
+      "Id": "env-dev",
+      "Name": "Dev",
+      "Vars": [
+        {
+          "Secret": false,
+          "Initial": "127.0.0.1:8765",
+          "Key": "host",
+          "Value": "127.0.0.1:8765",
+          "Description": "",
+          "Enabled": true
+        }
+      ],
+      "Revision": 0,
+      "SyncedHash": ""
+    }
+  ],
+  "Globals": [],
+  "History": [],
+  "ActiveEnvId": "env-dev",
+  "DefaultEnvId": null,
+  "Theme": "Light",
+  "Ui": {
+    "Tabs": [
+      {
+        "Request": {
+          "Name": "",
+          "Id": "ed79a293db014a39804426c5682c93aa",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        "RequestId": null,
+        "ViewMode": "Pretty",
+        "Stale": false,
+        "ExampleId": null
+      },
+      {
+        "Request": {
+          "Name": "Zeta",
+          "Id": "r-zeta",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "POST",
+          "Url": "http://127.0.0.1:8765/echo?z=1",
+          "Params": [
+            {
+              "Key": "z",
+              "Value": "1",
+              "Description": "",
+              "Enabled": true
+            }
+          ],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "PostResponseScript": "gm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);\n\ngm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);",
+          "SavedResponses": []
+        },
+        "RequestId": "r-zeta",
+        "ViewMode": "Pretty",
+        "Stale": false,
+        "ExampleId": null
+      },
+      {
+        "Request": {
+          "Name": "Users",
+          "Id": "r-users",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-admin",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/json",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "PostResponseScript": "gm.test(\u0027status is 200 (stub)\u0027, function () { gm.expect(gm.response.code).to.equal(200); });\nconsole.log(\u0027stub line\u0027);",
+          "Documentation": "# Stub docs\n\nWritten by the stub.",
+          "SavedResponses": []
+        },
+        "RequestId": "r-users",
+        "ViewMode": "Pretty",
+        "Stale": false,
+        "ExampleId": null
+      }
+    ],
+    "SelectedTab": 0,
+    "Filter": "",
+    "ActiveTeamId": null,
+    "Window": {
+      "Left": 352,
+      "Top": 116,
+      "Width": 1200,
+      "Height": 760,
+      "Maximized": false
+    },
+    "PaneLayout": "Stacked",
+    "StackedSplitRatio": 0.6671469740634006,
+    "SideBySideSplitRatio": null
+  },
+  "Settings": {
+    "TimeoutSeconds": 60,
+    "FollowRedirects": true,
+    "VerifyTls": true,
+    "PersistCookies": true,
+    "BeautifyIndent": 2,
+    "EditorFont": "Cascadia Mono",
+    "EditorFontSize": 12,
+    "WordWrap": true,
+    "BrowserFallback": true,
+    "BrowserHosts": [],
+    "CheckForUpdates": false,
+    "SkippedUpdateVersion": "",
+    "GeminiApiKey": "",
+    "GeminiModel": "gemini-4-hydrogen",
+    "Ai": {
+      "ActiveProvider": "OpenAiCompatible",
+      "Providers": {
+        "OpenAiCompatible": {
+          "ApiKey": "",
+          "Model": "stub",
+          "BaseUrl": "http://127.0.0.1:5097/v1",
+          "ExecutablePath": "",
+          "ExtraArgs": ""
+        },
+        "Gemini": {
+          "ApiKey": "",
+          "Model": "gemini-4-hydrogen",
+          "BaseUrl": "",
+          "ExecutablePath": "",
+          "ExtraArgs": ""
+        }
+      }
+    },
+    "Proxy": {
+      "Mode": "System",
+      "Url": "",
+      "Bypass": [],
+      "User": "",
+      "Password": ""
+    },
+    "ClientCertificates": [],
+    "CaCertificatePaths": [],
+    "ChosenFiles": []
+  },
+  "WorkspaceId": null,
+  "WorkspaceRevision": 0,
+  "PendingDeletes": [],
+  "GlobalsRevision": 0,
+  "GlobalsSyncedHash": ""
+}

@@ -1,0 +1,5 @@
+GET /legal/terms: per request 1 MB (MaxRequestBytes); per collection 100 MB (MaxCollectionBytes); per account 10 GB (MaxStoreBytes)
+2 MB request -> 200
+4 MB request -> 200
+6 MB request -> 413 "the server takes at most 5 MB per request"
+collection reaching 53 MB -> 413 "the server takes at most 50 MB per collection"

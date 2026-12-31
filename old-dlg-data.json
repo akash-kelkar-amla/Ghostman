@@ -1,0 +1,340 @@
+{
+  "SchemaVersion": 29,
+  "Collections": [
+    {
+      "Id": "col-shop",
+      "Name": "Shop",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Zeta",
+          "Id": "r-zeta",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "POST",
+          "Url": "http://127.0.0.1:8765/echo?z=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "AlphaX",
+          "Id": "r-alpha",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/echo?a=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Users",
+          "Id": "r-users",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-admin",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/json",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Inner",
+          "Id": "r-inner",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-deep",
+          "Method": "DELETE",
+          "Url": "http://127.0.0.1:8765/echo",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "f-admin",
+          "Name": "Admin",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "f-deep",
+          "Name": "Deep",
+          "ParentId": "f-admin",
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "f-empty",
+          "Name": "Empty",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "bfc7220b2ce94b529ca966fbb6ae3040",
+          "Name": "FolX",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    },
+    {
+      "Id": "col-other",
+      "Name": "Other",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Solo",
+          "Id": "r-solo",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/text",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "f-target",
+          "Name": "Target",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    },
+    {
+      "Id": "9614e615f6794d2d86cbbc825fbf77a2",
+      "Name": "ColX",
+      "OrderKey": "a0",
+      "Requests": [],
+      "Folders": [],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    }
+  ],
+  "Envs": [
+    {
+      "Id": "env-dev",
+      "Name": "Dev",
+      "Vars": [
+        {
+          "Secret": false,
+          "Initial": "127.0.0.1:8765",
+          "Key": "host",
+          "Value": "127.0.0.1:8765",
+          "Description": "",
+          "Enabled": true
+        }
+      ],
+      "Revision": 0,
+      "SyncedHash": ""
+    },
+    {
+      "Id": "d8ad142402244e9a9ed3a5f0e3173cc0",
+      "Name": "EnvX",
+      "Vars": [],
+      "Revision": 0,
+      "SyncedHash": ""
+    }
+  ],
+  "Globals": [],
+  "History": [],
+  "ActiveEnvId": "env-dev",
+  "DefaultEnvId": null,
+  "Theme": "Light",
+  "Ui": {
+    "Tabs": [
+      {
+        "Request": {
+          "Name": "",
+          "Id": "6e2461f457de4af191d2354341b0ed22",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        "RequestId": null,
+        "ViewMode": "Pretty",
+        "Stale": false,
+        "ExampleId": null
+      }
+    ],
+    "SelectedTab": 0,
+    "Filter": "",
+    "ActiveTeamId": null,
+    "Window": {
+      "Left": 352,
+      "Top": 116,
+      "Width": 1200,
+      "Height": 760,
+      "Maximized": false
+    },
+    "PaneLayout": "Stacked",
+    "StackedSplitRatio": 0.6671469740634006,
+    "SideBySideSplitRatio": null
+  },
+  "Settings": {
+    "TimeoutSeconds": 60,
+    "FollowRedirects": true,
+    "VerifyTls": true,
+    "PersistCookies": true,
+    "BeautifyIndent": 2,
+    "EditorFont": "Cascadia Mono",
+    "EditorFontSize": 12,
+    "WordWrap": true,
+    "BrowserFallback": true,
+    "BrowserHosts": [],
+    "CheckForUpdates": false,
+    "SkippedUpdateVersion": "",
+    "GeminiApiKey": "",
+    "GeminiModel": "gemini-4-hydrogen",
+    "Ai": {
+      "ActiveProvider": "Gemini",
+      "Providers": {
+        "Gemini": {
+          "ApiKey": "",
+          "Model": "gemini-4-hydrogen",
+          "BaseUrl": "",
+          "ExecutablePath": "",
+          "ExtraArgs": ""
+        }
+      }
+    },
+    "Proxy": {
+      "Mode": "System",
+      "Url": "",
+      "Bypass": [],
+      "User": "",
+      "Password": ""
+    },
+    "ClientCertificates": [],
+    "CaCertificatePaths": [],
+    "ChosenFiles": []
+  },
+  "WorkspaceId": null,
+  "WorkspaceRevision": 0,
+  "PendingDeletes": [],
+  "GlobalsRevision": 0,
+  "GlobalsSyncedHash": ""
+}

@@ -1,0 +1,581 @@
+{
+  "SchemaVersion": 29,
+  "Collections": [
+    {
+      "Id": "col-shop",
+      "Name": "Shop",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Alpha2 (copy)",
+          "Id": "e6f4407ca6b6488499634e2315742a10",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/echo?a=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Users",
+          "Id": "r-users",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-admin",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/json",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Inner",
+          "Id": "r-inner",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-deep",
+          "Method": "DELETE",
+          "Url": "http://127.0.0.1:8765/echo",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "3079d87198874059884720d04dc43976",
+          "Name": "SubFresh",
+          "ParentId": "f-admin",
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "22401dad5775401daf3cd48cfc802b62",
+          "Name": "Fresh",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "f-deep",
+          "Name": "Deep",
+          "ParentId": "f-admin",
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "f-admin",
+          "Name": "Admin",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    },
+    {
+      "Id": "832e4f9d5229432ca17a0a779bb28000",
+      "Name": "ShopB",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Zeta",
+          "Id": "88c73a0cdf8c4ec29d4beb144da80284",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "POST",
+          "Url": "http://127.0.0.1:8765/echo?z=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Alpha2",
+          "Id": "1deb030a4ac44eee93d7d46edf470394",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/echo?a=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Alpha2 (copy)",
+          "Id": "518904f4dad04dbca58b11fabecfcff6",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/echo?a=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Users",
+          "Id": "032078f6b7714e7eac885ae92e2a06ab",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "9cd189e5c1cd43359375e3ba9e3f3941",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/json",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Inner",
+          "Id": "d6e884b3bd5245118515fd2fabd601aa",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "0d178fe701b64e358d30e012465fce12",
+          "Method": "DELETE",
+          "Url": "http://127.0.0.1:8765/echo",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Users",
+          "Id": "5198d6d177484fd1916327fee5155f84",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "3de5eb68182d4d4eaf087bee705c2399",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/json",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Inner",
+          "Id": "832715c118304987a10c0ed75ce78947",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "a1128478e90e46049e89a02e245ab385",
+          "Method": "DELETE",
+          "Url": "http://127.0.0.1:8765/echo",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "9cd189e5c1cd43359375e3ba9e3f3941",
+          "Name": "Admin",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "0d178fe701b64e358d30e012465fce12",
+          "Name": "Deep",
+          "ParentId": "9cd189e5c1cd43359375e3ba9e3f3941",
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "36346dccacf14f179a17cdc40519e486",
+          "Name": "Empty2",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "f43b59d17d1440bbb80c38d1bdbcfc4f",
+          "Name": "Fresh",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "e66bacc4198a4f0086193719b79a2284",
+          "Name": "SubFresh",
+          "ParentId": "9cd189e5c1cd43359375e3ba9e3f3941",
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "3de5eb68182d4d4eaf087bee705c2399",
+          "Name": "Admin (copy)",
+          "ParentId": null,
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "a1128478e90e46049e89a02e245ab385",
+          "Name": "Deep",
+          "ParentId": "3de5eb68182d4d4eaf087bee705c2399",
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        },
+        {
+          "Id": "662fd97948cc4d5ab7f7b0d525100e5d",
+          "Name": "SubFresh",
+          "ParentId": "3de5eb68182d4d4eaf087bee705c2399",
+          "IsExpanded": false,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    },
+    {
+      "Id": "col-other",
+      "Name": "Other",
+      "OrderKey": "a0",
+      "Requests": [
+        {
+          "Name": "Solo",
+          "Id": "r-solo",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/text",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        {
+          "Name": "Alpha2",
+          "Id": "dcaf941a90f7441a8e086c30c6206338",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": "f-target",
+          "Method": "GET",
+          "Url": "http://127.0.0.1:8765/echo?a=1",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        }
+      ],
+      "Folders": [
+        {
+          "Id": "f-target",
+          "Name": "Target",
+          "ParentId": null,
+          "IsExpanded": true,
+          "Revision": 0,
+          "SyncedHash": ""
+        }
+      ],
+      "Variables": [],
+      "SharedId": null,
+      "SyncRevision": 0,
+      "Revision": 0,
+      "SyncedHash": "",
+      "PendingDeletes": []
+    }
+  ],
+  "Envs": [
+    {
+      "Id": "env-dev",
+      "Name": "Dev",
+      "Vars": [
+        {
+          "Secret": false,
+          "Initial": "127.0.0.1:8765",
+          "Key": "host",
+          "Value": "127.0.0.1:8765",
+          "Description": "",
+          "Enabled": true
+        }
+      ],
+      "Revision": 0,
+      "SyncedHash": ""
+    }
+  ],
+  "Globals": [],
+  "History": [],
+  "ActiveEnvId": "env-dev",
+  "DefaultEnvId": null,
+  "Theme": "System",
+  "Ui": {
+    "Tabs": [
+      {
+        "Request": {
+          "Name": "",
+          "Id": "426c9dc03d0049d1b68df0a3ff18e93c",
+          "Revision": 0,
+          "SyncedHash": "",
+          "FolderId": null,
+          "Method": "GET",
+          "Url": "",
+          "Params": [],
+          "Headers": [],
+          "Body": "",
+          "BodyType": "Raw",
+          "RawLanguage": "Auto",
+          "UrlEncodedFields": [],
+          "FormDataFields": [],
+          "Auth": {
+            "Type": "Inherit",
+            "Token": "",
+            "User": "",
+            "Pass": "",
+            "KeyName": "X-API-Key",
+            "KeyValue": "",
+            "InQuery": false
+          },
+          "SavedResponses": []
+        },
+        "RequestId": null,
+        "ViewMode": "Pretty",
+        "Stale": false,
+        "ExampleId": null
+      }
+    ],
+    "SelectedTab": 0,
+    "Filter": "",
+    "ActiveTeamId": null,
+    "Window": {
+      "Left": 352,
+      "Top": 116,
+      "Width": 1200,
+      "Height": 760,
+      "Maximized": false
+    },
+    "PaneLayout": "Stacked",
+    "StackedSplitRatio": 0.6666666666666666,
+    "SideBySideSplitRatio": null
+  },
+  "Settings": {
+    "TimeoutSeconds": 60,
+    "FollowRedirects": true,
+    "VerifyTls": true,
+    "PersistCookies": true,
+    "BeautifyIndent": 2,
+    "EditorFont": "Cascadia Mono",
+    "EditorFontSize": 12,
+    "WordWrap": true,
+    "BrowserFallback": true,
+    "BrowserHosts": [],
+    "CheckForUpdates": true,
+    "SkippedUpdateVersion": "",
+    "GeminiApiKey": "",
+    "GeminiModel": "gemini-4-hydrogen",
+    "Ai": {
+      "ActiveProvider": "Gemini",
+      "Providers": {
+        "Gemini": {
+          "ApiKey": "",
+          "Model": "gemini-4-hydrogen",
+          "BaseUrl": "",
+          "ExecutablePath": "",
+          "ExtraArgs": ""
+        }
+      }
+    },
+    "Proxy": {
+      "Mode": "System",
+      "Url": "",
+      "Bypass": [],
+      "User": "",
+      "Password": ""
+    },
+    "ClientCertificates": [],
+    "CaCertificatePaths": [],
+    "ChosenFiles": []
+  },
+  "WorkspaceId": null,
+  "WorkspaceRevision": 0,
+  "PendingDeletes": [],
+  "GlobalsRevision": 0,
+  "GlobalsSyncedHash": ""
+}

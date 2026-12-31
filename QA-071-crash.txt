@@ -1,0 +1,29 @@
+Application: Ghostman.Desktop.exe
+CoreCLR Version: 10.0.1526.53008
+.NET Version: 10.0.15
+Description: The process was terminated due to an unhandled exception.
+Exception Info: System.UriFormatException: Invalid URI: The hostname could not be parsed.
+   at System.Uri.CreateThis(String uri, Boolean dontEscape, UriKind uriKind, UriCreationOptions& creationOptions)
+   at System.Uri..ctor(String uriString, UriKind uriKind)
+   at System.Net.Http.HttpRequestMessage..ctor(HttpMethod method, String requestUri)
+   at Ghostman.Core.Http.OAuth2TokenClientService.RequestTokenAsync(AuthDef auth, EnvironmentSet env, CancellationToken ct) in src\Ghostman.Core\Http\OAuth2TokenClient.cs:line 72
+   at Ghostman.Desktop.Views.AuthEditor.<>c__DisplayClass38_0.<<BuildOAuth2Section>b__0>d.MoveNext() in src\Ghostman.Desktop\Views\AuthEditor.cs:line 324
+--- End of stack trace from previous location ---
+   at System.Threading.Tasks.Task.<>c.<ThrowAsync>b__124_0(Object state)
+   at Avalonia.Threading.SendOrPostCallbackDispatcherOperation.InvokeCore()
+   at Avalonia.Threading.DispatcherOperation.Execute()
+   at Avalonia.Threading.Dispatcher.ExecuteJob(DispatcherOperation job)
+   at Avalonia.Threading.Dispatcher.ExecuteJobsCore(Boolean fromExplicitBackgroundProcessingCallback)
+   at Avalonia.Threading.Dispatcher.Signaled()
+   at Avalonia.Win32.Win32DispatcherImpl.DispatchWorkItem()
+   at Avalonia.Win32.Win32Platform.WndProc(IntPtr hWnd, UInt32 msg, IntPtr wParam, IntPtr lParam)
+   at Avalonia.Win32.Interop.UnmanagedMethods.DispatchMessage(MSG& lpmsg)
+   at Avalonia.Win32.Win32DispatcherImpl.RunLoop(CancellationToken cancellationToken)
+   at Avalonia.Threading.DispatcherFrame.Run(IControlledDispatcherImpl impl)
+   at Avalonia.Threading.Dispatcher.PushFrame(DispatcherFrame frame)
+   at Avalonia.Threading.Dispatcher.MainLoop(CancellationToken cancellationToken)
+   at Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime.StartCore(String[] args)
+   at Avalonia.Controls.ApplicationLifetimes.ClassicDesktopStyleApplicationLifetime.Start(String[] args)
+   at Avalonia.ClassicDesktopStyleApplicationLifetimeExtensions.StartWithClassicDesktopLifetime(AppBuilder builder, String[] args, Action`1 lifetimeBuilder)
+   at Ghostman.Desktop.Program.Main(String[] args) in src\Ghostman.Desktop\Program.cs:line 12
+

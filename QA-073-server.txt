@@ -1,0 +1,5 @@
+Server scopes after sharing "Shop" (7 items) and inviting bob, local test server:
+
+Personal sync ON  (c102a91): personal "Personal Workspace" revision 12, 12 items; shared "Shop" revision 0, 0 items; bob sees 0 requests, 0 folders
+Personal sync ON  (28aa2aa): personal "Personal Workspace" revision 12, 12 items; shared "Shop" revision 0, 0 items; bob sees 0 requests, 0 folders
+Personal sync OFF (c102a91): shared "Shop" revision 8 after one edit by bob, 7 items; bob sees 4 requests, 3 folders
