@@ -26,7 +26,6 @@ public partial class TeamsViewModel : ObservableObject
     bool teamsEnabled;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveTeam))]
     [NotifyPropertyChangedFor(nameof(ActiveTeamLabel))]
     string? activeTeamId;
 
@@ -142,9 +141,6 @@ public partial class TeamsViewModel : ObservableObject
     public bool IsSignedIn => signIn?.Account != null;
     public bool ShowSignIn => IsConfigured && !IsSignedIn;
     public bool ShowTeamSwitcher => IsConfigured && TeamsEnabled && IsSignedIn;
-    public TeamInfo? ActiveTeam => string.IsNullOrEmpty(ActiveTeamId) || ActiveTeamId == PersonalScopeId
-        ? null
-        : Teams.FirstOrDefault(t => t.Id == ActiveTeamId);
     public string ActiveTeamLabel => GetTeamLabel(ActiveTeamId);
 
     public string GetTeamLabel(string? teamId) => teamId switch
@@ -253,7 +249,6 @@ public partial class TeamsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(ShowSignIn));
         OnPropertyChanged(nameof(ShowTeamSwitcher));
-        OnPropertyChanged(nameof(ActiveTeam));
         OnPropertyChanged(nameof(ActiveTeamLabel));
         SignInCommand.NotifyCanExecuteChanged();
         BeginCreateTeamCommand.NotifyCanExecuteChanged();
@@ -314,7 +309,6 @@ public partial class TeamsViewModel : ObservableObject
 
         if (!string.IsNullOrEmpty(ActiveTeamId) && ActiveTeamId != PersonalScopeId && Teams.All(t => t.Id != ActiveTeamId))
             ActiveTeamId = null;
-        OnPropertyChanged(nameof(ActiveTeam));
         OnPropertyChanged(nameof(ActiveTeamLabel));
 
         var nextSelected = selectedId != null ? Teams.FirstOrDefault(t => t.Id == selectedId) : Teams.FirstOrDefault();

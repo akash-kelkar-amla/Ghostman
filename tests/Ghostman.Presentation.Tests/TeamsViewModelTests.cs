@@ -297,11 +297,9 @@ public class TeamsViewModelTests
         vm.SwitchTeamCommand.Execute(t1.Id);
         Assert.Equal(t1.Id, vm.ActiveTeamId);
         Assert.Equal("Platform", vm.ActiveTeamLabel);
-        Assert.Equal(t1, vm.ActiveTeam);
 
         vm.SwitchTeamCommand.Execute(TeamsViewModel.PersonalScopeId);
         Assert.Equal("Personal", vm.ActiveTeamLabel);
-        Assert.Null(vm.ActiveTeam);
 
         // Switching to t2, then removing t2 on server -> falls back to All workspaces
         vm.SwitchTeamCommand.Execute(t2.Id);
