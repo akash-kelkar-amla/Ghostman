@@ -388,16 +388,6 @@ public partial class TeamsViewModel : ObservableObject
 
     static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> incoming, Func<T, T, bool> same)
     {
-        if (target.Count == incoming.Count)
-        {
-            var allSame = true;
-            for (var i = 0; i < target.Count; i++)
-            {
-                if (!same(target[i], incoming[i])) { allSame = false; break; }
-            }
-            if (allSame) return;
-        }
-
         // Update existing slots in place where possible, then add/remove tail to avoid clearing selection.
         var common = Math.Min(target.Count, incoming.Count);
         for (var i = 0; i < common; i++)
