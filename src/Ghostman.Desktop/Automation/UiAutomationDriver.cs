@@ -214,17 +214,6 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
 
         foreach (var step in ParseSendKeys(keys))
         {
-            if (step.Text != null)
-            {
-                target.RaiseEvent(new TextInputEventArgs
-                {
-                    RoutedEvent = InputElement.TextInputEvent,
-                    Text = step.Text,
-                    Source = target,
-                });
-                continue;
-            }
-
             target.RaiseEvent(new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
@@ -457,7 +446,7 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
             new UiBounds(origin?.X ?? 0, origin?.Y ?? 0, c.Bounds.Width, c.Bounds.Height));
     }
 
-    record struct KeyStep(Key Key, KeyModifiers Modifiers, char? Char, string? Text);
+    record struct KeyStep(Key Key, KeyModifiers Modifiers, char? Char);
 
     static List<KeyStep> ParseSendKeys(string input)
     {
@@ -477,10 +466,10 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
                 {
                     var token = input[(i + 1)..close];
                     i = close;
-                    if (token == "{") { steps.Add(new KeyStep(Key.OemOpenBrackets, mods, '{', null)); mods = KeyModifiers.None; continue; }
-                    if (token == "}") { steps.Add(new KeyStep(Key.OemCloseBrackets, mods, '}', null)); mods = KeyModifiers.None; continue; }
+                    if (token == "{") { steps.Add(new KeyStep(Key.OemOpenBrackets, mods, '{')); mods = KeyModifiers.None; continue; }
+                    if (token == "}") { steps.Add(new KeyStep(Key.OemCloseBrackets, mods, '}')); mods = KeyModifiers.None; continue; }
                     var key = MapSpecialKey(token);
-                    steps.Add(new KeyStep(key, mods, null, null));
+                    steps.Add(new KeyStep(key, mods, null));
                     mods = KeyModifiers.None;
                     continue;
                 }
@@ -488,11 +477,11 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
 
             if (mods == KeyModifiers.None)
             {
-                steps.Add(new KeyStep(CharToKey(ch), KeyModifiers.None, ch, null));
+                steps.Add(new KeyStep(CharToKey(ch), KeyModifiers.None, ch));
             }
             else
             {
-                steps.Add(new KeyStep(CharToKey(ch), mods, null, null));
+                steps.Add(new KeyStep(CharToKey(ch), mods, null));
                 mods = KeyModifiers.None;
             }
         }
