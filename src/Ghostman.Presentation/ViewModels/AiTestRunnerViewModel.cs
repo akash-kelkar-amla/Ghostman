@@ -310,12 +310,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         if (selected.Count == 0) return;
 
         ErrorMessage = "";
-        Results.Clear();
-        SelectedResult = null;
-        TotalRequestsRun = 0;
-        PassedTestsCount = 0;
-        FailedTestsCount = 0;
-        TotalDurationMs = 0;
+        ClearResults();
         IsRunning = true;
         ProgressPercent = 0;
         ProgressText = $"Running {selected.Count} request(s)...";
