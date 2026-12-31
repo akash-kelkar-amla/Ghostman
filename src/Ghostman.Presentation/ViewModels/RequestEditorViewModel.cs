@@ -27,11 +27,7 @@ public partial class RequestEditorViewModel : ObservableObject
 
     public RequestEditorViewModel()
     {
-        BrowseBinaryFileCommand = new(BrowseBinaryFileAsync);
         ClearBinaryFileCommand = new(() => BinaryFilePath = "");
-        BeautifyCommand = new(Beautify);
-        ToggleParamsBulkEditCommand = new(ToggleParamsBulkEdit);
-        ToggleHeadersBulkEditCommand = new(ToggleHeadersBulkEdit);
         GenerateDocumentationCommand = new(GenerateDocumentationInternalAsync);
         CancelGenerateDocumentationCommand = new(GenerateDocumentationCommand.Cancel);
         ToggleDocsPreviewCommand = new(() => IsDocsPreview = !IsDocsPreview);
@@ -269,8 +265,7 @@ public partial class RequestEditorViewModel : ObservableObject
         if (IsParamsBulkEdit) ApplyBulk(Params, value);
     }
 
-    public RelayCommand ToggleParamsBulkEditCommand { get; }
-
+    [RelayCommand]
     void ToggleParamsBulkEdit()
     {
         IsParamsBulkEdit = !IsParamsBulkEdit;
@@ -306,8 +301,7 @@ public partial class RequestEditorViewModel : ObservableObject
         if (IsHeadersBulkEdit) ApplyBulk(Headers, value);
     }
 
-    public RelayCommand ToggleHeadersBulkEditCommand { get; }
-
+    [RelayCommand]
     void ToggleHeadersBulkEdit()
     {
         IsHeadersBulkEdit = !IsHeadersBulkEdit;
@@ -526,17 +520,14 @@ public partial class RequestEditorViewModel : ObservableObject
     /// <summary>Set by the view: lets the user pick a single binary file asynchronously; null when cancelled.</summary>
     public Func<Task<string?>>? AskBinaryFilePathAsync { get; set; }
 
-    public AsyncRelayCommand BrowseBinaryFileCommand { get; }
     public RelayCommand ClearBinaryFileCommand { get; }
 
+    [RelayCommand]
     async Task BrowseBinaryFileAsync()
     {
         var path = AskBinaryFilePathAsync != null ? await AskBinaryFilePathAsync() : null;
         if (!string.IsNullOrEmpty(path)) BinaryFilePath = path;
     }
-
-    /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>
-    public RelayCommand BeautifyCommand { get; }
 
     [ObservableProperty]
     string beautifyMessage = "";
@@ -544,6 +535,8 @@ public partial class RequestEditorViewModel : ObservableObject
     /// <summary>Spaces per indent level for Beautify, read from Settings each time; set by the app. Until set, 2.</summary>
     public Func<int>? BeautifyIndent { get; set; }
 
+    /// <summary>Formats the raw body as JSON or XML in place and says what happened (or why it could not).</summary>
+    [RelayCommand]
     void Beautify()
     {
         if (IsGraphQLBody)

@@ -130,12 +130,7 @@ public partial class MainViewModel : ObservableObject
         };
         FollowSelectedTab();
 
-        SaveCommand = new(SaveAsync);
         SaveAsCommand = new(() => SaveAsAsync());
-        SaveResponseCommand = new(SaveResponseAsync);
-        RenameResponseCommand = new(RenameResponseAsync);
-        DeleteResponseCommand = new(DeleteResponse);
-        ExportResponseCommand = new(ExportResponseAsync);
         if (store.ReadOnly) readOnlyStart = Fingerprint();
     }
 
@@ -304,12 +299,7 @@ public partial class MainViewModel : ObservableObject
     public RelayCommand CodeCommand { get; }
     public event Action<CodeViewModel>? CodeRequested;
 
-    public AsyncRelayCommand SaveCommand { get; }
     public AsyncRelayCommand SaveAsCommand { get; }
-    public AsyncRelayCommand SaveResponseCommand { get; }
-    public AsyncRelayCommand RenameResponseCommand { get; }
-    public RelayCommand DeleteResponseCommand { get; }
-    public AsyncRelayCommand ExportResponseCommand { get; }
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
     public Func<SaveRequestViewModel, Task<bool>>? AskSaveTarget { get; set; }
@@ -532,6 +522,7 @@ public partial class MainViewModel : ObservableObject
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
     // Environments and Settings tabs persist their values directly without opening Save request.
+    [RelayCommand]
     async Task SaveAsync()
     {
         var tab = Tabs.Selected;
@@ -706,9 +697,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    public CommunityToolkit.Mvvm.Input.RelayCommand StopAllMocksCommand => stopAllMocksCommand ??= new(StopAllMocks);
-    CommunityToolkit.Mvvm.Input.RelayCommand? stopAllMocksCommand;
-
+    [RelayCommand]
     public void StopAllMocks()
     {
         foreach (var tab in Tabs.Items)
@@ -800,6 +789,7 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
+    [RelayCommand]
     async Task SaveResponseAsync()
     {
         var tab = Tabs.Selected;
@@ -830,6 +820,7 @@ public partial class MainViewModel : ObservableObject
         Sharing.SyncSoon();
     }
 
+    [RelayCommand]
     async Task RenameResponseAsync()
     {
         var response = Tabs.Selected.Response;
@@ -840,6 +831,7 @@ public partial class MainViewModel : ObservableObject
         response.Notice = "Renamed.";
     }
 
+    [RelayCommand]
     void DeleteResponse()
     {
         var tab = Tabs.Selected;
@@ -849,6 +841,7 @@ public partial class MainViewModel : ObservableObject
         tab.Response.Notice = "Saved response deleted.";
     }
 
+    [RelayCommand]
     async Task ExportResponseAsync()
     {
         var response = Tabs.Selected.Response;

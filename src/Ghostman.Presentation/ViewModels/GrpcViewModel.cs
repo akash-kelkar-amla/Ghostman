@@ -40,9 +40,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         this.host = host;
         if (request.GrpcMethod != null) Methods.Add(request.GrpcMethod);
         LoadSchemaCommand = new(() => LoadSchemaAsync(refresh: true), () => !IsLoadingSchema);
-        ChooseDescriptorSetCommand = new(ChooseDescriptorSetAsync);
         UseReflectionCommand = new(() => SetDescriptorSet(null), () => Request.GrpcDescriptorSet != null);
-        ExampleMessageCommand = new(ExampleMessageAsync);
         InvokeCommand = new(InvokeAsync, () => call == null);
         SendMessageCommand = new(SendMessageAsync, () => streamOpen);
         EndStreamCommand = new(EndStreamAsync, () => streamOpen);
@@ -114,9 +112,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
     public bool IsStreamOpen => streamOpen;
 
     public AsyncRelayCommand LoadSchemaCommand { get; }
-    public AsyncRelayCommand ChooseDescriptorSetCommand { get; }
     public RelayCommand UseReflectionCommand { get; }
-    public AsyncRelayCommand ExampleMessageCommand { get; }
     public AsyncRelayCommand InvokeCommand { get; }
     public AsyncRelayCommand SendMessageCommand { get; }
     public AsyncRelayCommand EndStreamCommand { get; }
@@ -200,6 +196,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    [RelayCommand]
     async Task ChooseDescriptorSetAsync()
     {
         if (await host.AskDescriptorSetPathAsync() is { } path) SetDescriptorSet(path);
@@ -214,6 +211,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         SchemaStatus = "";
     }
 
+    [RelayCommand]
     async Task ExampleMessageAsync()
     {
         if (schema == null && !await LoadSchemaAsync(refresh: false)) return;

@@ -43,11 +43,8 @@ public sealed partial class GraphQLViewModel : ObservableObject
     {
         Editor = editor;
         this.host = host;
-        LoadSchemaCommand = new(LoadSchemaAsync);
         CancelLoadCommand = new(() => loading?.Cancel());
-        UseFileCommand = new(UseFileAsync);
         UseIntrospectionCommand = new(() => SchemaSource = "", () => SchemaSource != "");
-        FillVariablesCommand = new(FillVariables);
         CreateCollectionCommand = new(() => { if (Schema is { } s) SchemaStatus = $"Created the collection \"{host.CreateCollection!(s, Editor.Request)}\"."; }, () => Schema != null && host.CreateCollection != null);
         Suggest = (text, caret, invoked) => GraphQLCompletion.Suggest(text, caret, Schema, invoked);
         Describe = (text, index) => GraphQLCompletion.Describe(text, index, Schema);
@@ -136,8 +133,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
     }
 
     /// <summary>Puts an example into the variables JSON for each variable the operation declares and that has none yet.</summary>
-    public RelayCommand FillVariablesCommand { get; }
-
+    [RelayCommand]
     void FillVariables()
     {
         if (GraphQLQueryEdits.FillVariables(Editor.GraphQLQuery, Editor.GraphQLOperation, Editor.GraphQLVariables, Schema) is { } filled)
@@ -171,15 +167,14 @@ public sealed partial class GraphQLViewModel : ObservableObject
         }
     }
 
-    public AsyncRelayCommand LoadSchemaCommand { get; }
     public RelayCommand CancelLoadCommand { get; }
-    public AsyncRelayCommand UseFileCommand { get; }
     public RelayCommand UseIntrospectionCommand { get; }
     public RelayCommand CreateCollectionCommand { get; }
 
     /// <summary>Takes the schema another tab or an earlier load already got for this address, if there is one.</summary>
     public void FollowSchema() => Use(host.Schemas.TryGetValue(host.SchemaKey(Editor.Request), out var known) ? known : null);
 
+    [RelayCommand]
     async Task LoadSchemaAsync()
     {
         using var cts = new CancellationTokenSource();
@@ -202,6 +197,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task UseFileAsync()
     {
         if (await host.AskSchemaPathAsync() is not { } path) return;

@@ -56,7 +56,6 @@ public partial class ResponseViewModel : ObservableObject
 
     public ResponseViewModel()
     {
-        CopyCommand = new(Copy);
         ExpandAllCommand = new(() => SetExpanded(true));
         CollapseAllCommand = new(() => SetExpanded(false));
         NextMatchCommand = new(() => StepMatch(+1));
@@ -186,11 +185,10 @@ public partial class ResponseViewModel : ObservableObject
 
     // ---- copy ----
 
-    public RelayCommand CopyCommand { get; }
-
     /// <summary>Set by the view: puts text on the clipboard.</summary>
     public Action<string>? CopyToClipboard { get; set; }
 
+    [RelayCommand]
     void Copy()
     {
         if (!HasResponse || CopyToClipboard == null) return;

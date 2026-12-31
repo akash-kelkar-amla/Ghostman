@@ -47,15 +47,9 @@ public partial class CollectionsViewModel : ObservableObject
             currentFolder = folder;
         });
 
-        DeleteCommand = new(DeleteAsync);
-        ImportCommand = new(ImportAsync);
         ExportCommand = new(o => ExportAsync(o as Collection));
-        RenameCommand = new(RenameAsync);
-        DuplicateCommand = new(Duplicate);
         MoveCommand = new(o => { if (o is MoveTarget t) MoveTo(t); }, o => o is MoveTarget);
-        NewFolderCommand = new(NewFolderAsync);
         NewFolderInCommand = new(o => o is Collection c ? NewFolderInAsync(c) : Task.CompletedTask, o => o is Collection);
-        NewCollectionCommand = new(NewCollectionAsync);
         SortCommand = new(o => { if (o is RequestSort s) SortRequests(s); }, o => o is RequestSort);
         ShareCommand = new(() => { if (Selected is Collection c) ShareRequested?.Invoke(c); });
         SettingsCommand = new(() => { if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner) SettingsRequested?.Invoke(owner, parent); });
@@ -89,21 +83,16 @@ public partial class CollectionsViewModel : ObservableObject
 
     /// <summary>Raised after the user creates a new collection via <see cref="NewCollectionCommand"/>.</summary>
     public event Action<Collection>? CollectionCreated;
-    public AsyncRelayCommand DeleteCommand { get; }
-    public AsyncRelayCommand ImportCommand { get; }
     public AsyncRelayCommand<object?> ExportCommand { get; }
-    public AsyncRelayCommand RenameCommand { get; }
-    public RelayCommand DuplicateCommand { get; }
     public RelayCommand<object?> MoveCommand { get; }
-    public AsyncRelayCommand NewFolderCommand { get; }
     /// <summary>New folder at the root of the given collection (the sidebar's New menu).</summary>
     public AsyncRelayCommand<object?> NewFolderInCommand { get; }
-    /// <summary>Asks for a name and adds a collection (the sidebar's New menu).</summary>
-    public AsyncRelayCommand NewCollectionCommand { get; }
 
     /// <summary>Set by the view: asks for a new collection's name; null when cancelled.</summary>
     public Func<Task<string?>>? AskCollectionName { get; set; }
 
+    /// <summary>Asks for a name and adds a collection (the sidebar's New menu).</summary>
+    [RelayCommand]
     async Task NewCollectionAsync()
     {
         var name = (AskCollectionName != null ? await AskCollectionName() : null)?.Trim();
@@ -284,6 +273,7 @@ public partial class CollectionsViewModel : ObservableObject
         return collection.Name;
     }
 
+    [RelayCommand]
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;
@@ -352,6 +342,7 @@ public partial class CollectionsViewModel : ObservableObject
     /// <summary>Raised when an item moves, is added or removed, or a collection, folder or request is renamed - where a request sits, or what its path reads, may have changed.</summary>
     public event Action? TreeChanged;
 
+    [RelayCommand]
     async Task RenameAsync()
     {
         switch (Selected)
@@ -380,6 +371,7 @@ public partial class CollectionsViewModel : ObservableObject
         return string.IsNullOrEmpty(name) || name == current ? null : name;
     }
 
+    [RelayCommand]
     void Duplicate()
     {
         switch (Selected)
@@ -401,6 +393,7 @@ public partial class CollectionsViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task NewFolderAsync()
     {
         var (collection, parent) = Selected switch
@@ -445,6 +438,7 @@ public partial class CollectionsViewModel : ObservableObject
             CollectionOrganizer.SortRequests(collection, mode);
     }
 
+    [RelayCommand]
     async Task DeleteAsync()
     {
         switch (Selected)
