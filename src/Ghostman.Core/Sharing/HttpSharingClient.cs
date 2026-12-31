@@ -102,10 +102,7 @@ public class HttpSharingClient(HttpClient http, Func<Task<string>> token, Action
     public async Task<IReadOnlyList<TeamMember>> TeamMembersAsync(string teamId) =>
         await Read<List<TeamMember>>(await Send(HttpMethod.Get, $"v1/teams/{Uri.EscapeDataString(teamId)}/members"));
 
-    public Task InviteTeamMemberAsync(string teamId, string email) =>
-        InviteTeamMemberAsync(teamId, email, null);
-
-    public async Task InviteTeamMemberAsync(string teamId, string email, string? role) =>
+    public async Task InviteTeamMemberAsync(string teamId, string email, string? role = null) =>
         await Send(HttpMethod.Post, $"v1/teams/{Uri.EscapeDataString(teamId)}/invites", new { email, role });
 
     public async Task ResendTeamInviteAsync(string teamId, string email) =>

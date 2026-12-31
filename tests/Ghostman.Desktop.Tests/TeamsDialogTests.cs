@@ -19,8 +19,7 @@ public class TeamsDialogTests
         public Task<IReadOnlyList<SharedCollectionInfo>> ListAsync() => Task.FromResult<IReadOnlyList<SharedCollectionInfo>>(SharedCols);
         public string? LastInvitedEmail { get; private set; }
         public string? LastInvitedRole { get; private set; }
-        public Task InviteTeamMemberAsync(string teamId, string email) => InviteTeamMemberAsync(teamId, email, null);
-        public Task InviteTeamMemberAsync(string teamId, string email, string? role)
+        public Task InviteTeamMemberAsync(string teamId, string email, string? role = null)
         {
             LastInvitedEmail = email;
             LastInvitedRole = role;

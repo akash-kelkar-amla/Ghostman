@@ -74,7 +74,7 @@ public class TeamsViewModelTests
             Task.FromResult<IReadOnlyList<TeamMember>>(MembersByTeam.GetValueOrDefault(teamId)?.ToList() ?? []);
         public int ResentCount { get; set; }
         public int InviteCount { get; set; }
-        public Task InviteTeamMemberAsync(string teamId, string email)
+        public Task InviteTeamMemberAsync(string teamId, string email, string? role = null)
         {
             InviteCount++;
             MembersByTeam.TryAdd(teamId, []);

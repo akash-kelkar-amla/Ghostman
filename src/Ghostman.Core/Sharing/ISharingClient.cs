@@ -98,8 +98,7 @@ public interface ISharingClient
     Task RenameTeamAsync(string teamId, string name) => throw new NotSupportedException();
     Task DeleteTeamAsync(string teamId) => throw new NotSupportedException();
     Task<IReadOnlyList<TeamMember>> TeamMembersAsync(string teamId) => Task.FromResult<IReadOnlyList<TeamMember>>([]);
-    Task InviteTeamMemberAsync(string teamId, string email) => throw new NotSupportedException();
-    Task InviteTeamMemberAsync(string teamId, string email, string? role) => InviteTeamMemberAsync(teamId, email);
+    Task InviteTeamMemberAsync(string teamId, string email, string? role = null) => throw new NotSupportedException();
     Task ResendTeamInviteAsync(string teamId, string email) => throw new NotSupportedException();
     Task UpdateTeamMemberRoleAsync(string teamId, string email, string role) => throw new NotSupportedException();
     Task TransferTeamOwnershipAsync(string teamId, string newOwnerEmail) => UpdateTeamMemberRoleAsync(teamId, newOwnerEmail, "owner");
