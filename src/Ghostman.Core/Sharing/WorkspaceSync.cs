@@ -264,10 +264,15 @@ public static class WorkspaceSync
 
         public void CollectDirtyChanges(Dictionary<string, (ISyncItem? Item, string Hash)> sent, List<ItemChange> changes)
         {
+            void Add(ISyncItem item, ItemChange change)
+            {
+                sent[item.Id] = (item, item.ContentHash());
+                changes.Add(change);
+            }
+
             foreach (var c in data.Collections.Where(c => !c.IsShared && IsDirty(c)).ToList())
             {
-                sent[c.Id] = (c, c.ContentHash());
-                changes.Add(new ItemChange(c.Id, c.Revision, null, null, SyncSecrets.ForUpload(c)));
+                Add(c, new ItemChange(c.Id, c.Revision, null, null, SyncSecrets.ForUpload(c)));
             }
 
             foreach (var c in data.Collections.Where(c => !c.IsShared))
@@ -275,29 +280,25 @@ public static class WorkspaceSync
                 foreach (var f in c.Folders.Where(IsDirty).ToList())
                 {
                     f.CollectionId = c.Id;
-                    sent[f.Id] = (f, f.ContentHash());
-                    changes.Add(new ItemChange(f.Id, f.Revision, null, SyncSecrets.ForUpload(f), null));
+                    Add(f, new ItemChange(f.Id, f.Revision, null, SyncSecrets.ForUpload(f), null));
                 }
 
                 foreach (var r in c.Requests.Where(IsDirty).ToList())
                 {
                     r.CollectionId = c.Id;
-                    sent[r.Id] = (r, r.ContentHash());
-                    changes.Add(new ItemChange(r.Id, r.Revision, SyncSecrets.ForUpload(r), null, null));
+                    Add(r, new ItemChange(r.Id, r.Revision, SyncSecrets.ForUpload(r), null, null));
                 }
             }
 
             foreach (var env in data.Envs.Where(IsDirty).ToList())
             {
-                sent[env.Id] = (env, env.ContentHash());
-                changes.Add(new ItemChange(env.Id, env.Revision, null, null, null, env.Snapshot(), null));
+                Add(env, new ItemChange(env.Id, env.Revision, null, null, null, env.Snapshot(), null));
             }
 
             var globals = new GlobalsSyncItem(data);
             if (data.Globals.Count > 0 && IsDirty(globals))
             {
-                sent[globals.Id] = (globals, globals.ContentHash());
-                changes.Add(new ItemChange(globals.Id, globals.Revision, null, null, null, null, data.GlobalsSnapshot()));
+                Add(globals, new ItemChange(globals.Id, globals.Revision, null, null, null, null, data.GlobalsSnapshot()));
             }
         }
     }
