@@ -13,10 +13,10 @@ public sealed class MessageDialog : DialogWindow
 {
     public enum NewerVersionChoice { Continue, CheckForUpdates, RestoreBackup }
 
-    bool? answer; // null: closed or Cancel
-    NewerVersionChoice newerVersionChoice = NewerVersionChoice.Continue;
+    object? answer; // null: closed or Cancel
+    readonly StackPanel buttons = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
 
-    public MessageDialog(string message, bool yesNo, bool cancel = false, string? details = null)
+    MessageDialog(string message, string? details)
     {
         Title = "Ghostman";
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -24,48 +24,21 @@ public sealed class MessageDialog : DialogWindow
         CanResize = false;
         CanMaximize = false;
         this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
+        Content = BuildContent(message, details);
+    }
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+    public MessageDialog(string message, bool yesNo, bool cancel = false, string? details = null) : this(message, details)
+    {
         if (yesNo)
         {
-            buttons.Children.Add(Button("Yes", true, isDefault: true));
-            buttons.Children.Add(Button("No", false, isCancel: !cancel));
-            if (cancel) buttons.Children.Add(Button("Cancel", null, isCancel: true));
+            Add("Yes", true, isDefault: true);
+            Add("No", false, isCancel: !cancel);
+            if (cancel) Add("Cancel", null, isCancel: true);
         }
-        else buttons.Children.Add(Button("OK", true, isDefault: true, isCancel: true));
-
-        Content = BuildContent(message, details, buttons);
+        else Add("OK", true, isDefault: true, isCancel: true);
     }
 
-    MessageDialog(string message, string? details, bool canRestore)
-    {
-        Title = "Ghostman";
-        SizeToContent = SizeToContent.WidthAndHeight;
-        MaxWidth = 560;
-        CanResize = false;
-        CanMaximize = false;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
-
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var update = new Button { Content = "Check for Updates", MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = true, Name = "CheckForUpdatesButton" };
-        update.Click += (_, _) => { newerVersionChoice = NewerVersionChoice.CheckForUpdates; Close(); };
-        buttons.Children.Add(update);
-
-        if (canRestore)
-        {
-            var restore = new Button { Content = "Restore previous data", MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, Name = "RestoreBackupButton" };
-            restore.Click += (_, _) => { newerVersionChoice = NewerVersionChoice.RestoreBackup; Close(); };
-            buttons.Children.Add(restore);
-        }
-
-        var ok = new Button { Content = "OK", MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = true, Name = "OKButton" };
-        ok.Click += (_, _) => { newerVersionChoice = NewerVersionChoice.Continue; Close(); };
-        buttons.Children.Add(ok);
-
-        Content = BuildContent(message, details, buttons);
-    }
-
-    StackPanel BuildContent(string message, string? details, StackPanel buttons)
+    StackPanel BuildContent(string message, string? details)
     {
         var panel = new StackPanel
         {
@@ -106,11 +79,11 @@ public sealed class MessageDialog : DialogWindow
         return panel;
     }
 
-    Button Button(string text, bool? result, bool isDefault = false, bool isCancel = false)
+    void Add(string text, object? result, bool isDefault = false, bool isCancel = false, string? name = null)
     {
-        var button = new Button { Content = text, MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = isDefault, IsCancel = isCancel, Name = text + "Button" };
+        var button = new Button { Content = text, MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = isDefault, IsCancel = isCancel, Name = name ?? text + "Button" };
         button.Click += (_, _) => { answer = result; Close(); };
-        return button;
+        buttons.Children.Add(button);
     }
 
     /// <summary>Shows the message over <paramref name="owner"/>; true for OK / Yes.</summary>
@@ -118,15 +91,18 @@ public sealed class MessageDialog : DialogWindow
     {
         var dialog = new MessageDialog(message, yesNo, details: details);
         await dialog.ShowDialog(owner);
-        return dialog.answer == true;
+        return dialog.answer is true;
     }
 
     /// <summary>Shows the newer-data-version prompt with optional collapsible technical details and recovery actions.</summary>
     public static async Task<NewerVersionChoice> ShowNewerVersion(Window owner, string message, string? details, bool canRestore)
     {
-        var dialog = new MessageDialog(message, details, canRestore);
+        var dialog = new MessageDialog(message, details);
+        dialog.Add("Check for Updates", NewerVersionChoice.CheckForUpdates, isDefault: true, name: "CheckForUpdatesButton");
+        if (canRestore) dialog.Add("Restore previous data", NewerVersionChoice.RestoreBackup, name: "RestoreBackupButton");
+        dialog.Add("OK", NewerVersionChoice.Continue, isCancel: true);
         await dialog.ShowDialog(owner);
-        return dialog.newerVersionChoice;
+        return dialog.answer as NewerVersionChoice? ?? NewerVersionChoice.Continue;
     }
 
     /// <summary>Asks Yes / No / Cancel over <paramref name="owner"/>: true, false, or null for Cancel and closing.</summary>
@@ -134,6 +110,6 @@ public sealed class MessageDialog : DialogWindow
     {
         var dialog = new MessageDialog(message, yesNo: true, cancel: true);
         await dialog.ShowDialog(owner);
-        return dialog.answer;
+        return dialog.answer as bool?;
     }
 }
