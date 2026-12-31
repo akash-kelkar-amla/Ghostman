@@ -21,6 +21,28 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     static int Index(string json) => JsonNode.Parse(json)!["index"]?.GetValue<int>() ?? 0;
     static string? Text(string json) => JsonNode.Parse(json)!["text"]?.GetValue<string>();
 
+    sealed record Reply(StatusCode Status, string Detail, IReadOnlyList<KeyValuePair<string, string>> Headers, IReadOnlyList<KeyValuePair<string, string>> Trailers, List<string> Messages);
+
+    // Sends every message, completes and collects the responses, as the gRPC tab does.
+    static async Task<Reply> InvokeAsync(string url, MethodDescriptor method, string[] messages, KeyValue[] metadata, RequestSettings settings, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        GrpcCall call;
+        try { call = GrpcCaller.Start(url, method, metadata, settings, timeout, ct); }
+        catch (Exception e) when (GrpcCaller.IsSetupError(e)) { return new(StatusCode.InvalidArgument, e.Message, [], [], []); }
+
+        await using (call)
+        {
+            var received = new List<string>();
+            var reading = Task.Run(async () => { await foreach (var m in call.ReadAllAsync()) received.Add(m); }, CancellationToken.None);
+            foreach (var json in messages)
+                if (await call.SendAsync(json) != null) break;
+            await call.CompleteAsync();
+            await reading;
+            var result = await call.FinishAsync();
+            return new(result.Status, result.Detail, result.Headers, result.Trailers, received);
+        }
+    }
+
     [Fact]
     public async Task Reflection_lists_the_servers_services_and_their_methods()
     {
@@ -36,7 +58,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [Fact]
     public async Task Unary_call_returns_the_message_headers_trailers_and_OK()
     {
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("Unary"), ["""{ "text": "hi", "count": 4 }"""],
+        var result = await InvokeAsync(server.Url, Method("Unary"), ["""{ "text": "hi", "count": 4 }"""],
             [new KeyValue { Key = "X-Echo", Value = "back" }, new KeyValue { Key = "x-off", Value = "no", Enabled = false }], Settings);
 
         Assert.True(result.Status == StatusCode.OK, $"{result.Status}: {result.Detail}");
@@ -50,7 +72,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [Fact]
     public async Task Server_streaming_collects_every_message()
     {
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("ServerStream"), ["""{ "text": "s", "count": 3 }"""], [], Settings);
+        var result = await InvokeAsync(server.Url, Method("ServerStream"), ["""{ "text": "s", "count": 3 }"""], [], Settings);
 
         Assert.Equal(StatusCode.OK, result.Status);
         Assert.Equal([0, 1, 2], result.Messages.Select(Index));
@@ -59,7 +81,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [Fact]
     public async Task Client_streaming_sends_every_message_then_completes()
     {
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("ClientStream"),
+        var result = await InvokeAsync(server.Url, Method("ClientStream"),
             ["""{ "text": "a" }""", """{ "text": "b" }""", """{ "text": "c" }"""], [], Settings);
 
         var message = Assert.Single(result.Messages);
@@ -83,13 +105,13 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
         await call.CompleteAsync();
         Assert.False(await reader.MoveNextAsync());
 
-        Assert.Equal(StatusCode.OK, (await call.FinishAsync([])).Status);
+        Assert.Equal(StatusCode.OK, (await call.FinishAsync()).Status);
     }
 
     [Fact]
     public async Task A_server_error_is_a_status_with_its_detail_and_trailers_not_an_exception()
     {
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("Fail"), ["{}"], [], Settings);
+        var result = await InvokeAsync(server.Url, Method("Fail"), ["{}"], [], Settings);
 
         Assert.Equal(StatusCode.NotFound, result.Status);
         Assert.Equal("no such thing", result.Detail);
@@ -100,7 +122,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [Fact]
     public async Task The_timeout_is_the_calls_deadline()
     {
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("Slow"), ["{}"], [], Settings, TimeSpan.FromMilliseconds(200));
+        var result = await InvokeAsync(server.Url, Method("Slow"), ["{}"], [], Settings, TimeSpan.FromMilliseconds(200));
 
         Assert.Equal(StatusCode.DeadlineExceeded, result.Status);
     }
@@ -110,7 +132,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
 
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("Slow"), ["{}"], [], Settings, ct: cts.Token);
+        var result = await InvokeAsync(server.Url, Method("Slow"), ["{}"], [], Settings, ct: cts.Token);
 
         Assert.Equal(StatusCode.Cancelled, result.Status);
     }
@@ -118,10 +140,9 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [Fact]
     public async Task A_bad_message_fails_before_anything_is_sent()
     {
-        var result = await GrpcCaller.InvokeAsync("http://127.0.0.1:1", Method("Unary"), ["""{ "count": "many" }"""], [], Settings);
+        await using var call = GrpcCaller.Start("http://127.0.0.1:1", Method("Unary"), [], Settings);
 
-        Assert.Equal(StatusCode.InvalidArgument, result.Status);
-        Assert.Contains("count", result.Detail);
+        Assert.Contains("count", await call.SendAsync("""{ "count": "many" }"""));
     }
 
     [Theory]
@@ -129,7 +150,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [InlineData("ftp://host")]
     public async Task An_unusable_address_is_a_status_not_an_exception(string url)
     {
-        var result = await GrpcCaller.InvokeAsync(url, Method("Unary"), ["{}"], [], Settings);
+        var result = await InvokeAsync(url, Method("Unary"), ["{}"], [], Settings);
 
         Assert.Equal(StatusCode.InvalidArgument, result.Status);
     }
@@ -137,7 +158,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     [Fact]
     public async Task Binary_metadata_must_be_base64()
     {
-        var result = await GrpcCaller.InvokeAsync(server.Url, Method("Unary"), ["{}"], [new KeyValue { Key = "trace-bin", Value = "%%" }], Settings);
+        var result = await InvokeAsync(server.Url, Method("Unary"), ["{}"], [new KeyValue { Key = "trace-bin", Value = "%%" }], Settings);
 
         Assert.Equal(StatusCode.InvalidArgument, result.Status);
         Assert.Contains("base64", result.Detail);
@@ -151,7 +172,7 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();   // a port that was just free
 
-        var result = await GrpcCaller.InvokeAsync($"http://127.0.0.1:{port}", Method("Unary"), ["{}"], [], Settings);
+        var result = await InvokeAsync($"http://127.0.0.1:{port}", Method("Unary"), ["{}"], [], Settings);
 
         Assert.Equal(StatusCode.Unavailable, result.Status);
     }

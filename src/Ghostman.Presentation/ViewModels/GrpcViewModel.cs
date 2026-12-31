@@ -247,7 +247,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
             if (method.IsClientStreaming) SetStreamOpen(true);
             else await started.CompleteAsync();
             await foreach (var message in started.ReadAllAsync()) Responses.Add(message);
-            var result = await started.FinishAsync(Responses.ToList());
+            var result = await started.FinishAsync();
             foreach (var (key, value) in result.Headers) ResponseMetadata.Add(new KeyValue { Key = key, Value = value });
             foreach (var (key, value) in result.Trailers) Trailers.Add(new KeyValue { Key = key, Value = value });
             var detail = result.Detail == "" ? "" : $": {result.Detail}";

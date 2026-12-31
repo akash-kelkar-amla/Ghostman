@@ -8,13 +8,12 @@ using Grpc.Net.Client;
 
 namespace Ghostman.Core.Grpc;
 
-/// <summary>How a gRPC call ended: status, metadata, the response messages as JSON and the time it took (ADR 0080).</summary>
+/// <summary>How a gRPC call ended: status, metadata and the time it took (ADR 0080).</summary>
 public sealed record GrpcResult(
     StatusCode Status,
     string Detail,
     IReadOnlyList<KeyValuePair<string, string>> Headers,
     IReadOnlyList<KeyValuePair<string, string>> Trailers,
-    IReadOnlyList<string> Messages,
     long ElapsedMs);
 
 /// <summary>
@@ -26,37 +25,7 @@ public static class GrpcCaller
     static readonly Marshaller<byte[]> Raw = Marshallers.Create(b => b, b => b);
 
     /// <summary>
-    /// Sends <paramref name="messages"/> (JSON), completes the request stream and collects every response. Never
-    /// throws for a failed call: a bad message, a refused connection or a server error comes back as the status.
-    /// </summary>
-    public static async Task<GrpcResult> InvokeAsync(string url, MethodDescriptor method, IEnumerable<string> messages,
-        IEnumerable<KeyValue> metadata, RequestSettings settings, TimeSpan? timeout = null, CancellationToken ct = default)
-    {
-        var encoded = new List<byte[]>();
-        foreach (var json in messages)
-        {
-            try { encoded.Add(DynamicProtoCodec.FromJson(method.InputType, json)); }
-            catch (FormatException e) { return Failed(StatusCode.InvalidArgument, $"Request message: {e.Message}"); }
-        }
-
-        GrpcCall call;
-        try { call = Start(url, method, metadata, settings, timeout, ct); }
-        catch (Exception e) when (IsSetupError(e)) { return Failed(StatusCode.InvalidArgument, e.Message); }
-
-        await using (call)
-        {
-            var received = new List<string>();
-            var reading = Task.Run(async () => { await foreach (var m in call.ReadAllAsync()) received.Add(m); }, CancellationToken.None);
-            foreach (var bytes in encoded)
-                if (!await call.SendBytesAsync(bytes)) break;
-            await call.CompleteAsync();
-            await reading;
-            return await call.FinishAsync(received);
-        }
-    }
-
-    /// <summary>
-    /// Opens a call for messages sent over time (client and bidirectional streaming). Throws
+    /// Opens a call: send its messages, complete it and read the responses. Throws
     /// <see cref="UriFormatException"/>, <see cref="IOException"/> (a certificate) or <see cref="ArgumentException"/>
     /// (metadata) for settings that cannot be used; anything the server does ends up in <see cref="GrpcCall.FinishAsync"/>.
     /// </summary>
@@ -124,8 +93,6 @@ public static class GrpcCaller
     /// <summary>An exception <see cref="Start"/> throws for settings that cannot be used (address, certificate, metadata).</summary>
     public static bool IsSetupError(Exception e) => e is UriFormatException or IOException or ArgumentException or InvalidOperationException;
 
-    static GrpcResult Failed(StatusCode status, string detail) => new(status, detail, [], [], [], 0);
-
     internal static List<KeyValuePair<string, string>> Pairs(Metadata? metadata) =>
         metadata?.Select(e => KeyValuePair.Create(e.Key, e.IsBinary ? Convert.ToBase64String(e.ValueBytes) : e.Value)).ToList() ?? [];
 }
@@ -153,17 +120,12 @@ public sealed class GrpcCall : IAsyncDisposable
         byte[] bytes;
         try { bytes = DynamicProtoCodec.FromJson(method.InputType, json); }
         catch (FormatException e) { return $"Request message: {e.Message}"; }
-        return await SendBytesAsync(bytes) ? null : "The call has ended.";
-    }
-
-    internal async Task<bool> SendBytesAsync(byte[] bytes)
-    {
         try
         {
             await call.RequestStream.WriteAsync(bytes);
-            return true;
+            return null;
         }
-        catch (Exception e) when (e is RpcException or InvalidOperationException or IOException or OperationCanceledException) { return false; }
+        catch (Exception e) when (e is RpcException or InvalidOperationException or IOException or OperationCanceledException) { return "The call has ended."; }
     }
 
     /// <summary>Ends the request stream: the server sees that no more messages come.</summary>
@@ -196,8 +158,8 @@ public sealed class GrpcCall : IAsyncDisposable
         }
     }
 
-    /// <summary>The status, headers and trailers once the call has ended; <paramref name="messages"/> are those read.</summary>
-    public async Task<GrpcResult> FinishAsync(IReadOnlyList<string> messages)
+    /// <summary>The status, headers and trailers once the call has ended.</summary>
+    public async Task<GrpcResult> FinishAsync()
     {
         Metadata? headers = null;
         try { headers = await call.ResponseHeadersAsync; }
@@ -208,7 +170,7 @@ public sealed class GrpcCall : IAsyncDisposable
         catch (InvalidOperationException) { }
         stopwatch.Stop();
         var detail = status.Detail == "" && status.DebugException is { } ex ? ex.Message : status.Detail;
-        return new GrpcResult(status.StatusCode, detail, GrpcCaller.Pairs(headers), GrpcCaller.Pairs(trailers), messages, stopwatch.ElapsedMilliseconds);
+        return new GrpcResult(status.StatusCode, detail, GrpcCaller.Pairs(headers), GrpcCaller.Pairs(trailers), stopwatch.ElapsedMilliseconds);
     }
 
     public ValueTask DisposeAsync()
