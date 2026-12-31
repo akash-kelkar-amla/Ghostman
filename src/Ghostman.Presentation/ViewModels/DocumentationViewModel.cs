@@ -59,9 +59,7 @@ public partial class DocumentationViewModel : ObservableObject
         if (Target is INotifyPropertyChanged npc)
             npc.PropertyChanged += OnTargetPropertyChanged;
 
-        GenerateCommand = new(GenerateAsync);
         CancelCommand = new(() => cts?.Cancel());
-        RefreshCommand = new(Refresh);
         CopyMarkdownCommand = new(() => CopyToClipboard?.Invoke(ComposedMarkdown));
         ExportMarkdownCommand = new(ExportMarkdownInternalAsync);
         ToggleEditOverviewCommand = new(() => IsEditingOverview = !IsEditingOverview);
@@ -101,13 +99,12 @@ public partial class DocumentationViewModel : ObservableObject
     public Action<string>? CopyToClipboard { get; set; }
     public Func<string, string, Task>? ExportMarkdownAsync { get; set; }
 
-    public AsyncRelayCommand GenerateCommand { get; }
     public RelayCommand CancelCommand { get; }
-    public RelayCommand RefreshCommand { get; }
     public RelayCommand CopyMarkdownCommand { get; }
     public AsyncRelayCommand ExportMarkdownCommand { get; }
     public RelayCommand ToggleEditOverviewCommand { get; }
 
+    [RelayCommand]
     public void Refresh()
     {
         OnPropertyChanged(nameof(Overview));
@@ -133,6 +130,7 @@ public partial class DocumentationViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task GenerateAsync()
     {
         if (IsBusy) return;

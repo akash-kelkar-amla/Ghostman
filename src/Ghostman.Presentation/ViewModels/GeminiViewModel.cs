@@ -67,13 +67,7 @@ public partial class GeminiViewModel : ObservableObject
 
         StatusText = DefaultStatusText();
 
-        ExplainResponseCommand = new(ExplainResponseAsync);
-        GenerateTestsCommand = new(GenerateTestsAsync);
-        InsertTestsCommand = new(InsertTests);
-        BuildRequestCommand = new(BuildRequestAsync);
-        TestConnectionCommand = new(TestConnectionAsync, () => IsNotBusy);
         CopyResultCommand = new(() => { if (HasResult) CopyToClipboard?.Invoke(ResultText); });
-        ClearCommand = new(Clear);
     }
 
     public bool IsNotBusy => !IsBusy;
@@ -225,13 +219,7 @@ public partial class GeminiViewModel : ObservableObject
 
     public Action<string>? CopyToClipboard { get; set; }
 
-    public AsyncRelayCommand ExplainResponseCommand { get; }
-    public AsyncRelayCommand GenerateTestsCommand { get; }
-    public RelayCommand InsertTestsCommand { get; }
-    public AsyncRelayCommand BuildRequestCommand { get; }
-    public AsyncRelayCommand TestConnectionCommand { get; }
     public RelayCommand CopyResultCommand { get; }
-    public RelayCommand ClearCommand { get; }
 
     public void RefreshApiKeyState()
     {
@@ -269,6 +257,7 @@ public partial class GeminiViewModel : ObservableObject
         OnPropertyChanged(nameof(IsCliFound));
     }
 
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
     async Task TestConnectionAsync()
     {
         if (IsBusy) return;
@@ -296,6 +285,7 @@ public partial class GeminiViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task ExplainResponseAsync()
     {
         var tab = getActiveTab();
@@ -314,6 +304,7 @@ public partial class GeminiViewModel : ObservableObject
         });
     }
 
+    [RelayCommand]
     async Task GenerateTestsAsync()
     {
         var tab = getActiveTab();
@@ -332,6 +323,7 @@ public partial class GeminiViewModel : ObservableObject
         });
     }
 
+    [RelayCommand]
     void InsertTests()
     {
         if (string.IsNullOrWhiteSpace(ResultText)) return;
@@ -344,6 +336,7 @@ public partial class GeminiViewModel : ObservableObject
         StatusText = "Inserted generated tests into the Post-response script tab.";
     }
 
+    [RelayCommand]
     async Task BuildRequestAsync()
     {
         if (string.IsNullOrWhiteSpace(Prompt))
@@ -394,6 +387,7 @@ public partial class GeminiViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     void Clear()
     {
         ResultText = "";

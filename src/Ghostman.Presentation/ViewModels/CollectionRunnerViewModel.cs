@@ -128,15 +128,10 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         Folder = folder;
         this.executeRun = executeRun;
 
-        RunCommand = new(RunAsync, CanRun);
-        StopCommand = new(Stop, () => IsRunning);
-        BrowseDataFileCommand = new(BrowseDataFileAsync);
-        ClearDataFileCommand = new(ClearDataFile);
         SelectAllCommand = new(() => SetAllSelected(true));
         DeselectAllCommand = new(() => SetAllSelected(false));
         MoveUpCommand = new(() => MoveSelected(-1), () => CanMoveSelected(-1));
         MoveDownCommand = new(() => MoveSelected(1), () => CanMoveSelected(1));
-        ClearResultsCommand = new(ClearResults);
 
         RefreshRequests();
     }
@@ -152,15 +147,10 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
 
     public Func<Task<string?>>? AskDataFilePathAsync { get; set; }
 
-    public AsyncRelayCommand RunCommand { get; }
-    public RelayCommand StopCommand { get; }
-    public AsyncRelayCommand BrowseDataFileCommand { get; }
-    public RelayCommand ClearDataFileCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand DeselectAllCommand { get; }
     public RelayCommand MoveUpCommand { get; }
     public RelayCommand MoveDownCommand { get; }
-    public RelayCommand ClearResultsCommand { get; }
 
     public void RefreshRequests()
     {
@@ -223,6 +213,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         RunCommand.NotifyCanExecuteChanged();
     }
 
+    [RelayCommand]
     async Task BrowseDataFileAsync()
     {
         if (AskDataFilePathAsync == null) return;
@@ -250,6 +241,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     public void ClearDataFile()
     {
         DataFilePath = "";
@@ -259,6 +251,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         if (Iterations < 1) Iterations = 1;
     }
 
+    [RelayCommand]
     public void ClearResults()
     {
         Results.Clear();
@@ -270,6 +263,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         StatusText = "Ready";
     }
 
+    [RelayCommand(CanExecute = nameof(CanRun))]
     async Task RunAsync()
     {
         var selected = Requests.Where(r => r.IsSelected).Select(r => r.Request).ToList();
@@ -312,6 +306,7 @@ public sealed partial class CollectionRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(IsRunning))]
     void Stop() => runCts?.Cancel();
 
     public void Unhook() => runCts?.Cancel();

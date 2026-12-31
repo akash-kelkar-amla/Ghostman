@@ -123,13 +123,9 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         if (Target is INotifyPropertyChanged npc)
             npc.PropertyChanged += OnTargetPropertyChanged;
 
-        GenerateTestsCommand = new(GenerateTestsAsync, () => !IsBusy);
-        RunTestsCommand = new(RunTestsAsync, CanRun);
-        GenerateAndRunCommand = new(GenerateAndRunAsync, CanRun);
         CancelCommand = new(() => activeCts?.Cancel(), () => IsBusy);
         SelectAllCommand = new(() => SetAllSelected(true));
         DeselectAllCommand = new(() => SetAllSelected(false));
-        ClearResultsCommand = new(ClearResults);
         RefreshCommand = new(RefreshRequests);
 
         RefreshRequests();
@@ -169,13 +165,9 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     public ObservableCollection<AiTestRunnerRequestItem> Requests { get; } = [];
     public ObservableCollection<RunnerStepViewModel> Results { get; } = [];
 
-    public AsyncRelayCommand GenerateTestsCommand { get; }
-    public AsyncRelayCommand RunTestsCommand { get; }
-    public AsyncRelayCommand GenerateAndRunCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand DeselectAllCommand { get; }
-    public RelayCommand ClearResultsCommand { get; }
     public RelayCommand RefreshCommand { get; }
 
     public void RefreshRequests()
@@ -237,6 +229,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
             item.IsSelected = selected;
     }
 
+    [RelayCommand]
     void ClearResults()
     {
         Results.Clear();
@@ -321,8 +314,10 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
     Task GenerateTestsAsync() => GenerateTestsCoreAsync();
 
+    [RelayCommand(CanExecute = nameof(CanRun))]
     async Task RunTestsAsync()
     {
         if (IsBusy) return;
@@ -386,6 +381,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(CanRun))]
     async Task GenerateAndRunAsync()
     {
         var generatedOk = await GenerateTestsCoreAsync();

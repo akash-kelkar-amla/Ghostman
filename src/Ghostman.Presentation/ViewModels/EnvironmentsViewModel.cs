@@ -39,10 +39,8 @@ public partial class EnvironmentsViewModel : ObservableObject
         watcher.Watch(selected?.Vars);
         DeleteCommand = new(o => DeleteAsync(o as EnvironmentSet));
         RenameCommand = new(o => RenameAsync(o as EnvironmentSet));
-        NewEnvironmentCommand = new(NewEnvironmentAsync);
         EditCommand = new(o => Edit(o as EnvironmentSet));
         GlobalsCommand = new(() => GlobalsRequested?.Invoke());
-        ImportCommand = new(ImportAsync);
         ExportCommand = new(o => ExportAsync(o as EnvironmentSet));
         SetDefaultCommand = new(o => ToggleDefault(o as EnvironmentSet));
         Items.CollectionChanged += (_, _) =>
@@ -89,10 +87,7 @@ public partial class EnvironmentsViewModel : ObservableObject
 
     public AsyncRelayCommand<object?> DeleteCommand { get; }
     public AsyncRelayCommand<object?> RenameCommand { get; }
-    /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
-    public AsyncRelayCommand NewEnvironmentCommand { get; }
     public RelayCommand<object?> EditCommand { get; }
-    public AsyncRelayCommand ImportCommand { get; }
     public AsyncRelayCommand<object?> ExportCommand { get; }
     public RelayCommand<object?> SetDefaultCommand { get; }
 
@@ -122,6 +117,8 @@ public partial class EnvironmentsViewModel : ObservableObject
         EditRequested?.Invoke();
     }
 
+    /// <summary>Asks for a name, adds an environment, and opens it in the editor (the sidebar's New menu).</summary>
+    [RelayCommand]
     async Task NewEnvironmentAsync()
     {
         var name = (AskEnvironmentName != null ? await AskEnvironmentName() : null)?.Trim();
@@ -170,6 +167,7 @@ public partial class EnvironmentsViewModel : ObservableObject
         Editing = env;
     }
 
+    [RelayCommand]
     async Task ImportAsync()
     {
         var path = AskImportPath != null ? await AskImportPath() : null;
