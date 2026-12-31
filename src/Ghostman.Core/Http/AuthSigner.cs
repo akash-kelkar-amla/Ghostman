@@ -18,16 +18,16 @@ public static partial class AuthSigner
 
     public static void ApplyOAuth1(HttpRequestMessage req, RequestDef r, AuthDef a, EnvironmentSet? env)
     {
-        var consumerKey = Resolve(a.OAuth1ConsumerKey, env);
-        var consumerSecret = Resolve(a.OAuth1ConsumerSecret, env);
+        var consumerKey = Resolve(a.OAuth1ConsumerKey, env) ?? "";
+        var consumerSecret = Resolve(a.OAuth1ConsumerSecret, env) ?? "";
         var token = Resolve(a.OAuth1Token, env);
-        var tokenSecret = Resolve(a.OAuth1TokenSecret, env);
+        var tokenSecret = Resolve(a.OAuth1TokenSecret, env) ?? "";
         var sigMethod = string.IsNullOrWhiteSpace(a.OAuth1SignatureMethod) ? "HMAC-SHA1" : Resolve(a.OAuth1SignatureMethod, env).Trim().ToUpperInvariant();
         var timestamp = string.IsNullOrWhiteSpace(a.OAuth1Timestamp)
             ? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)
             : Resolve(a.OAuth1Timestamp, env).Trim();
         var nonce = string.IsNullOrWhiteSpace(a.OAuth1Nonce)
-            ? Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant()
+            ? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))
             : Resolve(a.OAuth1Nonce, env).Trim();
         var version = string.IsNullOrWhiteSpace(a.OAuth1Version) ? "1.0" : Resolve(a.OAuth1Version, env).Trim();
         var callback = Resolve(a.OAuth1CallbackUrl, env).Trim();
@@ -65,18 +65,18 @@ public static partial class AuthSigner
         {
             foreach (var f in r.UrlEncodedFields)
                 if (f.Enabled && f.Key.Length > 0)
-                    signParams.Add((Resolve(f.Key, env), Resolve(f.Value, env)));
+                    signParams.Add((Resolve(f.Key, env), Resolve(f.Value, env) ?? ""));
         }
 
         var normalized = string.Join("&", signParams
-            .Select(p => (K: Rfc5849Encode(p.Key), V: Rfc5849Encode(p.Value)))
+            .Select(p => (K: Uri.EscapeDataString(p.Key), V: Uri.EscapeDataString(p.Value)))
             .OrderBy(p => p.K, StringComparer.Ordinal)
             .ThenBy(p => p.V, StringComparer.Ordinal)
             .Select(p => $"{p.K}={p.V}"));
 
         var baseUrl = $"{uri.Scheme.ToLowerInvariant()}://{uri.Authority.ToLowerInvariant()}{uri.AbsolutePath}";
-        var baseString = $"{req.Method.Method.ToUpperInvariant()}&{Rfc5849Encode(baseUrl)}&{Rfc5849Encode(normalized)}";
-        var signingKey = $"{Rfc5849Encode(consumerSecret)}&{Rfc5849Encode(tokenSecret)}";
+        var baseString = $"{req.Method.Method.ToUpperInvariant()}&{Uri.EscapeDataString(baseUrl)}&{Uri.EscapeDataString(normalized)}";
+        var signingKey = $"{Uri.EscapeDataString(consumerSecret)}&{Uri.EscapeDataString(tokenSecret)}";
 
         var signature = sigMethod switch
         {
@@ -90,32 +90,17 @@ public static partial class AuthSigner
         if (a.OAuth1AddParamsToHeader)
         {
             var headerParts = new List<string>();
-            if (realm.Length > 0) headerParts.Add($"realm=\"{Rfc5849Encode(realm)}\"");
+            if (realm.Length > 0) headerParts.Add($"realm=\"{Uri.EscapeDataString(realm)}\"");
             foreach (var (k, v) in oauthParams.OrderBy(p => p.Key, StringComparer.Ordinal))
-                headerParts.Add($"{Rfc5849Encode(k)}=\"{Rfc5849Encode(v)}\"");
+                headerParts.Add($"{Uri.EscapeDataString(k)}=\"{Uri.EscapeDataString(v)}\"");
             req.Headers.Remove("Authorization");
             req.Headers.TryAddWithoutValidation("Authorization", "OAuth " + string.Join(", ", headerParts));
         }
         else
         {
-            var query = string.Join("&", oauthParams.Select(p => $"{Rfc5849Encode(p.Key)}={Rfc5849Encode(p.Value)}"));
+            var query = string.Join("&", oauthParams.Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}"));
             req.RequestUri = new Uri(RequestBuilder.AppendQuery(uri.OriginalString, query));
         }
-    }
-
-    public static string Rfc5849Encode(string value)
-    {
-        if (string.IsNullOrEmpty(value)) return "";
-        var sb = new StringBuilder(value.Length);
-        foreach (var b in Encoding.UTF8.GetBytes(value))
-        {
-            var c = (char)b;
-            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c is '-' or '.' or '_' or '~')
-                sb.Append(c);
-            else
-                sb.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
-        }
-        return sb.ToString();
     }
 
     // ---- OAuth 2.0 ----
@@ -159,7 +144,7 @@ public static partial class AuthSigner
 
         var nc = string.IsNullOrWhiteSpace(a.DigestNonceCount) ? "00000001" : Resolve(a.DigestNonceCount, env);
         var cnonce = string.IsNullOrWhiteSpace(a.DigestClientNonce)
-            ? Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant()
+            ? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))
             : Resolve(a.DigestClientNonce, env);
 
         var uri = req.RequestUri!.PathAndQuery;
@@ -222,7 +207,7 @@ public static partial class AuthSigner
             "SHA-512" or "SHA-512-256" => SHA512.HashData(input)[..32],
             _ => MD5.HashData(input),
         };
-        return Hex(bytes);
+        return Convert.ToHexStringLower(bytes);
     }
 
     [GeneratedRegex(@"(\w+)\s*=\s*(?:""([^""]*)""|([^,\s]+))")]
@@ -259,7 +244,7 @@ public static partial class AuthSigner
 
         var payloadHash = a.AwsAddToQuery
             ? "UNSIGNED-PAYLOAD"
-            : Hex(SHA256.HashData(ReadContentBytes(req.Content)));
+            : Convert.ToHexStringLower(SHA256.HashData(ReadContentBytes(req.Content)));
 
         if (string.IsNullOrEmpty(req.Headers.Host))
             req.Headers.Host = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
@@ -324,20 +309,20 @@ public static partial class AuthSigner
 
     static string ComputeAwsSignature(string secretKey, string dateStamp, string region, string service, string amzDate, string scope, string canonicalRequest)
     {
-        var stringToSign = $"AWS4-HMAC-SHA256\n{amzDate}\n{scope}\n{Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest)))}";
+        var stringToSign = $"AWS4-HMAC-SHA256\n{amzDate}\n{scope}\n{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest)))}";
         var kDate = HMACSHA256.HashData(Encoding.UTF8.GetBytes("AWS4" + secretKey), Encoding.UTF8.GetBytes(dateStamp));
         var kRegion = HMACSHA256.HashData(kDate, Encoding.UTF8.GetBytes(region));
         var kService = HMACSHA256.HashData(kRegion, Encoding.UTF8.GetBytes(service));
         var kSigning = HMACSHA256.HashData(kService, Encoding.UTF8.GetBytes("aws4_request"));
-        return Hex(HMACSHA256.HashData(kSigning, Encoding.UTF8.GetBytes(stringToSign)));
+        return Convert.ToHexStringLower(HMACSHA256.HashData(kSigning, Encoding.UTF8.GetBytes(stringToSign)));
     }
 
     static string CanonicalAwsPath(string absolutePath) =>
-        string.Join("/", absolutePath.Split('/').Select(s => Rfc5849Encode(Uri.UnescapeDataString(s))));
+        string.Join("/", absolutePath.Split('/').Select(s => Uri.EscapeDataString(Uri.UnescapeDataString(s))));
 
     static string CanonicalAwsQuery(IEnumerable<(string Key, string Value)> pairs) =>
         string.Join("&", pairs
-            .Select(p => (K: Rfc5849Encode(p.Key), V: Rfc5849Encode(p.Value)))
+            .Select(p => (K: Uri.EscapeDataString(p.Key), V: Uri.EscapeDataString(p.Value)))
             .OrderBy(p => p.K, StringComparer.Ordinal)
             .ThenBy(p => p.V, StringComparer.Ordinal)
             .Select(p => $"{p.K}={p.V}"));
@@ -355,7 +340,7 @@ public static partial class AuthSigner
             ? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)
             : Resolve(a.HawkTimestamp, env).Trim();
         var nonce = string.IsNullOrWhiteSpace(a.HawkNonce)
-            ? Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()
+            ? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4))
             : Resolve(a.HawkNonce, env).Trim();
         var ext = Resolve(a.HawkExt, env);
         var app = Resolve(a.HawkApp, env).Trim();
@@ -427,7 +412,6 @@ public static partial class AuthSigner
         return ms.ToArray();
     }
 
-    static string Hex(byte[] bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
     static string EscapeQuoted(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
     static string CollapseSpaces(string s) => MultiSpaceRegex().Replace(s, " ");
 
