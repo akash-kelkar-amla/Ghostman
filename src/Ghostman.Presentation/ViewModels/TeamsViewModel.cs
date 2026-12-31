@@ -30,11 +30,6 @@ public partial class TeamsViewModel : ObservableObject
     string? activeTeamId;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RenameTeamCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DeleteTeamCommand))]
-    [NotifyCanExecuteChangedFor(nameof(InviteMemberCommand))]
-    [NotifyCanExecuteChangedFor(nameof(LeaveTeamCommand))]
-    [NotifyCanExecuteChangedFor(nameof(UpsertRoleCommand))]
     TeamInfo? selectedTeam;
 
     [ObservableProperty]
@@ -240,8 +235,6 @@ public partial class TeamsViewModel : ObservableObject
             SelectedMemberRole = value.Role;
         OnPropertyChanged(nameof(CanEditSelectedMemberRole));
         OnPropertyChanged(nameof(CanTransferSelectedMember));
-        ApplyMemberRoleCommand.NotifyCanExecuteChanged();
-        TransferOwnershipCommand.NotifyCanExecuteChanged();
     }
 
     public void NotifyAuthChanged()
