@@ -368,18 +368,8 @@ public class RequestExecutor : IDisposable
     /// <summary>Decodes with the Content-Type charset (UTF-8 when missing or unknown); a byte order mark wins and is dropped.</summary>
     public static string Decode(byte[] bytes, string? charset)
     {
-        var trimmed = charset?.Trim('"', ' ');
-        if (string.IsNullOrEmpty(trimmed) ||
-            trimmed.Equals("utf-8", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("utf8", StringComparison.OrdinalIgnoreCase))
-        {
-            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-            return Encoding.UTF8.GetString(bytes);
-        }
-
         var encoding = Encoding.UTF8;
-        try { encoding = Encoding.GetEncoding(trimmed); }
+        try { encoding = Encoding.GetEncoding(charset?.Trim('"', ' ') ?? ""); }
         catch (ArgumentException) { }
         using var reader = new StreamReader(new MemoryStream(bytes), encoding, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
