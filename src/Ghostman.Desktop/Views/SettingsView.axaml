@@ -314,6 +314,7 @@
                         <DockPanel>
                             <ComboBox Name="PaneLayoutPicker" DockPanel.Dock="Right" Width="140" VerticalAlignment="Center"
                                       ItemsSource="{x:Static vm:MainViewModel.PaneLayouts}"
+                                      SelectedIndex="{Binding PaneLayoutIndex}"
                                       AutomationProperties.Name="Pane layout"/>
                             <StackPanel>
                                 <TextBlock Classes="name" Text="Pane layout"/>

@@ -264,8 +264,16 @@ public partial class MainViewModel : ObservableObject
             paneLayout = normalized;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSideBySide));
+            OnPropertyChanged(nameof(PaneLayoutIndex));
             OnPropertyChanged(nameof(PaneLayoutToggleTooltip));
         }
+    }
+
+    /// <summary>The choice in <see cref="PaneLayouts"/>; the picker's "nothing selected" (-1) changes nothing.</summary>
+    public int PaneLayoutIndex
+    {
+        get => IsSideBySide ? 1 : 0;
+        set { if (value >= 0) PaneLayout = PaneLayouts[value]; }
     }
 
     public bool IsSideBySide => PaneLayout == Core.Models.PaneLayout.SideBySide;

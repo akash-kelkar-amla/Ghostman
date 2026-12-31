@@ -131,6 +131,9 @@ public class SettingsTests
 
         picker.SelectedItem = "Side-by-side";
         Assert.True(vm.IsSideBySide);
+
+        vm.TogglePaneLayoutCommand.Execute(null);   // Alt+L
+        Assert.Equal("Stacked", picker.SelectedItem);
         window.Close();
     }
 
