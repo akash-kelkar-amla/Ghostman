@@ -121,26 +121,15 @@ public static partial class RequestBuilder
             : $"\"{name}\" is not a valid header name. Remove spaces and characters like ( ) , / : ; = from it.");
     }
 
-    static bool IsValidHeaderName(string name)
-    {
-        for (int i = 0; i < name.Length; i++)
-            if (!IsValidHeaderTokenChar(name[i])) return false;
-        return true;
-    }
-
-    static bool IsValidHeaderTokenChar(char c) =>
-        char.IsAsciiLetterOrDigit(c) || c is '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~';
+    static bool IsValidHeaderName(string name) =>
+        name.All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^_`|~".Contains(c));
 
     static string Check(string name, string value)
     {
-        for (int i = 0; i < value.Length; i++)
-        {
-            char c = value[i];
-            if (c is '\r' or '\n')
-                throw new FormatException($"Header \"{name}\" has a line break in its value. Remove it and send again.");
-            if (c > '\x7f')
-                throw new FormatException($"Header \"{name}\" has non-ASCII characters in its value. Percent-encode them (é is %C3%A9) and send again.");
-        }
+        if (value.AsSpan().ContainsAny('\r', '\n'))
+            throw new FormatException($"Header \"{name}\" has a line break in its value. Remove it and send again.");
+        if (!Ascii.IsValid(value))
+            throw new FormatException($"Header \"{name}\" has non-ASCII characters in its value. Percent-encode them (é is %C3%A9) and send again.");
         return value;
     }
 
