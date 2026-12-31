@@ -22,7 +22,6 @@ public partial class SharingMembershipViewModel : ObservableObject
     readonly Dictionary<string, IReadOnlyList<string>> sharedViaTeamIds = new();
     readonly Dictionary<string, IReadOnlyList<string>> permissions = new();
     readonly HashSet<string> lostAccess = new();
-    bool moving;
 
     [ObservableProperty]
     string dialogMessage = "";
@@ -65,7 +64,7 @@ public partial class SharingMembershipViewModel : ObservableObject
         RemoveMemberCommand = new(o => { if (o is Member m) _ = RunAsync(() => RemoveMemberAsync(m)); }, o => o is Member);
         StopSharingCommand = new(() => RunAsync(StopSharingAsync), () => Target is { IsShared: true } && IsOwner);
         LeaveCommand = new(() => RunAsync(LeaveAsync), () => CanLeave);
-        DisconnectCommand = new(Disconnect, () => HasLostAccess);
+        DisconnectCommand = new(Detach, () => HasLostAccess);
         AcceptCommand = new(o => o is Invitation i ? AnswerAsync(i, accept: true) : Task.CompletedTask, o => o is Invitation);
         DeclineCommand = new(o => o is Invitation i ? AnswerAsync(i, accept: false) : Task.CompletedTask, o => o is Invitation);
         ShareWithTeamCommand = new(() => RunAsync(ShareWithTeamAsync), () => Target is { IsShared: true } && CanShareWithTeam && SelectedTeamToShare != null);
@@ -80,7 +79,7 @@ public partial class SharingMembershipViewModel : ObservableObject
     public bool IsSignedIn => signIn?.Account != null;
     public bool ShowSignIn => IsConfigured && !IsSignedIn;
     public string? Account => signIn?.Account;
-    public bool IsMoving => moving;
+    public bool IsMoving { get; private set; }
 
     public ObservableCollection<Member> Members { get; } = new();
     /// <summary>Collections someone invited this account to; nothing of them syncs until accepted (ADR 0033, point 9).</summary>
@@ -229,8 +228,6 @@ public partial class SharingMembershipViewModel : ObservableObject
         if (accept) await syncAsync();
     }
 
-    void Disconnect() => Detach();
-
     async Task SignInAsync()
     {
         try
@@ -245,9 +242,9 @@ public partial class SharingMembershipViewModel : ObservableObject
     {
         await signIn!.SignInAsync();
         if (SignedIn == null) return true;
-        moving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
+        IsMoving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
         try { return !await SignedIn(); }
-        finally { moving = false; }
+        finally { IsMoving = false; }
     }
 
     async Task ShareTargetAsync()
