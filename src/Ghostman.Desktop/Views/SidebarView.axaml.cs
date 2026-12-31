@@ -103,27 +103,14 @@ public partial class SidebarView : UserControl
 
     void WireCollections(MainViewModel viewModel, Func<Window> ownerWindow)
     {
-        UpdateEmptyStates();
         ExpandFilterMatches();
 
-        viewModel.Collections.Items.CollectionChanged += (_, _) =>
-        {
-            UpdateEmptyStates();
-            UpdateSidebarNewMenu();
-        };
-        viewModel.Collections.VisibleItems.CollectionChanged += (_, _) =>
-        {
-            UpdateEmptyStates();
-            ExpandFilterMatches();
-        };
-        viewModel.History.Items.CollectionChanged += (_, _) => UpdateEmptyStates();
+        viewModel.Collections.Items.CollectionChanged += (_, _) => UpdateSidebarNewMenu();
+        viewModel.Collections.VisibleItems.CollectionChanged += (_, _) => ExpandFilterMatches();
         viewModel.Collections.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(CollectionsViewModel.IsFiltering) or nameof(CollectionsViewModel.MatchCount) or nameof(CollectionsViewModel.Filter))
-            {
-                UpdateEmptyStates();
                 ExpandFilterMatches();
-            }
         };
 
         bool rightClickSelecting = false;
@@ -222,18 +209,6 @@ public partial class SidebarView : UserControl
                 CommandParameter = c,
             });
         }
-    }
-
-    void UpdateEmptyStates()
-    {
-        if (vm == null) return;
-        var count = vm.Collections.Items.Count;
-        var filtering = vm.Collections.IsFiltering;
-        var matches = vm.Collections.MatchCount;
-
-        CollectionsEmptyState.IsVisible = count == 0;
-        CollectionsFilterEmptyState.IsVisible = count > 0 && filtering && matches == 0;
-        HistoryEmptyState.IsVisible = vm.History.Items.Count == 0;
     }
 
     void ExpandFilterMatches()
