@@ -1,19 +1,6 @@
 ; Inno Setup script for Ghostman.Desktop (ADR 0066)
-; Build with:
+; Build with (all four values are required):
 ;   iscc /DVersion=1.0.0 /DRid=win-x64 /DPublishDir=..\..\artifacts\publish-win-x64 /DOutputDir=..\..\artifacts\packages packaging\windows\ghostman.iss
-
-#ifndef Version
-  #define Version "1.0.0"
-#endif
-#ifndef Rid
-  #define Rid "win-x64"
-#endif
-#ifndef PublishDir
-  #define PublishDir "..\..\artifacts\publish-" + Rid
-#endif
-#ifndef OutputDir
-  #define OutputDir "..\..\artifacts\packages"
-#endif
 
 [Setup]
 AppId={{8F6E6E24-3E8A-4D75-9A3B-0E5F8F65E9B1}
