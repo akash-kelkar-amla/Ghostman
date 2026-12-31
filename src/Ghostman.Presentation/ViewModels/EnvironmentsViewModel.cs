@@ -74,11 +74,12 @@ public partial class EnvironmentsViewModel : ObservableObject
 
     void OnSelectedPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(EnvironmentSet.Name))
-            OnPropertyChanged(nameof(PickerToolTip));
+        if (e.PropertyName != nameof(EnvironmentSet.Name)) return;
+        OnPropertyChanged(nameof(PickerToolTip));
+        VariablesChanged?.Invoke();
     }
 
-    /// <summary>Raised when the active environment, or one of its variables, changes - what counts as a known variable has moved.</summary>
+    /// <summary>Raised when the active environment, its name or one of its variables changes - what counts as a known variable has moved.</summary>
     public event Action? VariablesChanged;
 
     /// <summary>Opens the global variables (ADR 0024) from the Environments dialog.</summary>

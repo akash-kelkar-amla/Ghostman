@@ -16,7 +16,6 @@ public partial class VariablesViewModel : ObservableObject
 {
     readonly VariableListWatcher collectionWatcher;
     Collection? collection;
-    EnvironmentSet? watchedEnvironment;
 
     public VariablesViewModel(EnvironmentsViewModel environments, ObservableCollection<Variable> globals)
     {
@@ -26,7 +25,6 @@ public partial class VariablesViewModel : ObservableObject
         new VariableListWatcher(Changed).Watch(globals);
         environments.VariablesChanged += Changed;
         environments.GlobalsRequested += () => EditRequested?.Invoke("Global variables", globals);
-        UpdateWatchedEnvironment();
     }
 
     public EnvironmentsViewModel Environments { get; }
@@ -62,19 +60,6 @@ public partial class VariablesViewModel : ObservableObject
     void OnCollectionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Collection.Name))
-            Changed();
-    }
-
-    void UpdateWatchedEnvironment()
-    {
-        if (watchedEnvironment != null) watchedEnvironment.PropertyChanged -= OnEnvironmentPropertyChanged;
-        watchedEnvironment = Environments.Selected;
-        if (watchedEnvironment != null) watchedEnvironment.PropertyChanged += OnEnvironmentPropertyChanged;
-    }
-
-    void OnEnvironmentPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(EnvironmentSet.Name))
             Changed();
     }
 
@@ -121,7 +106,6 @@ public partial class VariablesViewModel : ObservableObject
 
     void Changed()
     {
-        UpdateWatchedEnvironment();
         VariablesChanged?.Invoke();
         OnPropertyChanged(nameof(ActiveEnvironmentTitle));
         OnPropertyChanged(nameof(ActiveEnvironmentVars));
