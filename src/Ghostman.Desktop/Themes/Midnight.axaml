@@ -16,7 +16,6 @@
     <SolidColorBrush x:Key="AccentBrush" Color="#9D9BFF"/>
     <SolidColorBrush x:Key="SelectionBrush" Color="#2E2F66"/>
     <SolidColorBrush x:Key="SelectionTextBrush" Color="#EEEEFF"/>
-    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#23253B"/>
     <SolidColorBrush x:Key="ThumbBrush" Color="#3E4166"/>
 
     <SolidColorBrush x:Key="JsonKeyBrush" Color="#8AB4FF"/>

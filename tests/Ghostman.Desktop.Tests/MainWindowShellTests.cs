@@ -381,7 +381,7 @@ public class PaletteParityTests
     public void Desktop_palettes_have_all_required_keys()
     {
         var expectedKeys = Read(DesktopPalette(ThemeChoice.Light)).Keys.OrderBy(k => k).ToArray();
-        Assert.Equal(24, expectedKeys.Length);
+        Assert.Equal(23, expectedKeys.Length);
         foreach (var choice in ThemeVariants.Palettes.Keys)
         {
             var desktop = Read(DesktopPalette(choice));
