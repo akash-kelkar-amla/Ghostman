@@ -1,4 +1,5 @@
 using Ghostman.Core.Models;
+using Ghostman.Core.Scripting;
 
 namespace Ghostman.Core.Ai;
 
@@ -41,8 +42,7 @@ public sealed class DocumentationGenerator
 
         var layout = FolderTree.LayoutOf(collection);
         var foldersPostOrder = CollectFoldersPostOrder(layout, folder);
-        var folderIds = foldersPostOrder.Select(f => f.Id).ToHashSet();
-        var requests = CollectRequestsInFolders(layout, folderIds);
+        var requests = CollectionRunner.CollectRequests(collection, folder);
 
         var overviewOnly = mode == DocumentationGenerationMode.OverviewOnly;
         var total = (overviewOnly ? 0 : requests.Count + foldersPostOrder.Count - 1) + 1;
@@ -67,8 +67,7 @@ public sealed class DocumentationGenerator
         foreach (var rootFolder in layout.FoldersIn(FolderTree.Root))
             foldersPostOrder.AddRange(CollectFoldersPostOrder(layout, rootFolder));
 
-        var allRequests = new List<RequestDef>(layout.RequestsIn(FolderTree.Root));
-        allRequests.AddRange(CollectRequestsInFolders(layout, foldersPostOrder.Select(f => f.Id).ToHashSet()));
+        var allRequests = CollectionRunner.CollectRequests(collection);
 
         var overviewOnly = mode == DocumentationGenerationMode.OverviewOnly;
         var total = (overviewOnly ? 0 : allRequests.Count + foldersPostOrder.Count) + 1;
@@ -112,14 +111,6 @@ public sealed class DocumentationGenerator
             result.Add(f);
         }
         Walk(root);
-        return result;
-    }
-
-    static List<RequestDef> CollectRequestsInFolders(FolderTree.Layout layout, HashSet<string> folderIds)
-    {
-        var result = new List<RequestDef>();
-        foreach (var id in folderIds)
-            result.AddRange(layout.RequestsIn(id));
         return result;
     }
 
