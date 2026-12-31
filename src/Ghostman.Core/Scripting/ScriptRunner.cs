@@ -89,14 +89,8 @@ public static class ScriptRunner
     /// <summary>Common modules exposed through <c>require(...)</c>, prepared once per process and loaded lazily per run (BL-14).</summary>
     public static readonly IReadOnlyList<string> SupportedModules = ["lodash", "moment", "crypto-js", "uuid", "cheerio"];
 
-    private static readonly Dictionary<string, Lazy<Prepared<Acornima.Ast.Module>>> PreparedModules = new(StringComparer.Ordinal)
-    {
-        ["lodash"] = PrepareVendorModule("lodash.js"),
-        ["moment"] = PrepareVendorModule("moment.js"),
-        ["crypto-js"] = PrepareVendorModule("crypto-js.js"),
-        ["uuid"] = PrepareVendorModule("uuid.js"),
-        ["cheerio"] = PrepareVendorModule("cheerio.js"),
-    };
+    private static readonly Dictionary<string, Lazy<Prepared<Acornima.Ast.Module>>> PreparedModules =
+        SupportedModules.ToDictionary(name => name, name => PrepareVendorModule(name + ".js"));
 
     private static readonly HashSet<string> RngModules = new(StringComparer.Ordinal) { "crypto-js", "uuid" };
 
