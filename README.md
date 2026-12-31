@@ -9,7 +9,7 @@ Works offline without an account. Reads and writes your Postman collections.
 
 [![Latest release](https://img.shields.io/github/v/release/akash-kelkar-amla/Ghostman?color=0d7f6f)](https://github.com/akash-kelkar-amla/Ghostman/releases/latest)
 [![CI](https://github.com/akash-kelkar-amla/Ghostman/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/akash-kelkar-amla/Ghostman/actions/workflows/ci.yml)
-![Windows, macOS and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0d7f6f)
+![Windows and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0d7f6f)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
 [Download](#download) · [Features](#features) · [Build from source](#build-from-source) · [Documentation](#documentation)
@@ -28,10 +28,11 @@ Get the file for your system from the [latest release](https://github.com/akash-
 | System | File |
 |---|---|
 | Windows 10 / 11 | `Ghostman-Setup-<version>-win-x64.exe` or `-win-arm64.exe` |
-| macOS 13 or later | `Ghostman-<version>-osx-arm64.dmg` (Apple silicon) or `-osx-x64.dmg` (Intel) |
 | Linux (x64) | `ghostman_<version>_amd64.deb` or `Ghostman-<version>-x86_64.AppImage` |
 
-Each release includes `SHA256SUMS.txt` to check your download. Ghostman gets the most hands-on testing on Windows; macOS and Linux are covered mainly by automated tests.
+Each release includes `SHA256SUMS.txt` to check your download. Ghostman gets the most hands-on testing on Windows; Linux is covered mainly by automated tests.
+
+**On a Mac?** Mac support is on hold. [v1.3.0](https://github.com/akash-kelkar-amla/Ghostman/releases/tag/v1.3.0) is the last release with Mac downloads, and newer versions are not tested there.
 
 **Coming from Postman?** Choose **Import...** and pick your exported collection (v2.0 or v2.1). Folders, variables, scripts and examples come with it, and anything that can't be imported is listed.
 

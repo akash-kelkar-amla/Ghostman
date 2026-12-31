@@ -96,6 +96,7 @@ jobs:
           if-no-files-found: error
 
   package-macos:
+    if: false # Mac support is paused (BL-01). To resume, remove this line and add package-macos to publish-release's needs.
     needs: resolve-version
     runs-on: macos-26-intel # builds both rids; macos-latest (arm64) had no free runners on 2026-12-22
     strategy:
@@ -171,7 +172,7 @@ jobs:
             artifacts/packages/*.AppImage
 
   publish-release:
-    needs: [resolve-version, package-windows, package-macos, package-linux]
+    needs: [resolve-version, package-windows, package-linux]
     runs-on: ubuntu-latest
     steps:
       # Before the download: a checkout empties the folder, and v1.3.0 was first published without its files.
