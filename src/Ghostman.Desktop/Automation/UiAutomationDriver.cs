@@ -96,28 +96,10 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         {
             case ToggleButton tb:
                 tb.IsChecked = !(tb.IsChecked ?? false);
-                if (tb.Command != null)
-                {
-                    if (tb.Command.CanExecute(tb.CommandParameter))
-                        tb.Command.Execute(tb.CommandParameter);
-                }
-                else
-                {
-                    tb.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                }
-                return true;
+                return Press(tb, Button.ClickEvent);
 
             case Button btn:
-                if (btn.Command != null)
-                {
-                    if (btn.Command.CanExecute(btn.CommandParameter))
-                        btn.Command.Execute(btn.CommandParameter);
-                }
-                else
-                {
-                    btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                }
-                return true;
+                return Press(btn, Button.ClickEvent);
 
             case TabItem ti:
                 if (ti.FindAncestorOfType<TabControl>() is { } tc)
@@ -141,20 +123,19 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
                 return true;
 
             case MenuItem mi:
-                if (mi.Command != null)
-                {
-                    if (mi.Command.CanExecute(mi.CommandParameter))
-                        mi.Command.Execute(mi.CommandParameter);
-                }
-                else
-                {
-                    mi.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                }
-                return true;
+                return Press(mi, MenuItem.ClickEvent);
 
             default:
                 return false;
         }
+    }
+
+    // Runs the control's command, or raises its click when it has none.
+    static bool Press<T>(T control, RoutedEvent click) where T : Interactive, ICommandSource
+    {
+        if (control.Command is not { } command) control.RaiseEvent(new RoutedEventArgs(click));
+        else if (command.CanExecute(control.CommandParameter)) command.Execute(control.CommandParameter);
+        return true;
     }
 
     public bool SelectCombo(string? id, string? name, string? itemText, int? index, int? windowIndex = null)
