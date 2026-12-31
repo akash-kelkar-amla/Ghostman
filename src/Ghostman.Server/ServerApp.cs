@@ -41,16 +41,12 @@ public class SyncState
 
     public bool IsTeamsEnabledFor(User user) => IsFeatureEnabledFor(user, TeamsEnabled, TeamsUsers);
 
-    static bool IsFeatureEnabledFor(User user, bool globalFlag, HashSet<string> allowList)
-    {
-        if (globalFlag) return true;
-        if (allowList.Count == 0) return false;
-        if (allowList.Contains("*")) return true;
-        if (allowList.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")) return true;
-        if (allowList.Contains(user.Subject)) return true;
-        if (user.EmailVerified && !string.IsNullOrWhiteSpace(user.Email) && allowList.Contains(user.Email)) return true;
-        return false;
-    }
+    static bool IsFeatureEnabledFor(User user, bool on, HashSet<string> allowList) =>
+        on
+        || allowList.Contains("*")
+        || allowList.Contains($"{User.NormIssuer(user.Issuer)}|{user.Subject}")
+        || allowList.Contains(user.Subject)
+        || (user.EmailVerified && allowList.Contains(user.Email));
 }
 
 /// <summary>The HTTP surface (ADR 0020). Every route needs a signed-in user; the rules live in <see cref="ISharedStore"/>.</summary>
