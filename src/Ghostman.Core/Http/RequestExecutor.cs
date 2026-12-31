@@ -45,6 +45,7 @@ public class RequestExecutor : IDisposable
     /// <summary>
     /// Sends requests through a browser engine when a bot check blocks the direct send (ADR 0043); null sends everything
     /// directly. It reads <see cref="SettingsOption"/> from each message for the redirect and TLS settings.
+    /// Disposed with the executor.
     /// </summary>
     public HttpMessageHandler? Browser
     {
@@ -63,6 +64,7 @@ public class RequestExecutor : IDisposable
     {
         pool?.Dispose();
         Interlocked.Exchange(ref browserClient, null)?.Dispose();
+        browser?.Dispose();
         GC.SuppressFinalize(this);
     }
 

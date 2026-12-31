@@ -51,11 +51,6 @@ public sealed class Shell : IDisposable
         }
     }
 
-    sealed class BrowserHandlerLease(RequestExecutor executor) : IDisposable
-    {
-        public void Dispose() => (executor.Browser as IDisposable)?.Dispose();
-    }
-
     /// <summary>
     /// Opens the data file: <paramref name="dataPath"/> when given, else GHOSTMAN_DATA (one file, profiles off), else
     /// the open profile's (ADR 0034). Null when another Ghostman holds it; <paramref name="lockedPath"/> then names it.
@@ -131,7 +126,6 @@ public sealed class Shell : IDisposable
         collection.AddSingleton<IAppDataStore>(_ => new JsonAppDataStore(dataPath, keys));
         collection.AddSingleton(_ => new CookieJarStore(CookieJarStore.PathFor(dataPath), keys));
         collection.AddSingleton(_ => NewExecutor(dataPath));
-        collection.AddSingleton(sp => new BrowserHandlerLease(sp.GetRequiredService<RequestExecutor>()));
         collection.AddSingleton(_ => new PreviewFiles(TempFolderFor(dataPath)));
         if (profiles != null)
         {
@@ -167,10 +161,7 @@ public sealed class Shell : IDisposable
             return vm;
         });
 
-        var provider = collection.BuildServiceProvider();
-        // Ensure BrowserHandlerLease is created so WebView2's Browser handler is disposed when the ServiceProvider shuts down.
-        _ = provider.GetRequiredService<BrowserHandlerLease>();
-        return new Shell(held, dataPath, provider);
+        return new Shell(held, dataPath, collection.BuildServiceProvider());
     }
 
     /// <summary>Opens a target with the OS (open / xdg-open elsewhere); callers pass only checked web URLs or our own files.</summary>
