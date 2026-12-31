@@ -102,7 +102,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     readonly object gate = new();
     readonly StoreLimits caps = limits ?? StoreLimits.Default;
     Dictionary<string, Shared> all = Load(path, legacyIssuer);
-    Dictionary<string, TeamRecord> teams = LoadTeams(path == null ? null : path + ".teams.json");
+    Dictionary<string, TeamRecord> teams = Read<TeamRecord>(path == null ? null : path + ".teams.json");
     long? storeBytes; // size of the state last written (null until the first write)
 
     public Task<string> Create(User user, string name, CancellationToken ct = default)
@@ -396,7 +396,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         var json = JsonSerializer.SerializeToUtf8Bytes(next);
         storeBytes ??= JsonSerializer.SerializeToUtf8Bytes(all).Length;
         if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes) throw StoreRules.StoreFull(caps);
-        Write(json);
+        Write(path, json);
         all = next;
         storeBytes = json.Length;
     }
@@ -413,9 +413,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     static Dictionary<string, Shared> Load(string? path, string? legacyIssuer)
     {
-        var all = path != null && File.Exists(path)
-            ? JsonSerializer.Deserialize<Dictionary<string, Shared>>(File.ReadAllText(path)) ?? new()
-            : new();
+        var all = Read<Shared>(path);
         // Seats bound before ADR 0033 hold an Entra object id: the issuer that minted it is the one authority the server
         // trusted then. Seats never used have no Oid and stay open invites.
         foreach (var p in all.Values.SelectMany(s => s.People).Where(p => p.Oid != null))
@@ -427,33 +425,26 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         return all;
     }
 
-    static Dictionary<string, TeamRecord> LoadTeams(string? teamsPath) =>
-        teamsPath != null && File.Exists(teamsPath)
-            ? JsonSerializer.Deserialize<Dictionary<string, TeamRecord>>(File.ReadAllText(teamsPath)) ?? new()
+    static Dictionary<string, T> Read<T>(string? file) =>
+        file != null && File.Exists(file)
+            ? JsonSerializer.Deserialize<Dictionary<string, T>>(File.ReadAllText(file)) ?? new()
             : new();
 
     void CommitTeams(Action<Dictionary<string, TeamRecord>> change)
     {
         var next = new Dictionary<string, TeamRecord>(teams);
         change(next);
-        if (TeamsPath is { } tp)
-        {
-            var json = JsonSerializer.SerializeToUtf8Bytes(next);
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(tp))!);
-            var tmp = tp + ".tmp";
-            File.WriteAllBytes(tmp, json);
-            Ghostman.Core.Storage.SafeMove.Over(tmp, tp);
-        }
+        Write(TeamsPath, JsonSerializer.SerializeToUtf8Bytes(next));
         teams = next;
     }
 
-    void Write(byte[] json)
+    static void Write(string? target, byte[] json)
     {
-        if (path == null) return;
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var tmp = path + ".tmp";
+        if (target == null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+        var tmp = target + ".tmp";
         File.WriteAllBytes(tmp, json);
-        Ghostman.Core.Storage.SafeMove.Over(tmp, path);
+        Ghostman.Core.Storage.SafeMove.Over(tmp, target);
     }
 
     public async Task Backup(string filePath, CancellationToken ct = default)
