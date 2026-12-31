@@ -47,7 +47,7 @@ Each release includes `SHA256SUMS.txt` to check your download. Ghostman gets the
 | **Mock server** | Serve a collection's saved responses from a local port. |
 | **AI help (optional)** | Explain responses, write tests and generate docs with Gemini, OpenAI, Claude, Ollama or a local CLI agent. |
 | **Teams** | Share collections, assign roles, and settle conflicting edits by keeping yours or taking theirs. |
-| **Your way** | Six themes, stacked or side-by-side panes, and tabs that come back with their unsaved edits. |
+| **Your way** | Sixteen themes, stacked or side-by-side panes, and tabs that come back with their unsaved edits. |
 
 The [feature guide](docs/features.md) covers all of it in detail, including [what is not supported yet](docs/features.md#not-included).
 

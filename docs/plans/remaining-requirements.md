@@ -32,7 +32,7 @@ each remaining item must do and *how we know it is done*.
 | RQ-G4 | Tests in the matching project (`/csharp-xunit`); `dotnet test` passes in full on Windows. Desktop tests show the window and assert on what is drawn (ADR 0058). | Must |
 | RQ-G5 | Every UI change is exercised in the real window with `GHOSTMAN_DATA` or `GHOSTMAN_HOME` pointing at scratch data; the user's real `data.json` is never opened. | Must |
 | RQ-G6 | Every new control has a screen-reader name, a role and a keyboard path (#46). | Must |
-| RQ-G7 | All seven themes apply to every new control, including a switch while the window is open. | Must |
+| RQ-G7 | All themes apply to every new control, including a switch while the window is open. | Must |
 | RQ-G8 | The QA charter row is added or updated when a feature ships; handover and plan checklists stay current. | Must |
 | RQ-G9 | A synchronous view-model question in Desktop follows ADR 0059 amendment 1 ("not now", async dialog, force action on Yes). | Must |
 

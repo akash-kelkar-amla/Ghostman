@@ -224,9 +224,11 @@ public class MainWindowShellTests
         var darkBase = Brush(window, "SystemControlForegroundBaseHighBrush");
         Assert.NotEqual(lightBase, darkBase);
 
-        foreach (var (choice, dark) in new[] { (ThemeChoice.Light, false), (ThemeChoice.Dark, true), (ThemeChoice.Midnight, true),
-                                               (ThemeChoice.Mocha, true), (ThemeChoice.Sakura, false), (ThemeChoice.Paper, false) })
+        ThemeChoice[] darkOnes = [ThemeChoice.Dark, ThemeChoice.Midnight, ThemeChoice.Mocha, ThemeChoice.Fjord, ThemeChoice.Evergreen,
+                                  ThemeChoice.Neon, ThemeChoice.Merlot, ThemeChoice.Obsidian, ThemeChoice.Abyss];
+        foreach (var choice in ThemeVariants.Palettes.Keys)
         {
+            var dark = darkOnes.Contains(choice);
             vm.Theme = choice;
             Assert.Equal(PaletteParityTests.Read(PaletteParityTests.DesktopPalette(choice))["WindowBackground"], Brush(window, "WindowBackground"));
             Assert.Equal(dark ? darkBase : lightBase, Brush(window, "SystemControlForegroundBaseHighBrush"));
@@ -376,6 +378,22 @@ public class PaletteParityTests
     public static Dictionary<string, Color> Read(string path) =>
         Regex.Matches(File.ReadAllText(path), "<SolidColorBrush x:Key=\"(\\w+)\" Color=\"(#[0-9A-Fa-f]+)\"")
             .ToDictionary(m => m.Groups[1].Value, m => Color.Parse(m.Groups[2].Value));
+
+    [Fact]
+    public void Every_theme_but_System_has_a_palette() =>
+        Assert.Equal(Enum.GetValues<ThemeChoice>().Where(c => c != ThemeChoice.System), ThemeVariants.Palettes.Keys.Order());
+
+    [Fact]
+    public void White_text_on_the_accent_fill_is_readable_in_every_palette()
+    {
+        static double Linear(byte channel) => channel / 255.0 is var c && c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        foreach (var choice in ThemeVariants.Palettes.Keys)
+        {
+            var fill = Read(DesktopPalette(choice))["AccentFill"];
+            var contrast = 1.05 / (0.2126 * Linear(fill.R) + 0.7152 * Linear(fill.G) + 0.0722 * Linear(fill.B) + 0.05);
+            Assert.True(contrast >= 4.5, $"{choice}: {contrast:0.00}:1 is under 4.5:1 (ADR 0048)");
+        }
+    }
 
     [Fact]
     public void Desktop_palettes_have_all_required_keys()

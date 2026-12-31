@@ -42,10 +42,11 @@ public static class DataMigrations
         _ => { }, // 26 -> 27: RequestDef.Kind, GrpcMethod, GrpcMessage and GrpcDescriptorSet (ADR 0080); an older file has none, so every request is HTTP
         _ => { }, // 27 -> 28: RequestDef.GraphQLOperation, GraphQLSchemaSource, GraphQLFiles, GraphQLPersisted, GraphQLTransport, GraphQLSubscriptionUrl and GraphQLConnectionParams (ADR 0094); an older file has none
         AddInitialValues, // 28 -> 29: Variable.Initial (ADR 0095); starts as the one value the variable had
+        _ => { }, // 29 -> 30: ten more Theme values (Fjord to Apricot; ADR 0048); older values stay valid, and older builds must not read the new ones
     };
 
     /// <summary>The version this build reads and writes.</summary>
-    public const int Current = 29;
+    public const int Current = 30;
 
     /// <summary>Copies every variable's value to its initial value, so what syncs and exports is unchanged. A secret's copy is the same cipher text.</summary>
     static void AddInitialValues(JsonObject root)

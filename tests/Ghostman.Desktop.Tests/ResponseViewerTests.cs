@@ -44,11 +44,7 @@ public class ResponseViewerTests
         var (window, vm) = Shown();
         var statusText = window.FindControl<TextBlock>("StatusText")!;
 
-        foreach (var choice in new[]
-                 {
-                     ThemeChoice.Light, ThemeChoice.Dark, ThemeChoice.Midnight,
-                     ThemeChoice.Mocha, ThemeChoice.Sakura, ThemeChoice.Paper,
-                 })
+        foreach (var choice in Ghostman.Desktop.Themes.ThemeVariants.Palettes.Keys)
         {
             vm.Theme = choice;
             Dispatcher.UIThread.RunJobs();
