@@ -1,107 +1,91 @@
+<div align="center">
+
+<img src="docs/images/logo.png" alt="Ghostman logo" width="112">
+
 # Ghostman
 
-A Postman-style HTTP client built on .NET 10, with a cross-platform Avalonia desktop app (`src/Ghostman.Desktop`, ADR 0058) and an optional sharing / sync server (`src/Ghostman.Server`). Every package in `src` is chosen by an ADR (see `CLAUDE.md`). Current state and what is left: `handover.md`; roadmap: `docs/plans/cloud-sync-accounts.md`.
+**A desktop API client for HTTP, GraphQL and gRPC.**<br>
+Works offline without an account. Reads and writes your Postman collections.
 
-## Requirements
-- Windows 10/11, macOS 13+, or Linux
-- .NET 10 SDK (`global.json` pins SDK 10)
+[![Latest release](https://img.shields.io/github/v/release/akash-kelkar-amla/Ghostman?color=0d7f6f)](https://github.com/akash-kelkar-amla/Ghostman/releases/latest)
+[![CI](https://github.com/akash-kelkar-amla/Ghostman/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/akash-kelkar-amla/Ghostman/actions/workflows/ci.yml)
+![Windows, macOS and Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0d7f6f)
+![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
 
-## Run
-```bash
-dotnet run --project src/Ghostman.Desktop   # the desktop app (Windows, macOS, Linux)
-dotnet run --project src/Ghostman.Server    # the sharing / sync server (optional, see below)
-```
+[Download](#download) · [Features](#features) · [Build from source](#build-from-source) · [Documentation](#documentation)
 
-Build: `dotnet build`. Tests: `dotnet test`. The sharing server's PostgreSQL store is tested too when a test database is configured: a connection string in `GHOSTMAN_TEST_PG`, or in `%LOCALAPPDATA%\Ghostman\test-pg.txt` where environment variables cannot be set (rebuild after adding it); each test works in a schema of its own and drops it.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img src="docs/images/screenshot-light.png" alt="Ghostman showing a saved GET request, its headers, and a formatted JSON response with two passing tests" width="900">
+</picture>
 
-## QA
-A QA agent (`.claude/agents/qa-engineer.md`) tests the whole app against Postman's behaviour and writes a report with steps, expected/actual results and artifacts to `qa/reports/<run>/` (git-ignored), and files each finding as a GitHub issue (`qa/tools/issues.ps1`; say "draft only" to skip that). It uses `qa/CHARTER.md`, `qa/tools/echo-server.ps1` (local test server that logs what the app sent) and `qa/tools/ui.ps1` (drives the real window), against a throw-away data file (`GHOSTMAN_DATA`), never your real data. In Claude Code ask for the `qa-engineer` agent; close any running Ghostman first (it locks the build).
+</div>
 
-## Layout
-- `src/Ghostman.Core` – UI-free logic (models, variables, HTTP, storage).
-- `src/Ghostman.Presentation` – view models, usable by any front end.
-- `src/Ghostman.Desktop` – the cross-platform Avalonia desktop app (views, themes, OS key stores, Windows Edge fallback; packaging in `packaging/`, ADR 0066).
-- `src/Ghostman.Server` – the sharing / sync server (ASP.NET Core; PostgreSQL or a JSON file).
-- `tests/Ghostman.Core.Tests` – xUnit tests for Core and the server; run on Windows, macOS and Linux.
-- `tests/Ghostman.Presentation.Tests` – xUnit tests for view models; run on Windows, macOS and Linux.
-- `tests/Ghostman.Desktop.Tests` – xUnit tests for the Avalonia controls (headless); any OS.
-- `docs/adr` – architecture decisions; `docs/plans` – the roadmap; `docs/deploy` – Azure deployment runbook; `docs/legal` – terms and privacy policy.
+## Download
+
+Get the file for your system from the [latest release](https://github.com/akash-kelkar-amla/Ghostman/releases/latest). There is nothing else to install.
+
+| System | File |
+|---|---|
+| Windows 10 / 11 | `Ghostman-Setup-<version>-win-x64.exe` or `-win-arm64.exe` |
+| macOS 13 or later | `Ghostman-<version>-osx-arm64.dmg` (Apple silicon) or `-osx-x64.dmg` (Intel) |
+| Linux (x64) | `ghostman_<version>_amd64.deb` or `Ghostman-<version>-x86_64.AppImage` |
+
+Each release includes `SHA256SUMS.txt` to check your download. Ghostman gets the most hands-on testing on Windows; macOS and Linux are covered mainly by automated tests.
+
+**Coming from Postman?** Choose **Import...** and pick your exported collection (v2.0 or v2.1). Folders, variables, scripts and examples come with it, and anything that can't be imported is listed.
 
 ## Features
-- Request tabs: open several requests at once (**+** to add, **×** to close); each tab keeps its own edits, response and in-flight send. Opening a saved request that is already open selects its tab.
-- Remembered between sessions: open tabs (including unsaved edits), selected tab, collection filter, response view mode and window size/position. Closing a tab with unsaved changes asks first.
-- Environments: right-click an environment name in the Environments dialog for **Set as default**, **Rename...**, **Export...** and **Delete** (asks for confirmation first); the **Set as default** button above the variables does the same. The default environment is picked automatically every time Ghostman starts (otherwise the last one used is), is marked **Default** in the list and the sidebar picker, and **Clear default** removes the mark; **Import...** sits beside **Globals...** at the bottom of the environment list; create environments via **New > Environment** on the sidebar header row or **New Environment** above the environment list. Click the **Quick Look** (eye icon) button next to the environment picker to open a lightweight variable peek flyout showing active environment, collection, and global variables in one view with secret masking, one-click copy, and quick edit shortcuts (ADR 0041). Postman environment files are read and written (a secret is exported without its value).
-- Variable scopes (ADR 0024): besides the active environment there are **global variables** (Environments dialog > **Globals...**) and **collection variables** (right-click a collection > **Auth, scripts, variables...**). A name is looked up in the environment, then the variables of the collection the request is saved in, then the globals; the first match wins. Unsaved and history tabs use the environment and globals only. Tick **Secret** to show a value as dots; exports leave secret values out. Importing a Postman collection keeps its variables on the collection; export writes them back. Collection variables are not shared with teammates.
-- Collection and folder auth and scripts (ADR 0036): right-click a collection (**Auth, scripts, variables...**) or a folder (**Auth and scripts...**). A request whose Auth Type is **Inherit auth from parent** (the default for a new request) is sent with the auth of the nearest folder above it that sets one, else the collection's. Their scripts run around every request inside: the collection's, then each folder's from the outside in, then the request's own. Folder auth and scripts are shared with the folder; a collection's stay on your machine, like its variables.
-- Look: flat rounded controls, underline tabs, a separate sidebar, a blue **Send** button, method names (GET/POST/...) and the response status coloured.
-- Pane layout (ADR 0039): toggle between **Stacked** (vertical split: request on top, response on bottom) and **Side-by-side** (horizontal split: request on the left, response on the right, ideal for widescreen and ultra-wide displays). Switch via the quick-toggle button on the top-right toolbar, keyboard shortcut **Alt+L**, or in Settings > Appearance > Pane layout. Proportional splitter positions and layout orientation persist across app restarts without interrupting in-flight requests or resetting editor focus.
-- Theme: **System** (follows OS), **Light**, **Dark**, and named palettes (**Midnight**, **Mocha**, **Sakura**, **Paper**; ADR 0048) in Settings > Appearance, remembered across restarts; the coloured JSON has a palette for each.
-- Bodies: raw bodies have a language picker (Auto, Text, JSON, XML, HTML, JavaScript) that sets the Content-Type; **GraphQL** has an editor of its own (see GraphQL requests below); **Binary** mode uploads a single file as the raw body; **Browse...** on a form-data row accepts several files (one row each, same key).
-- **Beautify** (Body tab, raw): indents a JSON or XML request body in place, keeping `{{variables}}`; says why when the body is not valid. The indent size (2, 4, 6, 8 or 10 spaces) is chosen in Settings > General > Editor; the response's Pretty view uses the same size.
-- Coloured request body: JSON and XML bodies are coloured while you type (like the response); other languages stay plain apart from their `{{variables}}`.
-- Variables everywhere: typing `{{` in the URL, params, headers, auth fields or body offers the variable names the request can use: environment, collection, globals, and dynamic variables (`{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}`, `{{$randomAlphaNumeric}}`) (Up/Down, Enter/Tab to insert, Esc to close). `{{variables}}` are coloured in all of those fields in a theme-appropriate colour, and ones that are not defined in any of those are red. Hovering a `{{variable}}` anywhere (URL, params, headers, auth, body) shows its value (secrets masked) and scope, or why it is undefined.
-- Header name suggestions: typing in a header **Key** cell offers matching names - those already used in your open tabs and saved requests first, then common HTTP headers (same keys as variable suggestions).
-- Request builder: method, URL (with two-way sync between the URL query string and the Params grid), query params, path variables, headers, per-request **Settings** tab (timeout, follow redirects, SSL certificate verification; ADR 0086), **Docs** tab (Markdown documentation with Edit/Preview and AI generation; ADR 0087), and a body of type **Raw** (JSON content type is auto-set when it starts with `{` or `[`), **UrlEncoded** (key/value rows), **FormData** (text rows and file rows with a **Browse...** picker; files stream from disk), **GraphQL** (query + JSON variables), or **Binary** (raw file upload). Fields accept `{{variables}}`, including in file paths.
-- Bulk edit (ADR 0039): toggle between **Key-Value Edit** and **Bulk Edit** for Query Params and Headers to edit pairs as plain multi-line text (`key:value` per line) with fast multi-line copy/paste compatibility for Postman and raw HTTP headers. Comment out and disable rows by prefixing lines with `//` (e.g. `//X-Custom-Header: value`). Switching modes seamlessly preserves entries, values, disabled states, and existing descriptions.
-- Response viewer: status, time, size, headers, and the body in **Pretty** (indented JSON, colour-coded: keys, strings, numbers, true/false/null), **Raw** (exactly as received), **Tree** (collapsible JSON with Expand all / Collapse all), and **Preview** (rendered HTML preview; ADR 0075). **Copy** copies the body as shown; the find box marks the current match (yellow) with a count and next/previous (Enter / Shift+Enter).
-- Saved responses: **Save response** adds the shown response to the stored request (asks to save the request first if needed). A request can keep many; pick one from the dropdown above the response, **Rename...** or **Delete** it. Opening a request shows its latest saved response. **Export...** writes the shown response body to a file.
-- Auth: Inherit from parent (default for new requests), Bearer Token, Basic Auth, API Key (header or query string), OAuth 1.0 (HMAC-SHA1, HMAC-SHA256, PLAINTEXT), OAuth 2.0 (header/query token + Get New Access Token), Digest Auth (with automatic 401 challenge-response), AWS Signature v4 (header or presigned query), NTLM Authentication, and Hawk Authentication.
-- Scripts & Tests (ADR 0035, ADR 0047): Pre-request and Post-response JavaScript powered by Jint with autocomplete (`Ctrl+Space` and on input). Supports `gm` (and `pm` alias) with `gm.environment`, `gm.collectionVariables`, `gm.globals`, `gm.iterationData`, `gm.sendRequest` (callback and `await` forms), `gm.execution.setNextRequest`, `gm.test('name', fn)`, full Chai 5 `gm.expect(...)` assertions, `console.log(...)`, and `CryptoJS`. Tests display under the response Test Results tab (with a clickable summary badge in the response status bar) and console logs under Console.
-- Collection Runner & AI Test Generator (ADR 0088): run a collection or folder sequentially with iterations, delay, CSV/JSON data files, and `setNextRequest`; or open **Test generator & runner...** from a collection/folder context menu (and **Generate tests** on a request's Post-response tab) to generate non-duplicate `gm.test(...)` suites with AI and run them immediately.
-- Multi-provider AI assistant & Documentation (ADR 0069, ADR 0087, ADR 0093): pick an HTTP API provider (**Google Gemini**, **OpenAI**, **Anthropic Claude**, **Ollama**, or any **OpenAI-Compatible** endpoint) or a local CLI coding agent (**Claude Code**, **Gemini CLI**, **Codex**, or a custom CLI command). The AI tab in the response viewer shows the selected AI service name and lets you explain responses, generate `gm.test(...)` assertions, or draft requests from a prompt; **Docs** tab on requests and **View Documentation** / **Generate Documentation...** on collections and folders compose and recursively generate Markdown API documentation. API keys are encrypted at rest (with `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `ANTHROPIC_API_KEY` env-var fallbacks); sensitive headers and tokens are redacted before sending (ADR 0083).
-- Polished empty states & onboarding hints: Fresh or empty views (Collections tree, History list, Response Cookies, Environments dialog, and Variables grid) display elegant, non-intrusive empty states with contextual guidance and actions (e.g. "Create collection", "Import...", "Clear filter", and `{{variable_name}}` tips). Placeholders adapt across Light and Dark themes, maintain hit-test transparency, and disappear immediately once data is added.
-- Pop-ups open in the centre of the screen the app is on and shrink to fit small or scaled screens; a missing required input shows an error under the box and keeps the pop-up open.
-- Collections and environments: create a new collection via **New > Collection** or a new environment via **New > Environment** on the sidebar header row; **Save** asks for a name and a collection (or a new one) the first time, then overwrites silently; **Save as...** always asks and stores a new copy. Click a saved request to open it in a tab; right-click to delete (with confirmation), rename, or manage.
-- Filter: type in the box above the collections to list only requests whose name contains the text (case-insensitive). Collections without matches are hidden, the rest expand, and a count is shown; **x** or Esc clears it.
-- Manage collections: right-click a collection or request for **Rename...**, **Duplicate** (a deep copy, saved responses included) and **Delete** (deleting a collection asks to confirm by typing its name; requests and folders inside are deleted with it); a request also has **Move to** another collection, and a collection has **Sort requests** (by name A-Z / Z-A, or by method). Sorting reorders the saved list. Renaming a request updates its open tab.
-- History: last 100 sent requests, click to reload.
-- gRPC requests (ADR 0080): **New > Request > gRPC** opens a gRPC tab: server address (`host:port` is TLS, `grpc://` is plaintext), the schema from server reflection or a `.protoset` file (**Use .protoset...**, **Use reflection**, **Load schema**), a method picker that names the call kind, metadata rows and the message as JSON with `{{variables}}` (**Example message** fills every field). **Invoke** runs unary and streaming calls; for client and bidirectional streaming the call stays open for **Send** and **End stream**. Responses, response metadata, trailers and the status with its time are shown; schema loading gives up after the request timeout (30 s without one). A gRPC request saves in collections and history like any other; its **Authorization** tab (own or inherited from the folder or collection) is sent as metadata for Bearer, Basic, API key in a header and OAuth 2.0 in a header, while kinds that sign or negotiate an HTTP request (OAuth 1.0, AWS, Digest, NTLM, Hawk) or use the query string are refused with a message; saved responses, `.proto` text files and the Postman export of gRPC requests (they are left out, with a notice) are not supported.
-- GraphQL requests (ADR 0094): **New > Request > GraphQL** (or body type GraphQL on any request) opens the **Query** tab: a coloured query editor with completion (while typing and with Ctrl+Space), problems underlined and listed (click one to go to it), descriptions under the mouse, **Beautify** for query and variables, an operation picker when the query has several, and **Fill variables**. Beside it are **Variables**, **Schema** and **Files**.
-  - **Schema**: loaded from the server (introspection, with the request's auth), a URL or a file (SDL or introspection JSON). Search it, read types and deprecations, tick fields and arguments into the query, or **Create collection** with a request for every query, mutation and subscription.
-  - **Subscriptions** over WebSocket (`graphql-transport-ws` and the older `graphql-ws`) or server-sent events, and `@defer` / `@stream` responses, show each message as it arrives; **Stop** keeps what came, and closing the tab ends the connection. File uploads, persisted queries, GET, the transport, a separate subscription URL and connection parameters are supported (the last four in **Settings**, method beside the URL).
-  - An HTTP 200 answer that carries `errors` says so beside the status. A pasted cURL command with a GraphQL body becomes a GraphQL request, the mock server tells operations on one path apart, and Code, Postman import/export, scripts, the Collection Runner and the AI features work as for any request.
-- Cancel (ADR 0023): while a request is in flight, **Send** turns into **Cancel** (or press Esc); only that tab's request stops.
-- Settings (ADR 0023, ADR 0076, ADR 0077, ADR 0093): **Settings** next to the theme picker sets general options (request timeout, redirects, SSL certificate check, persistent cookies, editor indent/font/wrap, Edge bot-check hosts), **Appearance** (theme and pane layout), **Proxy** (System / None / Manual with auth and bypass list), **Certificates** (per-host client certificates in PFX/PEM and custom CA PEM files), the active **AI service** (HTTP API provider or local CLI agent with Test connection), and **Team Roles** (when signed in with Teams enabled). Saved with your data.
-- Bot checks (ADR 0043): when a host behind Cloudflare answers with a "Just a moment..." challenge, Ghostman sends the request again through Microsoft Edge's engine (WebView2, part of Windows) and remembers the host in Settings > General > Bot checks, so later requests to it go through Edge directly. The status line then ends with **via Edge**. A check that needs a person opens in a window for you to complete.
-- Cookies (ADR 0023, ADR 0077): cookies from responses are kept and sent with later requests to the same site, as in a browser. **Cookies** lists them, adds or edits one by hand (a domain and a Set-Cookie line such as `sid=abc; Path=/; Secure`), and deletes one or all. By default they are session-only; enabling **Keep cookies between runs** in Settings > General persists them encrypted in `cookies.json` per profile.
-- Code: **</>** shows the request as cURL, PowerShell, C# HttpClient or JavaScript fetch, with the selected environment's values filled in; **Copy** puts it on the clipboard.
-- Paste a curl command (bash quoting, e.g. a browser's "Copy as cURL (bash)") into the URL box to fill in method, URL, headers, auth and body.
-- Keys: Ctrl+Enter send (Enter in the URL box too), Ctrl+S save (and persists Environments/Settings tabs), Ctrl+Shift+S save as, Ctrl+T new tab, Ctrl+W close tab, Ctrl+Alt+W force close tab, Ctrl+L URL box, Alt+L toggle pane layout, Esc cancel (Cmd replaces Ctrl on macOS).
-- The Basic password is masked; **Show** reveals it (and the `{{variable}}` help).
-- Postman import/export: **Import...** reads a Postman collection (v2.0/v2.1 JSON) as a new collection; right-click a collection > **Export...** writes it as v2.1 (saved responses become examples). Folders import as real folders (empty ones too) and export as nested items; GraphQL and binary-file bodies and collection/folder/request scripts are imported and exported; unsupported parts (unknown body modes, disabled scripts, and unsupported auth types such as EdgeGrid) are skipped and listed in a notice under the collections.
-- Folders (ADR 0021): right-click a collection or folder > **New folder...** (folders nest). **Rename...**, **Duplicate** (a folder is copied with everything in it), **Export...** (collections only), **Move to** (a request goes to any folder or collection; a folder to another folder or the collection root of its own collection) and **Delete** (a folder with contents asks first and deletes everything inside). **Save** / **Save as...** can pick a folder, and default to the one selected. Folders sort by name with the collection's **Sort requests**, open and close (remembered), and the filter shows only folders that contain a match. Shared collections share their folders too. Drag and drop requests and folders to organize them directly in the tree (ADR 0040). Collections imported before folders existed keep their "Folder / Request" names.
-- Environments: create environments via **New > Environment** on the sidebar header row; right-click an environment name in the Environments dialog for **Set as default**, **Rename...**, **Export...** and **Delete** (shows a yes/no confirmation popup); a default environment is picked at every start; choose **Environment Settings** at the bottom of the environment drop-down to open the Environments tab (with **New Environment** above the list and **Import...** beside **Globals...**) and edit `{{variable}}` values; click **Quick Look** (eye icon) next to the picker to instantly inspect active environment, collection and global variables without blocking the request editor (ADR 0041). Variables work in URL, params, headers, body and auth fields. Unknown variables are left as `{{name}}`.
 
-## Teams & Sharing collections (ADRs 0020, 0071–0074, 0089–0090)
-- **Teams & RBAC:** When signed in with Teams enabled, open the **Teams** workspace tab (or **Manage teams** from the top-bar team switcher) to create teams, invite members by email with a role (with optional SMTP invite emails via `Email__SmtpHost` etc. on `Ghostman.Server`), transfer team ownership to another member (ADR 0090), manage custom Casbin RBAC roles in **Settings > Team Roles**, and share collections directly with a team.
-- **Live team switcher (ADR 0089):** Use the top-bar team switcher button next to the account menu to focus the Collections sidebar on **All workspaces**, **Personal** (local + direct shares), or a specific **Team** without restarting the app. Switching workspaces closes open tabs that belong to collections outside the selected workspace (prompting first if any have unsaved changes). Creating a collection while scoped to a team automatically shares it with that team.
-- **Direct sharing (ADR 0020):** Right-click a collection > **Share...**, invite people by work email or share with a team, and everyone who accepts sees the collection and can edit it. An invite shows under the collection list as "<owner> invited you" with **Accept** / **Decline**; nothing of the collection reaches you before you accept, and the owner sees you as "invited" until then. A request or folder a teammate changed or added is marked in the tree (hover: who); an open request shows "Changed by ..." above it until **Dismiss**, and selecting a folder clears its mark. Saved changes reach the others within a few seconds (a sync runs every 5 s and right after **Save**). Only saved requests sync; environments are never shared, and requests are shared exactly as saved, so keep secrets in your own `{{variables}}`. A request changed by two people at once shows under the collection list with **Keep mine** / **Take theirs**; saving a tab whose request a teammate changed since you opened it asks before replacing their version. If your account can no longer see a shared collection (removed, sharing stopped, or the wrong account is signed in) it stays linked and is skipped; open **Share...** and choose **Disconnect** to keep a local copy. The owner can **Stop sharing**; an invited person can **Leave**; both keep a local copy. A shared collection cannot be deleted locally (stop sharing or leave first).
+| Area | What you get |
+|---|---|
+| **Requests** | HTTP, GraphQL (schema explorer, completion, subscriptions) and gRPC (reflection, streaming). Paste a cURL command to fill in a request, or copy one out as cURL, PowerShell, C# or JavaScript. |
+| **Authentication** | Bearer, Basic, API key, OAuth 1.0 and 2.0, Digest, AWS Signature v4, NTLM and Hawk, set per request or inherited from a folder or collection. |
+| **Variables** | Environment, collection and global scopes, with completion as you type and secret values encrypted on disk. |
+| **Scripts and tests** | JavaScript before and after each request, with a `pm`-compatible API, Chai assertions and `require` for common modules. |
+| **Collection runner** | Run a folder or collection with iterations, delays and CSV or JSON data files. |
+| **Mock server** | Serve a collection's saved responses from a local port. |
+| **AI help (optional)** | Explain responses, write tests and generate docs with Gemini, OpenAI, Claude, Ollama or a local CLI agent. |
+| **Teams** | Share collections, assign roles, and settle conflicting edits by keeping yours or taking theirs. |
+| **Your way** | Six themes, stacked or side-by-side panes, and tabs that come back with their unsaved edits. |
 
-The hosted service configuration is built into the app (`SharingConfig.Hosted`, ADR 0033 / ADR 0070), so clicking **Sign in** in the **Account** menu (or in **Teams** / **Settings → Roles**) works out of the box without any config file; the server also serves `/legal/terms` and `/legal/privacy` linked from the sign-in flow. Self-hosting remains supported with an OpenID Connect sign-in service and `Ghostman.Server`. With a Microsoft Entra tenant:
-1. **API app registration** (single tenant): expose an API with a scope such as `access_as_user`, set `accessTokenAcceptedVersion` to `2` in its manifest, and make sure tokens carry `preferred_username` (default) or an `email` claim.
-2. **Desktop app registration**: add the "Mobile and desktop" platform with redirect URI `http://localhost`, and permission to the API's scope.
-3. **Run the server** (`src/Ghostman.Server`, behind HTTPS): `Auth__Authority=https://login.microsoftonline.com/<tenant-id>/v2.0`, `Auth__Audience=<API application id URI or client id>`, or a list of trusted issuers in its place (ADR 0033): `Auth__Issuers__0__Issuer` (exactly as tokens name it), `Auth__Issuers__0__Audience`, and optionally `__SubjectClaim` (default `sub`), `__EmailClaim` (default `email`; several names space separated, the first present wins) and `__EmailVerifiedClaim` (default `email_verified`; empty trusts the issuer's addresses), then `Auth__Issuers__1__...` and so on. Tokens from any other issuer are refused, and a user is the issuer plus the subject, so the same person through two issuers is two users. A server moving from `Auth__Authority` to the list keeps its Entra tenant as `Auth__Issuers__0` with `SubjectClaim` `oid`, `EmailClaim` `email preferred_username` and an empty `EmailVerifiedClaim`: members who had already signed in are bound to that first issuer when the store loads. Also optionally `Auth__Scope` (e.g. `access_as_user`: tokens without it are refused), `Data__ConnectionString` (PostgreSQL 16 or later, ADR 0046: the server creates and upgrades its tables at startup and keeps everything there; without it, a JSON file is used), `Data__Path` (the JSON file, default `data/shared.json`) and the size caps `Data__MaxRequestBytes`, `Data__MaxCollectionBytes`, `Data__MaxStoreBytes` (default 5 MB per request with its saved responses, 50 MB per collection, 1 GB in all; a push over a cap is refused with a message saying which, deletes always go through), then `dotnet run --project src/Ghostman.Server`. The shipped `appsettings.json` trusts no issuer, so outside Development the server refuses to start until one is set; `dotnet run` uses the Development environment (`launchSettings.json`), whose `appsettings.Development.json` trusts the development Auth0 tenant and is left out of published builds. The JSON store (`src/Ghostman.Server/data/`) is git-ignored, and `backup` files are written owner-only (0600) on Linux and macOS. An invite goes to an address; the signed-in user whose verified address matches accepts it, which binds the seat to that user, and from then on only that user has it, even if their address changes. Members who had signed in before keep their seats; invites nobody had used yet need accepting.
-4. **Override config (optional, for self-hosting):** create `%APPDATA%\Ghostman\sharing.json` (or point `GHOSTMAN_SHARING` at a file); `server` must be `https://` (plain `http://` only for `localhost`), otherwise sharing stays off:
-   ```json
-   { "server": "https://ghostman.example.com", "tenantId": "<tenant-id>", "clientId": "<desktop app client id>", "scope": "api://<api-client-id>/access_as_user" }
-   ```
-   Any other OpenID Connect issuer works with `"issuer"` in place of `"tenantId"` (and `"audience"` if the issuer needs one); register `http://127.0.0.1:17823/callback`, `:27823/callback` and `:37823/callback` there as callback addresses for a public client with PKCE:
-   ```json
-   { "server": "https://ghostman.example.com", "issuer": "https://login.example.com/", "clientId": "<desktop app client id>", "scope": "<api scope>", "audience": "<api identifier>" }
-   ```
-   Open the **Account** dropdown in the top bar and click **Sign in** once: the sign-in is remembered in `session.json` next to `data.json`, encrypted for this OS user (ADR 0034, ADR 0063), and renewed silently until the sign-in service ends it.
+The [feature guide](docs/features.md) covers all of it in detail, including [what is not supported yet](docs/features.md#not-included).
 
-## Accounts and personal sync (ADRs 0034, 0054–0057)
-- **Profiles.** What you do without signing in lives in the local profile (`%APPDATA%\Ghostman\data.json`), which is never signed in. The first time an account signs in, Ghostman asks once whether to copy your local data into it or start empty, then restarts on the account's own folder (`%APPDATA%\Ghostman\accounts\<key>\`, listed in `accounts.json`). The local profile is never changed by this.
-- **Account menu** (top bar): **Sign in** appears inside the dropdown only when signed out and no accounts are listed under **Switch to** (there is never a separate top-bar **Sign in** button). **Switch to** appears whenever at least one account exists on the device (unsaved tab edits survive the restart), with inline account removal and **Add account**. **Sign out** (when signed in) either keeps the account's folder (listed as signed out) or removes it, warning first about shared changes that have not synced yet.
-- **Personal sync.** When enabled for the account on the server (ADR 0068, off by default during rollout), a signed-in account keeps its collections, folders, requests, environments and globals in a personal workspace on the server, so they follow you to your other machines. Secret values never leave the device: a secret variable reaches another machine with an empty value that you set there once. An empty or damaged local data file never deletes what is on the server.
-- **Status** under the account menu: Syncing..., Synced <time>, Offline (retrying in Ns) with growing waits, the number of conflicts to resolve, or a maintenance / update-required message from the server. Local work goes on as normal in every state.
-- **Conflicts** (an item changed on two devices) are listed with **Keep mine** / **Take theirs**; a backup is taken before either.
+## Your data
 
-The repository's `nuget.config` restores from nuget.org only, so a private feed configured on your machine is not used.
+Everything is stored on your machine, in `%APPDATA%\Ghostman` on Windows. Passwords, tokens and secret variables are encrypted with a key that only your user account can read.
 
-## Data
-Saved to `%APPDATA%\Ghostman\data.json` every few seconds while something changes, and when the window closes (ADR 0022). A file that cannot be read is kept next to it as `data.json.<time>.corrupt`, and a save that fails (e.g. read-only file) shows a message instead of losing your changes. The file carries a data version: when a newer Ghostman upgrades it, the original is first kept as `data.json.v<old>.<time>.bak` (the five newest are kept), and a file written by a newer Ghostman is refused and left untouched rather than read (ADR 0028). Passwords, tokens, API keys and secret variable values are saved encrypted with a key kept in `data.json.key`, which only your Windows account on this machine can read; a data file copied elsewhere opens without them (ADR 0031). Only one Ghostman works on a data file at a time: a second one started on the same file says so and exits (ADR 0030). Delete the file to reset.
+Signing in is optional and only needed for teams and sync. Requests in a shared collection are sent as you saved them, so keep secrets in `{{variables}}`. You can also [host the server yourself](docs/self-hosting.md).
 
-## Not included
-WebSocket and SSE, initial vs current variable values, and response Visualizer (`gm.visualizer.set`). Common script modules (`lodash`, `moment`, `crypto-js`, `uuid`, `cheerio`) are available via `require(...)` (ADR 0091). macOS and Linux packages are built via `Ghostman.Desktop` (`packaging/`), pending per-OS manual QA passes on macOS and Linux.
+## Build from source
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```bash
+git clone https://github.com/akash-kelkar-amla/Ghostman.git
+cd Ghostman
+dotnet run --project src/Ghostman.Desktop
+```
+
+Run the tests with `dotnet test`. Close Ghostman first, because a running copy locks the build output.
+
+| Project | What it holds |
+|---|---|
+| `src/Ghostman.Core` | Requests, variables, scripting, storage and sync, with no UI code |
+| `src/Ghostman.Presentation` | View models |
+| `src/Ghostman.Desktop` | The Avalonia desktop app |
+| `src/Ghostman.Server` | The optional sharing and sync server (ASP.NET Core) |
+| `tests/` | xUnit tests for each layer |
+
+To contribute, branch from `dev` and open your pull request against it. New packages and structural changes need a decision record in [`docs/adr`](docs/adr).
+
+## Documentation
+
+- [Feature guide](docs/features.md): every feature in detail
+- [Self-hosting](docs/self-hosting.md): run your own sharing and sync server
+- [Architecture](docs/architecture.md): how the pieces fit together
+- [Decision records](docs/adr): why things are built the way they are
+- [Developer handover](handover.md): current state, testing and release steps
+- [Roadmap](docs/plans/remaining-requirements.md): what is left to do
+
+Third-party licences are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
