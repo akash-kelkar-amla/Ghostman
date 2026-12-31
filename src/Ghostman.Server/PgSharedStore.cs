@@ -429,25 +429,6 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             ("detail", (object?)json ?? DBNull.Value));
     }
 
-    internal record AuditRecord(long Id, DateTime At, Guid? UserId, Guid? ScopeId, string Action, string? Detail);
-
-    internal async Task<IReadOnlyList<AuditRecord>> GetAudit(string? collectionId = null, CancellationToken ct = default) => await Tx(async (c, tx) =>
-    {
-        var scope = collectionId != null ? Parse(collectionId) : null;
-        var sql = scope != null
-            ? "select id, at, user_id, scope_id, action, detail::text from audit where scope_id = @id order by id"
-            : "select id, at, user_id, scope_id, action, detail::text from audit order by id";
-        return await Rows(c, tx, sql, r => new AuditRecord(
-            r.GetInt64(0),
-            r.GetDateTime(1),
-            r.IsDBNull(2) ? null : r.GetGuid(2),
-            r.IsDBNull(3) ? null : r.GetGuid(3),
-            r.GetString(4),
-            r.IsDBNull(5) ? null : r.GetString(5)),
-            ct,
-            scope != null ? [("id", scope)] : []);
-    }, ct: ct);
-
     static async Task<int> Count(NpgsqlConnection c, NpgsqlTransaction tx, string sql, CancellationToken ct, params (string, object?)[] args)
     {
         await using var cmd = Cmd(c, tx, sql, args);
