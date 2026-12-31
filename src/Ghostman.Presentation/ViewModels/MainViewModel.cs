@@ -850,7 +850,7 @@ public partial class MainViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            ResponseFile.WriteText(path, response.DisplayText);
+            fileSystem.WriteAllText(path, response.DisplayText);
             response.Notice = $"Exported to {path}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

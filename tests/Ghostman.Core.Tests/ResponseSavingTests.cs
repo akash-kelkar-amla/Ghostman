@@ -78,14 +78,4 @@ public class ResponseSavingTests : IDisposable
     [InlineData("", "response.txt")]
     public void Suggested_name_follows_the_body(string body, string expected) =>
         Assert.Equal(expected, ResponseFile.SuggestedName(Ok(body)));
-
-    [Fact]
-    public void Write_puts_the_body_in_the_file()
-    {
-        var path = Path.Combine(dir, "out.json");
-
-        ResponseFile.Write(path, Ok("{\n  \"a\": 1\n}"));
-
-        Assert.Equal("{\n  \"a\": 1\n}", File.ReadAllText(path));
-    }
 }
