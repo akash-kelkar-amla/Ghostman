@@ -31,8 +31,6 @@ public partial class RequestWorkspaceView : UserControl
         UrlBox.ImportCurl = text => viewModel.Editor.ImportCurl(text);
         // The global values beside the request's overrides change in the Settings dialog: re-read them on showing the tab.
         RequestTabs.SelectionChanged += (_, _) => { if (RequestTabs.SelectedItem == RequestSettingsTab) viewModel.Editor.RefreshGlobals(); };
-        ScriptKindTabs.SelectionChanged += (_, _) => UpdateGenerateTestsButtonVisibility();
-        UpdateGenerateTestsButtonVisibility();
         // Enter sends, as in Postman (#212). Enter that picks a {{variable}} suggestion is handled by the box first.
         UrlBox.KeyDown += (_, e) =>
         {
@@ -77,9 +75,6 @@ public partial class RequestWorkspaceView : UserControl
     }
 
     public void FocusUrlBox() => UrlBox.Focus();
-
-    void UpdateGenerateTestsButtonVisibility() =>
-        GenerateTestsFlyoutButton.IsVisible = ScriptKindTabs.SelectedItem == PostResponseScriptTab;
 
     void CloseGenerateTestsFlyout_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {

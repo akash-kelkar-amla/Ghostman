@@ -88,6 +88,7 @@ public class AiTestRunnerViewTests
         Assert.NotNull(cancelButton);
         Assert.False(progressPanel.IsVisible);
 
+        window.FindControl<TabControl>("RequestTabs")!.SelectedItem = scriptTabs.FindLogicalAncestorOfType<TabItem>();   // the Scripts tab
         scriptTabs.SelectedItem = preTab;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Assert.False(triggerButton.IsVisible);

@@ -120,7 +120,6 @@
                                 <Panel>
                                     <views:KeyValueGrid Name="ParamsGrid"
                                                         ItemsSource="{Binding Editor.Params}"
-                                                        Kind="Standard"
                                                         AddText="+ Add param"
                                                         IsVisible="{Binding !Editor.IsParamsBulkEdit}"/>
                                     <TextBox Name="ParamsBulkTextBox"
@@ -250,7 +249,6 @@
                                     </Border>
                                     <views:KeyValueGrid Name="UrlEncodedGrid"
                                                         ItemsSource="{Binding Editor.UrlEncodedFields}"
-                                                        Kind="Standard"
                                                         AddText="+ Add field"
                                                         IsVisible="{Binding Editor.IsUrlEncodedBody}"/>
                                     <views:KeyValueGrid Name="FormDataGrid"
@@ -373,7 +371,7 @@
                                     MinHeight="34"
                                     Height="34"
                                     DataContext="{Binding Editor}" x:DataType="vm:RequestEditorViewModel"
-                                    IsVisible="False"
+                                    IsVisible="{Binding #PostResponseScriptTab.IsSelected}"
                                     IsEnabled="{Binding !GenerateTestsCommand.IsRunning}"
                                     ToolTip.Tip="Generate post-response tests with AI"
                                     AutomationProperties.Name="Generate tests">
@@ -384,7 +382,7 @@
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedRight">
                                         <StackPanel Width="320" Spacing="10"
-                                                    DataContext="{Binding}" x:DataType="vm:RequestEditorViewModel">
+                                                    x:DataType="vm:RequestEditorViewModel">
                                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <views:Icon Data="{StaticResource AiIcon}" Width="14" Height="14"
                                                             TextElement.Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
@@ -723,7 +721,7 @@
                                                        LoadExternal="{Binding Response.LoadExternalResources}"/>
 
                                 <!-- Tree View (JSON Tree) -->
-                                <Grid IsVisible="{Binding Response.IsTreeView}">
+                                <Grid>
                                     <!-- A virtualized list of the visible lines, not a TreeView: see TreeLineList (#214). -->
                                     <views:TreeLineList Name="ResponseTree" ItemsSource="{Binding Response.TreeRows}"
                                               IsVisible="{Binding Response.IsTreeView}"
