@@ -127,11 +127,5 @@ public static class TreeDragDrop
         return token != null && ActiveDrags.TryGetValue(token, out var source) ? source : null;
     }
 
-    public static CollectionsViewModel? GetCollectionsViewModel(TreeView tree) =>
-        tree.DataContext switch
-        {
-            MainViewModel mvm => mvm.Collections,
-            CollectionsViewModel cvm => cvm,
-            _ => null,
-        };
+    static CollectionsViewModel? GetCollectionsViewModel(TreeView tree) => (tree.DataContext as MainViewModel)?.Collections;
 }
