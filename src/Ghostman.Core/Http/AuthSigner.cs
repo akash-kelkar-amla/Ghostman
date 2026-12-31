@@ -390,18 +390,8 @@ public static partial class AuthSigner
 
     static List<(string Key, string Value)> ParseQueryPairs(string query)
     {
-        var list = new List<(string Key, string Value)>();
-        var q = query.TrimStart('?');
-        if (q.Length == 0) return list;
-        foreach (var part in q.Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var eq = part.IndexOf('=');
-            if (eq < 0)
-                list.Add((Uri.UnescapeDataString(part.Replace('+', ' ')), ""));
-            else
-                list.Add((Uri.UnescapeDataString(part[..eq].Replace('+', ' ')), Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '))));
-        }
-        return list;
+        static string Decode(string s) => Uri.UnescapeDataString(s.Replace('+', ' '));
+        return QueryParams.Parse(query.TrimStart('?')).Select(p => (Decode(p.Key), Decode(p.Value))).ToList();
     }
 
     static byte[] ReadContentBytes(HttpContent? content)

@@ -133,13 +133,8 @@ public static class PostmanImporter
 
     static void AddQueryString(string query, RequestDef def)
     {
-        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var eq = pair.IndexOf('=');
-            def.Params.Add(eq < 0
-                ? new KeyValue { Key = pair }
-                : new KeyValue { Key = pair[..eq], Value = pair[(eq + 1)..] });
-        }
+        foreach (var (key, value) in Http.QueryParams.Parse(query))
+            def.Params.Add(new KeyValue { Key = key, Value = value });
     }
 
     // Postman may give only protocol/host/path parts instead of "raw".
