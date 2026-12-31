@@ -133,10 +133,7 @@ public partial class CollectionsViewModel : ObservableObject
 
     void RequestMockServer()
     {
-        if (Selected is Collection col)
-            MockServerRequested?.Invoke(col);
-        else if (Selected != null && OwnerOf(Selected) is { } owner)
-            MockServerRequested?.Invoke(owner);
+        if (Selected is { } selected && OwnerOf(selected) is { } owner) MockServerRequested?.Invoke(owner);
     }
 
     /// <summary>Opens or AI-generates documentation for the selected collection, folder, or request.</summary>
@@ -146,10 +143,7 @@ public partial class CollectionsViewModel : ObservableObject
 
     void RequestDocumentation(bool autoGenerate)
     {
-        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
-            DocumentationRequested?.Invoke(owner, parent, autoGenerate);
-        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
-            DocumentationRequested?.Invoke(reqOwner, req, autoGenerate);
+        if (Selected is { } selected && OwnerOf(selected) is { } owner) DocumentationRequested?.Invoke(owner, selected, autoGenerate);
     }
 
     /// <summary>Opens the AI Test Generator &amp; Runner or generates AI tests for the selected collection, folder, or request.</summary>
@@ -159,10 +153,7 @@ public partial class CollectionsViewModel : ObservableObject
 
     void RequestAiTests(bool autoGenerate)
     {
-        if (Selected is IRequestParent parent && OwnerOf(parent) is { } owner)
-            AiTestsRequested?.Invoke(owner, parent, autoGenerate);
-        else if (Selected is RequestDef req && OwnerOf(req) is { } reqOwner)
-            AiTestsRequested?.Invoke(reqOwner, req, autoGenerate);
+        if (Selected is { } selected && OwnerOf(selected) is { } owner) AiTestsRequested?.Invoke(owner, selected, autoGenerate);
     }
 
     public bool IsFiltering => treeFilter.IsFiltering;
