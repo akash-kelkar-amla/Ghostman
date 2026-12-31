@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ghostman.Core.GraphQL;
+using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Mock;
@@ -201,11 +202,7 @@ public static class MockMatcher
     /// <summary>Parses a request URL into a normalized path (leading `/` and no host/`{{var}}` base) and query dictionary.</summary>
     public static (string Path, Dictionary<string, string> Query) ParseRequestUrl(RequestDef req)
     {
-        var url = (req.Url ?? "").Trim();
-        var hash = url.IndexOf('#');
-        if (hash >= 0) url = url[..hash];
-
-        var (pathPart, query) = SplitPathAndQuery(url);
+        var (pathPart, query) = SplitPathAndQuery(req.Url ?? "");
 
         // Merge enabled Params rows so routes defined via the Params table participate in tie-breaking.
         foreach (var p in req.Params)
@@ -236,23 +233,10 @@ public static class MockMatcher
 
     static (string Path, Dictionary<string, string> Query) SplitPathAndQuery(string raw)
     {
-        var hash = raw.IndexOf('#');
-        if (hash >= 0) raw = raw[..hash];
-
-        var q = raw.IndexOf('?');
-        var path = q < 0 ? raw : raw[..q];
+        var (path, queryText, _) = QueryParams.SplitUrl(raw);
         var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (q >= 0 && q + 1 < raw.Length)
-        {
-            foreach (var pair in raw[(q + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var eq = pair.IndexOf('=');
-                if (eq < 0)
-                    query[Uri.UnescapeDataString(pair)] = "";
-                else
-                    query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
-            }
-        }
+        foreach (var (key, value) in QueryParams.Parse(queryText))
+            query[Uri.UnescapeDataString(key)] = Uri.UnescapeDataString(value);
         return (path, query);
     }
 
