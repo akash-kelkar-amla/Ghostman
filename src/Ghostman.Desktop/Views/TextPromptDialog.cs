@@ -29,7 +29,6 @@ public sealed class TextPromptDialog : DialogWindow
         Width = 420;
         CanResize = false;
         CanMaximize = false;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         input = new TextBox
         {

@@ -30,7 +30,6 @@ public sealed class SaveRequestDialog : DialogWindow
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         CanMaximize = false;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var nameLabel = new TextBlock { Text = "Request name", Margin = new Thickness(0, 0, 0, 4), FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var nameBox = new TextBox { Name = "NameBox" };

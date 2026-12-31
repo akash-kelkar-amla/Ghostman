@@ -23,7 +23,6 @@ public sealed class MessageDialog : DialogWindow
         MaxWidth = 560;
         CanResize = false;
         CanMaximize = false;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
         Content = BuildContent(message, details);
     }
 
