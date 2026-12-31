@@ -1,9 +1,9 @@
 # Ghostman QA charter
 
-What to test, and what Postman does (the baseline). The `qa-engineer` agent reads this first, then checks `README.md`, `handover.md` and `docs/adr/` for anything newer. Keep it current: when a feature ships, add its row here.
+What to test, and what Postman does (the baseline). The `qa-engineer` agent reads this first, then checks `docs/features.md`, `handover.md` and `docs/adr/` for anything newer. Keep it current: when a feature ships, add its row here.
 
 **Classification of findings**
-- **Defect** - Ghostman claims to support it (README/ADR) and it is wrong, crashes, loses data, or sends a different request than configured.
+- **Defect** - Ghostman claims to support it (`docs/features.md`/ADR) and it is wrong, crashes, loses data, or sends a different request than configured.
 - **Deviation** - works as designed but differs from Postman in a way users will notice. Say which behaviour you expect and why (cite Postman docs if unsure).
 - **Gap** - not implemented and listed as a known limitation (see the end). Do not file one defect each; record them once in the report's "Known gaps confirmed" section.
 
@@ -183,5 +183,5 @@ Each row: *Ghostman today* -> **what to verify against Postman**.
 - **Teams workspace tab (`TeamsView`):** create teams, invite members by email with role selection (email format validated before API call), accept/decline team invites, transfer team ownership to another member (ADR 0090), share collections with teams, and manage custom roles in **Settings > Team Roles**.
 - **Live team switcher (`TeamSwitcherButton`, ADR 0089):** top-bar flyout next to `AccountButton` (visible when signed in and Teams enabled) with **All workspaces**, **Personal** (local + direct shares), and one entry per team plus **Manage teams**; switching filters the Collections tree live without restarting and closes open request tabs that belong to collections outside the selected workspace (prompting first if any have unsaved changes; cancelling keeps the previous workspace active); creating, importing or duplicating a collection, or Save as into a new one, while scoped to a team automatically shares it with that team, also for a plain member (or falls back to All workspaces on failure/offline, keeping the import's own notice); `ActiveTeamId` persists in `UiState` and resets to All workspaces if the user leaves/is removed from the team or signs out.
 
-## Known gaps (from README/handover - confirm once, do not file individually)
+## Known gaps (from `docs/features.md`/handover - confirm once, do not file individually)
 No WebSocket or SSE requests outside GraphQL; GraphQL does not check every rule of the spec or speak AWS AppSync's subscription protocol; gRPC has no `.proto` text import and no saved responses, and its Auth tab refuses OAuth 1.0, AWS, Digest, NTLM, Hawk and query-string auth; no command to reset a current value to its initial one; no response Visualizer (`gm.visualizer.set`); the request Settings tab has only timeout, redirects and SSL verification (no max redirects, HTTP version or cookie-jar switch); Desktop is not yet verified on macOS or Linux (its Keychain / Secret Service key stores, ADR 0063, are untested there); no "Sign out everywhere" and no per-device list.
