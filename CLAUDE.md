@@ -28,8 +28,8 @@ A PR is ready only when steps 0, 2–3, and 6 are done, and 1/4 when they apply.
 - `src/Ghostman.Presentation` – UI logic for the front end (ADR 0032): `ViewModels` (all UI logic, one per feature) powered by `CommunityToolkit.Mvvm` (ADR 0045). Plain net10.0. Dialogs, file pickers and the clipboard are reached through delegates the view sets.
 - `src/Ghostman.Server` – ASP.NET Core sharing / sync server (JSON file or PostgreSQL store, ADR 0046). Runs on any OS.
 - `src/Ghostman.Desktop` – Cross-platform Avalonia desktop app (ADR 0058). `Shell.cs` (composition root), `Views`, `Themes`, `Storage` (the key stores: DPAPI, Keychain, Secret Service, ADR 0063), `UiDriver` (cross-platform test driver, ADR 0065); no feature logic.
-- `tests/Ghostman.Core.Tests` – xUnit, net10.0. Core and Server tests; CI runs them on Windows, Linux and macOS. New Core/Server tests go here.
-- `tests/Ghostman.Presentation.Tests` – xUnit, net10.0. View-model tests; CI runs them on Windows, Linux and macOS. New view-model tests go here.
+- `tests/Ghostman.Core.Tests` – xUnit, net10.0. Core and Server tests; CI runs them on Windows and Linux (macOS is paused, BL-01). New Core/Server tests go here.
+- `tests/Ghostman.Presentation.Tests` – xUnit, net10.0. View-model tests; CI runs them on Windows and Linux. New view-model tests go here.
 - `tests/Ghostman.Desktop.Tests` – xUnit with Avalonia headless, net10.0. Window, control, and UI tests; runs on Windows, Linux and macOS.
 
 Adding a feature: logic goes in Core (or a ViewModel in Presentation if it is purely UI state), a new ViewModel per feature, wired in `MainViewModel`; keep Views thin. Depend on interfaces (`IAppDataStore`) at boundaries that do I/O.
