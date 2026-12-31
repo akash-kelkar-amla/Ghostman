@@ -10,30 +10,13 @@ using Avalonia.VisualTree;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
 /// <summary>Environments and variables in the shown window (step 5.3, RQ-5.3.4.1-4): picker, Quick Look, dialogs.</summary>
 public class EnvironmentsTests
 {
-    static (MainWindow Window, MainViewModel Vm) Shown()
-    {
-        var window = TestShell.NewWindow(out var vm);
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        return (window, vm);
-    }
-
-    static void Click(Button button)
-    {
-        if (button.Command is { } command) command.Execute(button.CommandParameter);
-        else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
-    static T Named<T>(Control root, string name) where T : Control =>
-        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
-
     static T Dialog<T>(Window owner) where T : Window
     {
         Dispatcher.UIThread.RunJobs();
@@ -227,6 +210,31 @@ public class EnvironmentsTests
         OpenEnvironmentSettings(window);
         Assert.True(vm.Tabs.Selected.IsEnvironments);
         Assert.Equal(envTabCountBefore + 1, vm.Tabs.Items.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_grid_edits_initial_and_current_values_apart()
+    {
+        var variable = new Variable { Key = "token", Initial = "a", Value = "a" };
+        var grid = new VariablesGrid { ItemsSource = [variable] };
+        var window = new Window { Width = 800, Height = 300, Content = grid };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        TextBox Box(string name) => grid.GetVisualDescendants().OfType<TextBox>()
+            .Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+        var initial = Box("Variable initial value");
+        var current = Box("Variable current value");
+
+        initial.Text = "b"; // in step: current follows
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("b", "b", "b"), (variable.Initial, variable.Value, current.Text));
+
+        current.Text = "mine";
+        Dispatcher.UIThread.RunJobs();
+        initial.Text = "c"; // overridden: current stays
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(("c", "mine", "mine"), (variable.Initial, variable.Value, current.Text));
         window.Close();
     }
 

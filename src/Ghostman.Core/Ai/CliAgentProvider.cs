@@ -16,32 +16,26 @@ public sealed class CliAgentProvider : IAiProvider
     readonly string? configuredExecutable;
     readonly string? defaultModel;
     readonly string? extraArgs;
-    readonly TimeSpan timeout;
 
     public CliAgentProvider(
         AiProviderKind kind,
         string displayName,
         IAiCliRunner runner,
-        string defaultCommand,
         string? configuredExecutable = null,
         string? defaultModel = null,
-        string? extraArgs = null,
-        TimeSpan? timeout = null)
+        string? extraArgs = null)
     {
         Kind = kind;
         DisplayName = displayName;
         this.runner = runner ?? throw new ArgumentNullException(nameof(runner));
-        this.defaultCommand = defaultCommand?.Trim() ?? "";
+        this.defaultCommand = DefaultCommandFor(kind);
         this.configuredExecutable = configuredExecutable?.Trim();
         this.defaultModel = defaultModel?.Trim();
         this.extraArgs = extraArgs?.Trim();
-        this.timeout = timeout ?? DefaultTimeout;
     }
 
     public AiProviderKind Kind { get; }
     public string DisplayName { get; }
-    public bool RequiresApiKey => false;
-    public IReadOnlyList<string> DefaultModels => [];
 
     public static string DefaultCommandFor(AiProviderKind kind) => kind switch
     {
@@ -52,22 +46,20 @@ public sealed class CliAgentProvider : IAiProvider
         _ => "",
     };
 
-    public string? ResolveExecutablePath()
+    /// <summary>The configured executable, else the provider's own command on PATH; null when it is not found.</summary>
+    public static string? ResolveExecutablePath(IAiCliRunner runner, AiProviderKind kind, string? configured)
     {
-        if (!string.IsNullOrWhiteSpace(configuredExecutable))
-            return runner.FindExecutable(configuredExecutable) ?? (File.Exists(configuredExecutable) ? configuredExecutable : null);
-
-        if (string.IsNullOrWhiteSpace(defaultCommand))
-            return null;
-
-        return runner.FindExecutable(defaultCommand);
+        if (!string.IsNullOrWhiteSpace(configured))
+            return runner.FindExecutable(configured) ?? (File.Exists(configured) ? configured : null);
+        var command = DefaultCommandFor(kind);
+        return command == "" ? null : runner.FindExecutable(command);
     }
 
     public async Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var executable = ResolveExecutablePath();
+        var executable = ResolveExecutablePath(runner, Kind, configuredExecutable);
         if (string.IsNullOrWhiteSpace(executable))
         {
             var target = !string.IsNullOrWhiteSpace(configuredExecutable) ? configuredExecutable : defaultCommand;
@@ -76,11 +68,10 @@ public sealed class CliAgentProvider : IAiProvider
             throw new InvalidOperationException($"{DisplayName} ('{target}') was not found on PATH. Install it or set its path in Settings > General > AI Provider.");
         }
 
-        var model = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
-        var args = BuildArguments(Kind, model, extraArgs);
+        var args = BuildArguments(Kind, defaultModel, extraArgs);
         var stdin = FormatStdinPrompt(request);
 
-        var result = await runner.RunAsync(executable, args, stdin, timeout, cancellationToken);
+        var result = await runner.RunAsync(executable, args, stdin, DefaultTimeout, cancellationToken);
         if (result.ExitCode != 0)
         {
             var detail = !string.IsNullOrWhiteSpace(result.StdErr)
@@ -100,45 +91,16 @@ public sealed class CliAgentProvider : IAiProvider
 
     internal static IReadOnlyList<string> BuildArguments(AiProviderKind kind, string? model, string? extraArgs)
     {
-        var args = new List<string>();
-        switch (kind)
+        List<string> args = kind switch
         {
-            case AiProviderKind.ClaudeCli:
-                args.Add("-p");
-                args.Add("--output-format");
-                args.Add("text");
-                // The user's plugins, hooks and MCP servers add about a minute per call and can write into the answer.
-                args.Add("--safe-mode");
-                if (!string.IsNullOrWhiteSpace(model))
-                {
-                    args.Add("--model");
-                    args.Add(model.Trim());
-                }
-                break;
-
-            case AiProviderKind.GeminiCli:
-                args.Add("-p");
-                args.Add("");
-                if (!string.IsNullOrWhiteSpace(model))
-                {
-                    args.Add("-m");
-                    args.Add(model.Trim());
-                }
-                break;
-
-            case AiProviderKind.CodexCli:
-                args.Add("exec");
-                args.Add("-");
-                if (!string.IsNullOrWhiteSpace(model))
-                {
-                    args.Add("-m");
-                    args.Add(model.Trim());
-                }
-                break;
-
-            case AiProviderKind.CustomCli:
-                break;
-        }
+            // --safe-mode: the user's plugins, hooks and MCP servers add about a minute per call and can write into the answer.
+            AiProviderKind.ClaudeCli => ["-p", "--output-format", "text", "--safe-mode"],
+            AiProviderKind.GeminiCli => ["-p", ""],
+            AiProviderKind.CodexCli => ["exec", "-"],
+            _ => [],
+        };
+        if (kind != AiProviderKind.CustomCli && !string.IsNullOrWhiteSpace(model))
+            args.AddRange([kind == AiProviderKind.ClaudeCli ? "--model" : "-m", model.Trim()]);
 
         if (!string.IsNullOrWhiteSpace(extraArgs))
             args.AddRange(SplitArguments(extraArgs));

@@ -20,7 +20,6 @@ public sealed class CodeDialog : DialogWindow
         Width = 720;
         Height = 440;
         DataContext = vm;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
         vm.CopyToClipboard = text => Clipboard?.SetTextAsync(text);
 
         var language = new ComboBox

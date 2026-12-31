@@ -8,13 +8,6 @@ namespace Ghostman.Tests;
 
 public class MainViewModelTests
 {
-    class MemoryStore(AppData data) : IAppDataStore
-    {
-        public int SaveCount { get; private set; }
-        public AppData Load() => data;
-        public void Save(AppData d) => SaveCount++;
-    }
-
     class GatedHandler(Task gate) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
@@ -25,7 +18,7 @@ public class MainViewModelTests
     }
 
     static MainViewModel Vm(AppData? data = null, Task? gate = null) =>
-        new(new MemoryStore(data ?? new()), new RequestExecutor(new HttpClient(new GatedHandler(gate ?? Task.CompletedTask))));
+        new(new MemStore(data ?? new()), new RequestExecutor(new HttpClient(new GatedHandler(gate ?? Task.CompletedTask))));
 
     [Fact]
     public void Editor_settings_default_to_Cascadia_Mono_12_and_wrap_on()
@@ -637,18 +630,15 @@ public class MainViewModelTests
 
         Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
         Assert.False(vm.IsSideBySide);
-        Assert.Equal("\uE740", vm.PaneLayoutToggleGlyph);
         Assert.Contains("side-by-side", vm.PaneLayoutToggleTooltip, StringComparison.OrdinalIgnoreCase);
 
         vm.TogglePaneLayoutCommand.Execute(null);
 
         Assert.Equal(PaneLayout.SideBySide, vm.PaneLayout);
         Assert.True(vm.IsSideBySide);
-        Assert.Equal("\uE799", vm.PaneLayoutToggleGlyph);
         Assert.Contains("stacked", vm.PaneLayoutToggleTooltip, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(nameof(vm.PaneLayout), changes);
         Assert.Contains(nameof(vm.IsSideBySide), changes);
-        Assert.Contains(nameof(vm.PaneLayoutToggleGlyph), changes);
         Assert.Contains(nameof(vm.PaneLayoutToggleTooltip), changes);
 
         changes.Clear();
@@ -656,7 +646,6 @@ public class MainViewModelTests
 
         Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
         Assert.False(vm.IsSideBySide);
-        Assert.Equal("\uE740", vm.PaneLayoutToggleGlyph);
         Assert.Contains(nameof(vm.PaneLayout), changes);
         Assert.Contains(nameof(vm.IsSideBySide), changes);
     }
@@ -789,7 +778,7 @@ public class MainViewModelTests
     public void Save_OnEnvironmentsTab_PersistsWithoutSaveRequestPopup()
     {
         var data = new AppData();
-        var store = new MemoryStore(data);
+        var store = new MemStore(data);
         var vm = new MainViewModel(store, new RequestExecutor(new HttpClient(new GatedHandler(Task.CompletedTask))));
         var prompted = false;
         vm.AskSaveTarget = _ => { prompted = true; return Task.FromResult(true); };
@@ -812,7 +801,7 @@ public class MainViewModelTests
     public void Save_OnSettingsTab_PersistsWithoutSaveRequestPopup()
     {
         var data = new AppData();
-        var store = new MemoryStore(data);
+        var store = new MemStore(data);
         var vm = new MainViewModel(store, new RequestExecutor(new HttpClient(new GatedHandler(Task.CompletedTask))));
         var prompted = false;
         vm.AskSaveTarget = _ => { prompted = true; return Task.FromResult(true); };

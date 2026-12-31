@@ -27,7 +27,7 @@ Constraints & Architecture:
      - `public string PaneLayout { get; set; }` and `public bool IsSideBySide => PaneLayout == PaneLayout.SideBySide;`.
      - `public RelayCommand TogglePaneLayoutCommand { get; }` to toggle between modes.
      - `public static readonly IReadOnlyList<string> PaneLayouts = ["Stacked", "Side-by-side"];` for UI pickers.
-     - Dynamic button metadata: `PaneLayoutToggleTooltip` and `PaneLayoutToggleGlyph` (`\uE740` and `\uE799`).
+     - Dynamic button metadata: `PaneLayoutToggleTooltip`.
      - Split ratios: `StackedSplitRatio` and `SideBySideSplitRatio`.
      - `CaptureUiState()` and `RestoreUiState()` to round-trip settings to/from `UiState`.
 

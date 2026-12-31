@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.ViewModels;
@@ -103,27 +103,14 @@ public partial class SidebarView : UserControl
 
     void WireCollections(MainViewModel viewModel, Func<Window> ownerWindow)
     {
-        UpdateEmptyStates();
         ExpandFilterMatches();
 
-        viewModel.Collections.Items.CollectionChanged += (_, _) =>
-        {
-            UpdateEmptyStates();
-            UpdateSidebarNewMenu();
-        };
-        viewModel.Collections.VisibleItems.CollectionChanged += (_, _) =>
-        {
-            UpdateEmptyStates();
-            ExpandFilterMatches();
-        };
-        viewModel.History.Items.CollectionChanged += (_, _) => UpdateEmptyStates();
+        viewModel.Collections.Items.CollectionChanged += (_, _) => UpdateSidebarNewMenu();
+        viewModel.Collections.VisibleItems.CollectionChanged += (_, _) => ExpandFilterMatches();
         viewModel.Collections.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(CollectionsViewModel.IsFiltering) or nameof(CollectionsViewModel.MatchCount) or nameof(CollectionsViewModel.Filter))
-            {
-                UpdateEmptyStates();
                 ExpandFilterMatches();
-            }
         };
 
         bool rightClickSelecting = false;
@@ -136,7 +123,7 @@ public partial class SidebarView : UserControl
         {
             if (e.GetCurrentPoint(CollectionsTree).Properties.IsRightButtonPressed)
             {
-                var item = TreeDragDrop.FindItem(e.Source as Visual);
+                var item = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
                 if (item?.DataContext != null)
                 {
                     rightClickSelecting = true;
@@ -188,36 +175,19 @@ public partial class SidebarView : UserControl
         viewModel.Collections.AskCollectionName = () => TextPromptDialog.Ask(ownerWindow(), "New collection", "Name", "New collection");
         viewModel.Collections.AskFolderName = () => TextPromptDialog.Ask(ownerWindow(), "New folder", "Name", "New folder");
         viewModel.Collections.AskRename = current => TextPromptDialog.Ask(ownerWindow(), "Rename", "Name", current);
-        viewModel.Collections.ConfirmDeleteCollection = c => DeleteCollectionDialog.Ask(ownerWindow(), c.Name);
+        // Deleting a collection takes typing its exact name (#47).
+        viewModel.Collections.ConfirmDeleteCollection = c => TextPromptDialog.Ask(ownerWindow(), "Delete collection", "Type the collection name to confirm:",
+            message: $"This will permanently delete the collection \"{c.Name}\" and all requests inside it. This cannot be undone.",
+            dangerText: "Delete",
+            validate: text => string.Equals(text, c.Name, StringComparison.Ordinal) ? null
+                : string.IsNullOrWhiteSpace(text) ? "Collection name is required."
+                : "The name does not match the collection name.");
         viewModel.Collections.ConfirmDeleteFolder = (folder, count) => MessageDialog.Show(ownerWindow(), $"Delete the folder \"{folder.Name}\" and the {count} item(s) inside it? This cannot be undone.", yesNo: true);
         viewModel.Collections.ConfirmDeleteRequest = request => MessageDialog.Show(ownerWindow(), $"Delete the request \"{request.Name}\"? This cannot be undone.", yesNo: true);
 
-        viewModel.Collections.AskImportPath = async () =>
-        {
-            var storage = ownerWindow().StorageProvider;
-            if (!storage.CanOpen) return null;
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "Import a collection",
-                AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-            });
-            return files.FirstOrDefault()?.Path.LocalPath;
-        };
-
-        viewModel.Collections.AskExportPath = async suggested =>
-        {
-            var storage = ownerWindow().StorageProvider;
-            if (!storage.CanSave) return null;
-            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export collection",
-                SuggestedFileName = suggested,
-                DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType("Postman collection (*.json)") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
-            });
-            return file?.Path.LocalPath;
-        };
+        var collectionFile = AvaloniaWorkspacePrompts.Type("Postman collection (*.json)", "*.json");
+        viewModel.Collections.AskImportPath = () => AvaloniaWorkspacePrompts.PickFile(ownerWindow(), "Import a collection", collectionFile);
+        viewModel.Collections.AskExportPath = suggested => AvaloniaWorkspacePrompts.PickSave(ownerWindow(), "Export collection", suggested, collectionFile);
     }
 
     void UpdateSidebarNewMenu()
@@ -241,18 +211,6 @@ public partial class SidebarView : UserControl
         }
     }
 
-    void UpdateEmptyStates()
-    {
-        if (vm == null) return;
-        var count = vm.Collections.Items.Count;
-        var filtering = vm.Collections.IsFiltering;
-        var matches = vm.Collections.MatchCount;
-
-        CollectionsEmptyState.IsVisible = count == 0;
-        CollectionsFilterEmptyState.IsVisible = count > 0 && filtering && matches == 0;
-        HistoryEmptyState.IsVisible = vm.History.Items.Count == 0;
-    }
-
     void ExpandFilterMatches()
     {
         if (vm == null) return;
@@ -270,21 +228,17 @@ public partial class SidebarView : UserControl
     {
         if (vm == null) return new ContextMenu();
 
-        MenuItem Item(string icon, string header, Action execute, string? gesture = null)
+        // Selects the node first: the commands act on the selection.
+        MenuItem Item(string icon, string header, System.Windows.Input.ICommand command, object? parameter = null) => new()
         {
-            return new MenuItem
-            {
-                Icon = Icon.Named(icon),
-                Header = header,
-                Command = new CommunityToolkit.Mvvm.Input.RelayCommand(execute),
-                InputGesture = gesture != null ? KeyGesture.Parse(gesture) : null,
-            };
-        }
+            Icon = Icon.Named(icon),
+            Header = header,
+            Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { vm.Collections.Selected = node; command.Execute(parameter); }),
+        };
 
         MenuItem MoveToMenu(object item)
         {
             var menu = new MenuItem { Icon = Icon.Named("FolderMoveIcon"), Header = "Move to" };
-            menu.Items.Clear();
             vm.Collections.Selected = item;
             foreach (var t in vm.Collections.MoveTargets)
             {
@@ -304,28 +258,28 @@ public partial class SidebarView : UserControl
         {
             case Collection col:
                 var sortMenu = new MenuItem { Icon = Icon.Named("SortIcon"), Header = "Sort requests" };
-                sortMenu.Items.Add(Item("SortAscendingIcon", "By name (A to Z)", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.NameAscending); }));
-                sortMenu.Items.Add(Item("SortDescendingIcon", "By name (Z to A)", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.NameDescending); }));
-                sortMenu.Items.Add(Item("TagIcon", "By method", () => { vm.Collections.Selected = col; vm.Collections.SortCommand.Execute(RequestSort.Method); }));
+                sortMenu.Items.Add(Item("SortAscendingIcon", "By name (A to Z)", vm.Collections.SortCommand, RequestSort.NameAscending));
+                sortMenu.Items.Add(Item("SortDescendingIcon", "By name (Z to A)", vm.Collections.SortCommand, RequestSort.NameDescending));
+                sortMenu.Items.Add(Item("TagIcon", "By method", vm.Collections.SortCommand, RequestSort.Method));
 
                 return new ContextMenu
                 {
                     Items =
                     {
-                        Item("PlayIcon", "Run", () => { vm.Collections.Selected = col; vm.Collections.RunCommand.Execute(null); }),
-                        Item("ServerIcon", "Mock collection", () => { vm.Collections.Selected = col; vm.Collections.OpenMockServerCommand.Execute(null); }),
-                        Item("TestIcon", "Test generator & runner", () => { vm.Collections.Selected = col; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
-                        Item("DocumentIcon", "View documentation", () => { vm.Collections.Selected = col; vm.Collections.ViewDocumentationCommand.Execute(null); }),
-                        Item("AiIcon", "Generate documentation", () => { vm.Collections.Selected = col; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
+                        Item("PlayIcon", "Run", vm.Collections.RunCommand),
+                        Item("ServerIcon", "Mock collection", vm.Collections.OpenMockServerCommand),
+                        Item("TestIcon", "Test generator & runner", vm.Collections.OpenAiTestRunnerCommand),
+                        Item("DocumentIcon", "View documentation", vm.Collections.ViewDocumentationCommand),
+                        Item("AiIcon", "Generate documentation", vm.Collections.GenerateDocumentationCommand),
                         new Separator(),
-                        Item("FolderPlusIcon", "New folder", () => { vm.Collections.Selected = col; vm.Collections.NewFolderCommand.Execute(null); }),
-                        Item("RenameIcon", "Rename", () => { vm.Collections.Selected = col; vm.Collections.RenameCommand.Execute(null); }),
-                        Item("CopyIcon", "Duplicate", () => { vm.Collections.Selected = col; vm.Collections.DuplicateCommand.Execute(null); }),
+                        Item("FolderPlusIcon", "New folder", vm.Collections.NewFolderCommand),
+                        Item("RenameIcon", "Rename", vm.Collections.RenameCommand),
+                        Item("CopyIcon", "Duplicate", vm.Collections.DuplicateCommand),
                         sortMenu,
-                        Item("ShareIcon", "Share", () => { vm.Collections.Selected = col; vm.Collections.ShareCommand.Execute(null); }),
-                        Item("ExportIcon", "Export", () => { vm.Collections.Selected = col; vm.Collections.ExportCommand.Execute(col); }),
+                        Item("ShareIcon", "Share", vm.Collections.ShareCommand),
+                        Item("ExportIcon", "Export", vm.Collections.ExportCommand, col),
                         new Separator(),
-                        Item("DeleteIcon", "Delete", () => { vm.Collections.Selected = col; vm.Collections.DeleteCommand.Execute(null); }),
+                        Item("DeleteIcon", "Delete", vm.Collections.DeleteCommand),
                     },
                 };
 
@@ -334,17 +288,17 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
-                        Item("PlayIcon", "Run", () => { vm.Collections.Selected = folder; vm.Collections.RunCommand.Execute(null); }),
-                        Item("TestIcon", "Test generator & runner", () => { vm.Collections.Selected = folder; vm.Collections.OpenAiTestRunnerCommand.Execute(null); }),
-                        Item("DocumentIcon", "View documentation", () => { vm.Collections.Selected = folder; vm.Collections.ViewDocumentationCommand.Execute(null); }),
-                        Item("AiIcon", "Generate documentation", () => { vm.Collections.Selected = folder; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
+                        Item("PlayIcon", "Run", vm.Collections.RunCommand),
+                        Item("TestIcon", "Test generator & runner", vm.Collections.OpenAiTestRunnerCommand),
+                        Item("DocumentIcon", "View documentation", vm.Collections.ViewDocumentationCommand),
+                        Item("AiIcon", "Generate documentation", vm.Collections.GenerateDocumentationCommand),
                         new Separator(),
-                        Item("FolderPlusIcon", "New folder", () => { vm.Collections.Selected = folder; vm.Collections.NewFolderCommand.Execute(null); }),
-                        Item("RenameIcon", "Rename", () => { vm.Collections.Selected = folder; vm.Collections.RenameCommand.Execute(null); }),
-                        Item("CopyIcon", "Duplicate", () => { vm.Collections.Selected = folder; vm.Collections.DuplicateCommand.Execute(null); }),
+                        Item("FolderPlusIcon", "New folder", vm.Collections.NewFolderCommand),
+                        Item("RenameIcon", "Rename", vm.Collections.RenameCommand),
+                        Item("CopyIcon", "Duplicate", vm.Collections.DuplicateCommand),
                         MoveToMenu(folder),
                         new Separator(),
-                        Item("DeleteIcon", "Delete", () => { vm.Collections.Selected = folder; vm.Collections.DeleteCommand.Execute(null); }),
+                        Item("DeleteIcon", "Delete", vm.Collections.DeleteCommand),
                     },
                 };
 
@@ -353,14 +307,14 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
-                        Item("AiIcon", "Generate documentation", () => { vm.Collections.Selected = req; vm.Collections.GenerateDocumentationCommand.Execute(null); }),
-                        Item("TestIcon", "Generate tests", () => { vm.Collections.Selected = req; vm.Collections.GenerateAiTestsCommand.Execute(null); }),
+                        Item("AiIcon", "Generate documentation", vm.Collections.GenerateDocumentationCommand),
+                        Item("TestIcon", "Generate tests", vm.Collections.GenerateAiTestsCommand),
                         new Separator(),
-                        Item("RenameIcon", "Rename", () => { vm.Collections.Selected = req; vm.Collections.RenameCommand.Execute(null); }),
-                        Item("CopyIcon", "Duplicate", () => { vm.Collections.Selected = req; vm.Collections.DuplicateCommand.Execute(null); }),
+                        Item("RenameIcon", "Rename", vm.Collections.RenameCommand),
+                        Item("CopyIcon", "Duplicate", vm.Collections.DuplicateCommand),
                         MoveToMenu(req),
                         new Separator(),
-                        Item("DeleteIcon", "Delete", () => { vm.Collections.Selected = req; vm.Collections.DeleteCommand.Execute(null); }),
+                        Item("DeleteIcon", "Delete", vm.Collections.DeleteCommand),
                     },
                 };
 
@@ -369,9 +323,9 @@ public partial class SidebarView : UserControl
                 {
                     Items =
                     {
-                        Item("RenameIcon", "Rename", () => { vm.Collections.Selected = resp; vm.Collections.RenameCommand.Execute(null); }),
+                        Item("RenameIcon", "Rename", vm.Collections.RenameCommand),
                         new Separator(),
-                        Item("DeleteIcon", "Delete", () => { vm.Collections.Selected = resp; vm.Collections.DeleteCommand.Execute(null); }),
+                        Item("DeleteIcon", "Delete", vm.Collections.DeleteCommand),
                     },
                 };
 

@@ -39,7 +39,6 @@ sealed class SyncSimulator : IDisposable
     readonly Random rng;
     readonly string dir = Path.Combine(Path.GetTempPath(), $"ghostman-sim-{Guid.NewGuid():N}");
     readonly string? file;
-    readonly bool knownGap;
     bool syncFailed;
     readonly string id;
     readonly List<Device> devices = new();
@@ -50,12 +49,10 @@ sealed class SyncSimulator : IDisposable
     int counter;
 
     /// <param name="onDisk">False keeps the server in memory: no file, so nothing outside the seed can affect the run.</param>
-    /// <param name="knownGap">True lets the script do the one thing known to break convergence today (see <see cref="CanDelete"/>).</param>
-    public SyncSimulator(int seed, int deviceCount = 3, bool onDisk = true, bool knownGap = false)
+    public SyncSimulator(int seed, int deviceCount = 3, bool onDisk = true)
     {
         this.seed = seed;
         rng = new Random(seed);
-        this.knownGap = knownGap;
         file = onDisk ? Path.Combine(dir, "shared.json") : null;
         store = new SharedStore(file);
         id = store.Create(Alice, "API").GetAwaiter().GetResult();
@@ -112,8 +109,8 @@ sealed class SyncSimulator : IDisposable
                 edited.Url = $"http://x/{++counter}";
                 Log($"{d} edits {edited.Id}");
                 break;
-            case < 42 when c.Requests.Any(r => CanDelete(d, r)):
-                var removed = Pick(c.Requests.Where(r => CanDelete(d, r)).ToList());
+            case < 42 when c.Requests.Count > 0:
+                var removed = Pick(c.Requests);
                 c.RemoveRequest(removed);
                 Log($"{d} deletes {removed.Id}");
                 break;
@@ -137,8 +134,8 @@ sealed class SyncSimulator : IDisposable
                 var (inner, outer) = (Pick(c.Folders), MaybeFolder(c));
                 Log($"{d} moves {inner.Id} into {outer?.Id ?? "root"}: {c.MoveFolder(inner, outer)}");
                 break;
-            case < 64 when c.Folders.Any(f => CanDeleteTree(d, f)):
-                var doomed = Pick(c.Folders.Where(f => CanDeleteTree(d, f)).ToList());
+            case < 64 when c.Folders.Count > 0:
+                var doomed = Pick(c.Folders);
                 c.RemoveFolderTree(doomed);
                 Log($"{d} deletes {doomed.Id} and what is in it");
                 break;
@@ -167,21 +164,6 @@ sealed class SyncSimulator : IDisposable
     }
 
     T Pick<T>(IList<T> from) => from[rng.Next(from.Count)];
-
-    /// <summary>
-    /// Known gap (invariant 4, closed by plan step 3.2): an item whose first push reached the server without the device
-    /// learning of it (answer lost, sent twice, or a crash before the next save) still looks never-synced locally. Deleting
-    /// it then tells the server nothing, so it stays there for everyone else and never returns to this device. Unless
-    /// <c>knownGap</c> is on, the script does not delete such an item.
-    /// </summary>
-    bool CanDelete(Device d, ISyncItem item) => knownGap || item.Revision > 0 || !d.Net.Sent.Contains(item.Id);
-
-    bool CanDeleteTree(Device d, Folder folder)
-    {
-        var tree = FolderTree.SelfAndDescendants(d.Data, folder);
-        var ids = tree.Select(f => f.Id).ToHashSet();
-        return tree.All(f => CanDelete(d, f)) && d.Data.Requests.Where(r => r.FolderId is { } f && ids.Contains(f)).All(r => CanDelete(d, r));
-    }
 
     Folder? MaybeFolder(Collection c) => c.Folders.Count == 0 || rng.Next(3) == 0 ? null : Pick(c.Folders);
 
@@ -272,10 +254,15 @@ class SimulationFailed(string message) : Exception(message);
 
 public class SyncSimulatorTests
 {
-    [Fact]
-    public async Task Known_gap_deleting_an_item_whose_first_push_was_never_acknowledged()
+    [Theory] // QA-074: each of these deletes an item whose first push was never acknowledged
+    [InlineData(58)]
+    [InlineData(62)]
+    [InlineData(532)]
+    [InlineData(972)]
+    [InlineData(1142)]
+    public async Task Deleting_an_item_whose_first_push_was_never_acknowledged_converges(int seed)
     {
-        using var sim = new SyncSimulator(58, knownGap: true);
+        using var sim = new SyncSimulator(seed);
         await sim.Run(steps: 150);
     }
 

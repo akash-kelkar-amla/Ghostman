@@ -37,31 +37,18 @@ ISharedStore store = cfg["Data:ConnectionString"] is { Length: > 0 } pg
     ? new PgSharedStore(pg, caps)
     : new SharedStore(cfg["Data:Path"] ?? "data/shared.json", caps, legacyIssuer: legacyIssuer);
 
-if (args.Length >= 1 && string.Equals(args[0], "backup", StringComparison.OrdinalIgnoreCase))
+if (args.Length >= 1 && args[0].ToLowerInvariant() is ("backup" or "restore") and var command)
 {
     if (args.Length < 2)
     {
-        Console.Error.WriteLine("Usage: Ghostman.Server backup <filePath>");
+        Console.Error.WriteLine($"Usage: Ghostman.Server {command} <filePath>");
         return 1;
     }
     var file = args[1];
-    Console.WriteLine($"Backing up store to {file}...");
-    await store.Backup(file);
-    Console.WriteLine("Backup completed successfully.");
-    return 0;
-}
-
-if (args.Length >= 1 && string.Equals(args[0], "restore", StringComparison.OrdinalIgnoreCase))
-{
-    if (args.Length < 2)
-    {
-        Console.Error.WriteLine("Usage: Ghostman.Server restore <filePath>");
-        return 1;
-    }
-    var file = args[1];
-    Console.WriteLine($"Restoring store from {file}...");
-    await store.Restore(file);
-    Console.WriteLine("Restore completed successfully.");
+    var isBackup = command == "backup";
+    Console.WriteLine(isBackup ? $"Backing up store to {file}..." : $"Restoring store from {file}...");
+    await (isBackup ? store.Backup(file) : store.Restore(file));
+    Console.WriteLine(isBackup ? "Backup completed successfully." : "Restore completed successfully.");
     return 0;
 }
 
@@ -95,20 +82,7 @@ if (args.Length >= 1 && string.Equals(args[0], "import", StringComparison.Ordina
 
 if (args.Length >= 1 && string.Equals(args[0], "compact-tombstones", StringComparison.OrdinalIgnoreCase))
 {
-    var days = 90;
-    for (var i = 1; i < args.Length; i++)
-    {
-        if (string.Equals(args[i], "--days", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length && int.TryParse(args[i + 1], out var d))
-        {
-            days = d;
-            i++;
-        }
-        else if (args[i].StartsWith("--days=", StringComparison.OrdinalIgnoreCase) && int.TryParse(args[i]["--days=".Length..], out var d2))
-        {
-            days = d2;
-        }
-    }
-
+    var days = Days(90);
     Console.WriteLine($"Compacting tombstones older than {days} days...");
     var pruned = await store.CompactTombstones(TimeSpan.FromDays(days));
     Console.WriteLine($"Compacted {pruned} tombstones successfully.");
@@ -123,7 +97,7 @@ if (args.Length >= 1 && string.Equals(args[0], "prune-audit", StringComparison.O
         Console.Error.WriteLine("prune-audit needs Data:ConnectionString: only the PostgreSQL store keeps an audit trail.");
         return 1;
     }
-    var keepDays = args.Length >= 3 && args[1] == "--days" && int.TryParse(args[2], out var kd) && kd > 0 ? kd : 365;
+    var keepDays = Days(365) is > 0 and var given ? given : 365;
     Console.WriteLine($"Pruned {await pgAudit.PruneAudit(TimeSpan.FromDays(keepDays))} audit rows older than {keepDays} days.");
     return 0;
 }
@@ -131,7 +105,7 @@ if (args.Length >= 1 && string.Equals(args[0], "prune-audit", StringComparison.O
 if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
     Console.Error.WriteLine($"No trusted sign-in issuer is configured (environment {environment}). Set Auth__Issuers__0__Issuer and " +
-                            "Auth__Issuers__0__Audience, and every Auth__Issuers__<n> listed needs both (see README, 'Sharing collections'). " +
+                            "Auth__Issuers__0__Audience, and every Auth__Issuers__<n> listed needs both (see docs/self-hosting.md). " +
                             "The shipped appsettings.json trusts none; the development tenant is only in appsettings.Development.json.");
     return 1;
 }
@@ -139,5 +113,8 @@ var scope = cfg["Auth:Scope"]; // optional: e.g. access_as_user; tokens without 
 
 ServerApp.Build(args, store, issuers, auth => ServerApp.AddIssuers(auth, issuers), scope, limits: caps).Run();
 return 0;
+
+// "--days N" or "--days=N" after the command.
+int Days(int fallback) => new ConfigurationBuilder().AddCommandLine(args[1..]).Build().GetValue("days", fallback);
 
 long Cap(string name, long fallback) => long.TryParse(cfg[$"Data:{name}"], out var v) && v > 0 ? v : fallback;

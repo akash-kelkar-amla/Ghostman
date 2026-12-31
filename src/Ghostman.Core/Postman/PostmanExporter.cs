@@ -111,16 +111,7 @@ public static class PostmanExporter
     static void WriteHeaders(Utf8JsonWriter w, IEnumerable<KeyValue> headers)
     {
         w.WriteStartArray("header");
-        foreach (var h in headers)
-        {
-            w.WriteStartObject();
-            w.WriteString("key", h.Key);
-            w.WriteString("value", h.Value);
-            w.WriteString("type", "text");
-            if (!string.IsNullOrEmpty(h.Description)) w.WriteString("description", h.Description);
-            if (!h.Enabled) w.WriteBoolean("disabled", true);
-            w.WriteEndObject();
-        }
+        foreach (var h in headers) WriteField(w, h, "text");
         w.WriteEndArray();
     }
 
@@ -176,13 +167,13 @@ public static class PostmanExporter
         }
     }
 
-    // A file field carries its path in "src", a text field its text in "value".
-    static void WriteField(Utf8JsonWriter w, KeyValue f, string type)
+    // A file field carries its path in "src", a text field its text in "value"; a query parameter has no type.
+    static void WriteField(Utf8JsonWriter w, KeyValue f, string? type)
     {
         w.WriteStartObject();
         w.WriteString("key", f.Key);
         w.WriteString(type == "file" ? "src" : "value", f.Value);
-        w.WriteString("type", type);
+        if (type != null) w.WriteString("type", type);
         if (!string.IsNullOrEmpty(f.Description)) w.WriteString("description", f.Description);
         if (!f.Enabled) w.WriteBoolean("disabled", true);
         w.WriteEndObject();
@@ -199,19 +190,15 @@ public static class PostmanExporter
                 w.WriteString("type", "noauth");
                 break;
             case AuthType.Bearer:
-                w.WriteString("type", "bearer");
                 WriteAuthPairs(w, "bearer", ("token", a.Token));
                 break;
             case AuthType.Basic:
-                w.WriteString("type", "basic");
                 WriteAuthPairs(w, "basic", ("username", a.User), ("password", a.Pass));
                 break;
             case AuthType.ApiKey:
-                w.WriteString("type", "apikey");
                 WriteAuthPairs(w, "apikey", ("key", a.KeyName), ("value", a.KeyValue), ("in", a.InQuery ? "query" : "header"));
                 break;
             case AuthType.OAuth1:
-                w.WriteString("type", "oauth1");
                 WriteAuthPairs(w, "oauth1",
                     ("consumerKey", a.OAuth1ConsumerKey), ("consumerSecret", a.OAuth1ConsumerSecret),
                     ("token", a.OAuth1Token), ("tokenSecret", a.OAuth1TokenSecret),
@@ -223,7 +210,6 @@ public static class PostmanExporter
                     ("includeBodyHash", a.OAuth1IncludeBodyHash ? "true" : "false"));
                 break;
             case AuthType.OAuth2:
-                w.WriteString("type", "oauth2");
                 WriteAuthPairs(w, "oauth2",
                     ("accessToken", a.OAuth2AccessToken), ("headerPrefix", a.OAuth2HeaderPrefix),
                     ("addTokenTo", string.Equals(a.OAuth2AddTokenTo, "Query", StringComparison.OrdinalIgnoreCase) ? "queryParams" : "header"),
@@ -235,7 +221,6 @@ public static class PostmanExporter
                     ("client_authentication", a.OAuth2ClientAuth), ("refreshToken", a.OAuth2RefreshToken));
                 break;
             case AuthType.Digest:
-                w.WriteString("type", "digest");
                 WriteAuthPairs(w, "digest",
                     ("username", a.User), ("password", a.Pass), ("realm", a.DigestRealm),
                     ("nonce", a.DigestNonce), ("algorithm", a.DigestAlgorithm), ("qop", a.DigestQop),
@@ -244,7 +229,6 @@ public static class PostmanExporter
                     ("disableRetryRequest", a.DigestDisableRetry ? "true" : "false"));
                 break;
             case AuthType.Aws:
-                w.WriteString("type", "awsv4");
                 WriteAuthPairs(w, "awsv4",
                     ("accessKey", a.AwsAccessKey), ("secretKey", a.AwsSecretKey),
                     ("region", a.AwsRegion), ("service", a.AwsService),
@@ -252,13 +236,11 @@ public static class PostmanExporter
                     ("addAuthDataToQuery", a.AwsAddToQuery ? "true" : "false"));
                 break;
             case AuthType.Ntlm:
-                w.WriteString("type", "ntlm");
                 WriteAuthPairs(w, "ntlm",
                     ("username", a.User), ("password", a.Pass),
                     ("domain", a.NtlmDomain), ("workstation", a.NtlmWorkstation));
                 break;
             case AuthType.Hawk:
-                w.WriteString("type", "hawk");
                 WriteAuthPairs(w, "hawk",
                     ("authId", a.HawkId), ("authKey", a.HawkKey), ("algorithm", a.HawkAlgorithm),
                     ("user", a.HawkUser), ("nonce", a.HawkNonce), ("extraData", a.HawkExt),
@@ -292,6 +274,7 @@ public static class PostmanExporter
 
     static void WriteAuthPairs(Utf8JsonWriter w, string property, params (string key, string value)[] pairs)
     {
+        w.WriteString("type", property);
         w.WriteStartArray(property);
         foreach (var (key, value) in pairs)
         {
@@ -317,15 +300,7 @@ public static class PostmanExporter
         if (r.Params.Count > 0)
         {
             w.WriteStartArray("query");
-            foreach (var p in r.Params)
-            {
-                w.WriteStartObject();
-                w.WriteString("key", p.Key);
-                w.WriteString("value", p.Value);
-                if (!string.IsNullOrEmpty(p.Description)) w.WriteString("description", p.Description);
-                if (!p.Enabled) w.WriteBoolean("disabled", true);
-                w.WriteEndObject();
-            }
+            foreach (var p in r.Params) WriteField(w, p, null);
             w.WriteEndArray();
         }
         if (r.PathVariables.Count > 0)

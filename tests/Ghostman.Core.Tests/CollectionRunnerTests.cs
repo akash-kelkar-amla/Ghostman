@@ -1,4 +1,3 @@
-using System.Net;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
@@ -7,20 +6,6 @@ namespace Ghostman.Tests;
 
 public class CollectionRunnerTests
 {
-    sealed class StubHandler : HttpMessageHandler
-    {
-        public List<string> Urls { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Urls.Add(request.RequestUri?.ToString() ?? "");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("""{"ok":true}"""),
-            });
-        }
-    }
-
     static ScriptScopes EmptyScopes(Dictionary<string, string>? data = null) =>
         new(new EnvironmentSet(), new List<Variable>(), new List<Variable>(), data);
 
@@ -160,7 +145,7 @@ public class CollectionRunnerTests
         Assert.Equal(0, summary.FailedTests);
         Assert.Equal(
             ["http://example.test/users/alice", "http://example.test/check/1", "http://example.test/users/bob", "http://example.test/check/2"],
-            handler.Urls);
+            handler.Sent.Select(r => r.RequestUri!.ToString()));
     }
 
     [Fact]
@@ -180,7 +165,7 @@ public class CollectionRunnerTests
 
         var summary = await CollectionRunner.RunAsync(executor, col, [rA, rB, rC, rD], EmptyScopes());
 
-        Assert.Equal(["http://example.test/a", "http://example.test/c"], handler.Urls);
+        Assert.Equal(["http://example.test/a", "http://example.test/c"], handler.Sent.Select(r => r.RequestUri!.ToString()));
         Assert.Equal(2, summary.TotalRequests);
         Assert.Equal("C", summary.Steps[0].NextRequestRequested);
         Assert.Equal("(stop)", summary.Steps[1].NextRequestRequested);
@@ -202,7 +187,7 @@ public class CollectionRunnerTests
 
         var summary = await CollectionRunner.RunAsync(executor, col, [r1, r2, r3], EmptyScopes());
 
-        Assert.Equal(["http://example.test/1", "http://example.test/3"], handler.Urls);
+        Assert.Equal(["http://example.test/1", "http://example.test/3"], handler.Sent.Select(r => r.RequestUri!.ToString()));
         Assert.All(summary.Steps, s => Assert.Null(s.Error));
     }
 

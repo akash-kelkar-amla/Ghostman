@@ -8,6 +8,8 @@ namespace Ghostman.Tests;
 /// <summary>#228, ADR 0082: sync never sends auth secrets or saved responses, and a pull keeps the local ones.</summary>
 public class SyncSecretsTests
 {
+    readonly FakeWorkspaceServer server = new();
+
     const string Marker = "S3CRET-";
 
     // Every secret field of Secrets.AuthFields set, so whichever the type reads, none may leave.
@@ -54,7 +56,6 @@ public class SyncSecretsTests
     [MemberData(nameof(AllAuthTypes))]
     public async Task CollectionSync_RequestWithAnyAuthType_SendsNoSecretOrSavedResponse(AuthType type)
     {
-        var server = new FakeWorkspaceServer();
         var c = Shared(Req(type));
 
         await CollectionSync.SyncAsync(c, server);
@@ -71,7 +72,6 @@ public class SyncSecretsTests
     [Fact]
     public async Task CollectionSync_FolderAuth_SendsNoSecret()
     {
-        var server = new FakeWorkspaceServer();
         var c = Shared();
         c.Folders.Add(new Folder { Name = "Auth", Auth = SecretAuth(AuthType.OAuth2) });
 
@@ -86,7 +86,6 @@ public class SyncSecretsTests
     [Fact]
     public async Task CollectionSync_PullOfATeammatesEdit_KeepsLocalSecretsAndSavedResponses()
     {
-        var server = new FakeWorkspaceServer();
         var mine = Shared(Req());
         mine.Folders.Add(new Folder { Name = "F", Auth = SecretAuth(AuthType.Basic) });
         await CollectionSync.SyncAsync(mine, server);
@@ -113,7 +112,6 @@ public class SyncSecretsTests
     [Fact]
     public async Task CollectionSync_EditingOnlyASecretOrSavedResponse_IsNotAChangeToSync()
     {
-        var server = new FakeWorkspaceServer();
         var c = Shared(Req());
         await CollectionSync.SyncAsync(c, server);
 
@@ -140,7 +138,6 @@ public class SyncSecretsTests
     [MemberData(nameof(AllAuthTypes))]
     public async Task WorkspaceSync_RequestAndFolderWithAnyAuthType_SendNoSecretOrSavedResponse(AuthType type)
     {
-        var server = new FakeWorkspaceServer();
         var data = new AppData();
         var col = new Collection { Name = "Mine" };
         col.Folders.Add(new Folder { Name = "F", Auth = SecretAuth(type) });
@@ -156,7 +153,6 @@ public class SyncSecretsTests
     [Fact]
     public async Task WorkspaceSync_PullOnAnotherDeviceEdit_KeepsLocalSecretsAndSavedResponses()
     {
-        var server = new FakeWorkspaceServer();
         var a = new AppData();
         var col = new Collection { Name = "Mine" };
         col.Folders.Add(new Folder { Name = "F", Auth = SecretAuth(AuthType.Hawk) });
@@ -184,7 +180,6 @@ public class SyncSecretsTests
     [Fact]
     public async Task CollectionSync_CollectionAuthAndScripts_SyncWithoutSecretsAndKeepLocal()
     {
-        var server = new FakeWorkspaceServer();
         var mine = Shared();
         mine.Auth = SecretAuth(AuthType.OAuth2);
         mine.PreRequestScript = "console.log('pre');";
@@ -222,7 +217,6 @@ public class SyncSecretsTests
     [Fact]
     public async Task WorkspaceSync_CollectionAuthAndScripts_SyncWithoutSecretsAndKeepLocal()
     {
-        var server = new FakeWorkspaceServer();
         var a = new AppData();
         var col = new Collection
         {

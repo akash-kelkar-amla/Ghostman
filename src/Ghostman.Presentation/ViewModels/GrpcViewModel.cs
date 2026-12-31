@@ -32,7 +32,6 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
     GrpcSchema? schema;
     GrpcCall? call;
     CancellationTokenSource? cts;
-    bool streamOpen;
 
     public GrpcViewModel(RequestDef request, GrpcHost host)
     {
@@ -40,12 +39,10 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         this.host = host;
         if (request.GrpcMethod != null) Methods.Add(request.GrpcMethod);
         LoadSchemaCommand = new(() => LoadSchemaAsync(refresh: true), () => !IsLoadingSchema);
-        ChooseDescriptorSetCommand = new(ChooseDescriptorSetAsync);
         UseReflectionCommand = new(() => SetDescriptorSet(null), () => Request.GrpcDescriptorSet != null);
-        ExampleMessageCommand = new(ExampleMessageAsync);
         InvokeCommand = new(InvokeAsync, () => call == null);
-        SendMessageCommand = new(SendMessageAsync, () => streamOpen);
-        EndStreamCommand = new(EndStreamAsync, () => streamOpen);
+        SendMessageCommand = new(SendMessageAsync, () => IsStreamOpen);
+        EndStreamCommand = new(EndStreamAsync, () => IsStreamOpen);
         CancelCommand = new(() => cts?.Cancel(), () => call != null);
         request.Auth.PropertyChanged += OnAuthChanged;
     }
@@ -111,12 +108,12 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
     [ObservableProperty] bool isError;
 
     public bool IsCalling => call != null;
-    public bool IsStreamOpen => streamOpen;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendMessageCommand), nameof(EndStreamCommand))]
+    bool isStreamOpen;
 
     public AsyncRelayCommand LoadSchemaCommand { get; }
-    public AsyncRelayCommand ChooseDescriptorSetCommand { get; }
     public RelayCommand UseReflectionCommand { get; }
-    public AsyncRelayCommand ExampleMessageCommand { get; }
     public AsyncRelayCommand InvokeCommand { get; }
     public AsyncRelayCommand SendMessageCommand { get; }
     public AsyncRelayCommand EndStreamCommand { get; }
@@ -200,6 +197,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    [RelayCommand]
     async Task ChooseDescriptorSetAsync()
     {
         if (await host.AskDescriptorSetPathAsync() is { } path) SetDescriptorSet(path);
@@ -214,6 +212,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         SchemaStatus = "";
     }
 
+    [RelayCommand]
     async Task ExampleMessageAsync()
     {
         if (schema == null && !await LoadSchemaAsync(refresh: false)) return;
@@ -244,10 +243,10 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         try
         {
             if (await started.SendAsync(host.Resolve(Message)) is { } error) { Show(error, error: true); return; }
-            if (method.IsClientStreaming) SetStreamOpen(true);
+            if (method.IsClientStreaming) IsStreamOpen = true;
             else await started.CompleteAsync();
             await foreach (var message in started.ReadAllAsync()) Responses.Add(message);
-            var result = await started.FinishAsync(Responses.ToList());
+            var result = await started.FinishAsync();
             foreach (var (key, value) in result.Headers) ResponseMetadata.Add(new KeyValue { Key = key, Value = value });
             foreach (var (key, value) in result.Trailers) Trailers.Add(new KeyValue { Key = key, Value = value });
             var detail = result.Detail == "" ? "" : $": {result.Detail}";
@@ -269,7 +268,7 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
 
     async Task EndStreamAsync()
     {
-        SetStreamOpen(false);
+        IsStreamOpen = false;
         if (call != null) await call.CompleteAsync();
     }
 
@@ -279,20 +278,12 @@ public sealed partial class GrpcViewModel : ObservableObject, IDisposable
         IsError = error;
     }
 
-    void SetStreamOpen(bool open)
-    {
-        streamOpen = open;
-        OnPropertyChanged(nameof(IsStreamOpen));
-        SendMessageCommand.NotifyCanExecuteChanged();
-        EndStreamCommand.NotifyCanExecuteChanged();
-    }
-
     void Reset()
     {
         call = null;
         cts?.Dispose();
         cts = null;
-        SetStreamOpen(false);
+        IsStreamOpen = false;
         CallStateChanged();
     }
 

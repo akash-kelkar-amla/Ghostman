@@ -37,17 +37,13 @@ public sealed partial class GraphQLViewModel : ObservableObject
     readonly GraphQLHost host;
     CancellationTokenSource? loading;
     List<GraphQLExplorerNode> roots = [];
-    IReadOnlyList<string> operationNames = [];
 
     public GraphQLViewModel(RequestEditorViewModel editor, GraphQLHost host)
     {
         Editor = editor;
         this.host = host;
-        LoadSchemaCommand = new(LoadSchemaAsync);
         CancelLoadCommand = new(() => loading?.Cancel());
-        UseFileCommand = new(UseFileAsync);
         UseIntrospectionCommand = new(() => SchemaSource = "", () => SchemaSource != "");
-        FillVariablesCommand = new(FillVariables);
         CreateCollectionCommand = new(() => { if (Schema is { } s) SchemaStatus = $"Created the collection \"{host.CreateCollection!(s, Editor.Request)}\"."; }, () => Schema != null && host.CreateCollection != null);
         Suggest = (text, caret, invoked) => GraphQLCompletion.Suggest(text, caret, Schema, invoked);
         Describe = (text, index) => GraphQLCompletion.Describe(text, index, Schema);
@@ -100,7 +96,8 @@ public sealed partial class GraphQLViewModel : ObservableObject
     public bool HasProblems => ProblemLines.Count > 0;
 
     /// <summary>The named operations of the query; the picker is there when a choice has to be made.</summary>
-    public IReadOnlyList<string> OperationNames => operationNames;
+    [ObservableProperty]
+    IReadOnlyList<string> operationNames = [];
 
     [ObservableProperty]
     bool hasOperationChoice;
@@ -117,11 +114,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         var (query, operation) = (Editor.GraphQLQuery, Editor.GraphQLOperation);
         var operations = GraphQLDocuments.Operations(query);
         List<string> names = [.. operations.Select(o => o.Name).Where(n => n != "").Distinct()];
-        if (!names.SequenceEqual(operationNames))
-        {
-            operationNames = names;
-            OnPropertyChanged(nameof(OperationNames));
-        }
+        if (!names.SequenceEqual(OperationNames)) OperationNames = names;
         HasOperationChoice = operations.Count > 1;
         OnPropertyChanged(nameof(SelectedOperation));
         OnPropertyChanged(nameof(QueryColoured));
@@ -136,8 +129,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
     }
 
     /// <summary>Puts an example into the variables JSON for each variable the operation declares and that has none yet.</summary>
-    public RelayCommand FillVariablesCommand { get; }
-
+    [RelayCommand]
     void FillVariables()
     {
         if (GraphQLQueryEdits.FillVariables(Editor.GraphQLQuery, Editor.GraphQLOperation, Editor.GraphQLVariables, Schema) is { } filled)
@@ -171,15 +163,14 @@ public sealed partial class GraphQLViewModel : ObservableObject
         }
     }
 
-    public AsyncRelayCommand LoadSchemaCommand { get; }
     public RelayCommand CancelLoadCommand { get; }
-    public AsyncRelayCommand UseFileCommand { get; }
     public RelayCommand UseIntrospectionCommand { get; }
     public RelayCommand CreateCollectionCommand { get; }
 
     /// <summary>Takes the schema another tab or an earlier load already got for this address, if there is one.</summary>
     public void FollowSchema() => Use(host.Schemas.TryGetValue(host.SchemaKey(Editor.Request), out var known) ? known : null);
 
+    [RelayCommand]
     async Task LoadSchemaAsync()
     {
         using var cts = new CancellationTokenSource();
@@ -202,6 +193,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
     async Task UseFileAsync()
     {
         if (await host.AskSchemaPathAsync() is not { } path) return;
@@ -301,17 +293,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         return node;
     }
 
-    void RefreshRows()
-    {
-        var rows = new List<GraphQLExplorerNode>();
-        void Add(GraphQLExplorerNode node)
-        {
-            rows.Add(node);
-            if (node.IsExpanded) foreach (var child in node.Children) Add(child);
-        }
-        foreach (var root in roots) Add(root);
-        ResponseViewModel.SyncRows(Rows, rows);
-    }
+    void RefreshRows() => ResponseViewModel.SyncRows(Rows, roots, n => n.IsExpanded ? n.Children : []);
 
     void RefreshChecks()
     {

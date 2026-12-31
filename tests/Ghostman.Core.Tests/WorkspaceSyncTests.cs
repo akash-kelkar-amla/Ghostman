@@ -21,6 +21,9 @@ class FakeWorkspaceServer : ISharingClient
 
     public List<ItemChange> LastPushedChanges { get; } = new();
 
+    /// <summary>The next push is applied but its answer never arrives.</summary>
+    public bool LoseNextPushReply;
+
     public Task<PushResult> PushScopeAsync(string scopeId, IReadOnlyList<ItemChange> changes, string key)
     {
         LastPushedChanges.Clear();
@@ -47,6 +50,7 @@ class FakeWorkspaceServer : ISharingClient
 
         var result = new PushResult(rev, ok, bad);
         receipts[key] = result;
+        if (LoseNextPushReply) { LoseNextPushReply = false; throw new HttpRequestException("reply lost"); }
         return Task.FromResult(result);
     }
 
@@ -67,11 +71,33 @@ class FakeWorkspaceServer : ISharingClient
 
 public class WorkspaceSyncTests
 {
+    readonly FakeWorkspaceServer server = new();
+
+    [Fact] // QA-073
+    public async Task WorkspaceSync_LeavesACollectionSharedSinceItsUploadAlone()
+    {
+        var col = new Collection { Name = "API", Requests = [new RequestDef { Name = "r", Url = "http://x/1" }] };
+        var data = new AppData { Collections = [col] };
+        await WorkspaceSync.SyncAsync(data, server);
+        col.Share("shared-1");
+
+        // Another device still has the personal copy and edits it; this one pulls the whole workspace again.
+        var other = new AppData();
+        await WorkspaceSync.SyncAsync(other, server);
+        other.Collections[0].Requests[0].Url = "http://x/other";
+        other.Collections[0].Requests.Add(new RequestDef { Name = "new" });
+        await WorkspaceSync.SyncAsync(other, server);
+        data.WorkspaceRevision = 0;
+        await WorkspaceSync.SyncAsync(data, server);
+
+        var r = Assert.Single(Assert.Single(data.Collections).Requests);
+        Assert.Equal(("http://x/1", 0), (r.Url, r.Revision)); // still to be uploaded to the shared collection
+        Assert.Equal(0, col.Revision);
+    }
+
     [Fact]
     public async Task WorkspaceSync_UploadsAndDownloadsCollectionsFoldersAndRequests()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col = new Collection { Name = "Backend APIs", OrderKey = "a0" };
         var folder = new Folder { Name = "Auth" };
@@ -105,12 +131,10 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsOrderKeyAndVariablesWhileOmittingSecrets()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col = new Collection { Name = "Shop API", OrderKey = "b1" };
-        col.Variables.Add(new Variable { Key = "baseUrl", Value = "https://shop.test", Enabled = true, Secret = false });
-        col.Variables.Add(new Variable { Key = "apiKey", Value = "super-secret-token", Enabled = true, Secret = true });
+        col.Variables.Add(new Variable { Key = "baseUrl", Value = "https://shop.test", Initial = "https://shop.test", Enabled = true, Secret = false });
+        col.Variables.Add(new Variable { Key = "apiKey", Value = "super-secret-token", Initial = "super-secret-token", Enabled = true, Secret = true });
         deviceA.Collections.Add(col);
 
         await WorkspaceSync.SyncAsync(deviceA, server);
@@ -134,8 +158,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task AntiWipeGuard_EmptyStoreNeverDeletesServerCollections()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A has 2 collections on server
         var deviceA = new AppData();
         deviceA.Collections.Add(new Collection { Name = "Users API" });
@@ -164,10 +186,27 @@ public class WorkspaceSyncTests
     }
 
     [Fact]
+    public async Task AntiWipeGuard_CollectionDeletedAfterTheFirstPushLostItsReply_IsStillDeleted()
+    {
+        var device = new AppData();
+        var col = new Collection { Name = "Only API" };
+        device.Collections.Add(col);
+        server.LoseNextPushReply = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => WorkspaceSync.SyncAsync(device, server));
+
+        // Never acknowledged, so its cursor is still 0, but this device did upload: it is not a lost one.
+        device.Collections.Remove(col);
+        WorkspaceSync.QueueDelete(device, col);
+        await WorkspaceSync.SyncAsync(device, server);
+
+        var other = new AppData();
+        await WorkspaceSync.SyncAsync(other, server);
+        Assert.Empty(other.Collections);
+    }
+
+    [Fact]
     public async Task AntiWipeGuard_QuarantinedStoreSuppressesDeletes()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col = new Collection { Name = "Important API" };
         deviceA.Collections.Add(col);
@@ -192,12 +231,10 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedCollectionFromServer()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A creates collection with a public variable
         var deviceA = new AppData();
         var colA = new Collection { Name = "Payments API", OrderKey = "a0" };
-        colA.Variables.Add(new Variable { Key = "env", Value = "staging", Secret = false });
+        colA.Variables.Add(new Variable { Key = "env", Value = "staging", Initial = "staging", Secret = false });
         deviceA.Collections.Add(colA);
         await WorkspaceSync.SyncAsync(deviceA, server);
 
@@ -205,13 +242,13 @@ public class WorkspaceSyncTests
         var deviceB = new AppData();
         await WorkspaceSync.SyncAsync(deviceB, server);
         var colB = deviceB.Collections[0];
-        colB.Variables.Add(new Variable { Key = "privateKey", Value = "sec_12345", Secret = true });
+        colB.Variables.Add(new Variable { Key = "privateKey", Value = "sec_12345", Initial = "sec_12345", Secret = true });
         // Local secret does not change ContentHash, so it is not dirty
         Assert.Equal(colB.SyncedHash, colB.ContentHash());
 
         // Device A renames the collection and adds another public variable
         colA.Name = "Payments & Payouts API";
-        colA.Variables.Add(new Variable { Key = "timeoutMs", Value = "5000", Secret = false });
+        colA.Variables.Add(new Variable { Key = "timeoutMs", Value = "5000", Initial = "5000", Secret = false });
         await WorkspaceSync.SyncAsync(deviceA, server);
 
         // Device B pulls changes from server
@@ -229,8 +266,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PropagatesCollectionRenamesAndOrderKeyChanges()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var colA = new Collection { Name = "Original Name", OrderKey = "a0" };
         deviceA.Collections.Add(colA);
@@ -255,8 +290,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsCollectionDeletesWhenNonEmpty()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var col1 = new Collection { Name = "Col 1" };
         var col2 = new Collection { Name = "Col 2" };
@@ -282,14 +315,12 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsEnvironmentsAndGlobalsAcrossDevices()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var envA = new EnvironmentSet { Name = "Staging" };
-        envA.Vars.Add(new Variable { Key = "host", Value = "staging.api.test", Enabled = true, Secret = false });
+        envA.Vars.Add(new Variable { Key = "host", Value = "staging.api.test", Initial = "staging.api.test", Enabled = true, Secret = false });
         deviceA.Envs.Add(envA);
 
-        deviceA.Globals.Add(new Variable { Key = "globalFlag", Value = "true", Enabled = true, Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "globalFlag", Value = "true", Initial = "true", Enabled = true, Secret = false });
 
         // Device A syncs
         var conflictsA = await WorkspaceSync.SyncAsync(deviceA, server);
@@ -320,13 +351,11 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedEnvironment()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A creates environment with secret and non-secret variables
         var deviceA = new AppData();
         var envA = new EnvironmentSet { Name = "Production" };
-        envA.Vars.Add(new Variable { Key = "apiUrl", Value = "https://prod.api.com", Secret = false });
-        envA.Vars.Add(new Variable { Key = "apiKey", Value = "token-device-a", Secret = true });
+        envA.Vars.Add(new Variable { Key = "apiUrl", Value = "https://prod.api.com", Initial = "https://prod.api.com", Secret = false });
+        envA.Vars.Add(new Variable { Key = "apiKey", Value = "token-device-a", Initial = "token-device-a", Secret = true });
         deviceA.Envs.Add(envA);
 
         await WorkspaceSync.SyncAsync(deviceA, server);
@@ -349,7 +378,7 @@ public class WorkspaceSyncTests
 
         // Device A updates environment: renames and adds another public variable
         envA.Name = "Production Global";
-        envA.Vars.Add(new Variable { Key = "region", Value = "us-east-1", Secret = false });
+        envA.Vars.Add(new Variable { Key = "region", Value = "us-east-1", Initial = "us-east-1", Secret = false });
         await WorkspaceSync.SyncAsync(deviceA, server);
 
         // Device B pulls updates from server
@@ -368,12 +397,10 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_PreservesLocalSecretsWhenPullingUpdatedGlobals()
     {
-        var server = new FakeWorkspaceServer();
-
         // Device A creates globals with secret and non-secret
         var deviceA = new AppData();
-        deviceA.Globals.Add(new Variable { Key = "appEnv", Value = "live", Secret = false });
-        deviceA.Globals.Add(new Variable { Key = "masterKey", Value = "sec-dev-a", Secret = true });
+        deviceA.Globals.Add(new Variable { Key = "appEnv", Value = "live", Initial = "live", Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "masterKey", Value = "sec-dev-a", Initial = "sec-dev-a", Secret = true });
 
         await WorkspaceSync.SyncAsync(deviceA, server);
 
@@ -390,8 +417,8 @@ public class WorkspaceSyncTests
         Assert.Equal(deviceB.GlobalsSyncedHash, deviceB.GlobalsContentHash());
 
         // Device A modifies non-secret global
-        deviceA.Globals.First(v => v.Key == "appEnv").Value = "production";
-        deviceA.Globals.Add(new Variable { Key = "telemetry", Value = "off", Secret = false });
+        deviceA.Globals.First(v => v.Key == "appEnv").EditInitial("production");
+        deviceA.Globals.Add(new Variable { Key = "telemetry", Value = "off", Initial = "off", Secret = false });
         await WorkspaceSync.SyncAsync(deviceA, server);
 
         // Device B pulls changes
@@ -409,8 +436,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task Invariant15_SecretCanary_SecretsAreNeverPresentInWirePayload()
     {
-        var server = new FakeWorkspaceServer();
-
         var envCanary = "CANARY_ENV_SECRET_DO_NOT_LEAK_98765";
         var globalCanary = "CANARY_GLOBAL_SECRET_DO_NOT_LEAK_12345";
         var colCanary = "CANARY_COL_SECRET_DO_NOT_LEAK_54321";
@@ -418,17 +443,17 @@ public class WorkspaceSyncTests
         var deviceA = new AppData();
 
         var col = new Collection { Name = "SecretCol" };
-        col.Variables.Add(new Variable { Key = "colSec", Value = colCanary, Secret = true });
-        col.Variables.Add(new Variable { Key = "colPub", Value = "pub-val", Secret = false });
+        col.Variables.Add(new Variable { Key = "colSec", Value = colCanary, Initial = colCanary, Secret = true });
+        col.Variables.Add(new Variable { Key = "colPub", Value = "pub-val", Initial = "pub-val", Secret = false });
         deviceA.Collections.Add(col);
 
         var env = new EnvironmentSet { Name = "SecretEnv" };
-        env.Vars.Add(new Variable { Key = "envSec", Value = envCanary, Secret = true });
-        env.Vars.Add(new Variable { Key = "envPub", Value = "pub-val", Secret = false });
+        env.Vars.Add(new Variable { Key = "envSec", Value = envCanary, Initial = envCanary, Secret = true });
+        env.Vars.Add(new Variable { Key = "envPub", Value = "pub-val", Initial = "pub-val", Secret = false });
         deviceA.Envs.Add(env);
 
-        deviceA.Globals.Add(new Variable { Key = "globSec", Value = globalCanary, Secret = true });
-        deviceA.Globals.Add(new Variable { Key = "globPub", Value = "pub-val", Secret = false });
+        deviceA.Globals.Add(new Variable { Key = "globSec", Value = globalCanary, Initial = globalCanary, Secret = true });
+        deviceA.Globals.Add(new Variable { Key = "globPub", Value = "pub-val", Initial = "pub-val", Secret = false });
 
         await WorkspaceSync.SyncAsync(deviceA, server);
 
@@ -462,8 +487,6 @@ public class WorkspaceSyncTests
     [Fact]
     public async Task WorkspaceSync_SyncsEnvironmentDeletes()
     {
-        var server = new FakeWorkspaceServer();
-
         var deviceA = new AppData();
         var env1 = new EnvironmentSet { Name = "Env 1" };
         var env2 = new EnvironmentSet { Name = "Env 2" };
@@ -487,5 +510,31 @@ public class WorkspaceSyncTests
         await WorkspaceSync.SyncAsync(deviceB, server);
         Assert.Single(deviceB.Envs);
         Assert.Equal("Env 2", deviceB.Envs[0].Name);
+    }
+
+    static string Sha(string json) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+
+    /// <summary>A different hash would mark every item already synced as edited, so the hashed text is pinned here.</summary>
+    [Fact]
+    public void ContentHash_of_each_shape_stays_the_same()
+    {
+        const string head = """{"Id":"c1","Name":"Api","OrderKey":"a0","Variables":[{"Key":"host","Value":"initial","Enabled":true,"Description":"d"}]""";
+        const string auth = ""","Auth":{"Type":"Bearer","Token":"","User":"","Pass":"","KeyName":"X-API-Key","KeyValue":"","InQuery":false},"PreRequestScript":"pre","PostResponseScript":null}""";
+        var c = new Collection { Id = "c1", Name = "Api", OrderKey = "a0" };
+        c.Variables.Add(new Variable { Key = "host", Value = "current", Initial = "initial", Description = "d" });
+        c.Variables.Add(new Variable { Key = "key", Value = "hidden", Initial = "hidden", Secret = true });
+
+        Assert.Equal(Sha(head + "}"), c.ContentHash());
+        c.Documentation = "docs";
+        Assert.Equal(Sha(head + ""","Documentation":"docs"}"""), c.ContentHash());
+        c.Auth = new AuthDef { Type = AuthType.Bearer, Token = "hidden" };
+        c.PreRequestScript = "pre";
+        Assert.Equal(Sha(head + ""","Documentation":"docs" """.TrimEnd() + auth), c.ContentHash());
+        c.Documentation = null;
+        Assert.Equal(Sha(head + auth), c.ContentHash());
+
+        var env = new EnvironmentSet { Id = "e1", Name = "Dev" };
+        foreach (var v in c.Variables) env.Vars.Add(v);
+        Assert.Equal(Sha("""{"Id":"e1","Name":"Dev","Variables":[{"Key":"host","Value":"initial","Enabled":true,"Description":"d"}]}"""), env.ContentHash());
     }
 }

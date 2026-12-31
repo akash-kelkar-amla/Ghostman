@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.IdentityModel.Tokens;
 
@@ -13,14 +12,6 @@ namespace Ghostman.Tests;
 /// </summary>
 public class ServerHardeningTests
 {
-    static async Task<WebApplication> Start(ISharedStore? store = null, params string[] settings)
-    {
-        var app = ServerApp.Build(["--urls=http://127.0.0.1:0", .. settings], store ?? new SharedStore(), TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null));
-        await app.StartAsync();
-        return app;
-    }
-
     static HttpClient Client(WebApplication app) => new(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(app.Urls.First()) };
 
     static HttpRequestMessage Anonymous(string path, string? forwardedFor = null)
@@ -54,7 +45,7 @@ public class ServerHardeningTests
     public async Task A_flood_of_health_checks_asks_the_store_once()
     {
         var store = new CountingStore();
-        await using var app = await Start(store);
+        await using var app = await TestServer.Start(store);
         using var http = Client(app);
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => http.GetAsync("health")));
@@ -66,7 +57,7 @@ public class ServerHardeningTests
     [Fact]
     public async Task Unauthenticated_routes_count_against_the_client_ip()
     {
-        await using var app = await Start(null, "--RateLimit:IpPermitLimit=2");
+        await using var app = await TestServer.Start(settings: ["--RateLimit:IpPermitLimit=2"]);
         using var http = Client(app);
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("health")).StatusCode);
@@ -78,7 +69,7 @@ public class ServerHardeningTests
     public async Task Forwarded_for_from_an_untrusted_sender_is_ignored()
     {
         // The test client (loopback) is not the configured front end, so its X-Forwarded-For must not pick the bucket.
-        await using var app = await Start(null, "--RateLimit:PermitLimit=2", "--ForwardedHeaders:KnownProxies=10.0.0.1");
+        await using var app = await TestServer.Start(settings: ["--RateLimit:PermitLimit=2", "--ForwardedHeaders:KnownProxies=10.0.0.1"]);
         using var http = Client(app);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(Anonymous("v1/collections", "203.0.113.1"))).StatusCode);
@@ -90,7 +81,7 @@ public class ServerHardeningTests
     public async Task Behind_a_trusted_front_end_only_the_entry_it_added_counts()
     {
         // App Service mode: the client may prepend anything, the front end appends the real address last.
-        await using var app = await Start(null, "--RateLimit:PermitLimit=2", "--ForwardedHeaders:TrustAllProxies=true");
+        await using var app = await TestServer.Start(settings: ["--RateLimit:PermitLimit=2", "--ForwardedHeaders:TrustAllProxies=true"]);
         using var http = Client(app);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(Anonymous("v1/collections", "1.1.1.1, 203.0.113.10"))).StatusCode);
@@ -103,7 +94,7 @@ public class ServerHardeningTests
     [Fact]
     public async Task Https_is_not_enforced_by_default()
     {
-        await using var app = await Start();
+        await using var app = await TestServer.Start();
         using var http = Client(app);
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("health")).StatusCode);
@@ -112,7 +103,7 @@ public class ServerHardeningTests
     [Fact]
     public async Task Https_enforcement_redirects_plain_http_when_turned_on()
     {
-        await using var app = await Start(null, "--Https:Enforce=true", "--https_port=8443");
+        await using var app = await TestServer.Start(settings: ["--Https:Enforce=true", "--https_port=8443"]);
         using var http = Client(app);
 
         var res = await http.GetAsync("health");

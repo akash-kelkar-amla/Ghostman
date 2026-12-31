@@ -7,15 +7,13 @@ using Avalonia.VisualTree;
 using Ghostman.Core.Models;
 using Ghostman.Desktop.Views;
 using Ghostman.ViewModels;
+using static Ghostman.Desktop.Tests.TestShell;
 
 namespace Ghostman.Desktop.Tests;
 
 /// <summary>Every pop-up opens in the centre of the screen, fits it, and explains a missing required input.</summary>
 public class DialogWindowTests
 {
-    static T Named<T>(Control root, string name) where T : Control =>
-        root.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
-
     static void Click(Button button)
     {
         Assert.True(button.IsEffectivelyEnabled);

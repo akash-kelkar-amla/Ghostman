@@ -7,7 +7,7 @@ namespace Ghostman.Core.Sharing;
 /// <summary>
 /// Synchronization scope adapter for personal workspaces (ADR 0054, ADR 0055, Phase 4).
 /// Syncs collections, folders, requests, environments, and globals within a user's personal cloud workspace,
-/// enforcing the anti-wipe guard (Step 4.4): an empty or quarantined local store never pushes deletes of server collections.
+/// enforcing the anti-wipe guard (Step 4.4): a quarantined local store, or an empty one that has never synced, never pushes deletes.
 /// Protocol mechanics live in <see cref="SyncEngine"/>.
 /// </summary>
 public static class WorkspaceSync
@@ -22,79 +22,73 @@ public static class WorkspaceSync
             data.WorkspaceId = ws.Id;
         }
 
-        var initialLocalCollectionCount = data.Collections.Count;
-        return await SyncEngine.SyncAsync(new WorkspaceScope(data, client, workspaceId, initialLocalCollectionCount, isQuarantined));
+        // Read before the pull moves the cursor. A store that has synced, or tried to, is empty because the user deleted what was in it.
+        var isUnhydrated = data.Collections.Count == 0 && data.WorkspaceRevision == 0 && data.PendingPush == null;
+        return await SyncEngine.SyncAsync(new WorkspaceScope(data, client, workspaceId, isUnhydrated, isQuarantined));
     }
 
-    static Collection? FindCollectionForFolder(AppData data, Folder f)
+    // A shared collection is synced by CollectionSync alone: its items' revisions are the shared collection's, not the workspace's.
+    static IEnumerable<Collection> Personal(AppData data) => data.Collections.Where(c => !c.IsShared);
+
+    // Where a pulled folder or request goes: the collection it names, else the one that has it, else the one with its folder, else the first.
+    static Collection? Home(AppData data, string? collectionId, string? folderId, Func<Collection, bool> holds) =>
+        Personal(data).FirstOrDefault(c => c.Id == collectionId)
+        ?? Personal(data).FirstOrDefault(holds)
+        ?? Personal(data).FirstOrDefault(c => c.Folders.Any(f => f.Id == folderId))
+        ?? Personal(data).FirstOrDefault();
+
+    /// <summary>
+    /// What the server says about the workspace, without the copies of a collection that has been shared from here since: they
+    /// stay in the cloud, and applying them would mark items as synced that the shared collection has never seen.
+    /// </summary>
+    static List<RemoteItem> WithoutShared(AppData data, IReadOnlyList<RemoteItem> items)
     {
-        if (f.CollectionId is { } cid && data.Collections.FirstOrDefault(c => c.Id == cid) is { } col)
-            return col;
-        if (data.Collections.FirstOrDefault(c => c.Folders.Any(x => x.Id == f.Id)) is { } colWithFolder)
-            return colWithFolder;
-        if (f.ParentId is { } pid && data.Collections.FirstOrDefault(c => c.Folders.Any(x => x.Id == pid)) is { } colWithParent)
-            return colWithParent;
-        return data.Collections.FirstOrDefault();
+        var shared = data.Collections.Where(c => c.IsShared).ToList();
+        var parents = shared.Select(c => c.Id).ToHashSet();
+        var ids = shared.SelectMany(c => c.Requests.Select(r => r.Id).Concat(c.Folders.Select(f => f.Id))).Concat(parents).ToHashSet();
+        ids.ExceptWith(Items(data).Select(i => i.Id)); // another device's share of a collection this one still holds personally
+        return items.Where(i => !ids.Contains(i.Id) && !parents.Contains(i.Request?.CollectionId ?? i.Folder?.CollectionId ?? "")).ToList();
     }
 
-    static Collection? FindCollectionForRequest(AppData data, RequestDef r)
+    static IEnumerable<ISyncItem> Items(AppData data) =>
+        Personal(data).Cast<ISyncItem>()
+            .Concat(Personal(data).SelectMany(c => c.Folders))
+            .Concat(Personal(data).SelectMany(c => c.Requests))
+            .Concat(data.Envs)
+            .Concat(data.Globals.Count > 0 || data.GlobalsRevision != 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
+
+    static ISyncItem? FindItem(AppData data, string id) => Items(data).FirstOrDefault(i => i.Id == id);
+
+    /// <summary>
+    /// Remembers that the user deleted a collection (with everything in it) or an environment, so the next sync deletes it in the
+    /// cloud too. Requests and folders deleted on their own are remembered by their collection.
+    /// </summary>
+    public static void QueueDelete(AppData data, ISyncItem item)
     {
-        if (r.CollectionId is { } cid && data.Collections.FirstOrDefault(c => c.Id == cid) is { } col)
-            return col;
-        if (data.Collections.FirstOrDefault(c => c.Requests.Any(x => x.Id == r.Id)) is { } colWithReq)
-            return colWithReq;
-        if (r.FolderId is { } fid && data.Collections.FirstOrDefault(c => c.Folders.Any(f => f.Id == fid)) is { } colWithFolder)
-            return colWithFolder;
-        return data.Collections.FirstOrDefault();
+        IEnumerable<ISyncItem> gone = [item];
+        if (item is Collection c)
+        {
+            if (c.IsShared) return;
+            data.PendingDeletes.AddRange(c.PendingDeletes);
+            gone = [.. c.Requests, .. c.Folders, c]; // the server knows no nesting: what is left out would stay there as an orphan
+        }
+        data.PendingDeletes.AddRange(gone.Where(i => i.Revision != 0).Select(i => new DeletedRequest(i.Id, i.Revision)));
     }
 
     static void RemoveAny(AppData data, string id)
     {
-        var c = data.Collections.FirstOrDefault(x => x.Id == id);
-        if (c != null) { data.Collections.Remove(c); return; }
-
-        var env = data.Envs.FirstOrDefault(x => x.Id == id);
-        if (env != null) { data.Envs.Remove(env); return; }
-
-        if (id == "globals")
+        switch (FindItem(data, id))
         {
-            data.Globals.Clear();
-            data.GlobalsRevision = 0;
-            data.GlobalsSyncedHash = "";
-            return;
+            case Collection c: data.Collections.Remove(c); break;
+            case EnvironmentSet e: data.Envs.Remove(e); break;
+            case Folder f: data.Collections.First(c => c.Folders.Contains(f)).Folders.Remove(f); break;
+            case RequestDef r: data.Collections.First(c => c.Requests.Contains(r)).Requests.Remove(r); break;
+            case GlobalsSyncItem:
+                data.Globals.Clear();
+                data.GlobalsRevision = 0;
+                data.GlobalsSyncedHash = "";
+                break;
         }
-
-        foreach (var col in data.Collections)
-        {
-            var f = col.Folders.FirstOrDefault(x => x.Id == id);
-            if (f != null) { col.Folders.Remove(f); return; }
-
-            var r = col.Requests.FirstOrDefault(x => x.Id == id);
-            if (r != null) { col.Requests.Remove(r); return; }
-        }
-    }
-
-    static ISyncItem? FindItem(AppData data, string id)
-    {
-        var c = data.Collections.FirstOrDefault(x => x.Id == id);
-        if (c != null) return c;
-
-        var env = data.Envs.FirstOrDefault(x => x.Id == id);
-        if (env != null) return env;
-
-        if (id == "globals" && (data.Globals.Count > 0 || data.GlobalsRevision > 0))
-            return new GlobalsSyncItem(data);
-
-        foreach (var col in data.Collections)
-        {
-            var f = col.Folders.FirstOrDefault(x => x.Id == id);
-            if (f != null) return f;
-
-            var r = col.Requests.FirstOrDefault(x => x.Id == id);
-            if (r != null) return r;
-        }
-
-        return null;
     }
 
     static void ApplyRemoteItem(AppData data, RemoteItem item, ISyncItem? local, bool mark)
@@ -114,7 +108,7 @@ public static class WorkspaceSync
         }
         else if (item.Folder is { } fDef)
         {
-            var targetCol = FindCollectionForFolder(data, fDef);
+            var targetCol = Home(data, fDef.CollectionId, fDef.ParentId, c => c.Folders.Any(f => f.Id == fDef.Id));
             if (targetCol != null)
             {
                 var folder = local as Folder ?? targetCol.Folders.FirstOrDefault(f => f.Id == item.Id);
@@ -130,7 +124,7 @@ public static class WorkspaceSync
         }
         else if (item.Request is { } rDef)
         {
-            var targetCol = FindCollectionForRequest(data, rDef);
+            var targetCol = Home(data, rDef.CollectionId, rDef.FolderId, c => c.Requests.Any(r => r.Id == rDef.Id));
             if (targetCol != null)
             {
                 var req = local as RequestDef ?? targetCol.Requests.FirstOrDefault(r => r.Id == item.Id);
@@ -187,7 +181,7 @@ public static class WorkspaceSync
         HashVariables(new { Id = "globals", Variables = NonSecretVars(g.Variables) });
 
     public static string GlobalsContentHash(this AppData data) =>
-        HashVariables(new { Id = "globals", Variables = NonSecretVars(data.Globals) });
+        HashVariables(new { Id = "globals", Variables = NonSecretVars(data.GlobalsSnapshot().Variables) });
 
     static object NonSecretVars(IEnumerable<Variable>? vars) =>
         (vars ?? Array.Empty<Variable>())
@@ -199,35 +193,15 @@ public static class WorkspaceSync
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     public static GlobalsDef GlobalsSnapshot(this AppData data) => new(
-        data.Globals.Select(v => new Variable
-        {
-            Key = v.Key,
-            Value = v.Secret ? "" : v.Value,
-            Enabled = v.Enabled,
-            Description = v.Description,
-            Secret = v.Secret
-        }).ToList()
+        data.Globals.Select(SyncSecrets.ForUpload).ToList()
     );
 
     public static void CopyGlobalsFrom(this AppData data, GlobalsDef def)
     {
         if (def.Variables == null) return;
-        var existingSecrets = data.Globals.Where(v => v.Secret && !string.IsNullOrEmpty(v.Value)).ToDictionary(v => v.Key, v => v.Value);
+        var merged = SyncSecrets.KeepLocal(def.Variables, data.Globals);
         data.Globals.Clear();
-        foreach (var v in def.Variables)
-        {
-            var val = v.Value;
-            if (v.Secret && existingSecrets.TryGetValue(v.Key, out var localVal))
-                val = localVal;
-            data.Globals.Add(new Variable
-            {
-                Key = v.Key,
-                Value = val,
-                Enabled = v.Enabled,
-                Description = v.Description,
-                Secret = v.Secret
-            });
-        }
+        foreach (var v in merged) data.Globals.Add(v);
     }
 
     /// <summary>
@@ -237,11 +211,11 @@ public static class WorkspaceSync
     {
         if (conflict.Remote.Id == "globals")
         {
-            data.GlobalsRevision = conflict.Remote.Revision;
+            SyncEngine.Rebase(new GlobalsSyncItem(data), conflict.Remote);
         }
         else if (conflict.Local != null)
         {
-            conflict.Local.Revision = conflict.Remote.Revision;
+            SyncEngine.Rebase(conflict.Local, conflict.Remote);
         }
         else
         {
@@ -267,13 +241,7 @@ public static class WorkspaceSync
         var losingLocal = conflict.Local;
         data.PendingDeletes.RemoveAll(d => d.Id == conflict.Remote.Id);
 
-        if (conflict.Remote.Globals is { } gDef)
-        {
-            data.CopyGlobalsFrom(gDef);
-            data.GlobalsRevision = conflict.Remote.Revision;
-            data.GlobalsSyncedHash = data.GlobalsContentHash();
-        }
-        else if (conflict.Remote.IsTombstone())
+        if (conflict.Remote.IsTombstone())
         {
             RemoveAny(data, conflict.Remote.Id);
         }
@@ -298,40 +266,69 @@ public static class WorkspaceSync
         AppData data,
         ISharingClient client,
         string workspaceId,
-        int initialLocalCollectionCount,
+        bool isUnhydrated,
         bool isQuarantined) : ISyncScope
     {
         public bool IsStillValid => true;
         public long Revision { get => data.WorkspaceRevision; set => data.WorkspaceRevision = value; }
         public PendingPush? PendingPush { get => data.PendingPush; set => data.PendingPush = value; }
-        public List<DeletedRequest> PendingDeletes => data.PendingDeletes;
+        public List<DeletedRequest> PendingDeletes
+        {
+            get
+            {
+                // Taken over on every read: a request can be deleted while a sync waits for the server.
+                foreach (var c in Personal(data))
+                {
+                    data.PendingDeletes.AddRange(c.PendingDeletes);
+                    c.PendingDeletes.Clear();
+                }
+                return data.PendingDeletes;
+            }
+        }
         public bool MarkRemoteChanges => false;
 
-        public Task<PushResult?> ReceiptAsync(string key) => client.ReceiptScopeAsync(workspaceId, key);
-        public Task<ChangeSet> PullAsync(long since) => client.PullScopeAsync(workspaceId, since);
-        public Task<PushResult> PushAsync(IReadOnlyList<ItemChange> changes, string key) => client.PushScopeAsync(workspaceId, changes, key);
+        public async Task<PushResult?> ReceiptAsync(string key) =>
+            await client.ReceiptScopeAsync(workspaceId, key) is { } r ? WithoutShared(r) : null;
 
-        public IEnumerable<ISyncItem> AllItems() =>
-            data.Collections.Cast<ISyncItem>()
-                .Concat(data.Collections.SelectMany(c => c.Folders))
-                .Concat(data.Collections.SelectMany(c => c.Requests))
-                .Concat(data.Envs)
-                .Concat(data.Globals.Count > 0 || data.GlobalsRevision > 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
+        public async Task<ChangeSet> PullAsync(long since)
+        {
+            var pulled = await client.PullScopeAsync(workspaceId, since);
+            return pulled with { Items = WorkspaceSync.WithoutShared(data, pulled.Items) };
+        }
+
+        public async Task<PushResult> PushAsync(IReadOnlyList<ItemChange> changes, string key) =>
+            WithoutShared(await client.PushScopeAsync(workspaceId, changes, key));
+
+        PushResult WithoutShared(PushResult r) =>
+            r with { Accepted = WorkspaceSync.WithoutShared(data, r.Accepted), Conflicts = WorkspaceSync.WithoutShared(data, r.Conflicts) };
+
+        public IEnumerable<ISyncItem> AllItems() => Items(data);
 
         public ISyncItem? Find(string id) => FindItem(data, id);
-        public void RemoveById(string id) => RemoveAny(data, id);
+        public void RemoveById(string id)
+        {
+            // Deleted elsewhere, but something in it was edited here: it stays, and the push reports the conflict.
+            if (FindItem(data, id) is Collection c && (c.Requests.Any(IsDirty) || c.Folders.Any(IsDirty))) c.Revision = ISyncItem.Unacknowledged;
+            else RemoveAny(data, id);
+        }
+
         public void ApplyRemote(RemoteItem item, ISyncItem? local, bool mark) => ApplyRemoteItem(data, item, local, mark);
 
-        // Anti-Wipe Guard (Step 4.4): an empty or quarantined local store must never push deletes of server collections.
+        // Anti-Wipe Guard (Step 4.4): a new, lost or quarantined local store must never push deletes.
         public bool IsWipeDetected(ChangeSet pulled) =>
-            isQuarantined || (initialLocalCollectionCount == 0 && (pulled.Revision > 0 || pulled.Items.Count > 0));
+            isQuarantined || (isUnhydrated && (pulled.Revision > 0 || pulled.Items.Count > 0));
 
         public void CollectDirtyChanges(Dictionary<string, (ISyncItem? Item, string Hash)> sent, List<ItemChange> changes)
         {
+            void Add(ISyncItem item, ItemChange change)
+            {
+                sent[item.Id] = (item, item.ContentHash());
+                changes.Add(change);
+            }
+
             foreach (var c in data.Collections.Where(c => !c.IsShared && IsDirty(c)).ToList())
             {
-                sent[c.Id] = (c, c.ContentHash());
-                changes.Add(new ItemChange(c.Id, c.Revision, null, null, SyncSecrets.ForUpload(c)));
+                Add(c, new ItemChange(c.Id, c.Revision, null, null, SyncSecrets.ForUpload(c)));
             }
 
             foreach (var c in data.Collections.Where(c => !c.IsShared))
@@ -339,29 +336,25 @@ public static class WorkspaceSync
                 foreach (var f in c.Folders.Where(IsDirty).ToList())
                 {
                     f.CollectionId = c.Id;
-                    sent[f.Id] = (f, f.ContentHash());
-                    changes.Add(new ItemChange(f.Id, f.Revision, null, SyncSecrets.ForUpload(f), null));
+                    Add(f, new ItemChange(f.Id, f.Revision, null, SyncSecrets.ForUpload(f), null));
                 }
 
                 foreach (var r in c.Requests.Where(IsDirty).ToList())
                 {
                     r.CollectionId = c.Id;
-                    sent[r.Id] = (r, r.ContentHash());
-                    changes.Add(new ItemChange(r.Id, r.Revision, SyncSecrets.ForUpload(r), null, null));
+                    Add(r, new ItemChange(r.Id, r.Revision, SyncSecrets.ForUpload(r), null, null));
                 }
             }
 
             foreach (var env in data.Envs.Where(IsDirty).ToList())
             {
-                sent[env.Id] = (env, env.ContentHash());
-                changes.Add(new ItemChange(env.Id, env.Revision, null, null, null, env.Snapshot(), null));
+                Add(env, new ItemChange(env.Id, env.Revision, null, null, null, env.Snapshot(), null));
             }
 
             var globals = new GlobalsSyncItem(data);
-            if (data.Globals.Count > 0 && IsDirty(globals))
+            if ((data.Globals.Count > 0 || data.GlobalsRevision != 0) && IsDirty(globals)) // cleared ones are sent as an empty list
             {
-                sent[globals.Id] = (globals, globals.ContentHash());
-                changes.Add(new ItemChange(globals.Id, globals.Revision, null, null, null, null, data.GlobalsSnapshot()));
+                Add(globals, new ItemChange(globals.Id, globals.Revision, null, null, null, null, data.GlobalsSnapshot()));
             }
         }
     }

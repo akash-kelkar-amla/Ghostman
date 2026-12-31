@@ -2,11 +2,6 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <RootNamespace>Ghostman.Desktop</RootNamespace>
-    <AssemblyName>Ghostman.Desktop</AssemblyName>
     <ApplicationIcon>Assets\Ghostman.ico</ApplicationIcon>
     <!-- Declares Windows 10/11, which Avalonia's native control host needs for the HTML preview (ADR 0075). -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -34,7 +29,6 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\Ghostman.ico" />
-    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 

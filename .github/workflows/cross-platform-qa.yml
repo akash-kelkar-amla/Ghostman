@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_packaging:
-        description: 'Also run unsigned packaging smoke checks (.dmg, .deb, AppImage, Inno Setup)'
+        description: 'Also run unsigned packaging smoke checks (.dmg, .deb, AppImage, Inno Setup, MSIX)'
         type: boolean
         default: true
 
@@ -84,3 +84,26 @@ jobs:
           dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Version=1.0.0 -o artifacts/publish-win-x64
           iscc /DVersion=1.0.0 /DRid=win-x64 /DPublishDir=..\..\artifacts\publish-win-x64 /DOutputDir=..\..\artifacts\packages packaging\windows\ghostman.iss
           Get-ChildItem artifacts/packages
+
+  windows-store-package:
+    name: Microsoft Store package (windows-latest)
+    if: ${{ inputs.run_packaging }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the test package
+        run: |
+          dotnet publish src/Ghostman.Desktop/Ghostman.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Version=1.0.0 -o artifacts/publish-win-x64
+          ./packaging/windows/build-msix.ps1 -Version 1.0.0 -Rid win-x64 -PublishDir artifacts/publish-win-x64 -OutputDir artifacts/store
+      - name: Install it, open it with existing data, uninstall it
+        run: ./qa/tools/verify-msix.ps1 -Package artifacts/store/Ghostman-1.0.0-win-x64.msix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-test-package
+          path: |
+            artifacts/store/*.msix
+            artifacts/store/*.png

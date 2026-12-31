@@ -16,7 +16,6 @@ public partial class VariablesViewModel : ObservableObject
 {
     readonly VariableListWatcher collectionWatcher;
     Collection? collection;
-    EnvironmentSet? watchedEnvironment;
 
     public VariablesViewModel(EnvironmentsViewModel environments, ObservableCollection<Variable> globals)
     {
@@ -26,7 +25,6 @@ public partial class VariablesViewModel : ObservableObject
         new VariableListWatcher(Changed).Watch(globals);
         environments.VariablesChanged += Changed;
         environments.GlobalsRequested += () => EditRequested?.Invoke("Global variables", globals);
-        UpdateWatchedEnvironment();
     }
 
     public EnvironmentsViewModel Environments { get; }
@@ -34,17 +32,14 @@ public partial class VariablesViewModel : ObservableObject
 
     public string ActiveEnvironmentTitle => Environments.Selected?.Name ?? "No environment";
     public IReadOnlyList<Variable> ActiveEnvironmentVars => (IReadOnlyList<Variable>?)Environments.Selected?.Vars ?? Array.Empty<Variable>();
-    public bool HasActiveEnvironment => Environments.Selected != null && Environments.Selected.Vars.Count > 0;
     public bool IsActiveEnvironmentNone => Environments.Selected == null;
     public bool IsActiveEnvironmentEmpty => Environments.Selected != null && Environments.Selected.Vars.Count == 0;
 
     public string CollectionScopeTitle => Collection != null ? $"{Collection.Name} Variables" : "Collection Variables";
     public IReadOnlyList<Variable> CollectionScopeVars => (IReadOnlyList<Variable>?)Collection?.Variables ?? Array.Empty<Variable>();
-    public bool HasCollectionScope => Collection != null && Collection.Variables.Count > 0;
     public bool IsCollectionScopeNone => Collection == null;
     public bool IsCollectionScopeEmpty => Collection != null && Collection.Variables.Count == 0;
 
-    public IReadOnlyList<Variable> GlobalVars => Globals;
     public bool HasGlobals => Globals.Count > 0;
 
     /// <summary>The collection of the selected tab's stored request; null for an unsaved or history tab.</summary>
@@ -68,41 +63,11 @@ public partial class VariablesViewModel : ObservableObject
             Changed();
     }
 
-    void UpdateWatchedEnvironment()
-    {
-        if (watchedEnvironment != null) watchedEnvironment.PropertyChanged -= OnEnvironmentPropertyChanged;
-        watchedEnvironment = Environments.Selected;
-        if (watchedEnvironment != null) watchedEnvironment.PropertyChanged += OnEnvironmentPropertyChanged;
-    }
-
-    void OnEnvironmentPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(EnvironmentSet.Name))
-            Changed();
-    }
-
     /// <summary>Every variable a request stored in <paramref name="owner"/> can use, in lookup order.</summary>
     public EnvironmentSet? ScopeFor(Collection? owner) => VariableScope.Merge(Environments.Selected, owner?.Variables, Globals);
 
     /// <summary>The same lists kept apart, so a script's write lands in the scope it names (ADR 0035).</summary>
     public ScriptScopes ScriptScopesFor(Collection? owner) => new(Environments.Selected, owner?.Variables, Globals);
-
-    /// <summary>
-    /// Names a script can pass to <c>get</c>/<c>set</c> of a scope, for completion in the script editors:
-    /// <c>gm.environment</c>, <c>gm.collectionVariables</c>, <c>gm.globals</c>, or <c>gm.variables</c> for every scope.
-    /// </summary>
-    public IEnumerable<string> ScriptNames(string scope)
-    {
-        IEnumerable<Variable>? list = scope switch
-        {
-            "gm.environment" => Environments.Selected?.Vars,
-            "gm.collectionVariables" => collection?.Variables,
-            "gm.globals" => Globals,
-            "gm.variables" => ScopeFor(collection)?.Vars,
-            _ => null,
-        };
-        return (list ?? []).Where(v => v.Key != "").Select(v => v.Key);
-    }
 
     public bool IsKnown(string name) => VariableScope.IsKnown(ScopeFor(collection), name);
 
@@ -141,21 +106,8 @@ public partial class VariablesViewModel : ObservableObject
 
     void Changed()
     {
-        UpdateWatchedEnvironment();
         VariablesChanged?.Invoke();
-        OnPropertyChanged(nameof(ActiveEnvironmentTitle));
-        OnPropertyChanged(nameof(ActiveEnvironmentVars));
-        OnPropertyChanged(nameof(HasActiveEnvironment));
-        OnPropertyChanged(nameof(IsActiveEnvironmentNone));
-        OnPropertyChanged(nameof(IsActiveEnvironmentEmpty));
-        OnPropertyChanged(nameof(Collection));
-        OnPropertyChanged(nameof(CollectionScopeTitle));
-        OnPropertyChanged(nameof(CollectionScopeVars));
-        OnPropertyChanged(nameof(HasCollectionScope));
-        OnPropertyChanged(nameof(IsCollectionScopeNone));
-        OnPropertyChanged(nameof(IsCollectionScopeEmpty));
-        OnPropertyChanged(nameof(GlobalVars));
-        OnPropertyChanged(nameof(HasGlobals));
+        OnPropertyChanged(string.Empty);   // refreshes every binding
     }
 }
 

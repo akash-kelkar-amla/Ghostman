@@ -77,7 +77,7 @@
                                             <TextBlock Text="Globals" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                         </DockPanel>
                                         <TextBlock Classes="muted" Text="No global variables defined." IsVisible="{Binding !Variables.HasGlobals}"/>
-                                        <ItemsControl Name="QuickLookGlobalVars" ItemsSource="{Binding Variables.GlobalVars}"
+                                        <ItemsControl Name="QuickLookGlobalVars" ItemsSource="{Binding Variables.Globals}"
                                                       ItemTemplate="{StaticResource QuickLookRow}"/>
                                     </StackPanel>
                                 </ScrollViewer>
@@ -265,7 +265,8 @@
                                     </views:AccessibleTreeView.DataTemplates>
                                 </views:AccessibleTreeView>
                                 <!-- Empty state: No collections yet -->
-                                <StackPanel Name="CollectionsEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+                                <StackPanel Name="CollectionsEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
+                                            IsVisible="{Binding !Collections.Items.Count}">
                                     <TextBlock Classes="emptyTitle" Text="No collections yet"/>
                                     <TextBlock Classes="emptySubtitle" Text="Organize your requests into collections to save, share, and reuse them."/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
@@ -276,8 +277,14 @@
                                     </StackPanel>
                                 </StackPanel>
                                 <!-- Empty state: Filter match count is 0 -->
-                                <StackPanel Name="CollectionsFilterEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
-                                            IsVisible="False">
+                                <StackPanel Name="CollectionsFilterEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+                                    <StackPanel.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="Collections.IsFiltering"/>
+                                            <Binding Path="!Collections.MatchCount"/>
+                                            <Binding Path="!!Collections.Items.Count"/>
+                                        </MultiBinding>
+                                    </StackPanel.IsVisible>
                                     <TextBlock Classes="emptyTitle" Text="No matching requests"/>
                                     <TextBlock Classes="emptySubtitle" Text="No requests found matching your filter."/>
                                     <Button Name="EmptyClearFilterButton" Classes="quiet" Content="Clear filter"
@@ -304,7 +311,7 @@
                             </ListBox>
                             <!-- Empty state: History is empty -->
                             <StackPanel Name="HistoryEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
-                                        IsHitTestVisible="False">
+                                        IsHitTestVisible="False" IsVisible="{Binding !History.Items.Count}">
                                 <TextBlock Classes="emptyTitle" Text="No history yet"/>
                                 <TextBlock Classes="emptySubtitle" Text="Requests you send will automatically be recorded here for quick reloading."/>
                             </StackPanel>

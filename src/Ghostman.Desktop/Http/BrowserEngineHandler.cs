@@ -228,7 +228,6 @@ public sealed class BrowserEngineHandler(string userDataFolder) : HttpMessageHan
             Title = $"Bot check: {hostName}";
             Width = 560;
             Height = 680;
-            this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
             var hint = new TextBlock
             {
                 Text = $"{hostName} wants to check that a person is sending this request. Complete the check below and Ghostman sends the request. Close this window to give up.",

@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Ghostman.Core.Models;
 
@@ -13,15 +12,14 @@ public sealed class VariablesDialog : DialogWindow
     public VariablesDialog(string title, ObservableCollection<Variable> variables)
     {
         Title = title;
-        Width = 640;
+        Width = 760;
         Height = 400;
-        this[!BackgroundProperty] = this.GetResourceObservable("WindowBackground").ToBinding();
 
         var close = new Button { Name = "CloseButton", Content = "Close", MinWidth = 64, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = true };
         close.Click += (_, _) => Close();
         var hint = new TextBlock
         {
-            Text = "Lookup order: the active environment, then the collection's variables, then the globals. Secrets are masked and left out of exports.",
+            Text = "Lookup order: the active environment, then the collection's variables, then the globals. Requests and scripts use the current value; exports and sync carry only the initial one, and never a secret.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 8, 0),
@@ -38,11 +36,5 @@ public sealed class VariablesDialog : DialogWindow
         panel.Children.Add(bottom);
         panel.Children.Add(new VariablesGrid { Name = "VariableList", ItemsSource = variables });
         Content = panel;
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) { Close(); e.Handled = true; }
-        base.OnKeyDown(e);
     }
 }

@@ -110,7 +110,7 @@ public class CliAgentProviderTests
         var failRunner = new FakeCliRunner(
             (_, _, _) => new AiCliResult(2, "", "auth required"),
             new() { ["claude"] = "/bin/claude" });
-        var failProvider = new CliAgentProvider(AiProviderKind.ClaudeCli, "Claude Code (CLI)", failRunner, "claude");
+        var failProvider = new CliAgentProvider(AiProviderKind.ClaudeCli, "Claude Code (CLI)", failRunner);
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             failProvider.CompleteAsync(new AiCompletionRequest("s", "p")));
         Assert.Contains("exited with code 2", ex.Message);
@@ -119,7 +119,7 @@ public class CliAgentProviderTests
         var emptyRunner = new FakeCliRunner(
             (_, _, _) => new AiCliResult(0, "   \n", ""),
             new() { ["claude"] = "/bin/claude" });
-        var emptyProvider = new CliAgentProvider(AiProviderKind.ClaudeCli, "Claude Code (CLI)", emptyRunner, "claude");
+        var emptyProvider = new CliAgentProvider(AiProviderKind.ClaudeCli, "Claude Code (CLI)", emptyRunner);
         var emptyEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             emptyProvider.CompleteAsync(new AiCompletionRequest("s", "p")));
         Assert.Contains("empty response", emptyEx.Message);

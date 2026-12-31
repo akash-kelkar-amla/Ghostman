@@ -1,0 +1,29 @@
+<!-- Merlot (dark palette): dark wine with a rose accent. Every palette must define the same keys. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackground" Color="#1F1418"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#180F12"/>
+    <SolidColorBrush x:Key="AccentFill" Color="#B3304F"/>
+    <SolidColorBrush x:Key="InputBackground" Color="#271A1F"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#322228"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#3F2B32"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#4D353E"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#F3E4E8"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#B3969F"/>
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#74595F"/>
+    <SolidColorBrush x:Key="BorderBrushX" Color="#412D34"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#F792A5"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#5A2434"/>
+    <SolidColorBrush x:Key="SelectionTextBrush" Color="#FFECF0"/>
+    <SolidColorBrush x:Key="ThumbBrush" Color="#634650"/>
+
+    <SolidColorBrush x:Key="JsonKeyBrush" Color="#F5A8B8"/>
+    <SolidColorBrush x:Key="JsonStringBrush" Color="#C5CC8A"/>
+    <SolidColorBrush x:Key="JsonNumberBrush" Color="#F3B274"/>
+    <SolidColorBrush x:Key="JsonLiteralBrush" Color="#C9A5E8"/>
+    <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#B3969F"/>
+    <SolidColorBrush x:Key="VariableBrush" Color="#86D1C3"/>
+    <SolidColorBrush x:Key="MissingVariableBrush" Color="#FF7A66"/>
+    <SolidColorBrush x:Key="MatchBrush" Color="#70591A"/>
+
+</ResourceDictionary>

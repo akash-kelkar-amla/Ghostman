@@ -3,10 +3,9 @@ using Ghostman.Core.Models;
 namespace Ghostman.Core.Ai;
 
 /// <summary>
-/// Default <see cref="IAiProviderFactory"/> creating HTTP API providers (Phase 1) and descriptors for all planned
-/// HTTP + local CLI agent providers (ADR 0093).
+/// Creates the <see cref="IAiProvider"/> the settings ask for, and describes every HTTP API and local CLI agent provider (ADR 0093).
 /// </summary>
-public sealed class AiProviderFactory : IAiProviderFactory
+public sealed class AiProviderFactory
 {
     readonly HttpClient http;
     readonly IAiCliRunner cliRunner;
@@ -14,96 +13,19 @@ public sealed class AiProviderFactory : IAiProviderFactory
 
     public static IReadOnlyList<AiProviderDescriptor> Catalog { get; } =
     [
-        new(
-            AiProviderKind.Gemini,
-            "Google Gemini",
-            IsCliAgent: false,
-            RequiresApiKey: true,
-            SupportsBaseUrl: false,
-            DefaultBaseUrl: GeminiClient.DefaultEndpoint,
-            ApiKeyEnvVar: "GEMINI_API_KEY",
-            DefaultModel: GeminiClient.DefaultModel,
-            DefaultModels: GeminiClient.SupportedModels),
-        new(
-            AiProviderKind.OpenAi,
-            "OpenAI",
-            IsCliAgent: false,
-            RequiresApiKey: true,
-            SupportsBaseUrl: true,
-            DefaultBaseUrl: OpenAiCompatibleProvider.DefaultOpenAiBaseUrl,
-            ApiKeyEnvVar: "OPENAI_API_KEY",
-            DefaultModel: OpenAiCompatibleProvider.DefaultOpenAiModel,
-            DefaultModels: OpenAiCompatibleProvider.DefaultOpenAiModels),
-        new(
-            AiProviderKind.Anthropic,
-            "Anthropic Claude",
-            IsCliAgent: false,
-            RequiresApiKey: true,
-            SupportsBaseUrl: false,
-            DefaultBaseUrl: AnthropicProvider.DefaultEndpoint,
-            ApiKeyEnvVar: "ANTHROPIC_API_KEY",
-            DefaultModel: AnthropicProvider.DefaultModel,
-            DefaultModels: AnthropicProvider.SupportedModels),
-        new(
-            AiProviderKind.Ollama,
-            "Ollama (Local)",
-            IsCliAgent: false,
-            RequiresApiKey: false,
-            SupportsBaseUrl: true,
-            DefaultBaseUrl: OpenAiCompatibleProvider.DefaultOllamaBaseUrl,
-            ApiKeyEnvVar: "",
-            DefaultModel: OpenAiCompatibleProvider.DefaultOllamaModel,
-            DefaultModels: OpenAiCompatibleProvider.DefaultOllamaModels),
-        new(
-            AiProviderKind.OpenAiCompatible,
-            "OpenAI-Compatible (Custom URL)",
-            IsCliAgent: false,
-            RequiresApiKey: false,
-            SupportsBaseUrl: true,
-            DefaultBaseUrl: "",
-            ApiKeyEnvVar: "",
-            DefaultModel: "",
-            DefaultModels: []),
-        new(
-            AiProviderKind.ClaudeCli,
-            "Claude Code (CLI)",
-            IsCliAgent: true,
-            RequiresApiKey: false,
-            SupportsBaseUrl: false,
-            DefaultBaseUrl: "",
-            ApiKeyEnvVar: "",
-            DefaultModel: "",
-            DefaultModels: []),
-        new(
-            AiProviderKind.GeminiCli,
-            "Gemini CLI",
-            IsCliAgent: true,
-            RequiresApiKey: false,
-            SupportsBaseUrl: false,
-            DefaultBaseUrl: "",
-            ApiKeyEnvVar: "",
-            DefaultModel: "",
-            DefaultModels: []),
-        new(
-            AiProviderKind.CodexCli,
-            "Codex (CLI)",
-            IsCliAgent: true,
-            RequiresApiKey: false,
-            SupportsBaseUrl: false,
-            DefaultBaseUrl: "",
-            ApiKeyEnvVar: "",
-            DefaultModel: "",
-            DefaultModels: []),
-        new(
-            AiProviderKind.CustomCli,
-            "Custom CLI Agent",
-            IsCliAgent: true,
-            RequiresApiKey: false,
-            SupportsBaseUrl: false,
-            DefaultBaseUrl: "",
-            ApiKeyEnvVar: "",
-            DefaultModel: "",
-            DefaultModels: []),
+        new(AiProviderKind.Gemini, "Google Gemini", RequiresApiKey: true, ApiKeyEnvVar: "GEMINI_API_KEY",
+            DefaultBaseUrl: GeminiProvider.DefaultEndpoint, DefaultModels: GeminiProvider.SupportedModels),
+        new(AiProviderKind.OpenAi, "OpenAI", RequiresApiKey: true, SupportsBaseUrl: true, ApiKeyEnvVar: "OPENAI_API_KEY",
+            DefaultBaseUrl: OpenAiCompatibleProvider.DefaultOpenAiBaseUrl, DefaultModels: OpenAiCompatibleProvider.DefaultOpenAiModels),
+        new(AiProviderKind.Anthropic, "Anthropic Claude", RequiresApiKey: true, ApiKeyEnvVar: "ANTHROPIC_API_KEY",
+            DefaultBaseUrl: AnthropicProvider.DefaultEndpoint, DefaultModels: AnthropicProvider.SupportedModels),
+        new(AiProviderKind.Ollama, "Ollama (Local)", SupportsBaseUrl: true,
+            DefaultBaseUrl: OpenAiCompatibleProvider.DefaultOllamaBaseUrl, DefaultModels: OpenAiCompatibleProvider.DefaultOllamaModels),
+        new(AiProviderKind.OpenAiCompatible, "OpenAI-Compatible (Custom URL)", SupportsBaseUrl: true),
+        new(AiProviderKind.ClaudeCli, "Claude Code (CLI)", IsCliAgent: true),
+        new(AiProviderKind.GeminiCli, "Gemini CLI", IsCliAgent: true),
+        new(AiProviderKind.CodexCli, "Codex (CLI)", IsCliAgent: true),
+        new(AiProviderKind.CustomCli, "Custom CLI Agent", IsCliAgent: true),
     ];
 
     public AiProviderFactory(HttpClient httpClient, Func<string, string?>? getEnv = null, IAiCliRunner? cliRunner = null)
@@ -113,31 +35,32 @@ public sealed class AiProviderFactory : IAiProviderFactory
         this.cliRunner = cliRunner ?? ProcessAiCliRunner.Instance;
     }
 
-    public IReadOnlyList<AiProviderDescriptor> SupportedProviders => Catalog;
-
     public static AiProviderDescriptor Describe(AiProviderKind kind) =>
         Catalog.FirstOrDefault(p => p.Kind == kind)
         ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown AI provider.");
 
-    public string ResolveApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null)
+    public string ResolveApiKey(AiProviderKind kind, RequestSettings settings) => FindApiKey(kind, settings, getEnv);
+
+    /// <summary>The saved key, else the provider's environment variable, else "".</summary>
+    public static string FindApiKey(AiProviderKind kind, RequestSettings settings, Func<string, string?>? getEnv = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var envLookup = getEnv ?? this.getEnv;
-        var descriptor = Describe(kind);
-
         var configured = settings.Ai?.Get(kind)?.ApiKey?.Trim();
+        if (string.IsNullOrEmpty(configured) && kind == AiProviderKind.Gemini)
+            configured = settings.GeminiApiKey?.Trim(); // saved before ADR 0093
         if (!string.IsNullOrEmpty(configured)) return configured;
 
-        if (kind == AiProviderKind.Gemini)
-            return GeminiClient.ResolveApiKey(settings, envLookup);
+        var envVar = Describe(kind).ApiKeyEnvVar;
+        return string.IsNullOrEmpty(envVar) ? "" : (getEnv ?? Environment.GetEnvironmentVariable)(envVar)?.Trim() ?? "";
+    }
 
-        if (!string.IsNullOrEmpty(descriptor.ApiKeyEnvVar))
-        {
-            var env = envLookup(descriptor.ApiKeyEnvVar)?.Trim();
-            if (!string.IsNullOrEmpty(env)) return env;
-        }
-
-        return "";
+    /// <summary>What to tell the user when the selected provider needs a key and has none; null when it can be used. Lets a batch stop before its first request.</summary>
+    public static string? MissingKeyMessage(RequestSettings settings)
+    {
+        var provider = Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
+        return provider.RequiresApiKey && FindApiKey(provider.Kind, settings).Length == 0
+            ? $"{provider.DisplayName} API key is not configured. Add it in Settings > General > AI Provider, or set {provider.ApiKeyEnvVar}."
+            : null;
     }
 
     public IAiProvider Create(AiProviderKind kind, RequestSettings settings)
@@ -152,51 +75,19 @@ public sealed class AiProviderFactory : IAiProviderFactory
                 ? settings.GeminiModel.Trim()
                 : descriptor.DefaultModel;
 
+        var baseUrl = string.IsNullOrWhiteSpace(config?.BaseUrl) ? descriptor.DefaultBaseUrl : config.BaseUrl;
+
         return kind switch
         {
-            AiProviderKind.Gemini => new GeminiProvider(
-                http,
-                apiKey,
-                model,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? GeminiClient.DefaultEndpoint : config.BaseUrl),
-            AiProviderKind.OpenAi => new OpenAiCompatibleProvider(
-                kind,
-                descriptor.DisplayName,
-                http,
-                apiKey,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? OpenAiCompatibleProvider.DefaultOpenAiBaseUrl : config.BaseUrl,
-                model,
-                requiresApiKey: true,
-                descriptor.DefaultModels),
-            AiProviderKind.Anthropic => new AnthropicProvider(
-                http,
-                apiKey,
-                model,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? AnthropicProvider.DefaultEndpoint : config.BaseUrl),
-            AiProviderKind.Ollama => new OpenAiCompatibleProvider(
-                kind,
-                descriptor.DisplayName,
-                http,
-                apiKey,
-                string.IsNullOrWhiteSpace(config?.BaseUrl) ? OpenAiCompatibleProvider.DefaultOllamaBaseUrl : config.BaseUrl,
-                model,
-                requiresApiKey: false,
-                descriptor.DefaultModels),
-            AiProviderKind.OpenAiCompatible => new OpenAiCompatibleProvider(
-                kind,
-                descriptor.DisplayName,
-                http,
-                apiKey,
-                config?.BaseUrl,
-                model,
-                requiresApiKey: false,
-                descriptor.DefaultModels),
+            AiProviderKind.Gemini => new GeminiProvider(http, apiKey, model, baseUrl),
+            AiProviderKind.Anthropic => new AnthropicProvider(http, apiKey, model, baseUrl),
+            AiProviderKind.OpenAi or AiProviderKind.Ollama or AiProviderKind.OpenAiCompatible =>
+                new OpenAiCompatibleProvider(descriptor.DisplayName, http, apiKey, baseUrl, model, descriptor.RequiresApiKey),
             AiProviderKind.ClaudeCli or AiProviderKind.GeminiCli or AiProviderKind.CodexCli or AiProviderKind.CustomCli =>
                 new CliAgentProvider(
                     kind,
                     descriptor.DisplayName,
                     cliRunner,
-                    CliAgentProvider.DefaultCommandFor(kind),
                     config?.ExecutablePath,
                     model,
                     config?.ExtraArgs),

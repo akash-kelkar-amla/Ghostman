@@ -19,22 +19,17 @@ public partial class TeamsViewModel : ObservableObject
     readonly ISignIn? signIn;
     readonly Func<Task> syncAsync;
     readonly Func<Exception, string> describeError;
+    readonly Func<Task<bool>> signInHere;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowTeamSwitcher))]
     bool teamsEnabled;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveTeam))]
     [NotifyPropertyChangedFor(nameof(ActiveTeamLabel))]
     string? activeTeamId;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RenameTeamCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DeleteTeamCommand))]
-    [NotifyCanExecuteChangedFor(nameof(InviteMemberCommand))]
-    [NotifyCanExecuteChangedFor(nameof(LeaveTeamCommand))]
-    [NotifyCanExecuteChangedFor(nameof(UpsertRoleCommand))]
     TeamInfo? selectedTeam;
 
     [ObservableProperty]
@@ -85,12 +80,14 @@ public partial class TeamsViewModel : ObservableObject
         ISharingClient? client,
         ISignIn? signIn,
         Func<Task> syncAsync,
-        Func<Exception, string> describeError)
+        Func<Exception, string> describeError,
+        Func<Task<bool>> signInHere)
     {
         this.client = client;
         this.signIn = signIn;
         this.syncAsync = syncAsync;
         this.describeError = describeError;
+        this.signInHere = signInHere;
         teamsEnabled = client != null;
 
         SignInCommand = new(() => RunAsync(SignInHereAsync), () => ShowSignIn);
@@ -139,9 +136,6 @@ public partial class TeamsViewModel : ObservableObject
     public bool IsSignedIn => signIn?.Account != null;
     public bool ShowSignIn => IsConfigured && !IsSignedIn;
     public bool ShowTeamSwitcher => IsConfigured && TeamsEnabled && IsSignedIn;
-    public TeamInfo? ActiveTeam => string.IsNullOrEmpty(ActiveTeamId) || ActiveTeamId == PersonalScopeId
-        ? null
-        : Teams.FirstOrDefault(t => t.Id == ActiveTeamId);
     public string ActiveTeamLabel => GetTeamLabel(ActiveTeamId);
 
     public string GetTeamLabel(string? teamId) => teamId switch
@@ -241,8 +235,6 @@ public partial class TeamsViewModel : ObservableObject
             SelectedMemberRole = value.Role;
         OnPropertyChanged(nameof(CanEditSelectedMemberRole));
         OnPropertyChanged(nameof(CanTransferSelectedMember));
-        ApplyMemberRoleCommand.NotifyCanExecuteChanged();
-        TransferOwnershipCommand.NotifyCanExecuteChanged();
     }
 
     public void NotifyAuthChanged()
@@ -250,32 +242,15 @@ public partial class TeamsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(ShowSignIn));
         OnPropertyChanged(nameof(ShowTeamSwitcher));
-        OnPropertyChanged(nameof(ActiveTeam));
         OnPropertyChanged(nameof(ActiveTeamLabel));
         SignInCommand.NotifyCanExecuteChanged();
         BeginCreateTeamCommand.NotifyCanExecuteChanged();
         CreateTeamCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Profiles (ADR 0034): after a sign-in, true when the window is leaving for the account's profile or the user cancelled.</summary>
-    public Func<Task<bool>>? SignedIn { get; set; }
-
-    /// <summary>True while deciding whether to move to the account's profile, so background sync waits.</summary>
-    public bool IsMoving { get; private set; }
-
     async Task SignInHereAsync()
     {
-        if (signIn == null) return;
-        await signIn.SignInAsync();
-        if (SignedIn != null)
-        {
-            IsMoving = true; // the sync timer keeps ticking while the profiles ask "copy or start empty"
-            try
-            {
-                if (await SignedIn()) return;
-            }
-            finally { IsMoving = false; }
-        }
+        if (!await signInHere()) return;
         NotifyAuthChanged();
         await RefreshStatusAndTeamsAsync();
         await syncAsync();
@@ -315,16 +290,6 @@ public partial class TeamsViewModel : ObservableObject
         }
     }
 
-    public async Task UpdateMemberRoleAsync(TeamMember? member, string role)
-    {
-        if (member == null || SelectedTeam == null || client == null) return;
-        await RunAsync(async () =>
-        {
-            await client.UpdateTeamMemberRoleAsync(SelectedTeam.Id, member.Email, role);
-            await RefreshCoreAsync();
-        });
-    }
-
     async Task RefreshCoreAsync()
     {
         if (client == null || !IsSignedIn) return;
@@ -337,7 +302,6 @@ public partial class TeamsViewModel : ObservableObject
 
         if (!string.IsNullOrEmpty(ActiveTeamId) && ActiveTeamId != PersonalScopeId && Teams.All(t => t.Id != ActiveTeamId))
             ActiveTeamId = null;
-        OnPropertyChanged(nameof(ActiveTeam));
         OnPropertyChanged(nameof(ActiveTeamLabel));
 
         var nextSelected = selectedId != null ? Teams.FirstOrDefault(t => t.Id == selectedId) : Teams.FirstOrDefault();
@@ -391,36 +355,16 @@ public partial class TeamsViewModel : ObservableObject
     }
 
     static bool SameTeam(TeamInfo? a, TeamInfo? b) =>
-        a is null && b is null ||
-        (a is not null && b is not null &&
-         a.Id == b.Id &&
-         a.Name == b.Name &&
-         a.Role == b.Role &&
-         a.CreatedBy == b.CreatedBy &&
-         SeqEqual(a.Permissions, b.Permissions));
+        a?.Id == b?.Id && a?.Name == b?.Name && a?.Role == b?.Role && a?.CreatedBy == b?.CreatedBy && SeqEqual(a?.Permissions, b?.Permissions);
 
-    static bool SameRole(TeamRoleInfo? a, TeamRoleInfo? b) =>
-        a is null && b is null ||
-        (a is not null && b is not null &&
-         a.Name == b.Name &&
-         a.IsBuiltIn == b.IsBuiltIn &&
-         SeqEqual(a.Permissions, b.Permissions));
+    static bool SameRole(TeamRoleInfo a, TeamRoleInfo b) =>
+        a.Name == b.Name && a.IsBuiltIn == b.IsBuiltIn && SeqEqual(a.Permissions, b.Permissions);
 
     static bool SeqEqual(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
         ReferenceEquals(a, b) || (a != null && b != null && a.SequenceEqual(b));
 
     static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> incoming, Func<T, T, bool> same)
     {
-        if (target.Count == incoming.Count)
-        {
-            var allSame = true;
-            for (var i = 0; i < target.Count; i++)
-            {
-                if (!same(target[i], incoming[i])) { allSame = false; break; }
-            }
-            if (allSame) return;
-        }
-
         // Update existing slots in place where possible, then add/remove tail to avoid clearing selection.
         var common = Math.Min(target.Count, incoming.Count);
         for (var i = 0; i < common; i++)

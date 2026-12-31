@@ -10,7 +10,7 @@ Implementing Teams (ADR 0071) and team-collection sharing (ADR 0072) requires ch
 
 1. **Packages**:
    - Phases 1–3 use existing approved packages (`Jint` in Core, `CommunityToolkit.Mvvm` in Presentation, `JwtBearer` + `Npgsql` in Server, `Avalonia` in Desktop).
-   - Custom roles and dynamic RBAC enforcement in `Ghostman.Server` use **`Casbin.NET`** as approved in **ADR 0074**.
+   - Custom roles and dynamic RBAC enforcement in `Ghostman.Server` use the role tables of **ADR 0098** (at first `Casbin.NET`, ADR 0074).
 
 2. **Server Storage (`ISharedStore`, `PgSharedStore`, `SharedStore`)**:
    - Add a PostgreSQL migration in `Ghostman.Server/Migrations/` (run idempotently at startup, ADR 0046) creating:

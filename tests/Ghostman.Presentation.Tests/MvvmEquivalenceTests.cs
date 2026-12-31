@@ -2,14 +2,12 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Ghostman.Core.Models;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Ghostman.ViewModels;
 
 namespace Ghostman.Tests;
 
 /// <summary>
-/// Pre-migration equivalence tests verifying the 5 critical MVVM behavioral contracts defined in ADR 0045:
+/// The 5 MVVM behavioral contracts of ADR 0045, checked on Ghostman's own view models (the toolkit tests itself):
 /// 1. RelayCommand&lt;T&gt;.CanExecute returns false (and does not throw) on null or mismatched parameter types for both reference and value types.
 /// 2. AsyncRelayCommand prevents concurrent execution (AllowConcurrentExecutions = false) and raises CanExecuteChanged at start and end.
 /// 3. Exceptions from async commands reach the UI synchronization context (not silently swallowed).
@@ -21,94 +19,6 @@ public class MvvmEquivalenceTests
     // =========================================================================================
     // Behavior 1: RelayCommand<T>.CanExecute null and type safety
     // =========================================================================================
-
-    /// <summary>Creates a command with safe null and type guarding, matching Ghostman's RelayCommand&lt;T&gt; pattern.</summary>
-    static ICommand CreateSafeCommand<T>(Action<T> execute) =>
-        new RelayCommand<object?>(o => { if (o is T t) execute(t); }, o => o is T);
-
-    [Fact]
-    public void Behavior1_RelayCommand_reference_type_CanExecute_returns_true_for_valid_parameter()
-    {
-        ICommand command = CreateSafeCommand<string>(_ => { });
-
-        Assert.True(command.CanExecute("valid string"));
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_reference_type_CanExecute_returns_false_for_null()
-    {
-        ICommand command = CreateSafeCommand<string>(_ => { });
-
-        Assert.False(command.CanExecute(null));
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_reference_type_CanExecute_returns_false_for_wrong_type()
-    {
-        ICommand command = CreateSafeCommand<string>(_ => { });
-
-        Assert.False(command.CanExecute(123));
-        Assert.False(command.CanExecute(new object()));
-        Assert.False(command.CanExecute(true));
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_reference_type_Execute_guards_null_and_wrong_type_without_throwing()
-    {
-        string? executedWith = null;
-        ICommand command = CreateSafeCommand<string>(s => executedWith = s);
-
-        command.Execute(null);
-        Assert.Null(executedWith);
-
-        command.Execute(999);
-        Assert.Null(executedWith);
-
-        command.Execute("valid payload");
-        Assert.Equal("valid payload", executedWith);
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_value_type_CanExecute_returns_true_for_valid_parameter()
-    {
-        ICommand command = CreateSafeCommand<int>(_ => { });
-
-        Assert.True(command.CanExecute(42));
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_value_type_CanExecute_returns_false_for_null()
-    {
-        ICommand command = CreateSafeCommand<int>(_ => { });
-
-        Assert.False(command.CanExecute(null));
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_value_type_CanExecute_returns_false_for_wrong_type()
-    {
-        ICommand command = CreateSafeCommand<int>(_ => { });
-
-        Assert.False(command.CanExecute("42"));
-        Assert.False(command.CanExecute(42L));
-        Assert.False(command.CanExecute(new object()));
-    }
-
-    [Fact]
-    public void Behavior1_RelayCommand_value_type_Execute_guards_null_and_wrong_type_without_throwing()
-    {
-        int? executedWith = null;
-        ICommand command = CreateSafeCommand<int>(i => executedWith = i);
-
-        command.Execute(null);
-        Assert.Null(executedWith);
-
-        command.Execute("not an int");
-        Assert.Null(executedWith);
-
-        command.Execute(100);
-        Assert.Equal(100, executedWith);
-    }
 
     [Fact]
     public void Behavior1_TabsViewModel_SelectCommand_guards_null_and_wrong_types()
@@ -177,84 +87,6 @@ public class MvvmEquivalenceTests
     // =========================================================================================
 
     [Fact]
-    public async Task Behavior2_AsyncRelayCommand_stays_disabled_while_running_and_notifies_CanExecuteChanged()
-    {
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var executionStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var completedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var runCount = 0;
-
-        var command = new AsyncRelayCommand(async () =>
-        {
-            runCount++;
-            executionStarted.TrySetResult(true);
-            await tcs.Task;
-        });
-
-        var canExecuteChangedCount = 0;
-        command.CanExecuteChanged += (_, _) =>
-        {
-            canExecuteChangedCount++;
-            if (canExecuteChangedCount >= 2 && command.CanExecute(null))
-            {
-                completedTcs.TrySetResult(true);
-            }
-        };
-
-        // Before starting
-        Assert.True(command.CanExecute(null));
-        Assert.Equal(0, canExecuteChangedCount);
-
-        // Start command
-        command.Execute(null);
-        await executionStarted.Task;
-
-        // While running: must be disabled (AllowConcurrentExecutions = false) and notify CanExecuteChanged
-        Assert.False(command.CanExecute(null));
-        Assert.Equal(1, canExecuteChangedCount);
-        Assert.Equal(1, runCount);
-
-        // Complete the operation
-        tcs.SetResult(true);
-        await completedTcs.Task;
-
-        // After completion: re-enabled and second CanExecuteChanged fired
-        Assert.True(command.CanExecute(null));
-        Assert.Equal(2, canExecuteChangedCount);
-    }
-
-    [Fact]
-    public void Behavior2_AsyncRelayCommand_respects_custom_canExecute_predicate()
-    {
-        var canRun = false;
-        var command = new AsyncRelayCommand(() => Task.CompletedTask, () => canRun);
-
-        Assert.False(command.CanExecute(null));
-
-        canRun = true;
-        Assert.True(command.CanExecute(null));
-    }
-
-    [Fact]
-    public void Behavior2_AsyncRelayCommand_RaiseCanExecuteChanged_fires_event()
-    {
-        var command = new AsyncRelayCommand(() => Task.CompletedTask);
-        var fired = 0;
-        command.CanExecuteChanged += (_, _) => fired++;
-
-        NotifyCanExecuteChanged(command);
-
-        Assert.Equal(1, fired);
-    }
-
-    static void NotifyCanExecuteChanged(ICommand command)
-    {
-        var method = command.GetType().GetMethod("NotifyCanExecuteChanged")
-                  ?? command.GetType().GetMethod("RaiseCanExecuteChanged");
-        method?.Invoke(command, null);
-    }
-
-    [Fact]
     public async Task Behavior2_RequestTabViewModel_SendCommand_disabled_while_in_flight()
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -299,72 +131,6 @@ public class MvvmEquivalenceTests
     // =========================================================================================
     // Behavior 3: Exceptions from async commands reach the UI (not silently swallowed)
     // =========================================================================================
-
-    [Fact]
-    public async Task Behavior3_AsyncRelayCommand_rethrows_exceptions_to_synchronization_context()
-    {
-        using var syncContext = new CapturingSynchronizationContext();
-
-        var command = new AsyncRelayCommand(async () =>
-        {
-            await Task.Yield();
-            throw new InvalidOperationException("Async execution failed unexpectedly");
-        });
-
-        var canExecuteChangedCount = 0;
-        command.CanExecuteChanged += (_, _) => canExecuteChangedCount++;
-
-        command.Execute(null);
-
-        var timeout = Task.Delay(3000);
-        var completed = await Task.WhenAny(syncContext.ExceptionTask, timeout);
-        Assert.True(completed == syncContext.ExceptionTask, "Async command exception was not dispatched to the SynchronizationContext (it was silently swallowed).");
-
-        var ex = await syncContext.ExceptionTask;
-        Assert.IsType<InvalidOperationException>(ex);
-        Assert.Equal("Async execution failed unexpectedly", ex.Message);
-
-        // Wait for AsyncRelayCommand execution task completion to notify CanExecuteChanged
-        var end = DateTime.UtcNow.AddSeconds(2);
-        while (canExecuteChangedCount < 2 && DateTime.UtcNow < end)
-        {
-            await Task.Delay(10);
-        }
-
-        // Command must clean up running state and notify even when faulted
-        Assert.True(command.CanExecute(null));
-        Assert.True(canExecuteChangedCount >= 1);
-    }
-
-    [Fact]
-    public async Task Behavior3_AsyncRelayCommand_rethrows_synchronous_exception_to_synchronization_context()
-    {
-        using var syncContext = new CapturingSynchronizationContext();
-
-        var command = new AsyncRelayCommand(() => throw new ApplicationException("Synchronous failure in command"));
-
-        try
-        {
-            command.Execute(null);
-        }
-        catch (ApplicationException ex)
-        {
-            // In CommunityToolkit.Mvvm, synchronous exception in execute delegate throws directly out of Execute(null) to the UI caller
-            Assert.Equal("Synchronous failure in command", ex.Message);
-            Assert.True(command.CanExecute(null));
-            return;
-        }
-
-        var timeout = Task.Delay(3000);
-        var completed = await Task.WhenAny(syncContext.ExceptionTask, timeout);
-        Assert.True(completed == syncContext.ExceptionTask, "Synchronous exception was not dispatched to the SynchronizationContext or caller.");
-
-        var postedEx = await syncContext.ExceptionTask;
-        Assert.IsType<ApplicationException>(postedEx);
-        Assert.Equal("Synchronous failure in command", postedEx.Message);
-
-        Assert.True(command.CanExecute(null));
-    }
 
     [Fact]
     public async Task Behavior3_RequestTabViewModel_SendCommand_fault_resets_IsSending_and_surfaces_exception()
@@ -522,140 +288,6 @@ public class MvvmEquivalenceTests
     // =========================================================================================
     // Behavior 5: PropertyChanged fires only on change (EqualityComparer default), dirty dots & autosave
     // =========================================================================================
-
-    class TestObservable : ObservableObject
-    {
-        string? text;
-        int count;
-        bool flag;
-        object? reference;
-
-        // Uses Set for legacy Ghostman.Mvvm or SetProperty for CommunityToolkit.Mvvm
-        bool SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
-        {
-            return SetProperty(ref field, value, name);
-        }
-
-        public string? Text { get => text; set => SetField(ref text, value); }
-        public int Count { get => count; set => SetField(ref count, value); }
-        public bool Flag { get => flag; set => SetField(ref flag, value); }
-        public object? Reference { get => reference; set => SetField(ref reference, value); }
-    }
-
-    [Fact]
-    public void Behavior5_ObservableObject_fires_only_when_value_actually_changes()
-    {
-        var obj = new TestObservable();
-        var firedProperties = new List<string?>();
-        obj.PropertyChanged += (_, e) => firedProperties.Add(e.PropertyName);
-
-        // 1. String property
-        obj.Text = "initial";
-        Assert.Single(firedProperties);
-        Assert.Equal(nameof(TestObservable.Text), firedProperties[0]);
-
-        // Setting same value must not fire
-        obj.Text = "initial";
-        Assert.Single(firedProperties);
-
-        // Setting to null fires
-        obj.Text = null;
-        Assert.Equal(2, firedProperties.Count);
-
-        // Setting to null again must not fire
-        obj.Text = null;
-        Assert.Equal(2, firedProperties.Count);
-
-        // 2. Value type (int)
-        obj.Count = 10;
-        Assert.Equal(3, firedProperties.Count);
-        Assert.Equal(nameof(TestObservable.Count), firedProperties[2]);
-
-        // Same int must not fire
-        obj.Count = 10;
-        Assert.Equal(3, firedProperties.Count);
-
-        // 3. Boolean property
-        obj.Flag = true;
-        Assert.Equal(4, firedProperties.Count);
-        Assert.Equal(nameof(TestObservable.Flag), firedProperties[3]);
-
-        // Same bool must not fire
-        obj.Flag = true;
-        Assert.Equal(4, firedProperties.Count);
-
-        // 4. Reference type (object)
-        var refA = new object();
-        var refB = new object();
-
-        obj.Reference = refA;
-        Assert.Equal(5, firedProperties.Count);
-        Assert.Equal(nameof(TestObservable.Reference), firedProperties[4]);
-
-        obj.Reference = refA;
-        Assert.Equal(5, firedProperties.Count);
-
-        obj.Reference = refB;
-        Assert.Equal(6, firedProperties.Count);
-    }
-
-    [Fact]
-    public void Behavior5_ResponseViewModel_Status_fires_only_on_actual_value_changes()
-    {
-        var response = new ResponseViewModel();
-        var firedProperties = new List<string?>();
-        response.PropertyChanged += (_, e) => firedProperties.Add(e.PropertyName);
-
-        response.Status = "200 OK";
-        Assert.Single(firedProperties);
-        Assert.Equal(nameof(ResponseViewModel.Status), firedProperties[0]);
-
-        // Setting same status must not fire PropertyChanged
-        response.Status = "200 OK";
-        Assert.Single(firedProperties);
-
-        response.Status = "404 Not Found";
-        Assert.Equal(2, firedProperties.Count);
-    }
-
-    [Fact]
-    public void Behavior5_CollectionsViewModel_Filter_fires_only_on_actual_value_changes()
-    {
-        var collections = new ObservableCollection<Collection>();
-        var vm = new CollectionsViewModel(collections);
-        var firedProperties = new List<string?>();
-        vm.PropertyChanged += (_, e) => firedProperties.Add(e.PropertyName);
-
-        vm.Filter = "users";
-        Assert.Contains(nameof(CollectionsViewModel.Filter), firedProperties);
-        var count = firedProperties.Count;
-
-        // Setting same filter must not fire PropertyChanged
-        vm.Filter = "users";
-        Assert.Equal(count, firedProperties.Count);
-
-        vm.Filter = "orders";
-        Assert.True(firedProperties.Count > count);
-    }
-
-    [Fact]
-    public void Behavior5_RequestEditorViewModel_IsHeadersBulkEdit_fires_only_on_actual_value_changes()
-    {
-        var editor = new RequestEditorViewModel();
-        var firedProperties = new List<string?>();
-        editor.PropertyChanged += (_, e) => firedProperties.Add(e.PropertyName);
-
-        editor.IsHeadersBulkEdit = true;
-        Assert.Contains(nameof(RequestEditorViewModel.IsHeadersBulkEdit), firedProperties);
-        var count = firedProperties.Count;
-
-        // Setting to true again must not fire PropertyChanged
-        editor.IsHeadersBulkEdit = true;
-        Assert.Equal(count, firedProperties.Count);
-
-        editor.IsHeadersBulkEdit = false;
-        Assert.True(firedProperties.Count > count);
-    }
 
     [Fact]
     public void Behavior5_RequestTabViewModel_dirty_tracking_tab_dots_depend_on_change_equality()

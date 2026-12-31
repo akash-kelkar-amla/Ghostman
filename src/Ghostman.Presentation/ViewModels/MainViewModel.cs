@@ -21,35 +21,32 @@ public partial class MainViewModel : ObservableObject
     readonly IAppDataStore store;
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
-    readonly IGeminiClient geminiClient;
-    readonly IAiClient? aiClient;
-    readonly IOAuth2TokenClient? oauth2TokenClient;
+    readonly IAiClient aiClient;
+    readonly IOAuth2TokenClient oauth2TokenClient;
     readonly IFileSystem fileSystem;
     readonly Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory;
 
     public MainViewModel(IAppDataStore store, RequestExecutor executor, ISharingClient? sharingClient = null, ISignIn? signIn = null,
-        AccountViewModel? account = null, IUpdateChecker? updateChecker = null, IGeminiClient? geminiClient = null, IWorkspacePrompts? prompts = null,
+        AccountViewModel? account = null, IUpdateChecker? updateChecker = null,
         CookieJarStore? cookieJar = null, IFileSystem? fileSystem = null, IOAuth2TokenClient? oauth2TokenClient = null,
         Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory = null,
-        IAiClient? aiClient = null, IAiProviderFactory? aiProviderFactory = null, IAiCliRunner? aiCliRunner = null)
+        IAiClient? aiClient = null, IAiCliRunner? aiCliRunner = null)
     {
         Account = account;
         this.store = store;
         this.executor = executor;
         this.cookieJar = cookieJar;
-        this.geminiClient = geminiClient ?? new GeminiClient();
-        this.aiClient = aiClient;
+        this.aiClient = aiClient ?? AiClient.Default;
         this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
-        this.oauth2TokenClient = oauth2TokenClient;
+        this.oauth2TokenClient = oauth2TokenClient ?? new OAuth2TokenClientService(new HttpClient());
         this.mockServerFactory = mockServerFactory;
         data = store.Load();
 
-        Collections = new(data.Collections, this.fileSystem);
+        Collections = new(data.Collections, this.fileSystem) { Deleted = c => WorkspaceSync.QueueDelete(data, c) };
         History = new(data.History);
-        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem);
+        Environments = new(data.Envs, data.ActiveEnvId, data.DefaultEnvId, this.fileSystem) { Deleted = e => WorkspaceSync.QueueDelete(data, e) };
         Variables = new(Environments, data.Globals);
         Tabs = new(SendAsync, new TabHost(
-            () => Chosen(AskFilePaths?.Invoke()),
             async () => Chosen(await (AskBinaryFilePathAsync?.Invoke() ?? Task.FromResult<string?>(null))),
             (tab, name) => VariableScope.IsKnown(ScopeOf(tab), name),
             () => Settings.BeautifyIndent,
@@ -78,7 +75,6 @@ public partial class MainViewModel : ObservableObject
         if (account != null)
         {
             Sharing.Membership.SignedIn = account.SignedIn;
-            Sharing.Teams.SignedIn = account.SignedIn;
             account.CountUnsynced = () => data.Collections.Sum(CollectionSync.Unsynced);
             account.ForgetSession = () => Cookies?.ClearCommand.Execute(null);   // the close that follows saves the empty jar: the file goes
         }
@@ -87,9 +83,9 @@ public partial class MainViewModel : ObservableObject
         Cookies.Refresh();
         Updates = new(data.Settings, updateChecker);
         Network = new(data.Settings);
-        Gemini = new(data.Settings, () => Tabs.Selected, this.geminiClient, this.aiClient, aiProviderFactory, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
+        Gemini = new(data.Settings, () => Tabs.Selected, this.aiClient, aiCliRunner) { CopyToClipboard = text => SetClipboardText?.Invoke(text) };
 
-        SettingsCommand = new(() => SettingsRequested?.Invoke());
+        SettingsCommand = new(() => Tabs.OpenSettings());
         TogglePaneLayoutCommand = new(() => PaneLayout = IsSideBySide ? Core.Models.PaneLayout.Stacked : Core.Models.PaneLayout.SideBySide);
         ToggleSidebarCommand = new(() => IsSidebarCollapsed = !IsSidebarCollapsed);
         CodeCommand = new(() =>
@@ -97,7 +93,7 @@ public partial class MainViewModel : ObservableObject
             var tab = Tabs.Selected;
             CodeRequested?.Invoke(new CodeViewModel(RequestParents.Resolve(CollectionOf(tab), tab.Editor.Request), ScopeOf(tab), data.Settings));
         });
-        RestoreUi();
+        RestoreUiState();
 
         Collections.RequestOpened += r => Tabs.Open(r, r);
         Collections.ExampleOpened += (r, example) => Tabs.OpenExample(r, example);
@@ -133,51 +129,8 @@ public partial class MainViewModel : ObservableObject
         };
         FollowSelectedTab();
 
-        SaveCommand = new(SaveAsync);
         SaveAsCommand = new(() => SaveAsAsync());
-        SaveResponseCommand = new(SaveResponseAsync);
-        RenameResponseCommand = new(RenameResponseAsync);
-        DeleteResponseCommand = new(DeleteResponse);
-        ExportResponseCommand = new(ExportResponseAsync);
-        if (prompts != null) AttachPrompts(prompts);
         if (store.ReadOnly) readOnlyStart = Fingerprint();
-    }
-
-    public IWorkspacePrompts Prompts { get; private set; } = NullWorkspacePrompts.Instance;
-
-    /// <summary>Wires all prompt, picker, and clipboard delegates across workspace ViewModels to <paramref name="prompts"/>.</summary>
-    public void AttachPrompts(IWorkspacePrompts prompts)
-    {
-        Prompts = prompts;
-        AskSaveTarget = prompts.AskSaveTargetAsync;
-        AskDataFilePathAsync = prompts.AskDataFilePathAsync;
-        AskBinaryFilePathAsync = prompts.AskBinaryFilePathAsync;
-        AskDescriptorSetPathAsync = prompts.AskDescriptorSetPathAsync;
-        AskGraphQLSchemaPathAsync = prompts.AskGraphQLSchemaPathAsync;
-        Network.AskCertificateFile = prompts.AskCertificateFilePathAsync;
-        AskFilePaths = prompts.AskFormFilePaths;
-        SetClipboardText = prompts.SetClipboardText;
-        AskExportPath = prompts.AskExportResponsePathAsync;
-        ConfirmOverwriteNewer = prompts.ConfirmOverwriteNewerAsync;
-        AskRename = prompts.AskRenameResponseAsync;
-        AskSaveLargeResponse = prompts.AskSaveLargeResponse;
-        ShowSaveError = prompts.ShowSaveError;
-        Tabs.ConfirmClose = prompts.ConfirmCloseTabAsync;
-        Environments.AskEnvironmentName = prompts.AskEnvironmentNameAsync;
-        Environments.AskRename = prompts.AskRenameEnvironmentAsync;
-        Environments.ConfirmDelete = prompts.ConfirmDeleteEnvironmentAsync;
-        Environments.AskImportPath = prompts.AskImportEnvironmentPathAsync;
-        Environments.AskExportPath = prompts.AskExportEnvironmentPathAsync;
-        Sharing.AskFirstSyncAction = prompts.AskFirstSyncActionAsync;
-        Sharing.AskTokenLeakWarning = prompts.AskTokenLeakWarningAsync;
-        if (Account != null)
-        {
-            Account.AskCopyLocal = prompts.AskCopyLocalOnSignInAsync;
-            Account.AskKeep = () => prompts.AskKeepAccountDataOnSignOutAsync(Account.Current);
-            Account.ConfirmRemove = prompts.ConfirmRemoveUnsyncedAccountAsync;
-            Account.ConfirmRemoveAccount = prompts.ConfirmRemoveAccountAsync;
-            Account.ShowMessage = prompts.ShowAccountMessage;
-        }
     }
 
     // A read-only store (a newer or unreadable file kept as it was, ADR 0028) saves nothing. What the session started
@@ -187,7 +140,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The user's data and open tabs, without window placement or splitter positions (those are not work).</summary>
     string Fingerprint()
     {
-        CaptureUi();
+        CaptureUiState();
         return System.Text.Json.JsonSerializer.Serialize(new
         {
             data.Collections, data.Envs, data.Globals, data.History, data.Settings, data.Theme,
@@ -215,7 +168,6 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Proxy and certificate settings (ADR 0076).</summary>
     public NetworkSettingsViewModel Network { get; }
     public GeminiViewModel Gemini { get; }
-    public static IReadOnlyList<string> GeminiModels => GeminiClient.SupportedModels;
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;
@@ -296,7 +248,6 @@ public partial class MainViewModel : ObservableObject
     }
 
     public RelayCommand SettingsCommand { get; }
-    public event Action? SettingsRequested;
 
     /// <summary>Choices for the pane layout picker in Settings.</summary>
     public static readonly IReadOnlyList<string> PaneLayouts = ["Stacked", "Side-by-side"];
@@ -307,14 +258,21 @@ public partial class MainViewModel : ObservableObject
         get => paneLayout;
         set
         {
-            var normalized = NormalizeLayout(value);
+            var normalized = Core.Models.PaneLayout.Normalize(value);
             if (paneLayout == normalized) return;
             paneLayout = normalized;
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSideBySide));
+            OnPropertyChanged(nameof(PaneLayoutIndex));
             OnPropertyChanged(nameof(PaneLayoutToggleTooltip));
-            OnPropertyChanged(nameof(PaneLayoutToggleGlyph));
         }
+    }
+
+    /// <summary>The choice in <see cref="PaneLayouts"/>; the picker's "nothing selected" (-1) changes nothing.</summary>
+    public int PaneLayoutIndex
+    {
+        get => IsSideBySide ? 1 : 0;
+        set { if (value >= 0) PaneLayout = PaneLayouts[value]; }
     }
 
     public bool IsSideBySide => PaneLayout == Core.Models.PaneLayout.SideBySide;
@@ -322,8 +280,6 @@ public partial class MainViewModel : ObservableObject
     public string PaneLayoutToggleTooltip => IsSideBySide
         ? "Switch to stacked layout (Alt+L)"
         : "Switch to side-by-side layout (Alt+L)";
-
-    public string PaneLayoutToggleGlyph => IsSideBySide ? "\uE799" : "\uE740";
 
     public RelayCommand TogglePaneLayoutCommand { get; }
 
@@ -336,8 +292,6 @@ public partial class MainViewModel : ObservableObject
 
     public RelayCommand ToggleSidebarCommand { get; }
 
-    public static string NormalizeLayout(string? layout) => Core.Models.PaneLayout.Normalize(layout);
-
     public double? StackedSplitRatio { get => data.Ui.StackedSplitRatio; set => data.Ui.StackedSplitRatio = value; }
     public double? SideBySideSplitRatio { get => data.Ui.SideBySideSplitRatio; set => data.Ui.SideBySideSplitRatio = value; }
 
@@ -345,12 +299,7 @@ public partial class MainViewModel : ObservableObject
     public RelayCommand CodeCommand { get; }
     public event Action<CodeViewModel>? CodeRequested;
 
-    public AsyncRelayCommand SaveCommand { get; }
     public AsyncRelayCommand SaveAsCommand { get; }
-    public AsyncRelayCommand SaveResponseCommand { get; }
-    public AsyncRelayCommand RenameResponseCommand { get; }
-    public RelayCommand DeleteResponseCommand { get; }
-    public AsyncRelayCommand ExportResponseCommand { get; }
 
     /// <summary>Set by the view to show the save dialog; returns true when the user confirmed.</summary>
     public Func<SaveRequestViewModel, Task<bool>>? AskSaveTarget { get; set; }
@@ -370,8 +319,6 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>gRPC schemas by server or file, shared by every gRPC tab until one refreshes (ADR 0080).</summary>
     readonly Dictionary<string, Ghostman.Core.Grpc.GrpcSchema> grpcSchemas = new();
-    /// <summary>Set by the view: lets the user pick files to upload in a form-data field; null or empty when cancelled.</summary>
-    public Func<IReadOnlyList<string>?>? AskFilePaths { get; set; }
 
     /// <summary>
     /// Records files the user picked so requests may upload them (ADR 0084). The view calls it for pickers it opens
@@ -379,7 +326,6 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     public void AllowChosenFiles(IEnumerable<string> paths) => ChosenFiles.Allow(Settings, paths);
 
-    IReadOnlyList<string>? Chosen(IReadOnlyList<string>? paths) { if (paths != null) AllowChosenFiles(paths); return paths; }
     string? Chosen(string? path) { if (path != null) AllowChosenFiles([path]); return path; }
 
     /// <summary>Set by the view: puts text on the clipboard.</summary>
@@ -416,11 +362,7 @@ public partial class MainViewModel : ObservableObject
 
     public void RestoreUiState() => UiStateSerializer.Restore(data, Tabs, Collections, layout => PaneLayout = layout, id => Sharing.Teams.ActiveTeamId = id);
 
-    void RestoreUi() => RestoreUiState();
-
     public void CaptureUiState() => UiStateSerializer.Capture(data, Tabs, Collections, PaneLayout, Sharing.Teams.ActiveTeamId);
-
-    void CaptureUi() => CaptureUiState();
 
     bool IsCollectionInActiveTeam(Collection collection) =>
         IsCollectionInTeamScope(collection, Sharing.Teams.ActiveTeamId);
@@ -478,6 +420,7 @@ public partial class MainViewModel : ObservableObject
     {
         var active = Sharing.Teams.ActiveTeamId;
         if (string.IsNullOrEmpty(active) || active == TeamsViewModel.PersonalScopeId) return;
+        var notice = Collections.Notice;   // what an import skipped: still said when sharing fails
         var shared = await Sharing.Membership.ShareNewCollectionWithTeamAsync(created, active);
         if (shared)
         {
@@ -485,7 +428,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
         Sharing.Teams.ActiveTeamId = null;
-        Collections.Notice = "Created locally; switched to All workspaces because it could not be shared with the team.";
+        Collections.Notice = $"{notice} Created locally; switched to All workspaces because it could not be shared with the team.".TrimStart();
     }
 
     public static ThemeChoice[] Themes { get; } = Enum.GetValues<ThemeChoice>();
@@ -532,7 +475,7 @@ public partial class MainViewModel : ObservableObject
         if (readOnlyStart != null) return Fingerprint() == readOnlyStart ? null : ReadOnlyChangesLost;
         data.ActiveEnvId = Environments.Selected?.Id;
         data.DefaultEnvId = Environments.DefaultEnvironment?.Id;
-        CaptureUi();
+        CaptureUiState();
         try
         {
             store.Save(data);
@@ -576,6 +519,7 @@ public partial class MainViewModel : ObservableObject
 
     // Save overwrites a request that is already stored; otherwise it behaves like Save as.
     // Environments and Settings tabs persist their values directly without opening Save request.
+    [RelayCommand]
     async Task SaveAsync()
     {
         var tab = Tabs.Selected;
@@ -691,32 +635,11 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    (string ApiKey, string Model) ResolveGeminiConfig()
-    {
-        var kind = data.Settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini;
-        var descriptor = AiProviderFactory.Describe(kind);
-        var apiKey = Core.Ai.GeminiClient.ResolveApiKey(data.Settings);
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException($"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName} or set {descriptor.ApiKeyEnvVar}.");
-        var model = string.IsNullOrWhiteSpace(data.Settings.GeminiModel) ? Core.Ai.GeminiClient.DefaultModel : data.Settings.GeminiModel;
-        return (apiKey, model);
-    }
+    Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct) =>
+        aiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
 
-    async Task<string> GenerateRequestDocAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
-    {
-        if (aiClient != null)
-            return await aiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
-        var (apiKey, model) = ResolveGeminiConfig();
-        return await geminiClient.GenerateRequestDocumentationAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
-    }
-
-    async Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct)
-    {
-        if (aiClient != null)
-            return await aiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
-        var (apiKey, model) = ResolveGeminiConfig();
-        return await geminiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, apiKey, model, ct);
-    }
+    Task<string> GenerateRequestTestsAsync(RequestTabViewModel tab, string? instructions, CancellationToken ct) =>
+        aiClient.GenerateRequestTestsAsync(tab.Editor.Request, tab.Response.Last, instructions, data.Settings, ct);
 
     async Task<Core.Scripting.CollectionRunResult> ExecuteCollectionRunAsync(
         Collection col,
@@ -736,7 +659,7 @@ public partial class MainViewModel : ObservableObject
         if (target is RequestDef req)
         {
             var tab = Tabs.Open(req, req);
-            if (autoGenerate)
+            if (autoGenerate && tab.Editor.GenerateTestsCommand.CanExecute(null))
                 _ = tab.Editor.GenerateTestsCommand.ExecuteAsync(null);
             return;
         }
@@ -747,7 +670,7 @@ public partial class MainViewModel : ObservableObject
                 owner,
                 parent as Folder,
                 data.Settings,
-                geminiClient,
+                aiClient,
                 ExecuteCollectionRunAsync,
                 () => Sharing.SyncSoon()));
             if (autoGenerate)
@@ -771,9 +694,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    public CommunityToolkit.Mvvm.Input.RelayCommand StopAllMocksCommand => stopAllMocksCommand ??= new(StopAllMocks);
-    CommunityToolkit.Mvvm.Input.RelayCommand? stopAllMocksCommand;
-
+    [RelayCommand]
     public void StopAllMocks()
     {
         foreach (var tab in Tabs.Items)
@@ -787,11 +708,10 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RunningMockSummary));
     }
 
-    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> when configured (ADR 0092).</summary>
-    public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, EnvironmentSet? env = null, CancellationToken ct = default) =>
-        oauth2TokenClient != null
-            ? oauth2TokenClient.RequestTokenAsync(auth, env, ct: ct)
-            : OAuth2TokenClient.RequestTokenAsync(auth, env, ct: ct);
+    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> (ADR 0092), with the variables the selected tab can use.</summary>
+    public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, CancellationToken ct = default) =>
+        oauth2TokenClient.RequestTokenAsync(auth,
+            Tabs.Selected.ParentSettings is { Scope: var scope } ? scope.ScopeFor(scope.Collection) : ScopeOf(Tabs.Selected), ct);
 
     void OpenMockServer(Collection collection)
     {
@@ -828,7 +748,7 @@ public partial class MainViewModel : ObservableObject
         if (target is RequestDef req)
         {
             var tab = Tabs.Open(req, req);
-            if (autoGenerate)
+            if (autoGenerate && tab.Editor.GenerateDocumentationCommand.CanExecute(null))
                 _ = tab.Editor.GenerateDocumentationCommand.ExecuteAsync(null);
             return;
         }
@@ -839,14 +759,13 @@ public partial class MainViewModel : ObservableObject
                 owner,
                 parent as Folder,
                 data.Settings,
-                geminiClient,
+                aiClient,
                 () => Sharing.SyncSoon())
             {
                 CopyToClipboard = text => SetClipboardText?.Invoke(text),
                 ExportMarkdownAsync = async (fileName, content) =>
                 {
-                    if (Prompts == null) return;
-                    var path = await Prompts.AskExportResponsePathAsync(fileName);
+                    var path = AskExportPath != null ? await AskExportPath(fileName) : null;
                     if (!string.IsNullOrWhiteSpace(path))
                         await fileSystem.WriteAllTextAsync(path, content);
                 },
@@ -866,6 +785,7 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
+    [RelayCommand]
     async Task SaveResponseAsync()
     {
         var tab = Tabs.Selected;
@@ -896,6 +816,7 @@ public partial class MainViewModel : ObservableObject
         Sharing.SyncSoon();
     }
 
+    [RelayCommand]
     async Task RenameResponseAsync()
     {
         var response = Tabs.Selected.Response;
@@ -906,6 +827,7 @@ public partial class MainViewModel : ObservableObject
         response.Notice = "Renamed.";
     }
 
+    [RelayCommand]
     void DeleteResponse()
     {
         var tab = Tabs.Selected;
@@ -915,6 +837,7 @@ public partial class MainViewModel : ObservableObject
         tab.Response.Notice = "Saved response deleted.";
     }
 
+    [RelayCommand]
     async Task ExportResponseAsync()
     {
         var response = Tabs.Selected.Response;
@@ -923,7 +846,7 @@ public partial class MainViewModel : ObservableObject
         if (path == null) return;
         try
         {
-            ResponseFile.WriteText(path, response.DisplayText);
+            fileSystem.WriteAllText(path, response.DisplayText);
             response.Notice = $"Exported to {path}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

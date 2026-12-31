@@ -86,18 +86,6 @@ public class CollectionsViewModelTests
     }
 
     [Fact]
-    public void Add_creates_collection_from_trimmed_name_and_clears_input()
-    {
-        var vm = Vm(out _);
-        vm.NewName = "  Demo ";
-
-        vm.AddCommand.Execute(null);
-
-        Assert.Equal("Demo", vm.Items.Last().Name);
-        Assert.Equal("", vm.NewName);
-    }
-
-    [Fact]
     public void Delete_removes_selected_request()
     {
         var vm = Vm(out var col);
@@ -307,12 +295,6 @@ public class CollectionsViewModelTests
         Assert.False(vm.TryDrop(req, req));
     }
 
-    class TestStore(AppData data) : Ghostman.Core.Storage.IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
     [Fact]
     public void TryDrop_OpenRequestMovedToFolder_UpdatesTabFolderIdAndBreadcrumb_QA042()
     {
@@ -324,7 +306,7 @@ public class CollectionsViewModelTests
         var data = new AppData();
         data.Collections.Add(col);
 
-        var store = new TestStore(data);
+        var store = new MemStore(data);
         var mainVm = new MainViewModel(store, new Ghostman.Core.Http.RequestExecutor(new System.Net.Http.HttpClient()));
         mainVm.Tabs.Open(req, req);
         var tab = mainVm.Tabs.Selected;

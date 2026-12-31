@@ -7,12 +7,6 @@ namespace Ghostman.Tests;
 
 public class RequestExecutorTests
 {
-    class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(respond(request));
-    }
-
     static RequestExecutor Executor(Func<HttpRequestMessage, HttpResponseMessage> respond) =>
         new(new HttpClient(new StubHandler(respond)));
 

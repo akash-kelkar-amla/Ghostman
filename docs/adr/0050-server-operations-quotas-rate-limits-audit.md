@@ -16,7 +16,7 @@ Operating Ghostman's hosted sync service (ADR 0027, step 3.3) requires productio
    - Size caps defined in `StoreLimits` (defaults `MaxRequestBytes` 5 MB, `MaxCollectionBytes` 50 MB, `MaxStoreBytes` 1 GB, `MaxOwnerBytes` 200 MB; each configurable as `Data:<name>`).
    - Per-user count caps in `StoreLimits` (#230), refused with HTTP 400 and a message saying what to remove: `MaxOwnedCollections` 50 shared collections per owner (the personal workspace does not count), `MaxSeatsPerCollection` 50 members and open invites per collection, `MaxOpenInvitesPerAddress` 20 unanswered invites to one address across the server. Inviting an address that already has a seat is never refused.
    - Field lengths fixed in `StoreRules` (#230), HTTP 400: collection name 200 characters, invite address 254, `Idempotency-Key` 128, item id 64.
-   - Request bodies (#230): 64 KB on every `/v1` (and unversioned) route, except a push, which takes `MaxCollectionBytes` + 1 MB because a first share sends the whole collection at once. Over it Kestrel answers 413 before the body is read.
+   - Request bodies (#230): 64 KB on every `/v1` route, except a push, which takes `MaxCollectionBytes` + 1 MB because a first share sends the whole collection at once. Over it Kestrel answers 413 before the body is read.
    - Enforced atomically during `Push`, `Create` and `Invite`, with the same rules in both stores through `StoreRules`:
      - Individual request/folder size checked before writing (`TooLargeException` -> HTTP 413 Payload Too Large).
      - Cumulative scope bytes tracked in `scopes.bytes` and validated against `MaxCollectionBytes`.

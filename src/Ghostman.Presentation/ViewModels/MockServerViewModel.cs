@@ -34,12 +34,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
         port = collection.Mock?.Port ?? MockConfig.DefaultPort;
         delayMs = collection.Mock?.DelayMs ?? 0;
 
-        StartCommand = new RelayCommand(Start, () => !IsRunning);
-        StopCommand = new RelayCommand(Stop, () => IsRunning);
-        ReloadCommand = new RelayCommand(Reload);
-        ClearLogCommand = new RelayCommand(ClearLog);
         CopyUrlCommand = new RelayCommand(() => CopyToClipboard?.Invoke(Url));
-        CreateMockUrlVariableCommand = new RelayCommand(CreateMockUrlVariable);
 
         RefreshRoutes();
     }
@@ -53,12 +48,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
     public ObservableCollection<MockRoute> Routes { get; } = new();
     public ObservableCollection<MockHit> Log { get; } = new();
 
-    public RelayCommand StartCommand { get; }
-    public RelayCommand StopCommand { get; }
-    public RelayCommand ReloadCommand { get; }
-    public RelayCommand ClearLogCommand { get; }
     public RelayCommand CopyUrlCommand { get; }
-    public RelayCommand CreateMockUrlVariableCommand { get; }
 
     public Action<string>? CopyToClipboard { get; set; }
     /// <summary>Creates or updates the <c>mockUrl</c> variable in the active environment; returns a status message.</summary>
@@ -87,6 +77,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
+    [RelayCommand(CanExecute = nameof(IsNotRunning))]
     public void Start()
     {
         ErrorMessage = null;
@@ -113,6 +104,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Stop()
     {
         ErrorMessage = null;
@@ -121,6 +113,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
         StatusText = "Stopped";
     }
 
+    [RelayCommand]
     public void Reload()
     {
         server.Reload();
@@ -129,11 +122,8 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
             StatusText = $"Listening on {Url} ({Routes.Count} route(s))";
     }
 
-    public void ClearLog()
-    {
-        server.ClearLog();
-        Log.Clear();
-    }
+    [RelayCommand]
+    public void ClearLog() => Log.Clear();
 
     public void RefreshRoutes()
     {
@@ -142,6 +132,7 @@ public partial class MockServerViewModel : ObservableObject, IDisposable
             Routes.Add(route);
     }
 
+    [RelayCommand]
     void CreateMockUrlVariable()
     {
         if (SetMockUrlVariable == null) return;

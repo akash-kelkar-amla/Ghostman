@@ -171,7 +171,7 @@ public class OidcSignIn : ISignIn
         if ((int)res.StatusCode >= 500) res.EnsureSuccessStatusCode(); // the issuer is in trouble: offline, the session stays
         var body = await res.Content.ReadAsStringAsync();
         JsonElement json;
-        try { json = JsonDocument.Parse(body).RootElement.Clone(); }
+        try { json = JsonElement.Parse(body); }
         catch (JsonException) { throw new SignInFailedException($"The sign-in service answered {(int)res.StatusCode}."); }
         if (!res.IsSuccessStatusCode || Text(json, "access_token") == null)
             throw new SignInFailedException(Text(json, "error_description") ?? Text(json, "error") ?? $"The sign-in service answered {(int)res.StatusCode}.");
@@ -205,7 +205,7 @@ public class OidcSignIn : ISignIn
         try
         {
             var payload = parts[1].Replace('-', '+').Replace('_', '/');
-            return JsonDocument.Parse(Convert.FromBase64String(payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '='))).RootElement.Clone();
+            return JsonElement.Parse(Convert.FromBase64String(payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=')));
         }
         catch (Exception e) when (e is FormatException or JsonException) { return null; }
     }

@@ -1,11 +1,9 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ghostman.Core.Models;
 using Ghostman.Core.Sharing;
 using Ghostman.Server;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Logging;
 
@@ -19,24 +17,17 @@ public class ServerExceptionHandlerTests
         var loggerProvider = new MemoryLoggerProvider();
         var store = new ThrowingStore(new IOException("Internal disk failure at /var/lib/secret-path"));
 
-        await using var app = ServerApp.Build(
-            new[] { "--urls=http://127.0.0.1:0" },
-            store,
-            TestAuth.Issuers,
-            auth => auth.AddScheme<AuthenticationSchemeOptions, TestAuth>("Bearer", null),
-            configureLogging: logging =>
+        await using var app = await TestServer.Start(store, configureLogging: logging =>
             {
                 logging.ClearProviders();
                 logging.AddProvider(loggerProvider);
                 logging.SetMinimumLevel(LogLevel.Information);
             });
-        await app.StartAsync();
 
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "a|alice@x.com");
+        using var client = app.Http("a|alice@x.com");
 
         const string canaryBodySecret = "CANARY_BODY_SECRET_500_TEST";
-        var res = await client.PostAsJsonAsync("/v1/collections/col-1/push", new[]
+        var res = await client.PostAsJsonAsync("/v1/collections/col-1/changes", new[]
         {
             new ItemChange("req-1", 0, new RequestDef
             {
@@ -60,7 +51,7 @@ public class ServerExceptionHandlerTests
 
         var errorLogs = loggerProvider.Snapshot(LogLevel.Error);
         Assert.NotEmpty(errorLogs);
-        Assert.Contains(errorLogs, e => e.Message.Contains("/v1/collections/col-1/push") && e.Exception is IOException);
+        Assert.Contains(errorLogs, e => e.Message.Contains("/v1/collections/col-1/changes") && e.Exception is IOException);
 
         foreach (var entry in loggerProvider.Snapshot())
             Assert.DoesNotContain(canaryBodySecret, entry.Message);
@@ -104,30 +95,5 @@ public class ServerExceptionHandlerTests
         public Task<IReadOnlyList<TeamRoleInfo>> TeamRoles(User user, string teamId, CancellationToken ct = default) => Task.FromException<IReadOnlyList<TeamRoleInfo>>(toThrow);
         public Task UpsertTeamRole(User user, string teamId, string roleName, IReadOnlyList<string> permissions, CancellationToken ct = default) => Task.FromException(toThrow);
         public Task DeleteTeamRole(User user, string teamId, string roleName, CancellationToken ct = default) => Task.FromException(toThrow);
-    }
-
-    sealed class MemoryLoggerProvider : ILoggerProvider
-    {
-        readonly List<(LogLevel Level, string Message, Exception? Exception)> logs = new();
-
-        public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception)> Snapshot(LogLevel? level = null)
-        {
-            lock (logs)
-                return level is null ? logs.ToList() : logs.Where(l => l.Level == level).ToList();
-        }
-
-        public ILogger CreateLogger(string categoryName) => new MemoryLogger(this);
-        public void Dispose() { }
-
-        sealed class MemoryLogger(MemoryLoggerProvider provider) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => true;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                var msg = formatter(state, exception);
-                lock (provider.logs) provider.logs.Add((logLevel, msg, exception));
-            }
-        }
     }
 }

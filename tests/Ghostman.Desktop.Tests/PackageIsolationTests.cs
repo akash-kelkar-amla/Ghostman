@@ -21,11 +21,11 @@ public class PackageIsolationTests
         var dir = AppContext.BaseDirectory;
         while (!string.IsNullOrEmpty(dir))
         {
-            if (File.Exists(Path.Combine(dir, "Ghostman.sln")))
+            if (File.Exists(Path.Combine(dir, "Ghostman.slnx")))
                 return dir;
             dir = Path.GetDirectoryName(dir);
         }
-        throw new InvalidOperationException("Could not locate Ghostman.sln root from " + AppContext.BaseDirectory);
+        throw new InvalidOperationException("Could not locate Ghostman.slnx root from " + AppContext.BaseDirectory);
     }
 
     [Fact]
@@ -42,15 +42,6 @@ public class PackageIsolationTests
             .Select(x => x.Attribute("Include")?.Value ?? "")
             .ToList();
         Assert.Equal(new[] { "Google.Protobuf", "GraphQL-Parser", "Grpc.Net.Client", "Grpc.Reflection", "Jint" }, packageRefs.Order());
-
-        Assert.All(packageRefs, pkg =>
-        {
-            Assert.DoesNotContain("Avalonia", pkg, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("Presentation", pkg, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("WPF", pkg, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("WindowsBase", pkg, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("System.Windows", pkg, StringComparison.OrdinalIgnoreCase);
-        });
 
         // Project references: Core must have ZERO project references
         var projRefs = doc.Descendants("ProjectReference")
@@ -92,58 +83,15 @@ public class PackageIsolationTests
         Assert.Contains("Ghostman.Core.csproj", projRefs[0]);
     }
 
-    [Fact]
-    public void Ghostman_Core_assembly_has_zero_references_to_ui_assemblies()
+    [Theory]
+    [InlineData(typeof(AppData))]
+    [InlineData(typeof(MainViewModel))]
+    public void Assembly_has_zero_references_to_ui_assemblies(Type inAssembly)
     {
-        var coreAssembly = typeof(AppData).Assembly;
-        var referencedAssemblies = coreAssembly.GetReferencedAssemblies();
+        string[] forbidden = ["Avalonia", "PresentationFramework", "PresentationCore", "WindowsBase", "System.Windows.Forms", "System.Windows.Controls"];
+        var names = inAssembly.Assembly.GetReferencedAssemblies().Select(a => a.Name ?? "");
 
-        var forbiddenTokens = new[]
-        {
-            "Avalonia",
-            "PresentationFramework",
-            "PresentationCore",
-            "WindowsBase",
-            "System.Windows.Forms",
-            "System.Windows.Controls"
-        };
-
-        foreach (var refName in referencedAssemblies)
-        {
-            foreach (var forbidden in forbiddenTokens)
-            {
-                Assert.False(
-                    refName.Name?.Contains(forbidden, StringComparison.OrdinalIgnoreCase) ?? false,
-                    $"Ghostman.Core must not reference {refName.Name} (violates isolation of {forbidden})");
-            }
-        }
-    }
-
-    [Fact]
-    public void Ghostman_Presentation_assembly_has_zero_references_to_ui_assemblies()
-    {
-        var presAssembly = typeof(MainViewModel).Assembly;
-        var referencedAssemblies = presAssembly.GetReferencedAssemblies();
-
-        var forbiddenTokens = new[]
-        {
-            "Avalonia",
-            "PresentationFramework",
-            "PresentationCore",
-            "WindowsBase",
-            "System.Windows.Forms",
-            "System.Windows.Controls"
-        };
-
-        foreach (var refName in referencedAssemblies)
-        {
-            foreach (var forbidden in forbiddenTokens)
-            {
-                Assert.False(
-                    refName.Name?.Contains(forbidden, StringComparison.OrdinalIgnoreCase) ?? false,
-                    $"Ghostman.Presentation must not reference {refName.Name} (violates isolation of {forbidden})");
-            }
-        }
+        Assert.DoesNotContain(names, n => forbidden.Any(f => n.Contains(f, StringComparison.OrdinalIgnoreCase)));
     }
 
     [Fact]

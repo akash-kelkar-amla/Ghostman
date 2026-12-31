@@ -64,12 +64,6 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         return match == null ? null : ReadText(match);
     }
 
-    public UiElementInfo? GetState(string? id, string? name, string? type, int? windowIndex = null)
-    {
-        var match = FindControl(id, name, type, windowIndex, includeHidden: true);
-        return match == null ? null : Describe(match, windowIndex ?? 0);
-    }
-
     public bool SetText(string? id, string? name, string? type, string text, int? windowIndex = null)
     {
         var match = FindControl(id, name, type, windowIndex, includeHidden: false);
@@ -96,28 +90,10 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
         {
             case ToggleButton tb:
                 tb.IsChecked = !(tb.IsChecked ?? false);
-                if (tb.Command != null)
-                {
-                    if (tb.Command.CanExecute(tb.CommandParameter))
-                        tb.Command.Execute(tb.CommandParameter);
-                }
-                else
-                {
-                    tb.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                }
-                return true;
+                return Press(tb, Button.ClickEvent);
 
             case Button btn:
-                if (btn.Command != null)
-                {
-                    if (btn.Command.CanExecute(btn.CommandParameter))
-                        btn.Command.Execute(btn.CommandParameter);
-                }
-                else
-                {
-                    btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                }
-                return true;
+                return Press(btn, Button.ClickEvent);
 
             case TabItem ti:
                 if (ti.FindAncestorOfType<TabControl>() is { } tc)
@@ -141,20 +117,19 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
                 return true;
 
             case MenuItem mi:
-                if (mi.Command != null)
-                {
-                    if (mi.Command.CanExecute(mi.CommandParameter))
-                        mi.Command.Execute(mi.CommandParameter);
-                }
-                else
-                {
-                    mi.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                }
-                return true;
+                return Press(mi, MenuItem.ClickEvent);
 
             default:
                 return false;
         }
+    }
+
+    // Runs the control's command, or raises its click when it has none.
+    static bool Press<T>(T control, RoutedEvent click) where T : Interactive, ICommandSource
+    {
+        if (control.Command is not { } command) control.RaiseEvent(new RoutedEventArgs(click));
+        else if (command.CanExecute(control.CommandParameter)) command.Execute(control.CommandParameter);
+        return true;
     }
 
     public bool SelectCombo(string? id, string? name, string? itemText, int? index, int? windowIndex = null)
@@ -233,17 +208,6 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
 
         foreach (var step in ParseSendKeys(keys))
         {
-            if (step.Text != null)
-            {
-                target.RaiseEvent(new TextInputEventArgs
-                {
-                    RoutedEvent = InputElement.TextInputEvent,
-                    Text = step.Text,
-                    Source = target,
-                });
-                continue;
-            }
-
             target.RaiseEvent(new KeyEventArgs
             {
                 RoutedEvent = InputElement.KeyDownEvent,
@@ -476,7 +440,7 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
             new UiBounds(origin?.X ?? 0, origin?.Y ?? 0, c.Bounds.Width, c.Bounds.Height));
     }
 
-    record struct KeyStep(Key Key, KeyModifiers Modifiers, char? Char, string? Text);
+    record struct KeyStep(Key Key, KeyModifiers Modifiers, char? Char);
 
     static List<KeyStep> ParseSendKeys(string input)
     {
@@ -496,10 +460,10 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
                 {
                     var token = input[(i + 1)..close];
                     i = close;
-                    if (token == "{") { steps.Add(new KeyStep(Key.OemOpenBrackets, mods, '{', null)); mods = KeyModifiers.None; continue; }
-                    if (token == "}") { steps.Add(new KeyStep(Key.OemCloseBrackets, mods, '}', null)); mods = KeyModifiers.None; continue; }
+                    if (token == "{") { steps.Add(new KeyStep(Key.OemOpenBrackets, mods, '{')); mods = KeyModifiers.None; continue; }
+                    if (token == "}") { steps.Add(new KeyStep(Key.OemCloseBrackets, mods, '}')); mods = KeyModifiers.None; continue; }
                     var key = MapSpecialKey(token);
-                    steps.Add(new KeyStep(key, mods, null, null));
+                    steps.Add(new KeyStep(key, mods, null));
                     mods = KeyModifiers.None;
                     continue;
                 }
@@ -507,45 +471,25 @@ public sealed class UiAutomationDriver(Func<IReadOnlyList<Window>> getWindows)
 
             if (mods == KeyModifiers.None)
             {
-                steps.Add(new KeyStep(CharToKey(ch), KeyModifiers.None, ch, null));
+                steps.Add(new KeyStep(CharToKey(ch), KeyModifiers.None, ch));
             }
             else
             {
-                steps.Add(new KeyStep(CharToKey(ch), mods, null, null));
+                steps.Add(new KeyStep(CharToKey(ch), mods, null));
                 mods = KeyModifiers.None;
             }
         }
         return steps;
     }
 
+    // Any other name is one of Avalonia's own Key names.
     static Key MapSpecialKey(string token) => token.ToUpperInvariant() switch
     {
-        "ENTER" or "RETURN" => Key.Enter,
-        "TAB" => Key.Tab,
-        "ESC" or "ESCAPE" => Key.Escape,
+        "ESC" => Key.Escape,
         "BACKSPACE" or "BS" => Key.Back,
-        "DELETE" or "DEL" => Key.Delete,
-        "UP" => Key.Up,
-        "DOWN" => Key.Down,
-        "LEFT" => Key.Left,
-        "RIGHT" => Key.Right,
-        "HOME" => Key.Home,
-        "END" => Key.End,
+        "DEL" => Key.Delete,
         "PGUP" => Key.PageUp,
         "PGDN" => Key.PageDown,
-        "SPACE" => Key.Space,
-        "F1" => Key.F1,
-        "F2" => Key.F2,
-        "F3" => Key.F3,
-        "F4" => Key.F4,
-        "F5" => Key.F5,
-        "F6" => Key.F6,
-        "F7" => Key.F7,
-        "F8" => Key.F8,
-        "F9" => Key.F9,
-        "F10" => Key.F10,
-        "F11" => Key.F11,
-        "F12" => Key.F12,
         _ => Enum.TryParse<Key>(token, true, out var k) ? k : Key.None,
     };
 

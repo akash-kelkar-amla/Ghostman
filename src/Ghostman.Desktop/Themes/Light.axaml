@@ -16,7 +16,6 @@
     <SolidColorBrush x:Key="AccentBrush" Color="#0C7D6E"/>
     <SolidColorBrush x:Key="SelectionBrush" Color="#D3EEEA"/>
     <SolidColorBrush x:Key="SelectionTextBrush" Color="#0B3D36"/>
-    <SolidColorBrush x:Key="InactiveSelectionBrush" Color="#E4E8EC"/>
     <SolidColorBrush x:Key="ThumbBrush" Color="#CACED5"/>
 
     <!-- JSON colours (Pretty view) and the search-match background -->

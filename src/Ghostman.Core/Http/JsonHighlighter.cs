@@ -66,7 +66,7 @@ public static class JsonHighlighter
     }
 
     // A string token, cut around each {{variable}} inside it so the variable gets its own colour.
-    static void AddStringParts(List<JsonToken> tokens, string text, int start, int end, JsonTokenKind kind)
+    internal static void AddStringParts(List<JsonToken> tokens, string text, int start, int end, JsonTokenKind kind)
     {
         var from = start;
         for (var i = start; i < end;)

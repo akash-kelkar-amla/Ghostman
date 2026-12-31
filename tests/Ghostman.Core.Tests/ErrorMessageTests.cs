@@ -36,7 +36,7 @@ public class ErrorMessageTests
     [Fact]
     public async Task Other_failures_keep_their_readable_text()
     {
-        var ex = new RequestExecutor(new HttpClient(new Throwing(new HttpRequestException("No such host is known."))));
+        var ex = new RequestExecutor(new HttpClient(new StubHandler(_ => throw new HttpRequestException("No such host is known."))));
 
         var r = await ex.ExecuteAsync(new RequestDef { Url = "http://x.test" }, null);
 
@@ -47,7 +47,7 @@ public class ErrorMessageTests
     public async Task A_certificate_failure_keeps_its_own_readable_text()
     {
         var cert = new System.Security.Authentication.AuthenticationException("The remote certificate is invalid because of errors in the certificate chain: UntrustedRoot");
-        var ex = new RequestExecutor(new HttpClient(new Throwing(new HttpRequestException(HttpRequestError.SecureConnectionError, "The SSL connection could not be established, see inner exception.", cert))));
+        var ex = new RequestExecutor(new HttpClient(new StubHandler(_ => throw new HttpRequestException(HttpRequestError.SecureConnectionError, "The SSL connection could not be established, see inner exception.", cert))));
 
         var r = await ex.ExecuteAsync(new RequestDef { Url = "https://x.test" }, null);
 
@@ -70,10 +70,5 @@ public class ErrorMessageTests
         Assert.Contains("cut off", e.Message);
         Assert.DoesNotContain("BytePosition", e.Message);
         Assert.IsAssignableFrom<System.Text.Json.JsonException>(e.InnerException);
-    }
-
-    class Throwing(Exception e) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => throw e;
     }
 }

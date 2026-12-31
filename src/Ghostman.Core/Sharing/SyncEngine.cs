@@ -37,7 +37,7 @@ internal interface ISyncScope
 /// </summary>
 internal static class SyncEngine
 {
-    public static bool IsDirty(ISyncItem i) => i.Revision == 0 || i.ContentHash() != i.SyncedHash;
+    public static bool IsDirty(ISyncItem i) => i.Revision <= 0 || i.ContentHash() != i.SyncedHash;
 
     public static async Task<IReadOnlyList<SyncConflict>> SyncAsync(ISyncScope scope)
     {
@@ -81,30 +81,21 @@ internal static class SyncEngine
 
         Pull(scope, pulled);
 
-        var wipeDetected = scope.IsWipeDetected(pulled);
-        if (wipeDetected)
-        {
+        if (scope.IsWipeDetected(pulled))
             scope.PendingDeletes.Clear();
-        }
 
         var sent = new Dictionary<string, (ISyncItem? Item, string Hash)>();
         var changes = new List<ItemChange>();
         scope.CollectDirtyChanges(sent, changes);
 
-        if (!wipeDetected)
-        {
-            foreach (var d in scope.PendingDeletes)
-                changes.Add(new ItemChange(d.Id, d.Revision, null));
-        }
+        foreach (var d in scope.PendingDeletes)
+            changes.Add(new ItemChange(d.Id, d.Revision, null));
         if (changes.Count == 0) return Array.Empty<SyncConflict>();
 
         // Remembered until the answer arrives, so a lost answer is settled from the receipt instead of pushed again.
         var key = Guid.NewGuid().ToString("N");
         scope.PendingPush = new PendingPush(key, sent.ToDictionary(s => s.Key, s => s.Value.Hash));
-        if (!wipeDetected)
-        {
-            foreach (var d in scope.PendingDeletes) scope.PendingPush.Sent[d.Id] = "";
-        }
+        foreach (var d in scope.PendingDeletes) scope.PendingPush.Sent[d.Id] = "";
 
         var result = await scope.PushAsync(changes, key);
         if (!scope.IsStillValid) return Array.Empty<SyncConflict>();
@@ -125,6 +116,7 @@ internal static class SyncEngine
         if (result.Revision == pulled.Revision + result.Accepted.Count)
             scope.Revision = result.Revision;
 
+        foreach (var x in result.Conflicts) NoteOnServer(scope.Find(x.Id), x);
         return result.Conflicts
             .Where(x => !SameAsHere(scope, x))
             .Select(x => new SyncConflict(scope.Find(x.Id), x))
@@ -147,6 +139,17 @@ internal static class SyncEngine
         }
     }
 
+    /// <summary>
+    /// Keeps the local version on top of the server's. The hash moves with the revision: against the older one, editing the item
+    /// back to what was last synced would look clean and never be sent.
+    /// </summary>
+    public static void Rebase(ISyncItem local, RemoteItem server) => (local.Revision, local.SyncedHash) = (server.Revision, server.ContentHash());
+
+    static void NoteOnServer(ISyncItem? local, RemoteItem server)
+    {
+        if (local is { Revision: 0 } && !server.IsTombstone()) local.Revision = ISyncItem.Unacknowledged;
+    }
+
     static void Pull(ISyncScope scope, ChangeSet changes)
     {
         var mark = scope.MarkRemoteChanges;
@@ -161,6 +164,7 @@ internal static class SyncEngine
                 // The same content here and there is no conflict: a push of ours that landed unacknowledged (ADR 0049, point 4).
                 if (!tombstone && item.ContentHash() == local.ContentHash())
                     (local.Revision, local.SyncedHash) = (item.Revision, local.ContentHash());
+                else NoteOnServer(local, item);
                 continue; // otherwise local edit wins the pull; the push then reports the conflict
             }
             if (local == null && scope.PendingDeletes.Any(d => d.Id == item.Id)) continue; // so does a local delete: no resurrecting it

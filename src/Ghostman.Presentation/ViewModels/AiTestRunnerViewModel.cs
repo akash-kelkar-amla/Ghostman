@@ -8,21 +8,6 @@ using Ghostman.Core.Scripting;
 
 namespace Ghostman.ViewModels;
 
-public sealed partial class AiTestRunnerRequestItem : ObservableObject
-{
-    [ObservableProperty]
-    bool isSelected = true;
-
-    public AiTestRunnerRequestItem(RequestDef request) => Request = request;
-
-    public RequestDef Request { get; }
-    public string Name => Request.Name;
-    public string Method => Request.Method;
-    public bool HasTests => !string.IsNullOrWhiteSpace(Request.PostResponseScript);
-
-    public void NotifyTestsChanged() => OnPropertyChanged(nameof(HasTests));
-}
-
 /// <summary>
 /// ViewModel for generating AI post-response tests across a Collection or Folder and running them (ADR 0088).
 /// Combines <see cref="TestSuiteGenerator"/> with <see cref="CollectionRunner"/> execution and live results.
@@ -30,7 +15,7 @@ public sealed partial class AiTestRunnerRequestItem : ObservableObject
 public sealed partial class AiTestRunnerViewModel : ObservableObject
 {
     readonly RequestSettings settings;
-    readonly IGeminiClient client;
+    readonly IAiClient client;
     readonly Func<Collection, IReadOnlyList<RequestDef>, CollectionRunOptions, IProgress<RunStepResult>, CancellationToken, Task<CollectionRunResult>> executeRun;
     readonly Action? onChanged;
     CancellationTokenSource? activeCts;
@@ -100,7 +85,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedRequestPostResponseScript))]
     [NotifyPropertyChangedFor(nameof(HasSelectedRequest))]
-    AiTestRunnerRequestItem? selectedRequest;
+    RunnerRequestItem? selectedRequest;
 
     [ObservableProperty]
     RunnerStepViewModel? selectedResult;
@@ -109,27 +94,23 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         Collection owner,
         Folder? folder,
         RequestSettings settings,
-        IGeminiClient? client,
+        IAiClient? client,
         Func<Collection, IReadOnlyList<RequestDef>, CollectionRunOptions, IProgress<RunStepResult>, CancellationToken, Task<CollectionRunResult>> executeRun,
         Action? onChanged = null)
     {
         Owner = owner ?? throw new ArgumentNullException(nameof(owner));
         Folder = folder;
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        this.client = client ?? new GeminiClient();
+        this.client = client ?? AiClient.Default;
         this.executeRun = executeRun ?? throw new ArgumentNullException(nameof(executeRun));
         this.onChanged = onChanged;
 
         if (Target is INotifyPropertyChanged npc)
             npc.PropertyChanged += OnTargetPropertyChanged;
 
-        GenerateTestsCommand = new(GenerateTestsAsync, () => !IsBusy);
-        RunTestsCommand = new(RunTestsAsync, CanRun);
-        GenerateAndRunCommand = new(GenerateAndRunAsync, CanRun);
         CancelCommand = new(() => activeCts?.Cancel(), () => IsBusy);
         SelectAllCommand = new(() => SetAllSelected(true));
         DeselectAllCommand = new(() => SetAllSelected(false));
-        ClearResultsCommand = new(ClearResults);
         RefreshCommand = new(RefreshRequests);
 
         RefreshRequests();
@@ -139,7 +120,6 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     public Folder? Folder { get; }
     public IRequestParent Target => (IRequestParent?)Folder ?? Owner;
     public string TargetName => Target.Name;
-    public string TargetKind => Folder != null ? "Folder" : "Collection";
     public string ScopeLabel => Folder != null ? $"Folder: {Folder.Name}" : $"Collection: {Owner.Name}";
 
     public static IReadOnlyList<TestGenerationMode> GenerationModes { get; } =
@@ -149,7 +129,6 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     public bool IsNotBusy => !IsBusy;
     public bool IsProgressIndeterminate => IsRunning || (IsGenerating && ProgressPercent <= 0);
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
-    public bool HasApiKey => !string.IsNullOrEmpty(GeminiClient.ResolveApiKey(settings));
     public bool HasSelectedRequest => SelectedRequest != null;
 
     public string SelectedRequestPostResponseScript
@@ -167,16 +146,12 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
     }
 
-    public ObservableCollection<AiTestRunnerRequestItem> Requests { get; } = [];
+    public ObservableCollection<RunnerRequestItem> Requests { get; } = [];
     public ObservableCollection<RunnerStepViewModel> Results { get; } = [];
 
-    public AsyncRelayCommand GenerateTestsCommand { get; }
-    public AsyncRelayCommand RunTestsCommand { get; }
-    public AsyncRelayCommand GenerateAndRunCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand DeselectAllCommand { get; }
-    public RelayCommand ClearResultsCommand { get; }
     public RelayCommand RefreshCommand { get; }
 
     public void RefreshRequests()
@@ -188,7 +163,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         Requests.Clear();
         foreach (var req in CollectionRunner.CollectRequests(Owner, Folder))
         {
-            var item = new AiTestRunnerRequestItem(req)
+            var item = new RunnerRequestItem(req)
             {
                 IsSelected = !hadAny || previousSelectedIds.Contains(req.Id),
             };
@@ -197,7 +172,6 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
 
         SelectedRequest = Requests.FirstOrDefault(r => r.Request.Id == currentSelectedId) ?? Requests.FirstOrDefault();
-        OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(TargetName));
         OnPropertyChanged(nameof(ScopeLabel));
         RunTestsCommand.NotifyCanExecuteChanged();
@@ -224,7 +198,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
 
     void OnRequestItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AiTestRunnerRequestItem.IsSelected))
+        if (e.PropertyName == nameof(RunnerRequestItem.IsSelected))
         {
             RunTestsCommand.NotifyCanExecuteChanged();
             GenerateAndRunCommand.NotifyCanExecuteChanged();
@@ -239,6 +213,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
             item.IsSelected = selected;
     }
 
+    [RelayCommand]
     void ClearResults()
     {
         Results.Clear();
@@ -262,16 +237,12 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
             return false;
         }
 
-        var apiKey = GeminiClient.ResolveApiKey(settings);
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (AiProviderFactory.MissingKeyMessage(settings) is { } missingKey)
         {
-            var descriptor = AiProviderFactory.Describe(settings.Ai?.ActiveProvider ?? AiProviderKind.Gemini);
-            var envHint = string.IsNullOrEmpty(descriptor.ApiKeyEnvVar) ? "" : $" or set {descriptor.ApiKeyEnvVar}";
-            ErrorMessage = $"{descriptor.DisplayName} API key is not configured. Add it in Settings > {descriptor.DisplayName}{envHint}.";
+            ErrorMessage = missingKey;
             return false;
         }
 
-        var model = string.IsNullOrWhiteSpace(settings.GeminiModel) ? GeminiClient.DefaultModel : settings.GeminiModel;
         var generator = new TestSuiteGenerator(client);
 
         IsGenerating = true;
@@ -284,14 +255,14 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
 
         try
         {
-            var progress = new Progress<TestGenerationProgress>(p =>
+            var progress = new Progress<AiBatchProgress>(p =>
             {
                 ProgressPercent = p.Total > 0 ? Math.Clamp((double)p.Completed / p.Total * 100.0, 0, 100) : 100;
                 ProgressText = $"Generating {p.Completed}/{p.Total}: {p.CurrentItemName}";
             });
 
             var result = await generator.GenerateForRequestsAsync(
-                selected, SelectedMode, Instructions, apiKey, model, progress, localCts.Token);
+                selected, SelectedMode, Instructions, settings, progress, localCts.Token);
 
             foreach (var item in Requests)
                 item.NotifyTestsChanged();
@@ -327,8 +298,10 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(IsNotBusy))]
     Task GenerateTestsAsync() => GenerateTestsCoreAsync();
 
+    [RelayCommand(CanExecute = nameof(CanRun))]
     async Task RunTestsAsync()
     {
         if (IsBusy) return;
@@ -336,12 +309,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         if (selected.Count == 0) return;
 
         ErrorMessage = "";
-        Results.Clear();
-        SelectedResult = null;
-        TotalRequestsRun = 0;
-        PassedTestsCount = 0;
-        FailedTestsCount = 0;
-        TotalDurationMs = 0;
+        ClearResults();
         IsRunning = true;
         ProgressPercent = 0;
         ProgressText = $"Running {selected.Count} request(s)...";
@@ -392,6 +360,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(CanRun))]
     async Task GenerateAndRunAsync()
     {
         var generatedOk = await GenerateTestsCoreAsync();

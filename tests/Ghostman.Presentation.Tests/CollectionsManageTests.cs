@@ -162,11 +162,9 @@ public class CollectionsManageTests
 
         vm.OnSelectionChanged(r);
         Assert.Equal([a, b], vm.MoveTargets.Select(t => t.Collection));                 // the root of every other collection
-        Assert.True(vm.CanMove);
 
         vm.OnSelectionChanged(from);
         Assert.Empty(vm.MoveTargets);
-        Assert.False(vm.CanMove);
     }
 
     [Fact]
@@ -176,7 +174,7 @@ public class CollectionsManageTests
         var vm = Vm(Col("only", r));
         vm.OnSelectionChanged(r);
 
-        Assert.False(vm.CanMove);
+        Assert.Empty(vm.MoveTargets);
     }
 
     [Fact]
@@ -195,20 +193,6 @@ public class CollectionsManageTests
         vm.MoveCommand.Execute(new MoveTarget(c, null, "c"));           // already there
         Assert.Single(c.Requests);
         Assert.Empty(other.Requests);
-    }
-
-    [Fact]
-    public void MoveTargets_change_is_announced_when_the_selection_changes()
-    {
-        var r = Req("a");
-        var vm = Vm(Col("c", r), Col("d"));
-        var raised = new List<string?>();
-        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
-
-        vm.OnSelectionChanged(r);
-
-        Assert.Contains(nameof(CollectionsViewModel.MoveTargets), raised);
-        Assert.Contains(nameof(CollectionsViewModel.CanMove), raised);
     }
 
     // ---- sort ----
@@ -315,22 +299,5 @@ public class CollectionsManageTests
         var (vm2, col2) = Sortable(Req("only", "GET"));
         vm2.SortCommand.Execute(RequestSort.NameDescending);
         Assert.Single(col2.Requests);
-    }
-
-    [Fact]
-    public void IsCollectionSelected_follows_the_selection_and_is_announced()
-    {
-        var r = Req("a", "GET");
-        var col = Col("c", r);
-        var vm = Vm(col);
-        var raised = new List<string?>();
-        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
-
-        vm.OnSelectionChanged(col);
-        Assert.True(vm.IsCollectionSelected);
-
-        vm.OnSelectionChanged(r);
-        Assert.False(vm.IsCollectionSelected);
-        Assert.Contains(nameof(CollectionsViewModel.IsCollectionSelected), raised);
     }
 }

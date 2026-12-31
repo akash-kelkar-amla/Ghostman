@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ghostman.Core.Sharing;
@@ -67,7 +66,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     /// <summary>Every folder of the collection, nested ones included (ADR 0021). A request or folder says which folder it is in.</summary>
     public ObservableCollection<Folder> Folders { get; set; } = new();
 
-    /// <summary>Variables for this collection's requests; the active environment wins over them (ADR 0024). Local, not shared.</summary>
+    /// <summary>Variables for this collection's requests; the active environment wins over them (ADR 0024). Synced with their initial values only (ADR 0095).</summary>
     public ObservableCollection<Variable> Variables { get; set; } = new();
 
     /// <summary>What the tree shows at the top of the collection (folders, then requests). Derived by <see cref="FolderTree"/>, not saved.</summary>
@@ -118,7 +117,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         set { if (changedBy != value) { changedBy = value; PropertyChanged?.Invoke(this, new(nameof(ChangedBy))); } }
     }
 
-    /// <summary>Synced requests and folders removed locally, still to be deleted on the server.</summary>
+    /// <summary>Synced requests and folders removed locally, still to be deleted on the server. Of a collection that is not shared, personal sync takes them over.</summary>
     public List<DeletedRequest> PendingDeletes { get; set; } = new();
 
     /// <summary>
@@ -129,26 +128,14 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     public PendingPush? PendingPush { get; set; }
 
     /// <summary>Hash of everything that is shared in a collection (secrets excluded) (ADR 0054, ADR 0082).</summary>
-    public string ContentHash()
-    {
-        var vars = Variables.Where(v => !v.Secret).Select(v => new { v.Key, v.Value, v.Enabled, v.Description }).ToList();
-        var auth = SyncSecrets.Blank(Auth);
-        var payload = auth == null && PreRequestScript == null && PostResponseScript == null
-            ? (Documentation == null
-                ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars })
-                : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation }))
-            : (Documentation == null
-                ? JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Auth = auth, PreRequestScript, PostResponseScript })
-                : JsonSerializer.SerializeToUtf8Bytes(new { Id, Name, OrderKey, Variables = vars, Documentation, Auth = auth, PreRequestScript, PostResponseScript }));
-        return Convert.ToHexString(SHA256.HashData(payload));
-    }
+    public string ContentHash() => Snapshot().ContentHash();
 
     /// <summary>Creates a snapshot of this collection for syncing (secret variables omitted; auth secrets blanked by <see cref="SyncSecrets.ForUpload(Collection)"/>) (ADR 0054, ADR 0082).</summary>
     public CollectionDef Snapshot() => new(
         Id,
         Name,
         OrderKey,
-        Variables.Where(v => !v.Secret).Select(v => new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description }).ToList(),
+        Variables.Where(v => !v.Secret).Select(SyncSecrets.ForUpload).ToList(),
         Documentation,
         Auth?.Clone(),
         PreRequestScript,
@@ -168,11 +155,9 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         {
             var serverKeys = def.Variables.Select(v => v.Key).ToHashSet();
             var secrets = Variables.Where(v => v.Secret).ToList();
+            var merged = SyncSecrets.KeepLocal(def.Variables, Variables);
             Variables.Clear();
-            foreach (var v in def.Variables)
-            {
-                Variables.Add(new Variable { Key = v.Key, Value = v.Value, Enabled = v.Enabled, Description = v.Description, Secret = false });
-            }
+            foreach (var v in merged) Variables.Add(v);
             foreach (var s in secrets)
             {
                 if (!serverKeys.Contains(s.Key))
@@ -188,6 +173,13 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         SyncedHash = "";
     }
 
+    /// <summary>Links the collection to a new shared one. What personal sync noted on its items says nothing about that one, so all of it is uploaded.</summary>
+    public void Share(string id)
+    {
+        Unshare();
+        SharedId = id;
+    }
+
     /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests and folders.</summary>
     public void Unshare()
     {
@@ -201,11 +193,11 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         foreach (var f in Folders) { f.Revision = 0; f.SyncedHash = ""; }
     }
 
-    /// <summary>Removes a request and, if it was synced, remembers to delete it on the server too.</summary>
+    /// <summary>Removes a request and, if the server has it, remembers to delete it on the server too.</summary>
     public bool RemoveRequest(RequestDef r)
     {
         if (!Requests.Remove(r)) return false;
-        if (SharedId != null && r.Revision > 0) PendingDeletes.Add(new(r.Id, r.Revision));
+        if (r.Revision != 0) PendingDeletes.Add(new(r.Id, r.Revision));
         return true;
     }
 
@@ -213,7 +205,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     bool RemoveFolder(Folder f)
     {
         if (!Folders.Remove(f)) return false;
-        if (SharedId != null && f.Revision > 0) PendingDeletes.Add(new(f.Id, f.Revision));
+        if (f.Revision != 0) PendingDeletes.Add(new(f.Id, f.Revision));
         return true;
     }
 
@@ -279,7 +271,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     public Collection Duplicate()
     {
         var copy = JsonSerializer.Deserialize<Collection>(JsonSerializer.Serialize(this))!;
-        copy.Id = Guid.NewGuid().ToString("N");
+        copy.ResetIdentity();
         copy.SharedId = null;
         copy.SyncRevision = 0;
         copy.PendingDeletes = new();

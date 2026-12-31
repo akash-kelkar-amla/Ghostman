@@ -13,12 +13,6 @@ public interface IAiClient
         RequestSettings settings,
         CancellationToken cancellationToken = default);
 
-    Task<string> GenerateTestsAsync(
-        RequestDef request,
-        ResponseResult response,
-        RequestSettings settings,
-        CancellationToken cancellationToken = default);
-
     Task<string> GenerateRequestTestsAsync(
         RequestDef request,
         ResponseResult? response,
@@ -64,9 +58,12 @@ public interface IAiClient
 /// </summary>
 public sealed class AiClient : IAiClient
 {
-    readonly IAiProviderFactory providerFactory;
+    /// <summary>For a view model built without a client; shared, so it holds one <see cref="HttpClient"/> for the process. The app injects its own.</summary>
+    public static AiClient Default { get; } = new(new AiProviderFactory(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
 
-    public AiClient(IAiProviderFactory providerFactory)
+    readonly AiProviderFactory providerFactory;
+
+    public AiClient(AiProviderFactory providerFactory)
     {
         this.providerFactory = providerFactory ?? throw new ArgumentNullException(nameof(providerFactory));
     }
@@ -79,16 +76,6 @@ public sealed class AiClient : IAiClient
         CancellationToken cancellationToken = default) =>
         SendAsync(settings, AiPrompts.BuildExplainResponse(request, response, question), cancellationToken);
 
-    public Task<string> GenerateTestsAsync(
-        RequestDef request,
-        ResponseResult response,
-        RequestSettings settings,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(response);
-        return GenerateRequestTestsAsync(request, response, instructions: null, settings, cancellationToken);
-    }
-
     public async Task<string> GenerateRequestTestsAsync(
         RequestDef request,
         ResponseResult? response,
@@ -99,7 +86,7 @@ public sealed class AiClient : IAiClient
     {
         var raw = await SendAsync(
             settings,
-            AiPrompts.BuildRequestTests(request, response, instructions, model: null, includeExistingTestsToAvoid),
+            AiPrompts.BuildRequestTests(request, response, instructions, includeExistingTestsToAvoid),
             cancellationToken);
         return AiPrompts.StripCodeFences(raw);
     }

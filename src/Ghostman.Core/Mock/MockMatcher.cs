@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ghostman.Core.GraphQL;
+using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 
 namespace Ghostman.Core.Mock;
@@ -101,14 +102,12 @@ public static class MockMatcher
         IReadOnlyList<MockRoute> routes,
         string method,
         string rawPath,
-        IReadOnlyDictionary<string, string>? queryParams = null,
         IReadOnlyDictionary<string, string>? headers = null,
         string? body = null)
     {
         var normMethod = method.Trim().ToUpperInvariant();
-        var (path, parsedQuery) = SplitPathAndQuery(rawPath);
+        var (path, query) = SplitPathAndQuery(rawPath);
         var incomingSegments = SplitSegments(path);
-        var query = MergeQuery(parsedQuery, queryParams);
 
         MockRoute? best = null;
         int bestWildcards = int.MaxValue;
@@ -165,14 +164,14 @@ public static class MockMatcher
 
         if (headers != null)
         {
-            var wantedName = GetHeader(headers, ResponseNameHeader);
+            var wantedName = headers.GetValueOrDefault(ResponseNameHeader);
             if (!string.IsNullOrWhiteSpace(wantedName))
             {
                 var byName = responses.FirstOrDefault(r => string.Equals(r.Name, wantedName.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (byName != null) return byName;
             }
 
-            var wantedCode = GetHeader(headers, ResponseCodeHeader);
+            var wantedCode = headers.GetValueOrDefault(ResponseCodeHeader);
             if (!string.IsNullOrWhiteSpace(wantedCode) && int.TryParse(wantedCode.Trim(), out var code))
             {
                 var byCode = responses.FirstOrDefault(r => r.Status == code);
@@ -203,11 +202,7 @@ public static class MockMatcher
     /// <summary>Parses a request URL into a normalized path (leading `/` and no host/`{{var}}` base) and query dictionary.</summary>
     public static (string Path, Dictionary<string, string> Query) ParseRequestUrl(RequestDef req)
     {
-        var url = (req.Url ?? "").Trim();
-        var hash = url.IndexOf('#');
-        if (hash >= 0) url = url[..hash];
-
-        var (pathPart, query) = SplitPathAndQuery(url);
+        var (pathPart, query) = SplitPathAndQuery(req.Url ?? "");
 
         // Merge enabled Params rows so routes defined via the Params table participate in tie-breaking.
         foreach (var p in req.Params)
@@ -238,23 +233,10 @@ public static class MockMatcher
 
     static (string Path, Dictionary<string, string> Query) SplitPathAndQuery(string raw)
     {
-        var hash = raw.IndexOf('#');
-        if (hash >= 0) raw = raw[..hash];
-
-        var q = raw.IndexOf('?');
-        var path = q < 0 ? raw : raw[..q];
+        var (path, queryText, _) = QueryParams.SplitUrl(raw);
         var query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (q >= 0 && q + 1 < raw.Length)
-        {
-            foreach (var pair in raw[(q + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var eq = pair.IndexOf('=');
-                if (eq < 0)
-                    query[Uri.UnescapeDataString(pair)] = "";
-                else
-                    query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
-            }
-        }
+        foreach (var (key, value) in QueryParams.Parse(queryText))
+            query[Uri.UnescapeDataString(key)] = Uri.UnescapeDataString(value);
         return (path, query);
     }
 
@@ -264,14 +246,6 @@ public static class MockMatcher
     static bool IsWildcardSegment(string segment) =>
         segment.StartsWith(':') ||
         (segment.StartsWith("{{", StringComparison.Ordinal) && segment.EndsWith("}}", StringComparison.Ordinal));
-
-    static Dictionary<string, string> MergeQuery(Dictionary<string, string> parsed, IReadOnlyDictionary<string, string>? extra)
-    {
-        if (extra == null || extra.Count == 0) return parsed;
-        foreach (var (k, v) in extra)
-            parsed[k] = v;
-        return parsed;
-    }
 
     static int ScoreQuery(Dictionary<string, string> routeQuery, Dictionary<string, string> incomingQuery)
     {
@@ -283,13 +257,5 @@ public static class MockMatcher
             score += string.Equals(v, incomingVal, StringComparison.Ordinal) ? 2 : 1;
         }
         return score;
-    }
-
-    static string? GetHeader(IReadOnlyDictionary<string, string> headers, string name)
-    {
-        if (headers.TryGetValue(name, out var direct)) return direct;
-        foreach (var (k, v) in headers)
-            if (string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) return v;
-        return null;
     }
 }

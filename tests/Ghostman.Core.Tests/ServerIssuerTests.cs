@@ -60,18 +60,18 @@ public class ServerIssuerTests : IAsyncLifetime
     [Fact]
     public async Task A_token_from_each_listed_issuer_is_accepted()
     {
-        Assert.Equal(HttpStatusCode.OK, (await As(BrokerToken()).GetAsync("/collections")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await As(EntraToken()).GetAsync("/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await As(BrokerToken()).GetAsync("/v1/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await As(EntraToken()).GetAsync("/v1/collections")).StatusCode);
     }
 
     [Fact]
     public async Task The_same_subject_and_address_from_two_issuers_are_two_users()
     {
-        var created = await As(BrokerToken()).PostAsJsonAsync("/collections", new { name = "API" });
+        var created = await As(BrokerToken()).PostAsJsonAsync("/v1/collections", new { name = "API" });
         created.EnsureSuccessStatusCode();
 
-        var seenByBroker = await As(BrokerToken()).GetFromJsonAsync<List<object>>("/collections");
-        var seenByEntra = await As(EntraToken()).GetFromJsonAsync<List<object>>("/collections"); // same "auth0|alice", same address
+        var seenByBroker = await As(BrokerToken()).GetFromJsonAsync<List<object>>("/v1/collections");
+        var seenByEntra = await As(EntraToken()).GetFromJsonAsync<List<object>>("/v1/collections"); // same "auth0|alice", same address
 
         Assert.Single(seenByBroker!);
         Assert.Empty(seenByEntra!);
@@ -94,7 +94,7 @@ public class ServerIssuerTests : IAsyncLifetime
     [MemberData(nameof(Refused))]
     public async Task A_token_is_refused(string why, string token, HttpStatusCode expected)
     {
-        var response = await As(token).GetAsync("/collections");
+        var response = await As(token).GetAsync("/v1/collections");
         Assert.True(expected == response.StatusCode, $"{why}: got {response.StatusCode}");
     }
 
@@ -119,11 +119,11 @@ public class ServerIssuerTests : IAsyncLifetime
         using var brokerClient = ClientFor(BrokerToken("shared-id"));
         using var entraClient = ClientFor(EntraToken("shared-id"));
 
-        Assert.Equal(HttpStatusCode.OK, (await brokerClient.GetAsync("/collections")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await brokerClient.GetAsync("/collections")).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await brokerClient.GetAsync("/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await brokerClient.GetAsync("/v1/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await brokerClient.GetAsync("/v1/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await brokerClient.GetAsync("/v1/collections")).StatusCode);
 
         // Same subject value from a different issuer (with SubjectClaim="oid") has its own rate-limit bucket.
-        Assert.Equal(HttpStatusCode.OK, (await entraClient.GetAsync("/collections")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await entraClient.GetAsync("/v1/collections")).StatusCode);
     }
 }

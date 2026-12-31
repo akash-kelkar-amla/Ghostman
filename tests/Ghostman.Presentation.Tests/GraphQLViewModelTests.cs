@@ -1,3 +1,4 @@
+using Ghostman.Tests;
 using Ghostman.Core.GraphQL;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -17,14 +18,6 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
         "A person" type User { id: ID!  name: String  friends: [User!]!  role: Role }
         enum Role { ADMIN GUEST }
         """;
-
-    sealed class MemoryStore(AppData data) : IAppDataStore
-    {
-        public bool ReadOnly => false;
-        public string? LoadWarning => null;
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
 
     readonly Dictionary<string, GraphQLSchema> schemas = new();
     readonly RequestEditorViewModel editor = new() { BodyType = BodyType.GraphQL, Url = "http://api" };
@@ -202,7 +195,7 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
     [Fact]
     public void New_GraphQL_opens_a_POST_with_a_GraphQL_body_and_marks_edits()
     {
-        var main = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor());
+        var main = new MainViewModel(new MemStore(new AppData()), new RequestExecutor());
         main.Tabs.NewGraphQLCommand.Execute(null);
         var tab = main.Tabs.Selected;
 
@@ -228,7 +221,7 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
     public async Task A_subscription_shows_messages_while_it_runs_and_Stop_keeps_them()
     {
         SynchronizationContext.SetSynchronizationContext(null);   // xUnit's runs posts side by side; a window's runs them in order
-        var main = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor());
+        var main = new MainViewModel(new MemStore(new AppData()), new RequestExecutor());
         main.Tabs.NewGraphQLCommand.Execute(null);
         var tab = main.Tabs.Selected;
         tab.Editor.Url = server.Url + "/ws/forever";
@@ -255,7 +248,7 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
     RequestTabViewModel Tab(string path, string query)
     {
         SynchronizationContext.SetSynchronizationContext(null);
-        var main = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor());
+        var main = new MainViewModel(new MemStore(new AppData()), new RequestExecutor());
         main.Tabs.NewGraphQLCommand.Execute(null);
         main.Tabs.Selected.Editor.Url = server.Url + path;
         main.Tabs.Selected.Editor.GraphQLQuery = query;
@@ -305,7 +298,7 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
     [Fact]
     public async Task Errors_in_a_200_response_are_named_beside_the_status()
     {
-        var main = new MainViewModel(new MemoryStore(new AppData()), new RequestExecutor());
+        var main = new MainViewModel(new MemStore(new AppData()), new RequestExecutor());
         main.Tabs.NewGraphQLCommand.Execute(null);
         var tab = main.Tabs.Selected;
         tab.Editor.Url = server.Url + "/no-introspection";
@@ -319,7 +312,7 @@ public class GraphQLViewModelTests(GraphQLTestServer server) : IClassFixture<Gra
     public async Task Create_collection_makes_a_request_for_each_root_field_with_the_request_s_auth_on_top()
     {
         var data = new AppData();
-        var main = new MainViewModel(new MemoryStore(data), new RequestExecutor());
+        var main = new MainViewModel(new MemStore(data), new RequestExecutor());
         main.Tabs.NewGraphQLCommand.Execute(null);
         var tab = main.Tabs.Selected;
         var path = Path.GetTempFileName();

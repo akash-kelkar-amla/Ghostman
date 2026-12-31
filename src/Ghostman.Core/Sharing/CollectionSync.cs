@@ -25,7 +25,7 @@ public static class CollectionSync
     /// <summary>Keeps the local version (or my delete): it is rebased onto the server's revision and pushed at the next sync.</summary>
     public static void KeepMine(Collection c, SyncConflict conflict)
     {
-        if (conflict.Local != null) conflict.Local.Revision = conflict.Remote.Revision;
+        if (conflict.Local != null) SyncEngine.Rebase(conflict.Local, conflict.Remote);
         else
         {
             c.PendingDeletes.RemoveAll(d => d.Id == conflict.Remote.Id);

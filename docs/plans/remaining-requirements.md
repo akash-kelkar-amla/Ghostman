@@ -32,7 +32,7 @@ each remaining item must do and *how we know it is done*.
 | RQ-G4 | Tests in the matching project (`/csharp-xunit`); `dotnet test` passes in full on Windows. Desktop tests show the window and assert on what is drawn (ADR 0058). | Must |
 | RQ-G5 | Every UI change is exercised in the real window with `GHOSTMAN_DATA` or `GHOSTMAN_HOME` pointing at scratch data; the user's real `data.json` is never opened. | Must |
 | RQ-G6 | Every new control has a screen-reader name, a role and a keyboard path (#46). | Must |
-| RQ-G7 | All seven themes apply to every new control, including a switch while the window is open. | Must |
+| RQ-G7 | All themes apply to every new control, including a switch while the window is open. | Must |
 | RQ-G8 | The QA charter row is added or updated when a feature ships; handover and plan checklists stay current. | Must |
 | RQ-G9 | A synchronous view-model question in Desktop follows ADR 0059 amendment 1 ("not now", async dialog, force action on Yes). | Must |
 
@@ -168,7 +168,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | Id | Requirement | Source | Priority |
 |---|---|---|---|
 | RQ-5.4 (DONE) | A UI test driver that runs on Windows, macOS and Linux; the QA charter and the `qa-engineer` agent use it instead of Windows UI Automation. | 5.4 (done, PR #198, ADR 0065) | Must |
-| RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066) | Must |
+| RQ-5.5 (DONE) | Per-OS packages: signed Windows installer, signed and notarised macOS app, Linux package (format in ADR); in-app update check. | 5.5 (done, PR #199, ADR 0066; Microsoft Store package ADR 0097) | Must |
 | RQ-5.6 (DONE) | Retire WPF once M1 and M4 are met: remove `Ghostman.App` and `tests/Ghostman.Tests`, move remaining window checks to Desktop tests, update README, CLAUDE.md, handover and charter. | 5.6 | Must |
 | RQ-5.7 (DONE) | A full charter and accessibility pass on each OS before it ships (Q6: Windows 10/11, macOS 13+, Ubuntu LTS). | plan §10 (`.github/workflows/cross-platform-qa.yml`, PR #202; Windows pass 2026-12-06 + macOS/Linux/Windows CI run `47630025063` on `552e9f6`) | Must |
 | RQ-5.8 (DONE) | CI runs again for every PR once the Actions quota returns (1 Dec 2026), including the Desktop job on three OSes. | CI note (`.github/workflows/ci.yml`, `cde3c40`, `1f9734b`, `45fbc90`) | Must |
@@ -192,6 +192,12 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 | #59 | Cryptic send and import errors | S4 | **Fixed** in `92f3bdd` |
 | #55 | Esc on Environments dialog; no "No environment" | S4 | **Fixed** in `df2c2d8` (WPF) and earlier in Desktop |
 | #204 | `QA-056`: SettingsTabView clips right-hand controls at 820x520 | S3 | **Fixed** in `91e50d7` (PR `#205`); close on GitHub |
+| #298 | `QA-071`: app crashes on **Get New Access Token** when the token URL is not a valid absolute URL | S1 | **Fixed** in `feature/oauth2-token-fixes`; close on GitHub |
+| #299 | `QA-072`: **Get New Access Token** ignores `{{variables}}` | S2 | **Fixed** in `feature/oauth2-token-fixes`; close on GitHub |
+| #300 | `QA-073`: with personal sync on, sharing a collection uploads nothing | S2 | **Fixed** in `feature/sync-share-and-lost-reply`; close on GitHub |
+| #301 | `QA-074`: deleting an item after its first upload's reply was lost can leave it on the server | S2 | **Fixed** in `feature/sync-share-and-lost-reply`; close on GitHub |
+| (not filed) | With personal sync on, deleting a collection, folder, request or environment, clearing the globals or moving a request to another collection never reached the server | S2 | **Fixed** in `feature/personal-sync-deletes`, and for the last collection in `feature/delete-last-collection` (ADR 0054). What was deleted before the fix is still in the cloud |
+| (not filed) | With a team workspace selected, an imported or duplicated collection, or one made by Save as, stayed local: it was missing from the team and showed only under Personal / All workspaces | S2 | **Fixed** in `bugfix/import-into-team-workspace` (ADR 0089). Collections imported before the fix stay local; share them with the team from their Share dialog |
 | #60 | Known gaps vs Postman | S4 | Tracking only, see §9 and groomed backlog in §12 |
 
 ## 9. Not required (deferred or out of scope)
@@ -199,7 +205,7 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 Recorded so they are not mistaken for open requirements. Each needs an owner decision and an ADR before work starts.
 - Plan §12: R1 secret sync (end-to-end encrypted), R2 push notifications instead of polling, R3 field-level
   merge, R4 viewer role / version history / theme sync, R5 SQLite local store, R6 per-device sign-out.
-- Product gaps vs Postman (charter known gaps): WebSocket / SSE requests outside GraphQL; initial-vs-current variable values; response Visualizer (`gm.visualizer.set`). *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were implemented in `adcd973`; GraphQL bodies in `5a9007a`, ADR 0067, and the full GraphQL client in `64ab633`, ADR 0094; gRPC in `eac0f63`, #249, ADR 0080; HTML Preview in `e01e2c1`, ADR 0075; Proxy & Certificates in `1d98ab6`, ADR 0076; Persistent cookies in `f0223c4` and hand-added cookies in `feature/manual-cookies`, ADR 0077, #244; Dynamic variables in `ba8b86a`; Per-request settings in `d5bf4ff`, ADR 0086; URL↔Params two-way sync in `a8af6b3`; Binary bodies in `a6dc950`; Collection Runner in `4046d19`; `gm.sendRequest` in `c4de0a8`; AI Documentation in `470a2ad` & Postman round-trip in `ca9261c`, ADR 0087; AI Test Generator & Runner in `c2f6731`, ADR 0088; Teams, Casbin RBAC, SMTP invites, Live Team Switcher & Ownership Transfer in `08fb7af`..`4794f5f`, ADRs 0071–0074, 0089–0090; Collection-level auth & scripts sync in `b40983c`, #251; Local mock server in `feature/local-mock-server`, #250, ADR 0081; Common script modules via `require` in `feature/script-require-modules`, #246, ADR 0091.)*
+- Product gaps vs Postman (charter known gaps): WebSocket / SSE requests outside GraphQL; response Visualizer (`gm.visualizer.set`). *(OAuth 1/2, Digest, AWS SigV4, NTLM, Hawk auth were implemented in `adcd973`; GraphQL bodies in `5a9007a`, ADR 0067, and the full GraphQL client in `64ab633`, ADR 0094; gRPC in `eac0f63`, #249, ADR 0080; HTML Preview in `e01e2c1`, ADR 0075; Proxy & Certificates in `1d98ab6`, ADR 0076; Persistent cookies in `f0223c4` and hand-added cookies in `feature/manual-cookies`, ADR 0077, #244; Dynamic variables in `ba8b86a`; Per-request settings in `d5bf4ff`, ADR 0086; URL↔Params two-way sync in `a8af6b3`; Binary bodies in `a6dc950`; Collection Runner in `4046d19`; `gm.sendRequest` in `c4de0a8`; AI Documentation in `470a2ad` & Postman round-trip in `ca9261c`, ADR 0087; AI Test Generator & Runner in `c2f6731`, ADR 0088; Teams, RBAC, SMTP invites, Live Team Switcher & Ownership Transfer in `08fb7af`..`4794f5f`, ADRs 0071–0074, 0089–0090; Collection-level auth & scripts sync in `b40983c`, #251; Local mock server in `feature/local-mock-server`, #250, ADR 0081; Common script modules via `require` in `feature/script-require-modules`, #246, ADR 0091.)*
 - Out of scope: web client, mobile, billing, real-time co-editing.
 
 ## 10. Suggested order
@@ -245,7 +251,7 @@ Groomed 2026-12-06 against Postman desktop baseline (`qa/CHARTER.md`, `README.md
 ### P2 — Medium-Value Postman Parity (Power-User & Team Ergonomics)
 | Id | Item | Postman Baseline / Gap | Effort | Notes |
 |---|---|---|---|---|
-| `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | Prevents transient session tokens from polluting exported/synced definitions. |
+| `BL-10` | Initial vs. Current variable values | Separate shared/exported `Initial` values from local `Current` values | M | **Done (#243, ADR 0095):** `Variable.Initial` is what exports and sync carry; `Value` is the local current value that requests use and scripts write; data version 29. No reset / persist command yet. |
 | `BL-11` | Persistent & manual cookies | Option to persist cookies across restarts + add/edit cookies manually | S–M | **Done (#244, ADR 0077):** encrypted `cookies.json` per profile, Settings > Keep cookies between runs; Cookies tab **Add** / **Edit** (domain + Set-Cookie line, `ManualCookies`). |
 | `BL-12` | Response Preview & Visualizer | Rendered HTML/Image/PDF Preview tab + `gm.visualizer.set` | M | **HTML Preview done (`e01e2c1`, ADR 0075).** Visualizer (`gm.visualizer.set`) still open. |
 | `BL-13` | Per-request settings tab | Per-request timeout, redirects, SSL verification, HTTP version | S | **Done (#241, ADR 0086):** timeout, redirects and SSL verification per request, Postman `protocolProfileBehavior` round trip; HTTP version not included. |

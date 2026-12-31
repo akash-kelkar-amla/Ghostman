@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json.Nodes;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -11,17 +10,6 @@ namespace Ghostman.Tests;
 /// <summary>ADR 0036: what a request inherits from its collection and folders - auth, and the scripts run around it.</summary>
 public class RequestParentsTests
 {
-    class StubHandler : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Sent { get; } = new();
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Sent.Add(request);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
-        }
-    }
-
     readonly StubHandler handler = new();
     readonly Collection collection = new() { Name = "Shop" };
     readonly Folder outer, inner;

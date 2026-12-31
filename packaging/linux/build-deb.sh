@@ -24,11 +24,9 @@ chmod +x "$PKG_ROOT/opt/ghostman/Ghostman.Desktop"
 ln -s /opt/ghostman/Ghostman.Desktop "$PKG_ROOT/usr/bin/ghostman"
 cp "$SCRIPT_DIR/ghostman.desktop" "$PKG_ROOT/usr/share/applications/ghostman.desktop"
 
-# Extract a 256x256 PNG icon from Ghostman.ico if ImageMagick is available
+# Extract a 256x256 PNG icon from Ghostman.ico (needs ImageMagick)
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-if command -v convert >/dev/null 2>&1; then
-  convert "$REPO_ROOT/src/Ghostman.Desktop/Assets/Ghostman.ico[0]" -resize 256x256 "$PKG_ROOT/usr/share/icons/hicolor/256x256/apps/ghostman.png" || true
-fi
+convert "$REPO_ROOT/src/Ghostman.Desktop/Assets/Ghostman.ico[0]" -resize 256x256 "$PKG_ROOT/usr/share/icons/hicolor/256x256/apps/ghostman.png"
 
 cat > "$PKG_ROOT/DEBIAN/control" <<EOF
 Package: ghostman

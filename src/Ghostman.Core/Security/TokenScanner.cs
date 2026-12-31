@@ -36,6 +36,9 @@ public static class TokenScanner
 
     static readonly Regex JwtRegex = new(@"\b(eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]+)\b", RegexOptions.Compiled);
     static readonly Regex PemRegex = new(@"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", RegexOptions.Compiled);
+    // Declared after the two above: static fields initialise in text order.
+    static readonly (Regex Pattern, string Description)[] TextPatterns =
+        [.. PrefixPatterns, (JwtRegex, "JSON Web Token (JWT)"), (PemRegex, "PEM private key block")];
     static readonly Regex UrlQueryCredentialRegex = new(@"(?i)[?&](api_key|apikey|access_token|token|secret|client_secret|auth_token|key)=([^&#\s]+)", RegexOptions.Compiled);
 
     static readonly HashSet<string> SensitiveParamNames = new(StringComparer.OrdinalIgnoreCase)
@@ -99,19 +102,13 @@ public static class TokenScanner
     {
         if (auth == null) return;
 
-        if (auth.Type == AuthType.Bearer && !string.IsNullOrWhiteSpace(auth.Token) && !IsVariableReference(auth.Token))
+        if (auth.Type == AuthType.Bearer)
         {
-            var desc = "Hardcoded Bearer authentication token";
-            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(auth.Token)) { desc = d; break; }
-            if (JwtRegex.IsMatch(auth.Token)) desc = "JSON Web Token (JWT)";
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} (Bearer token)", Mask(auth.Token), desc));
+            CheckLiteral(auth.Token, "Bearer token", "Hardcoded Bearer authentication token");
         }
-        else if (auth.Type == AuthType.ApiKey && !string.IsNullOrWhiteSpace(auth.KeyValue) && !IsVariableReference(auth.KeyValue))
+        else if (auth.Type == AuthType.ApiKey)
         {
-            var desc = "Hardcoded API key";
-            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(auth.KeyValue)) { desc = d; break; }
-            if (JwtRegex.IsMatch(auth.KeyValue)) desc = "JSON Web Token (JWT)";
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} (API key '{auth.KeyName}')", Mask(auth.KeyValue), desc));
+            CheckLiteral(auth.KeyValue, $"API key '{auth.KeyName}'", "Hardcoded API key");
         }
         else if (auth.Type is AuthType.Basic or AuthType.Digest or AuthType.Ntlm && !string.IsNullOrWhiteSpace(auth.Pass) && !IsVariableReference(auth.Pass))
         {
@@ -143,12 +140,13 @@ public static class TokenScanner
         void CheckLiteral(string value, string loc, string defaultDesc)
         {
             if (string.IsNullOrWhiteSpace(value) || IsVariableReference(value)) return;
-            var desc = defaultDesc;
-            foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(value)) { desc = d; break; }
-            if (JwtRegex.IsMatch(value)) desc = "JSON Web Token (JWT)";
-            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} ({loc})", Mask(value), desc));
+            matches.Add(new TokenScanMatch(itemName, $"{locationPrefix} ({loc})", Mask(value), Describe(value, defaultDesc)));
         }
     }
+
+    /// <summary>What kind of token a value is, or <paramref name="fallback"/> when it has no known shape.</summary>
+    static string Describe(string value, string fallback) =>
+        JwtRegex.IsMatch(value) ? "JSON Web Token (JWT)" : PrefixPatterns.FirstOrDefault(p => p.Pattern.IsMatch(value)).Description ?? fallback;
 
     /// <summary>
     /// Scans a single request for literal credentials and returns all matches.
@@ -206,10 +204,7 @@ public static class TokenScanner
                     var token = val["Bearer ".Length..].Trim();
                     if (!string.IsNullOrEmpty(token) && !IsVariableReference(token))
                     {
-                        var desc = "Hardcoded Bearer authentication token";
-                        foreach (var (pat, d) in PrefixPatterns) if (pat.IsMatch(token)) { desc = d; break; }
-                        if (JwtRegex.IsMatch(token)) desc = "JSON Web Token (JWT)";
-                        matches.Add(new TokenScanMatch(itemName, $"Header '{h.Key}'", Mask(token), desc));
+                        matches.Add(new TokenScanMatch(itemName, $"Header '{h.Key}'", Mask(token), Describe(token, "Hardcoded Bearer authentication token")));
                         continue;
                     }
                 }
@@ -250,35 +245,6 @@ public static class TokenScanner
     }
 
     /// <summary>
-    /// Scans a collection (and its requests and non-secret variables) for literal credentials.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(Collection collection)
-    {
-        var matches = new List<TokenScanMatch>();
-        var colName = string.IsNullOrEmpty(collection.Name) ? "Untitled Collection" : collection.Name;
-
-        // Scan non-secret variables
-        foreach (var v in collection.Variables.Where(v => !v.Secret))
-        {
-            ScanText(colName, $"Collection variable '{v.Key}'", v.Value, matches);
-        }
-
-        // Scan folders
-        foreach (var f in collection.Folders)
-        {
-            ScanAuth(colName, $"Folder '{f.Name}' Auth", f.Auth, matches);
-        }
-
-        // Scan requests
-        foreach (var r in collection.Requests)
-        {
-            matches.AddRange(Scan(r, colName));
-        }
-
-        return matches;
-    }
-
-    /// <summary>
     /// Scans all dirty items in an AppData store about to be synchronized to personal cloud workspace.
     /// </summary>
     public static IReadOnlyList<TokenScanMatch> ScanDirty(AppData data)
@@ -290,7 +256,7 @@ public static class TokenScanner
             {
                 foreach (var v in c.Variables.Where(v => !v.Secret))
                 {
-                    ScanText(c.Name, $"Collection variable '{v.Key}'", v.Value, matches);
+                    ScanText(c.Name, $"Collection variable '{v.Key}'", v.Initial, matches);
                 }
             }
             // What sync sends (ADR 0082): a folder's auth goes up without its secrets, so only requests are scanned, in their upload form.
@@ -303,98 +269,16 @@ public static class TokenScanner
         {
             foreach (var v in env.Vars.Where(v => !v.Secret))
             {
-                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Value, matches);
+                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Initial, matches);
             }
         }
         if (data.Globals.Count > 0 && (data.GlobalsRevision == 0 || data.GlobalsContentHash() != data.GlobalsSyncedHash))
         {
             foreach (var v in data.Globals.Where(v => !v.Secret))
             {
-                ScanText("Globals", $"Global variable '{v.Key}'", v.Value, matches);
+                ScanText("Globals", $"Global variable '{v.Key}'", v.Initial, matches);
             }
         }
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans an entire AppData store for literal credentials.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(AppData data)
-    {
-        var matches = new List<TokenScanMatch>();
-        foreach (var c in data.Collections)
-        {
-            matches.AddRange(Scan(c));
-        }
-        foreach (var env in data.Envs)
-        {
-            foreach (var v in env.Vars.Where(v => !v.Secret))
-            {
-                ScanText(env.Name, $"Environment variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        foreach (var v in data.Globals.Where(v => !v.Secret))
-        {
-            ScanText("Globals", $"Global variable '{v.Key}'", v.Value, matches);
-        }
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans an individual ItemChange payload before wire transmission.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(ItemChange change)
-    {
-        var matches = new List<TokenScanMatch>();
-        if (change.Request is { } r)
-        {
-            matches.AddRange(Scan(r));
-        }
-        if (change.Folder is { } f)
-        {
-            ScanAuth(f.Name, "Folder Auth", f.Auth, matches);
-        }
-        if (change.Collection is { } cDef && cDef.Variables != null)
-        {
-            foreach (var v in cDef.Variables.Where(v => !v.Secret))
-            {
-                ScanText(cDef.Name, $"Collection variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        if (change.Environment is { } eDef && eDef.Variables != null)
-        {
-            foreach (var v in eDef.Variables.Where(v => !v.Secret))
-            {
-                ScanText(eDef.Name, $"Environment variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        if (change.Globals is { } gDef && gDef.Variables != null)
-        {
-            foreach (var v in gDef.Variables.Where(v => !v.Secret))
-            {
-                ScanText("Globals", $"Global variable '{v.Key}'", v.Value, matches);
-            }
-        }
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans a batch of ItemChange payloads before wire transmission.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(IEnumerable<ItemChange> changes)
-    {
-        var matches = new List<TokenScanMatch>();
-        foreach (var ch in changes) matches.AddRange(Scan(ch));
-        return matches;
-    }
-
-    /// <summary>
-    /// Scans a batch of RequestDef items.
-    /// </summary>
-    public static IReadOnlyList<TokenScanMatch> Scan(IEnumerable<RequestDef> requests)
-    {
-        var matches = new List<TokenScanMatch>();
-        foreach (var r in requests) matches.AddRange(Scan(r));
         return matches;
     }
 
@@ -426,34 +310,9 @@ public static class TokenScanner
         if (string.IsNullOrWhiteSpace(text)) return;
         if (IsVariableReference(text)) return;
 
-        // 1. Well-known prefixes
-        foreach (var (pattern, desc) in PrefixPatterns)
-        {
+        foreach (var (pattern, desc) in TextPatterns)
             foreach (Match m in pattern.Matches(text))
-            {
                 if (!IsInsideVariable(text, m.Index, m.Length))
-                {
                     matches.Add(new TokenScanMatch(itemName, location, Mask(m.Value), desc));
-                }
-            }
-        }
-
-        // 2. JWT
-        foreach (Match jwtMatch in JwtRegex.Matches(text))
-        {
-            if (!IsInsideVariable(text, jwtMatch.Index, jwtMatch.Length))
-            {
-                matches.Add(new TokenScanMatch(itemName, location, Mask(jwtMatch.Value), "JSON Web Token (JWT)"));
-            }
-        }
-
-        // 3. PEM private key
-        foreach (Match pemMatch in PemRegex.Matches(text))
-        {
-            if (!IsInsideVariable(text, pemMatch.Index, pemMatch.Length))
-            {
-                matches.Add(new TokenScanMatch(itemName, location, Mask(pemMatch.Value), "PEM private key block"));
-            }
-        }
     }
 }

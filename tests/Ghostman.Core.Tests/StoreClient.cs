@@ -21,8 +21,6 @@ class StoreClient(Func<ISharedStore> store, User user) : ISharingClient
     public bool DuplicateNextPush;
     /// <summary>Runs once between this device's next pull and its push: whatever another device does at that moment.</summary>
     public Action? AfterNextPull;
-    /// <summary>Ids of everything this device has ever put in a push, whether or not the answer arrived.</summary>
-    public HashSet<string> Sent { get; } = new();
 
     public async Task<ChangeSet> PullAsync(string id, long since)
     {
@@ -37,7 +35,6 @@ class StoreClient(Func<ISharedStore> store, User user) : ISharingClient
     public async Task<PushResult> PushAsync(string id, IReadOnlyList<ItemChange> changes, string key)
     {
         if (Offline) throw new HttpRequestException("offline");
-        foreach (var change in changes) Sent.Add(change.Id);
         var result = await store().Push(user, id, Wire(changes), key);
         if (DuplicateNextPush) { DuplicateNextPush = false; result = await store().Push(user, id, Wire(changes), key); }
         if (LoseNextPushReply) { LoseNextPushReply = false; throw new HttpRequestException("reply lost"); }

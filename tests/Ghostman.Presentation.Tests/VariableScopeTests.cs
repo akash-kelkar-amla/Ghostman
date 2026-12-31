@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
@@ -12,7 +11,7 @@ namespace Ghostman.Tests;
 /// <summary>Globals, collection variables and secrets (ADR 0024).</summary>
 public class VariableScopeTests
 {
-    static Variable V(string key, string value, bool enabled = true, bool secret = false) => new() { Key = key, Value = value, Enabled = enabled, Secret = secret };
+    static Variable V(string key, string value, bool enabled = true, bool secret = false) => new() { Key = key, Value = value, Initial = value, Enabled = enabled, Secret = secret };
 
     [Fact]
     public void Merge_EnvironmentWinsOverCollectionWhichWinsOverGlobals()
@@ -34,23 +33,7 @@ public class VariableScopeTests
         Assert.Equal("{{x}}", VariableResolver.Resolve("{{x}}", VariableScope.Merge(null, null, null)));
     }
 
-    class Recorder : HttpMessageHandler
-    {
-        public readonly List<HttpRequestMessage> Sent = new();
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
-        {
-            Sent.Add(r);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
-        }
-    }
-
-    class Store(AppData data) : IAppDataStore
-    {
-        public AppData Load() => data;
-        public void Save(AppData d) { }
-    }
-
-    static (MainViewModel Vm, Recorder Http, RequestDef Stored) Setup()
+    static (MainViewModel Vm, StubHandler Http, RequestDef Stored) Setup()
     {
         var stored = new RequestDef { Name = "users", Url = "{{base}}/users" };
         stored.Headers.Add(new() { Key = "X-Token", Value = "{{token}}" });
@@ -58,8 +41,39 @@ public class VariableScopeTests
         data.Collections.Add(new Collection { Name = "Shop", Requests = [stored], Variables = [V("base", "http://shop.test")] });
         data.Globals.Add(V("token", "g-1", secret: true));
         data.Globals.Add(V("base", "http://global.test"));
-        var http = new Recorder();
-        return (new MainViewModel(new Store(data), new RequestExecutor(new HttpClient(http))), http, stored);
+        var http = new StubHandler();
+        return (new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient(http))), http, stored);
+    }
+
+    [Theory] // QA-072
+    [InlineData(false)]
+    [InlineData(true)]   // from the collection's own settings tab
+    public async Task GetNewAccessToken_ResolvesTheTabsVariables(bool fromCollectionSettings)
+    {
+        var stored = new RequestDef { Name = "users" };
+        var shop = new Collection { Name = "Shop", Requests = [stored], Variables = [V("host", "shop.test"), V("id", "col")] };
+        var env = new EnvironmentSet { Name = "dev", Vars = [V("id", "env")] };
+        var data = new AppData { Envs = [env], ActiveEnvId = env.Id };
+        data.Collections.Add(shop);
+        data.Globals.Add(V("scope", "read"));
+        var http = new StubHandler("""{"access_token":"t"}""");
+        var vm = new MainViewModel(new MemStore(data), new RequestExecutor(new HttpClient()), oauth2TokenClient: new OAuth2TokenClientService(new HttpClient(http)));
+        if (fromCollectionSettings) vm.Collections.OnSelectionChanged(shop);
+        else vm.Tabs.Open(stored, stored);
+
+        var result = await vm.RequestOAuth2TokenAsync(new AuthDef
+        {
+            Type = AuthType.OAuth2,
+            OAuth2GrantType = "client_credentials",
+            OAuth2TokenUrl = "https://{{host}}/token",
+            OAuth2ClientId = "cid-{{id}}",
+            OAuth2Scope = "{{scope}}",
+        });
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("https://shop.test/token", http.Sent.Single().RequestUri!.AbsoluteUri);
+        Assert.Contains("client_id=cid-env", http.Bodies.Single());
+        Assert.Contains("scope=read", http.Bodies.Single());
     }
 
     static async Task SendSelected(MainViewModel vm)

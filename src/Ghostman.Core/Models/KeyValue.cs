@@ -34,12 +34,27 @@ public class KeyValue : INotifyPropertyChanged
     }
 }
 
-/// <summary>A {{variable}} in an environment, a collection or the globals (ADR 0024). A secret is masked on screen and left out of exports.</summary>
+/// <summary>
+/// A {{variable}} in an environment, a collection or the globals (ADR 0024). A secret is masked on screen and left out of exports.
+/// <see cref="KeyValue.Value"/> is the current value: what requests use and scripts write, and it stays on this device.
+/// <see cref="Initial"/> is the only value exports and sync carry (ADR 0095).
+/// </summary>
 public class Variable : KeyValue
 {
     bool secret;
+    string initial = "";
 
     public bool Secret { get => secret; set => Set(ref secret, value); }
+
+    /// <summary>The shared value. Empty unless set on purpose, so a value only a script wrote never leaves the device.</summary>
+    public string Initial { get => initial; set => Set(ref initial, value); }
+
+    /// <summary>The user typed a new initial value: the current value follows as long as it was not overridden.</summary>
+    public void EditInitial(string text)
+    {
+        if (Value == Initial) Value = text;
+        Initial = text;
+    }
 }
 
 /// <summary>A multipart form-data field: either text, or a file whose path is in <see cref="KeyValue.Value"/>.</summary>

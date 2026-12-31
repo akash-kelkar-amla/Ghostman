@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Ghostman.Core.Updates;
+using Ghostman.Tests;
 
 namespace Ghostman.Core.Tests;
 
@@ -133,7 +134,7 @@ public class UpdateCheckerTests
     [Fact]
     public async Task CheckAsync_ReturnsError_OnNetworkException()
     {
-        using var http = new HttpClient(new ThrowingHandler());
+        using var http = new HttpClient(new StubHandler(_ => throw new HttpRequestException("offline")));
         var checker = new UpdateChecker(http, "https://example.test/releases/latest", "1.0.0");
 
         var result = await checker.CheckAsync();
@@ -147,7 +148,7 @@ public class UpdateCheckerTests
     [Fact]
     public async Task CheckAsync_SendsIfNoneMatch_AndReusesResultOn304()
     {
-        var handler = new ScriptedHandler(
+        var handler = Scripted(
             Respond(HttpStatusCode.OK, ReleaseJson, r => r.Headers.ETag = new("\"abc\"")),
             Respond(HttpStatusCode.NotModified, ""));
         var checker = new UpdateChecker(new HttpClient(handler), "https://example.test/releases/latest", "1.0.0");
@@ -155,7 +156,7 @@ public class UpdateCheckerTests
         var first = await checker.CheckAsync();
         var second = await checker.CheckAsync();
 
-        Assert.Equal("\"abc\"", handler.Requests[1].Headers.IfNoneMatch.Single().ToString());
+        Assert.Equal("\"abc\"", handler.Sent[1].Headers.IfNoneMatch.Single().ToString());
         Assert.Same(first, second);
         Assert.True(second.IsUpdateAvailable);
     }
@@ -167,7 +168,7 @@ public class UpdateCheckerTests
     {
         var clock = new FixedClock(DateTimeOffset.FromUnixTimeSeconds(1_000_000));
         var reset = clock.Now.AddMinutes(30);
-        var handler = new ScriptedHandler(
+        var handler = Scripted(
             Respond(status, """{"message":"API rate limit exceeded"}""", r =>
             {
                 r.Headers.Add("X-RateLimit-Remaining", "0");
@@ -181,20 +182,20 @@ public class UpdateCheckerTests
 
         Assert.Equal(reset, limited.RateLimitedUntil);
         Assert.Same(limited, again);
-        Assert.Single(handler.Requests);
+        Assert.Single(handler.Sent);
 
         clock.Now = reset.AddSeconds(1);
         var after = await checker.CheckAsync();
 
         Assert.True(after.IsUpdateAvailable);
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(2, handler.Sent.Count);
     }
 
     [Fact]
     public async Task CheckAsync_RetryAfter_SetsResetFromDelta()
     {
         var clock = new FixedClock(DateTimeOffset.FromUnixTimeSeconds(1_000_000));
-        var handler = new ScriptedHandler(Respond(HttpStatusCode.Forbidden, "{}", r => r.Headers.Add("Retry-After", "120")));
+        var handler = Scripted(Respond(HttpStatusCode.Forbidden, "{}", r => r.Headers.Add("Retry-After", "120")));
         var checker = new UpdateChecker(new HttpClient(handler), "https://example.test/releases/latest", "1.0.0", clock);
 
         var result = await checker.CheckAsync();
@@ -205,13 +206,20 @@ public class UpdateCheckerTests
     [Fact]
     public async Task CheckAsync_PlainForbidden_IsAnErrorNotARateLimit()
     {
-        var handler = new ScriptedHandler(Respond(HttpStatusCode.Forbidden, "{}", r => r.Headers.Add("X-RateLimit-Remaining", "42")));
+        var handler = Scripted(Respond(HttpStatusCode.Forbidden, "{}", r => r.Headers.Add("X-RateLimit-Remaining", "42")));
         var checker = new UpdateChecker(new HttpClient(handler), "https://example.test/releases/latest", "1.0.0");
 
         var result = await checker.CheckAsync();
 
         Assert.Null(result.RateLimitedUntil);
         Assert.Contains("403", result.Error);
+    }
+
+    /// <summary>Gives the responses in order, one per request.</summary>
+    static StubHandler Scripted(params Func<HttpResponseMessage>[] responses)
+    {
+        var next = 0;
+        return new(_ => responses[next++]());
     }
 
     static Func<HttpResponseMessage> Respond(HttpStatusCode status, string body, Action<HttpResponseMessage>? setup = null) => () =>
@@ -221,16 +229,6 @@ public class UpdateCheckerTests
         return res;
     };
 
-    sealed class ScriptedHandler(params Func<HttpResponseMessage>[] responses) : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Requests { get; } = [];
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(request);
-            return Task.FromResult(responses[Requests.Count - 1]());
-        }
-    }
-
     sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
@@ -239,22 +237,7 @@ public class UpdateCheckerTests
 
     static UpdateChecker CreateChecker(HttpStatusCode status, string body, string currentVersion)
     {
-        var http = new HttpClient(new StubHandler(status, body));
+        var http = new HttpClient(new StubHandler(body, status));
         return new UpdateChecker(http, "https://example.test/releases/latest", currentVersion);
-    }
-
-    sealed class StubHandler(HttpStatusCode status, string body) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            });
-    }
-
-    sealed class ThrowingHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("offline");
     }
 }

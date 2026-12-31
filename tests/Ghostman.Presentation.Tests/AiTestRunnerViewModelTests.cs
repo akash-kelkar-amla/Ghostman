@@ -1,38 +1,41 @@
 using System.Net;
 using System.Text;
-using System.Text.Json;
 using Ghostman.Core.Ai;
 using Ghostman.Core.Http;
 using Ghostman.Core.Models;
 using Ghostman.Core.Scripting;
 using Ghostman.ViewModels;
+using Ghostman.Tests;
 
 namespace Ghostman.Presentation.Tests;
 
 public class AiTestRunnerViewModelTests
 {
-    sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> respond) : HttpMessageHandler
+    [Fact]
+    public async Task Generating_tests_or_documentation_shows_as_running_and_can_be_cancelled()
     {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        var editor = new RequestEditorViewModel
         {
-            var body = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
-            return respond(request, body);
-        }
-    }
+            GenerateTestsAsync = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return ""; },
+            GenerateDocumentationAsync = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return ""; },
+        };
 
-    static string InteractionJson(string text) => JsonSerializer.Serialize(new
-    {
-        id = "v1_test",
-        status = "completed",
-        steps = new[]
-        {
-            new
-            {
-                type = "model_output",
-                content = new[] { new { type = "text", text } },
-            },
-        },
-    });
+        var tests = editor.GenerateTestsCommand.ExecuteAsync(null);
+        var docs = editor.GenerateDocumentationCommand.ExecuteAsync(null);
+        Assert.True(editor.GenerateTestsCommand.IsRunning);
+        Assert.False(editor.GenerateTestsCommand.CanExecute(null));
+        Assert.True(editor.GenerateDocumentationCommand.IsRunning);
+        Assert.False(editor.GenerateDocumentationCommand.CanExecute(null));
+
+        editor.CancelGenerateTestsCommand.Execute(null);
+        editor.CancelGenerateDocumentationCommand.Execute(null);
+        await Task.WhenAll(tests, docs);
+
+        Assert.Equal("Test generation cancelled.", editor.TestsErrorMessage);
+        Assert.Equal("Documentation generation cancelled.", editor.DocsErrorMessage);
+        Assert.False(editor.GenerateTestsCommand.IsRunning);
+        Assert.False(editor.GenerateDocumentationCommand.IsRunning);
+    }
 
     [Fact]
     public async Task RequestEditorViewModel_generates_post_response_tests_via_delegate()
@@ -63,9 +66,9 @@ public class AiTestRunnerViewModelTests
     {
         var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent(InteractionJson("gm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });"), Encoding.UTF8, "application/json"),
+            Content = new StringContent(AiReply.Json("gm.test('status 200', function () { gm.expect(gm.response.status).to.equal(200); });"), Encoding.UTF8, "application/json"),
         });
-        var client = new GeminiClient(new HttpClient(handler));
+        var client = new AiClient(new AiProviderFactory(new HttpClient(handler)));
         var settings = new RequestSettings { GeminiApiKey = "test-key" };
 
         var col = new Collection { Name = "Shop" };
@@ -131,7 +134,7 @@ public class AiTestRunnerViewModelTests
                 col,
                 null,
                 new RequestSettings(),
-                new GeminiClient(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)))),
+                new AiClient(new AiProviderFactory(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK))))),
                 (_, _, _, _, _) => Task.FromResult(new CollectionRunResult([], 0, 0, 0, 0, false)));
 
             await vm.GenerateTestsCommand.ExecuteAsync(null);
@@ -162,5 +165,32 @@ public class AiTestRunnerViewModelTests
         Assert.Same(col, received!.Value.Owner);
         Assert.Same(folder, received.Value.Target);
         Assert.False(received.Value.Auto);
+    }
+
+    [Fact]
+    public async Task Batch_tests_use_the_selected_provider_and_need_no_key_when_it_needs_none()
+    {
+        Uri? sentTo = null;
+        var handler = new StubHandler((request, _) =>
+        {
+            sentTo = request.RequestUri;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"choices":[{"message":{"content":"gm.test('ok', function () {});"}}]}""", Encoding.UTF8, "application/json"),
+            };
+        });
+        var col = new Collection { Name = "Shop" };
+        var request = new RequestDef { Name = "Ping", Method = "GET", Url = "/ping" };
+        col.Requests.Add(request);
+        var settings = new RequestSettings();
+        settings.Ai.ActiveProvider = AiProviderKind.Ollama;
+        var vm = new AiTestRunnerViewModel(col, null, settings, new AiClient(new AiProviderFactory(new HttpClient(handler))),
+            (_, _, _, _, _) => Task.FromResult(new CollectionRunResult([], 0, 0, 0, 0, false)));
+
+        await vm.GenerateTestsCommand.ExecuteAsync(null);
+
+        Assert.Equal("", vm.ErrorMessage);
+        Assert.Equal("localhost", sentTo?.Host);
+        Assert.StartsWith("gm.test(", request.PostResponseScript);
     }
 }

@@ -12,9 +12,6 @@ public class MultiProviderAiViewModelTests
         public Task<string> ExplainResponseAsync(RequestDef request, ResponseResult response, string? question, RequestSettings settings, CancellationToken cancellationToken = default) =>
             Task.FromResult("explained");
 
-        public Task<string> GenerateTestsAsync(RequestDef request, ResponseResult response, RequestSettings settings, CancellationToken cancellationToken = default) =>
-            Task.FromResult("gm.test('ok', () => {});");
-
         public Task<string> GenerateRequestTestsAsync(RequestDef request, ResponseResult? response, string? instructions, RequestSettings settings, CancellationToken cancellationToken = default, bool includeExistingTestsToAvoid = true) =>
             Task.FromResult("gm.test('ok', () => {});");
 

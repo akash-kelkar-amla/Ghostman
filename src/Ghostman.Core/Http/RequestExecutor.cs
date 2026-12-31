@@ -45,6 +45,7 @@ public class RequestExecutor : IDisposable
     /// <summary>
     /// Sends requests through a browser engine when a bot check blocks the direct send (ADR 0043); null sends everything
     /// directly. It reads <see cref="SettingsOption"/> from each message for the redirect and TLS settings.
+    /// Disposed with the executor.
     /// </summary>
     public HttpMessageHandler? Browser
     {
@@ -63,6 +64,7 @@ public class RequestExecutor : IDisposable
     {
         pool?.Dispose();
         Interlocked.Exchange(ref browserClient, null)?.Dispose();
+        browser?.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -360,43 +362,16 @@ public class RequestExecutor : IDisposable
         lock (settings.BrowserHosts) return settings.BrowserHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
     }
 
-    internal static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders)
-    {
-        var sb = new StringBuilder();
-        Append(responseHeaders, sb);
-        Append(contentHeaders, sb);
-        return sb.ToString();
-
-        static void Append(HttpHeaders headers, StringBuilder sb)
-        {
-            foreach (var h in headers)
-            {
-                foreach (var v in h.Value)
-                {
-                    if (sb.Length > 0) sb.Append('\n');
-                    sb.Append(h.Key).Append(": ").Append(v);
-                }
-            }
-        }
-    }
+    internal static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders) =>
+        string.Join('\n', responseHeaders.Concat(contentHeaders).SelectMany(h => h.Value.Select(v => $"{h.Key}: {v}")));
 
     static RequestExecutor() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);   // windows-1252 and friends
 
     /// <summary>Decodes with the Content-Type charset (UTF-8 when missing or unknown); a byte order mark wins and is dropped.</summary>
     public static string Decode(byte[] bytes, string? charset)
     {
-        var trimmed = charset?.Trim('"', ' ');
-        if (string.IsNullOrEmpty(trimmed) ||
-            trimmed.Equals("utf-8", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Equals("utf8", StringComparison.OrdinalIgnoreCase))
-        {
-            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-                return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-            return Encoding.UTF8.GetString(bytes);
-        }
-
         var encoding = Encoding.UTF8;
-        try { encoding = Encoding.GetEncoding(trimmed); }
+        try { encoding = Encoding.GetEncoding(charset?.Trim('"', ' ') ?? ""); }
         catch (ArgumentException) { }
         using var reader = new StreamReader(new MemoryStream(bytes), encoding, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();

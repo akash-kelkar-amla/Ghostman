@@ -91,36 +91,6 @@ public class RawLanguageAndMultiFileTests : IDisposable
     // ---- several files in one form-data field ----
 
     [Fact]
-    public void Browse_with_several_files_fills_the_row_and_adds_one_row_per_extra_file_below_it_with_the_same_key()
-    {
-        var vm = new RequestEditorViewModel();
-        var first = new FormField { Key = "files", Enabled = false };
-        var other = new FormField { Key = "note", Value = "keep" };
-        vm.FormDataFields.Add(first);
-        vm.FormDataFields.Add(other);
-        vm.AskFilePaths = () => [@"C:\a.png", @"C:\b.png", @"C:\c.png"];
-
-        vm.BrowseFileCommand.Execute(first);
-
-        Assert.Equal([@"C:\a.png", @"C:\b.png", @"C:\c.png", "keep"], vm.FormDataFields.Select(f => f.Value));
-        Assert.Equal(["files", "files", "files", "note"], vm.FormDataFields.Select(f => f.Key));
-        Assert.All(vm.FormDataFields.Take(3), f => Assert.True(f.IsFile && !f.Enabled));   // inherits the row's on/off state
-    }
-
-    [Fact]
-    public void Browse_with_an_empty_answer_changes_nothing()
-    {
-        var vm = new RequestEditorViewModel();
-        var row = new FormField { Key = "f", Value = "old" };
-        vm.FormDataFields.Add(row);
-        vm.AskFilePaths = () => [];
-
-        vm.BrowseFileCommand.Execute(row);
-
-        Assert.Equal(("old", false, 1), (row.Value, row.IsFile, vm.FormDataFields.Count));
-    }
-
-    [Fact]
     public async Task Rows_with_the_same_key_are_sent_as_separate_parts_of_that_field()
     {
         var a = Path.Combine(dir, "a.txt"); File.WriteAllText(a, "AAA");

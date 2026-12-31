@@ -17,7 +17,7 @@ namespace Ghostman.Server;
 public class SharedStore(string? path = null, StoreLimits? limits = null, string? legacyIssuer = null) : ISharedStore
 {
     // A seat: Issuer + Subject once bound to a user, both null while it is an open invite to Email.
-    class Person
+    record Person
     {
         public string Email { get; set; } = "";
         public string Role { get; set; } = "editor";
@@ -26,7 +26,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InvitedBy { get; set; } // the owner's address, shown with the invite
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Oid { get; set; } // before ADR 0033; read only
     }
-    class Shared
+    record Shared
     {
         public string Id { get; set; } = "";
         public string Kind { get; set; } = "shared";
@@ -39,10 +39,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public List<PushReceipt> Receipts { get; set; } = new();
         public Dictionary<string, DateTime> TombstoneDates { get; set; } = new();
 
-        public Shared Copy() => new()
+        public Shared Copy() => this with
         {
-            Id = Id, Kind = Kind, Name = Name, Revision = Revision, CompactedRevision = CompactedRevision,
-            People = People.Select(p => new Person { Email = p.Email, Role = p.Role, Issuer = p.Issuer, Subject = p.Subject, InvitedBy = p.InvitedBy }).ToList(),
+            People = People.Select(p => p with { }).ToList(),
             Items = new(Items), // RemoteItem is immutable
             Receipts = new(Receipts), // so is PushReceipt
             TombstoneDates = new(TombstoneDates),
@@ -54,7 +53,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     string? TeamsPath => path == null ? null : path + ".teams.json";
 
-    class TeamMemberRecord
+    record TeamMemberRecord
     {
         public string UserKey { get; set; } = "";
         public string Issuer { get; set; } = "";
@@ -62,40 +61,25 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public string Email { get; set; } = "";
         public string Role { get; set; } = "member";
         public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
-
-        public TeamMemberRecord Copy() => new()
-        {
-            UserKey = UserKey, Issuer = Issuer, Subject = Subject, Email = Email, Role = Role, JoinedAt = JoinedAt
-        };
     }
 
-    class TeamInvitationRecord
+    record TeamInvitationRecord
     {
         public string Email { get; set; } = "";
         public string Role { get; set; } = "member";
         public string InvitedBy { get; set; } = "";
         public DateTime InvitedAt { get; set; } = DateTime.UtcNow;
-
-        public TeamInvitationRecord Copy() => new()
-        {
-            Email = Email, Role = Role, InvitedBy = InvitedBy, InvitedAt = InvitedAt
-        };
     }
 
-    class CollectionTeamShareRecord
+    record CollectionTeamShareRecord
     {
         public string CollectionId { get; set; } = "";
         public string Role { get; set; } = "editor";
         public string SharedBy { get; set; } = "";
         public DateTime SharedAt { get; set; } = DateTime.UtcNow;
-
-        public CollectionTeamShareRecord Copy() => new()
-        {
-            CollectionId = CollectionId, Role = Role, SharedBy = SharedBy, SharedAt = SharedAt
-        };
     }
 
-    class TeamRecord
+    record TeamRecord
     {
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
@@ -106,12 +90,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         public List<CollectionTeamShareRecord> CollectionShares { get; set; } = new();
         public Dictionary<string, List<string>> CustomRoles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public TeamRecord Copy() => new()
+        public TeamRecord Copy() => this with
         {
-            Id = Id, Name = Name, CreatedBy = CreatedBy, CreatedAt = CreatedAt,
-            Members = Members.Select(m => m.Copy()).ToList(),
-            Invitations = Invitations.Select(i => i.Copy()).ToList(),
-            CollectionShares = CollectionShares.Select(c => c.Copy()).ToList(),
+            Members = Members.Select(m => m with { }).ToList(),
+            Invitations = Invitations.Select(i => i with { }).ToList(),
+            CollectionShares = CollectionShares.Select(c => c with { }).ToList(),
             CustomRoles = CustomRoles.ToDictionary(kv => kv.Key, kv => new List<string>(kv.Value), StringComparer.OrdinalIgnoreCase)
         };
     }
@@ -119,7 +102,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     readonly object gate = new();
     readonly StoreLimits caps = limits ?? StoreLimits.Default;
     Dictionary<string, Shared> all = Load(path, legacyIssuer);
-    Dictionary<string, TeamRecord> teams = LoadTeams(path == null ? null : path + ".teams.json");
+    Dictionary<string, TeamRecord> teams = Read<TeamRecord>(path == null ? null : path + ".teams.json");
     long? storeBytes; // size of the state last written (null until the first write)
 
     public Task<string> Create(User user, string name, CancellationToken ct = default)
@@ -167,9 +150,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var result = new List<SharedCollectionInfo>();
             foreach (var s in all.Values.Where(s => s.Kind == "shared" || string.IsNullOrEmpty(s.Kind)))
             {
-                var (effectiveRole, viaTeams, viaTeamIds) = EffectiveAccessWithIds(s, user);
+                var (effectiveRole, viaTeams, viaTeamIds) = EffectiveAccess(s, user);
                 if (effectiveRole == null) continue;
-                var perms = TeamRbac.ResolveCollectionPermissions(user, s.Id, effectiveRole);
+                var perms = TeamRbac.ResolveCollectionPermissions(effectiveRole);
                 result.Add(new SharedCollectionInfo(
                     s.Id,
                     s.Name,
@@ -329,7 +312,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 (ok, bad) = StoreRules.EvaluatePush(changes, by, ref rev, itemId => s.Items.GetValueOrDefault(itemId), (item, _) =>
                 {
                     s.Items[item.Id] = item;
-                    if (StoreRules.IsTombstone(item)) s.TombstoneDates[item.Id] = DateTime.UtcNow;
+                    if (item.IsTombstone()) s.TombstoneDates[item.Id] = DateTime.UtcNow;
                     else s.TombstoneDates.Remove(item.Id);
                 });
                 s.Revision = rev;
@@ -353,21 +336,15 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
     Shared Get(User user, string id, bool owner = false, string act = "read")
     {
         var s = all.GetValueOrDefault(id);
-        var (effectiveRole, _) = s == null ? (null, []) : EffectiveAccess(s, user);
+        var effectiveRole = s == null ? null : EffectiveAccess(s, user).EffectiveRole;
         if (s == null || effectiveRole == null) throw new AccessDeniedException("No such collection.");
         if (owner && effectiveRole != "owner") throw new AccessDeniedException("Only the owner can do that.");
-        if (!TeamRbac.EnforceCollection(user, id, effectiveRole, "collection", act))
+        if (!TeamRbac.EnforceCollection(effectiveRole, "collection", act))
             throw new AccessDeniedException($"Your role \"{effectiveRole}\" does not allow {act} on this collection.");
         return s;
     }
 
-    (string? EffectiveRole, List<string> ViaTeams) EffectiveAccess(Shared s, User user)
-    {
-        var (best, viaTeams, _) = EffectiveAccessWithIds(s, user);
-        return (best, viaTeams);
-    }
-
-    (string? EffectiveRole, List<string> ViaTeams, List<string> ViaTeamIds) EffectiveAccessWithIds(Shared s, User user)
+    (string? EffectiveRole, List<string> ViaTeams, List<string> ViaTeamIds) EffectiveAccess(Shared s, User user)
     {
         var direct = Find(s, user)?.Role;
         string? best = direct;
@@ -413,7 +390,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         var json = JsonSerializer.SerializeToUtf8Bytes(next);
         storeBytes ??= JsonSerializer.SerializeToUtf8Bytes(all).Length;
         if (json.Length > caps.MaxStoreBytes && json.Length > storeBytes) throw StoreRules.StoreFull(caps);
-        Write(json);
+        Write(path, json);
         all = next;
         storeBytes = json.Length;
     }
@@ -430,9 +407,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
     static Dictionary<string, Shared> Load(string? path, string? legacyIssuer)
     {
-        var all = path != null && File.Exists(path)
-            ? JsonSerializer.Deserialize<Dictionary<string, Shared>>(File.ReadAllText(path)) ?? new()
-            : new();
+        var all = Read<Shared>(path);
         // Seats bound before ADR 0033 hold an Entra object id: the issuer that minted it is the one authority the server
         // trusted then. Seats never used have no Oid and stay open invites.
         foreach (var p in all.Values.SelectMany(s => s.People).Where(p => p.Oid != null))
@@ -444,33 +419,26 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         return all;
     }
 
-    static Dictionary<string, TeamRecord> LoadTeams(string? teamsPath) =>
-        teamsPath != null && File.Exists(teamsPath)
-            ? JsonSerializer.Deserialize<Dictionary<string, TeamRecord>>(File.ReadAllText(teamsPath)) ?? new()
+    static Dictionary<string, T> Read<T>(string? file) =>
+        file != null && File.Exists(file)
+            ? JsonSerializer.Deserialize<Dictionary<string, T>>(File.ReadAllText(file)) ?? new()
             : new();
 
     void CommitTeams(Action<Dictionary<string, TeamRecord>> change)
     {
         var next = new Dictionary<string, TeamRecord>(teams);
         change(next);
-        if (TeamsPath is { } tp)
-        {
-            var json = JsonSerializer.SerializeToUtf8Bytes(next);
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(tp))!);
-            var tmp = tp + ".tmp";
-            File.WriteAllBytes(tmp, json);
-            Ghostman.Core.Storage.SafeMove.Over(tmp, tp);
-        }
+        Write(TeamsPath, JsonSerializer.SerializeToUtf8Bytes(next));
         teams = next;
     }
 
-    void Write(byte[] json)
+    static void Write(string? target, byte[] json)
     {
-        if (path == null) return;
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var tmp = path + ".tmp";
+        if (target == null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+        var tmp = target + ".tmp";
         File.WriteAllBytes(tmp, json);
-        Ghostman.Core.Storage.SafeMove.Over(tmp, path);
+        Ghostman.Core.Storage.SafeMove.Over(tmp, target);
     }
 
     public async Task Backup(string filePath, CancellationToken ct = default)
@@ -488,24 +456,15 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             backup = new StoreBackupData();
             var userMap = new Dictionary<(string Issuer, string Subject), Guid>();
 
-            foreach (var s in all.Values)
+            Guid? IdOf(string? issuer, string? subject, string email, DateTime createdAt)
             {
-                foreach (var p in s.People)
+                if (issuer == null || subject == null) return null;
+                if (!userMap.TryGetValue((issuer, subject), out var id))
                 {
-                    if (p.Issuer != null && p.Subject != null && !userMap.ContainsKey((p.Issuer, p.Subject)))
-                    {
-                        var uid = Guid.NewGuid();
-                        userMap[(p.Issuer, p.Subject)] = uid;
-                        backup.Users.Add(new UserBackup
-                        {
-                            Id = uid,
-                            Issuer = p.Issuer,
-                            Subject = p.Subject,
-                            Email = p.Email,
-                            CreatedAt = DateTime.UtcNow
-                        });
-                    }
+                    userMap[(issuer, subject)] = id = Guid.NewGuid();
+                    backup.Users.Add(new UserBackup { Id = id, Issuer = issuer, Subject = subject, Email = email, CreatedAt = createdAt });
                 }
+                return id;
             }
 
             foreach (var s in all.Values)
@@ -527,15 +486,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
                 foreach (var p in s.People)
                 {
-                    Guid? uid = null;
-                    if (p.Issuer != null && p.Subject != null && userMap.TryGetValue((p.Issuer, p.Subject), out var u))
-                        uid = u;
-
                     sb.Members.Add(new MemberBackup
                     {
                         Email = p.Email,
                         Role = p.Role,
-                        UserId = uid,
+                        UserId = IdOf(p.Issuer, p.Subject, p.Email, DateTime.UtcNow),
                         InvitedBy = p.InvitedBy,
                         AddedAt = DateTime.UtcNow
                     });
@@ -581,18 +536,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 };
                 foreach (var m in t.Members)
                 {
-                    if (!userMap.TryGetValue((m.Issuer, m.Subject), out var uid))
-                    {
-                        uid = Guid.NewGuid();
-                        userMap[(m.Issuer, m.Subject)] = uid;
-                        backup.Users.Add(new UserBackup
-                        {
-                            Id = uid, Issuer = m.Issuer, Subject = m.Subject, Email = m.Email, CreatedAt = m.JoinedAt
-                        });
-                    }
                     tb.Members.Add(new TeamMemberBackup
                     {
-                        UserId = uid, UserKey = m.UserKey, Email = m.Email, Role = m.Role, JoinedAt = m.JoinedAt
+                        UserId = IdOf(m.Issuer, m.Subject, m.Email, m.JoinedAt)!.Value, UserKey = m.UserKey, Email = m.Email, Role = m.Role, JoinedAt = m.JoinedAt
                     });
                 }
                 foreach (var inv in t.Invitations)
@@ -651,7 +597,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             foreach (var i in sb.Items)
             {
                 var item = StoreRules.DeserializeItem(i.Id, i.Revision, i.Kind, i.Body, i.UpdatedBy);
-                if (StoreRules.IsTombstone(item))
+                if (item.IsTombstone())
                     s.TombstoneDates[i.Id] = i.UpdatedAt;
 
                 s.Items[i.Id] = item;
@@ -778,14 +724,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                     var tMe = FindTeamMember(t, user);
                     if (tMe?.Role == "owner")
                     {
-                        var nextOwner = t.Members
-                            .Where(m => m != tMe && string.Equals(m.Role, "admin", StringComparison.OrdinalIgnoreCase))
-                            .OrderBy(m => m.JoinedAt)
-                            .FirstOrDefault()
-                            ?? t.Members
-                            .Where(m => m != tMe)
-                            .OrderBy(m => m.JoinedAt)
-                            .FirstOrDefault();
+                        // An admin before anyone else, then who joined first.
+                        var nextOwner = t.Members.Where(m => m != tMe)
+                            .MinBy(m => (!string.Equals(m.Role, "admin", StringComparison.OrdinalIgnoreCase), m.JoinedAt));
                         if (nextOwner == null)
                         {
                             next.Remove(t.Id);
@@ -814,7 +755,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 foreach (var old in next.Values.ToList())
                 {
                     var tombstonesToDelete = old.Items.Values
-                        .Where(StoreRules.IsTombstone)
+                        .Where(i => i.IsTombstone())
                         .Where(i => !old.TombstoneDates.TryGetValue(i.Id, out var dt) || dt <= cutoff)
                         .ToList();
 
@@ -871,7 +812,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 ]
             };
             CommitTeams(next => next[id] = t);
-            var perms = TeamRbac.ResolveTeamPermissions(user, id, "owner", null);
+            var perms = TeamRbac.ResolveTeamPermissions("owner", null);
             return Task.FromResult(new TeamInfo(id, t.Name, "owner", createdAt, createdBy, perms));
         }
     }
@@ -887,7 +828,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 var me = FindTeamMember(t, user);
                 if (me == null) continue;
                 var custom = CustomRoleDict(t);
-                var perms = TeamRbac.ResolveTeamPermissions(user, t.Id, me.Role, custom);
+                var perms = TeamRbac.ResolveTeamPermissions(me.Role, custom);
                 list.Add(new TeamInfo(t.Id, t.Name, me.Role, t.CreatedAt, t.CreatedBy, perms));
             }
             return Task.FromResult<IReadOnlyList<TeamInfo>>(list);
@@ -941,16 +882,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         lock (gate)
         {
             var (t, me) = GetTeam(user, teamId, "member", "invite");
-            if (normalizedRole == "owner")
-                throw new InvalidInputException("Cannot invite a member as owner.");
-            if (normalizedRole is not ("admin" or "member") && !t.CustomRoles.ContainsKey(normalizedRole))
-                throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
-            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can invite admins.");
-            if (normalizedRole != "member"
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to assign roles on invite.");
+            StoreRules.CheckInviteRole(me.Role, normalizedRole, CustomRoleDict(t));
 
             if (t.Members.Any(m => m.Email == email) || t.Invitations.Any(i => i.Email == email))
                 return Task.CompletedTask;
@@ -982,20 +914,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var target = t.Members.FirstOrDefault(m => m.Email == email)
                 ?? throw new InvalidInputException("No such member.");
 
-            if (string.Equals(target.Role, "owner", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidInputException("Transfer ownership before changing the owner's role.");
-
-            if (role is not ("admin" or "member") && !t.CustomRoles.ContainsKey(role))
-                throw new InvalidInputException($"Unknown team role \"{role}\".");
-
-            var isAdminChange = string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(target.Role, "admin", StringComparison.OrdinalIgnoreCase);
-            if (isAdminChange && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles"))
-                throw new AccessDeniedException("Only the team owner can promote or demote admins.");
-
-            if (!TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "role", "manage_roles"))
-                throw new AccessDeniedException("You do not have permission to change member roles.");
+            StoreRules.CheckRoleChange(me.Role, target.Role, role, CustomRoleDict(t));
 
             var updated = t.Copy();
             updated.Members.First(m => m.UserKey == target.UserKey).Role = role;
@@ -1051,7 +970,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 return Task.CompletedTask;
             }
 
-            if (!TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "remove_member"))
+            if (!TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "remove_member"))
                 throw new AccessDeniedException("You do not have permission to remove team members.");
 
             if (t.Invitations.Any(i => i.Email == normEmail))
@@ -1167,9 +1086,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             var me = t == null ? null : FindTeamMember(t, user);
             if (t == null || me == null) throw new AccessDeniedException("No such team.");
 
-            var (effectiveColRole, _) = EffectiveAccess(col, user);
+            var effectiveColRole = EffectiveAccess(col, user).EffectiveRole;
             var isColOwner = effectiveColRole == "owner";
-            var canTeamShare = TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "collection", "share");
+            var canTeamShare = TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "collection", "share");
             if (!isColOwner && (!canTeamShare || StoreRules.CollectionRoleRank(effectiveColRole) < StoreRules.CollectionRoleRank("editor")))
                 throw new AccessDeniedException("You do not have permission to share this collection with that team.");
 
@@ -1197,9 +1116,9 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             if (t == null) throw new AccessDeniedException("No such team.");
             var me = FindTeamMember(t, user);
 
-            var (effectiveColRole, _) = EffectiveAccess(col, user);
+            var effectiveColRole = EffectiveAccess(col, user).EffectiveRole;
             var isColOwner = effectiveColRole == "owner";
-            var canTeamShare = me != null && TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "collection", "share");
+            var canTeamShare = me != null && TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "collection", "share");
             if (!isColOwner && !canTeamShare)
                 throw new AccessDeniedException("You do not have permission to unshare this collection from that team.");
 
@@ -1258,7 +1177,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         var t = teams.GetValueOrDefault(teamId);
         var me = t == null ? null : FindTeamMember(t, user);
         if (t == null || me == null) throw new AccessDeniedException("No such team.");
-        if (!TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), obj, act))
+        if (!TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), obj, act))
             throw new AccessDeniedException($"Your role \"{me.Role}\" does not allow that action.");
         return (t, me);
     }

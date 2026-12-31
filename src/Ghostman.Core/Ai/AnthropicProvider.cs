@@ -39,21 +39,15 @@ public sealed class AnthropicProvider : IAiProvider
         this.endpoint = string.IsNullOrWhiteSpace(endpoint) ? DefaultEndpoint : endpoint.Trim();
     }
 
-    public AiProviderKind Kind => AiProviderKind.Anthropic;
-    public string DisplayName => "Anthropic Claude";
-    public bool RequiresApiKey => true;
-    public IReadOnlyList<string> DefaultModels => SupportedModels;
-
     public async Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("Anthropic API key is not configured. Add it in Settings > General > AI Provider, or set ANTHROPIC_API_KEY.");
 
-        var model = string.IsNullOrWhiteSpace(request.Model) ? defaultModel : request.Model.Trim();
         var payload = new JsonObject
         {
-            ["model"] = model,
+            ["model"] = defaultModel,
             ["max_tokens"] = DefaultMaxTokens,
             ["system"] = request.SystemInstruction,
             ["messages"] = new JsonArray(

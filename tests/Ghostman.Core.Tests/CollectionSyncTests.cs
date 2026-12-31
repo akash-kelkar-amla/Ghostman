@@ -65,6 +65,8 @@ static class SyncTestExtensions
 
 public class CollectionSyncTests
 {
+    readonly FakeServer server = new();
+
     static Collection Shared(params RequestDef[] rs)
     {
         var c = new Collection { Name = "shared", SharedId = "col1" };
@@ -77,7 +79,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Saved_request_reaches_the_other_user()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         var theirs = Shared();
 
@@ -91,7 +92,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Edit_by_one_user_updates_the_other_in_place()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         var theirs = Shared();
         await CollectionSync.SyncAsync(mine, server);
@@ -108,7 +108,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Unchanged_requests_are_not_pushed_again()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         await CollectionSync.SyncAsync(mine, server);
         var rev = mine.Requests[0].Revision;
@@ -121,7 +120,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Both_edit_same_request_gives_a_conflict_and_keeps_the_local_edit()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         var theirs = Shared();
         await CollectionSync.SyncAsync(mine, server);
@@ -164,7 +162,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Delete_propagates_to_the_other_user()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         var theirs = Shared();
         await CollectionSync.SyncAsync(mine, server);
@@ -181,7 +178,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Local_edit_of_a_request_deleted_remotely_is_a_conflict_not_a_loss()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         var theirs = Shared();
         await CollectionSync.SyncAsync(mine, server);
@@ -199,7 +195,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Edit_made_while_pushing_is_still_pending()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         await CollectionSync.SyncAsync(mine, server);
         mine.Requests[0].Url = "http://one";
@@ -253,7 +248,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task PendingPush_is_settled_via_receipt_on_next_sync()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         await CollectionSync.SyncAsync(mine, server);
 
@@ -274,7 +268,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task PendingPush_not_found_on_server_clears_pending_and_pushes_normally()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         mine.PendingPush = new("never-sent-key", new() { [mine.Requests[0].Id] = mine.Requests[0].ContentHash() });
 
@@ -288,7 +281,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Item_deleted_locally_while_pending_push_was_in_flight_queues_delete_against_accepted_revision()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"));
         var req = mine.Requests[0];
         var hash = req.ContentHash();
@@ -335,7 +327,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Stopping_sharing_while_a_push_is_in_flight_leaves_no_server_links_behind()
     {
-        var server = new FakeServer();
         var c = Shared(Req("a"));
 
         await CollectionSync.SyncAsync(c, During(server, push: c.Unshare));
@@ -348,7 +339,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Stopping_sharing_while_a_pull_is_in_flight_pushes_nothing_and_leaves_no_server_links_behind()
     {
-        var server = new FakeServer();
         var c = Shared(Req("a"));
 
         var conflicts = await CollectionSync.SyncAsync(c, During(server, pull: c.Unshare));
@@ -380,7 +370,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task A_request_deleted_while_its_first_push_is_in_flight_is_deleted_on_the_server_too()
     {
-        var server = new FakeServer();
         var c = Shared();
         var r = Req("a");
         c.Requests.Add(r);
@@ -397,7 +386,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task A_synced_request_deleted_while_its_edit_is_in_flight_is_deleted_without_a_conflict()
     {
-        var server = new FakeServer();
         var r = Req("a");
         var c = Shared(r);
         await CollectionSync.SyncAsync(c, server);
@@ -416,7 +404,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task A_teammates_change_pushed_between_my_pull_and_my_push_is_still_delivered()
     {
-        var server = new FakeServer();
         var alice = Shared(Req("b", "http://x/b0"));
         var bob = Shared();
         await CollectionSync.SyncAsync(alice, server);
@@ -449,7 +436,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task My_delete_is_not_undone_by_a_teammates_edit_and_the_conflict_says_I_deleted_it()
     {
-        var server = new FakeServer();
         var alice = Shared(Req("r", "http://x/0"));
         var bob = Shared();
         await CollectionSync.SyncAsync(alice, server);
@@ -467,10 +453,48 @@ public class CollectionSyncTests
         Assert.Single(await CollectionSync.SyncAsync(alice, server)); // and the conflict stays until resolved
     }
 
+    [Fact] // QA-074
+    public async Task Keeping_mine_and_then_editing_back_to_the_last_synced_content_is_still_sent()
+    {
+        var alice = Shared(Req("r", "http://x/0"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+        bob.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(bob, server);
+        alice.Requests[0].Url = "http://x/alice";
+        CollectionSync.KeepMine(alice, Assert.Single(await CollectionSync.SyncAsync(alice, server)));
+
+        alice.Requests[0].Url = "http://x/0";
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+
+        Assert.Equal("http://x/0", bob.Requests[0].Url);
+    }
+
+    [Fact] // QA-074
+    public async Task Deleting_a_request_the_server_got_without_my_knowing_asks_instead_of_forgetting_it()
+    {
+        var alice = Shared(Req("r", "http://x/0"));
+        await CollectionSync.SyncAsync(alice, server);
+        var restored = Shared();                    // alice's save from before that push was answered
+        restored.Requests.Add(new RequestDef { Id = alice.Requests[0].Id, Name = "r", Url = "http://x/edited" });
+        Assert.Single(await CollectionSync.SyncAsync(restored, server)); // left open
+
+        restored.RemoveRequest(restored.Requests[0]);
+        var conflict = Assert.Single(await CollectionSync.SyncAsync(restored, server));
+        Assert.Null(conflict.Local);
+        CollectionSync.KeepMine(restored, conflict);
+        Assert.Empty(await CollectionSync.SyncAsync(restored, server));
+
+        await CollectionSync.SyncAsync(alice, server);
+        Assert.Empty(alice.Requests);
+        Assert.Empty(restored.PendingDeletes);
+    }
+
     [Fact]
     public async Task Keeping_my_delete_removes_the_request_for_everyone()
     {
-        var server = new FakeServer();
         var alice = Shared(Req("r"));
         var bob = Shared();
         await CollectionSync.SyncAsync(alice, server);
@@ -491,7 +515,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Taking_theirs_over_my_delete_brings_the_request_back()
     {
-        var server = new FakeServer();
         var alice = Shared(Req("r"));
         var bob = Shared();
         await CollectionSync.SyncAsync(alice, server);
@@ -511,7 +534,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Both_deleting_the_same_request_is_not_a_conflict()
     {
-        var server = new FakeServer();
         var alice = Shared(Req("r"));
         var bob = Shared();
         await CollectionSync.SyncAsync(alice, server);
@@ -529,7 +551,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task A_pull_that_changes_a_stored_request_marks_it_so_open_tabs_can_tell()
     {
-        var server = new FakeServer();
         var alice = Shared(Req("r"));
         var bob = Shared();
         await CollectionSync.SyncAsync(alice, server);
@@ -563,7 +584,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Unsynced_CountsEditsNewItemsAndDeletesNotYetOnTheServer()
     {
-        var server = new FakeServer();
         var mine = Shared(Req("a"), Req("b"), Req("c"));
         await CollectionSync.SyncAsync(mine, server);
         Assert.Equal(0, CollectionSync.Unsynced(mine));
@@ -587,7 +607,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Full_resync_prunes_local_synced_item_absent_on_server_and_advances_cursor()
     {
-        var server = new FakeServer();
         var r1 = Req("r1");
         var alice = Shared(r1);
         await CollectionSync.SyncAsync(alice, server);
@@ -628,7 +647,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Full_resync_preserves_local_unpushed_items_with_revision_zero()
     {
-        var server = new FakeServer();
         var r1 = Req("r1");
         var alice = Shared(r1);
         await CollectionSync.SyncAsync(alice, server);
@@ -660,7 +678,6 @@ public class CollectionSyncTests
     [Fact]
     public async Task Full_resync_prunes_pending_deletes_for_already_compacted_items()
     {
-        var server = new FakeServer();
         var r1 = Req("r1");
         var alice = Shared(r1);
         await CollectionSync.SyncAsync(alice, server);

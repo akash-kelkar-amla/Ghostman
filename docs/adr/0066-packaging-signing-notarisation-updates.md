@@ -1,6 +1,6 @@
 # ADR 0066: Packaging, Signing, Notarisation, and In-App Updates
 
-Status: accepted (2026-11-25; plan Phase 5, step 5.5; RQ-5.5, resolves OQ5)
+Status: accepted (2026-11-25; plan Phase 5, step 5.5; RQ-5.5, resolves OQ5). ADR 0097 adds the Microsoft Store package, which has no in-app update check.
 
 ## Context
 

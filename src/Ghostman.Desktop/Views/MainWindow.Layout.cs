@@ -89,29 +89,20 @@ public partial class MainWindow
 
     double MeasureSidebarMinWidth()
     {
-        var border = Sidebar.FindControl<Border>("SidebarBorder");
-        var padding = border is not null ? border.Padding.Left + border.Padding.Right : 24;
+        var padding = Sidebar.SidebarBorder.Padding.Left + Sidebar.SidebarBorder.Padding.Right;
 
-        var collectionsTab = Sidebar.FindControl<TabItem>("CollectionsTab");
-        var historyTab = Sidebar.FindControl<TabItem>("HistoryTab");
-        var newBtn = Sidebar.FindControl<Button>("SidebarNewButton");
-        double tabsRow = (collectionsTab?.DesiredSize.Width ?? 0)
-            + (historyTab?.DesiredSize.Width ?? 0)
-            + (newBtn?.DesiredSize.Width ?? 0)
+        double tabsRow = Sidebar.CollectionsTab.DesiredSize.Width
+            + Sidebar.HistoryTab.DesiredSize.Width
+            + Sidebar.SidebarNewButton.DesiredSize.Width
             + 8;
 
-        var createBtn = Sidebar.FindControl<Button>("EmptyCreateCollectionButton");
-        var importBtn = Sidebar.FindControl<Button>("EmptyImportCollectionButton");
-        double emptyRow = createBtn is { IsEffectivelyVisible: true } && importBtn is { IsEffectivelyVisible: true }
-            ? createBtn.DesiredSize.Width + importBtn.DesiredSize.Width + 8
+        double emptyRow = Sidebar.EmptyCreateCollectionButton.IsEffectivelyVisible && Sidebar.EmptyImportCollectionButton.IsEffectivelyVisible
+            ? Sidebar.EmptyCreateCollectionButton.DesiredSize.Width + Sidebar.EmptyImportCollectionButton.DesiredSize.Width + 8
             : 0;
 
-        var quickLookBtn = Sidebar.FindControl<Button>("QuickLookButton");
-        var noEnvBtn = Sidebar.FindControl<Button>("NoEnvironmentButton");
-        double clearWidth = noEnvBtn is { IsEffectivelyVisible: true }
-            ? noEnvBtn.DesiredSize.Width
-            : quickLookBtn?.DesiredSize.Width ?? 0;
-        double envRow = (quickLookBtn?.DesiredSize.Width ?? 0)
+        double quickLookWidth = Sidebar.QuickLookButton.DesiredSize.Width;
+        double clearWidth = Sidebar.NoEnvironmentButton.IsEffectivelyVisible ? Sidebar.NoEnvironmentButton.DesiredSize.Width : quickLookWidth;
+        double envRow = quickLookWidth
             + clearWidth
             + 120; // minimum readable width for EnvironmentPicker + margins
 
@@ -121,22 +112,14 @@ public partial class MainWindow
     double MeasureRightPaneMinWidth()
     {
         const double workspaceMargin = 24; // DockPanel Margin="12"
-        var requestPane = RequestWorkspace.FindControl<Border>("RequestPane");
-        var paneChrome = requestPane is not null
-            ? requestPane.Padding.Left + requestPane.Padding.Right + requestPane.BorderThickness.Left + requestPane.BorderThickness.Right
-            : 18;
+        var requestPane = RequestWorkspace.RequestPane;
+        var paneChrome = requestPane.Padding.Left + requestPane.Padding.Right + requestPane.BorderThickness.Left + requestPane.BorderThickness.Right;
 
-        var requestTabs = RequestWorkspace.FindControl<TabControl>("RequestTabs");
-        double requestTabsWidth = requestTabs is not null
-            ? requestTabs.Items.OfType<TabItem>().Sum(t => t.DesiredSize.Width)
-            : 0;
+        double requestTabsWidth = RequestWorkspace.RequestTabs.Items.OfType<TabItem>().Sum(t => t.DesiredSize.Width);
 
-        var methodPicker = RequestWorkspace.FindControl<ComboBox>("MethodPicker");
-        var sendBtn = RequestWorkspace.FindControl<Button>("SendButton");
-        var codeBtn = RequestWorkspace.FindControl<Button>("CodeButton");
-        double urlRowWidth = (methodPicker?.DesiredSize.Width ?? 100)
-            + (sendBtn?.Parent is Control p ? p.DesiredSize.Width : 84)
-            + (codeBtn?.DesiredSize.Width ?? 40)
+        double urlRowWidth = RequestWorkspace.MethodPicker.DesiredSize.Width
+            + (RequestWorkspace.SendButton.Parent is Control p ? p.DesiredSize.Width : 84)
+            + RequestWorkspace.CodeButton.DesiredSize.Width
             + 160; // minimum usable width for UrlBox + margins
 
         return Math.Ceiling(workspaceMargin + paneChrome + Math.Max(requestTabsWidth, urlRowWidth));

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Ghostman.Core.Http;
@@ -10,32 +11,21 @@ public class JsonTreeNode(string label, JsonValueKind kind, string? value = null
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    void Set(ref bool field, bool value, [CallerMemberName] string? name = null)
+    {
+        if (field == value) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new(name));
+    }
+
     /// <summary>The enclosing parent node in the tree; null for the root.</summary>
     public JsonTreeNode? Parent { get; internal set; }
 
     /// <summary>True when this node matches the active search query.</summary>
-    public bool IsMatch
-    {
-        get => isMatch;
-        set
-        {
-            if (isMatch == value) return;
-            isMatch = value;
-            PropertyChanged?.Invoke(this, new(nameof(IsMatch)));
-        }
-    }
+    public bool IsMatch { get => isMatch; set => Set(ref isMatch, value); }
 
     /// <summary>True when this node is the active/focused search match.</summary>
-    public bool IsCurrentMatch
-    {
-        get => isCurrentMatch;
-        set
-        {
-            if (isCurrentMatch == value) return;
-            isCurrentMatch = value;
-            PropertyChanged?.Invoke(this, new(nameof(IsCurrentMatch)));
-        }
-    }
+    public bool IsCurrentMatch { get => isCurrentMatch; set => Set(ref isCurrentMatch, value); }
 
     /// <summary>True when either the key/label or primitive value contains the search term.</summary>
     public bool Matches(string term) =>
@@ -59,16 +49,7 @@ public class JsonTreeNode(string label, JsonValueKind kind, string? value = null
     ITreeLine? ITreeLine.FirstChild => Children.FirstOrDefault();
 
     /// <summary>Notifies so expand/collapse-all from code shows in the tree.</summary>
-    public bool IsExpanded
-    {
-        get => isExpanded;
-        set
-        {
-            if (isExpanded == value) return;
-            isExpanded = value;
-            PropertyChanged?.Invoke(this, new(nameof(IsExpanded)));
-        }
-    }
+    public bool IsExpanded { get => isExpanded; set => Set(ref isExpanded, value); }
 
     /// <summary>Text shown on the line: "users [3]", "user {2}", or "name: \"ann\"".</summary>
     public string Display => Kind switch

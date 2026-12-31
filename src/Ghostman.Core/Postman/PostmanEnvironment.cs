@@ -28,6 +28,7 @@ public static class PostmanEnvironment
                     {
                         Key = key,
                         Value = PostmanImporter.VariableValue(v),
+                        Initial = PostmanImporter.VariableValue(v),
                         Description = PostmanImporter.Description(v),
                         Enabled = PostmanImporter.Prop(v, "enabled") is not { ValueKind: JsonValueKind.False },
                         Secret = PostmanImporter.IsSecret(v),
@@ -58,11 +59,11 @@ public static class PostmanEnvironment
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    /// <summary>key, value and type; a secret keeps its type but not its value, so an exported file carries no secret (ADR 0024).</summary>
+    /// <summary>key, initial value (ADR 0095) and type; a secret keeps its type but not its value, so an exported file carries no secret (ADR 0024).</summary>
     internal static void WriteVariable(Utf8JsonWriter w, Variable v)
     {
         w.WriteString("key", v.Key);
-        w.WriteString("value", v.Secret ? "" : v.Value);
+        w.WriteString("value", v.Secret ? "" : v.Initial);
         w.WriteString("type", v.Secret ? "secret" : "default");
         if (!string.IsNullOrEmpty(v.Description)) w.WriteString("description", v.Description);
     }

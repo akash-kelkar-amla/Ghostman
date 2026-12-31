@@ -1,0 +1,29 @@
+<!-- Obsidian (dark palette): true black with a gold accent. Every palette must define the same keys. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackground" Color="#000000"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#0A0A0A"/>
+    <SolidColorBrush x:Key="AccentFill" Color="#8C6400"/>
+    <SolidColorBrush x:Key="InputBackground" Color="#0F0F0F"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#1A1A1A"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#262626"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#333333"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#F2F2F2"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#9C9C9C"/>
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#5E5E5E"/>
+    <SolidColorBrush x:Key="BorderBrushX" Color="#2A2A2A"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#F5C542"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#453608"/>
+    <SolidColorBrush x:Key="SelectionTextBrush" Color="#FFF7DC"/>
+    <SolidColorBrush x:Key="ThumbBrush" Color="#454545"/>
+
+    <SolidColorBrush x:Key="JsonKeyBrush" Color="#F5C542"/>
+    <SolidColorBrush x:Key="JsonStringBrush" Color="#9BD48A"/>
+    <SolidColorBrush x:Key="JsonNumberBrush" Color="#F29E74"/>
+    <SolidColorBrush x:Key="JsonLiteralBrush" Color="#A9B8FF"/>
+    <SolidColorBrush x:Key="JsonPunctuationBrush" Color="#9C9C9C"/>
+    <SolidColorBrush x:Key="VariableBrush" Color="#6CD4D9"/>
+    <SolidColorBrush x:Key="MissingVariableBrush" Color="#FF6B6B"/>
+    <SolidColorBrush x:Key="MatchBrush" Color="#665200"/>
+
+</ResourceDictionary>

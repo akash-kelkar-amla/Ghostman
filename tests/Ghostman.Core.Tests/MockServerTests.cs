@@ -131,6 +131,9 @@ public class MockServerTests
         using var server = new MockServer(col);
         using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
 
+        var hits = new System.Collections.Concurrent.ConcurrentQueue<MockHit>();
+        server.HitRecorded += hits.Enqueue;
+
         server.Start(port);
         Assert.True(server.IsRunning);
 
@@ -161,9 +164,8 @@ public class MockServerTests
         Assert.Equal(HttpStatusCode.OK, pong.StatusCode);
         Assert.Equal("pong", await pong.Content.ReadAsStringAsync());
 
-        Assert.Equal(4, server.GetLog().Count);
-        server.ClearLog();
-        Assert.Empty(server.GetLog());
+        // The hit is reported after the reply is written, so the last one can trail the client.
+        Assert.True(SpinWait.SpinUntil(() => hits.Count == 4, TimeSpan.FromSeconds(5)));
 
         server.Stop();
         Assert.False(server.IsRunning);

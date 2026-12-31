@@ -75,8 +75,9 @@ Reviewed against the code before accepting; these points refine the decision abo
 - **Codec limits:** nesting deeper than 64 is refused; `google.protobuf.Any` is refused with a clear message (it needs
   a type registry). Other well-known types go through `Google.Protobuf`'s own JSON parser and formatter.
 - **Names:** the schema loader is `GrpcSchema` (`FromReflectionAsync`, `FromDescriptorSet`, `FindMethod`), not
-  `GrpcSchemaLoader`; calls are `GrpcCaller.InvokeAsync` (send all, collect all) and `GrpcCaller.Start` (an open
-  `GrpcCall` for messages sent over time).
+  `GrpcSchemaLoader`; calls are `GrpcCaller.Start` (an open `GrpcCall` for
+  messages sent over time). `GrpcCaller.InvokeAsync` (send all, collect all) was used only by tests and was removed
+  2026-12-24.
 - **Delivery:** PR 1 is Core only (model, schema loading, codec, caller, tests); PR 2 adds `GrpcViewModel`, the tab,
   the per-host schema cache, the example-message generator and the export warning. In PR 1 the Postman exporter
   leaves gRPC requests out.
