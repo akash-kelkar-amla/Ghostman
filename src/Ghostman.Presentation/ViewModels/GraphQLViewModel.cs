@@ -37,7 +37,6 @@ public sealed partial class GraphQLViewModel : ObservableObject
     readonly GraphQLHost host;
     CancellationTokenSource? loading;
     List<GraphQLExplorerNode> roots = [];
-    IReadOnlyList<string> operationNames = [];
 
     public GraphQLViewModel(RequestEditorViewModel editor, GraphQLHost host)
     {
@@ -97,7 +96,8 @@ public sealed partial class GraphQLViewModel : ObservableObject
     public bool HasProblems => ProblemLines.Count > 0;
 
     /// <summary>The named operations of the query; the picker is there when a choice has to be made.</summary>
-    public IReadOnlyList<string> OperationNames => operationNames;
+    [ObservableProperty]
+    IReadOnlyList<string> operationNames = [];
 
     [ObservableProperty]
     bool hasOperationChoice;
@@ -114,11 +114,7 @@ public sealed partial class GraphQLViewModel : ObservableObject
         var (query, operation) = (Editor.GraphQLQuery, Editor.GraphQLOperation);
         var operations = GraphQLDocuments.Operations(query);
         List<string> names = [.. operations.Select(o => o.Name).Where(n => n != "").Distinct()];
-        if (!names.SequenceEqual(operationNames))
-        {
-            operationNames = names;
-            OnPropertyChanged(nameof(OperationNames));
-        }
+        if (!names.SequenceEqual(OperationNames)) OperationNames = names;
         HasOperationChoice = operations.Count > 1;
         OnPropertyChanged(nameof(SelectedOperation));
         OnPropertyChanged(nameof(QueryColoured));
