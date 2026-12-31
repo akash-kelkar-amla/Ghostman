@@ -50,22 +50,20 @@ public sealed class CliAgentProvider : IAiProvider
         _ => "",
     };
 
-    public string? ResolveExecutablePath()
+    /// <summary>The configured executable, else the provider's own command on PATH; null when it is not found.</summary>
+    public static string? ResolveExecutablePath(IAiCliRunner runner, AiProviderKind kind, string? configured)
     {
-        if (!string.IsNullOrWhiteSpace(configuredExecutable))
-            return runner.FindExecutable(configuredExecutable) ?? (File.Exists(configuredExecutable) ? configuredExecutable : null);
-
-        if (string.IsNullOrWhiteSpace(defaultCommand))
-            return null;
-
-        return runner.FindExecutable(defaultCommand);
+        if (!string.IsNullOrWhiteSpace(configured))
+            return runner.FindExecutable(configured) ?? (File.Exists(configured) ? configured : null);
+        var command = DefaultCommandFor(kind);
+        return command == "" ? null : runner.FindExecutable(command);
     }
 
     public async Task<string> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var executable = ResolveExecutablePath();
+        var executable = ResolveExecutablePath(runner, Kind, configuredExecutable);
         if (string.IsNullOrWhiteSpace(executable))
         {
             var target = !string.IsNullOrWhiteSpace(configuredExecutable) ? configuredExecutable : defaultCommand;

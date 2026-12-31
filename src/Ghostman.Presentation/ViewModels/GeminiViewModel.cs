@@ -178,17 +178,7 @@ public partial class GeminiViewModel : ObservableObject
         }
     }
 
-    public string? DetectedCliPath
-    {
-        get
-        {
-            if (!IsCliProvider) return null;
-            if (!string.IsNullOrWhiteSpace(ExecutablePath))
-                return cliRunner.FindExecutable(ExecutablePath) ?? (File.Exists(ExecutablePath) ? ExecutablePath : null);
-            var defaultCmd = CliAgentProvider.DefaultCommandFor(SelectedProvider);
-            return string.IsNullOrWhiteSpace(defaultCmd) ? null : cliRunner.FindExecutable(defaultCmd);
-        }
-    }
+    public string? DetectedCliPath => IsCliProvider ? CliAgentProvider.ResolveExecutablePath(cliRunner, SelectedProvider, ExecutablePath) : null;
 
     public bool IsCliFound => DetectedCliPath != null;
 
