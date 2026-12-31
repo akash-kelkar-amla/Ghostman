@@ -27,7 +27,6 @@ internal sealed class ScriptContextBridge
 
     private int _responseIndex;
     private int _nextRequestId;
-    private int _totalRequests;
     private JsValue _deliver = JsValue.Undefined;
 
     public int? LastLine { get; private set; }
@@ -173,10 +172,9 @@ internal sealed class ScriptContextBridge
     private int EnqueueSendRequest(string specJson)
     {
         if (_sendRequest == null) return -1;
-        if (_totalRequests >= ScriptRunner.MaxSendRequests) return -2;
+        if (_nextRequestId >= ScriptRunner.MaxSendRequests) return -2;
         var def = ParseSendRequest(specJson);
         if (def == null) return -3;   // a file body: scripts never read files (ADR 0084)
-        _totalRequests++;
         var id = _nextRequestId++;
         var envSnapshot = CurrentEnv();
         _pending[id] = _sendRequest(def, envSnapshot, _ct);
