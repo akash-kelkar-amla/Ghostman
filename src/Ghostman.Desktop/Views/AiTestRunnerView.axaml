@@ -108,7 +108,7 @@
                         </DockPanel>
                         <ListBox Name="AiTestRequestList" ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}" Background="Transparent">
                             <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:AiTestRunnerRequestItem">
+                                <DataTemplate x:DataType="vm:RunnerRequestItem">
                                     <CheckBox IsChecked="{Binding IsSelected}" Padding="4,2">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <Ellipse Width="6" Height="6" VerticalAlignment="Center"

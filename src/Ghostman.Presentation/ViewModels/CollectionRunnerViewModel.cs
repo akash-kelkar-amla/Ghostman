@@ -16,6 +16,9 @@ public sealed partial class RunnerRequestItem : ObservableObject
     public RequestDef Request { get; }
     public string Name => Request.Name;
     public string Method => Request.Method;
+    public bool HasTests => !string.IsNullOrWhiteSpace(Request.PostResponseScript);
+
+    public void NotifyTestsChanged() => OnPropertyChanged(nameof(HasTests));
 }
 
 public sealed class RunnerStepViewModel

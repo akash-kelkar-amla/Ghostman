@@ -8,21 +8,6 @@ using Ghostman.Core.Scripting;
 
 namespace Ghostman.ViewModels;
 
-public sealed partial class AiTestRunnerRequestItem : ObservableObject
-{
-    [ObservableProperty]
-    bool isSelected = true;
-
-    public AiTestRunnerRequestItem(RequestDef request) => Request = request;
-
-    public RequestDef Request { get; }
-    public string Name => Request.Name;
-    public string Method => Request.Method;
-    public bool HasTests => !string.IsNullOrWhiteSpace(Request.PostResponseScript);
-
-    public void NotifyTestsChanged() => OnPropertyChanged(nameof(HasTests));
-}
-
 /// <summary>
 /// ViewModel for generating AI post-response tests across a Collection or Folder and running them (ADR 0088).
 /// Combines <see cref="TestSuiteGenerator"/> with <see cref="CollectionRunner"/> execution and live results.
@@ -100,7 +85,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedRequestPostResponseScript))]
     [NotifyPropertyChangedFor(nameof(HasSelectedRequest))]
-    AiTestRunnerRequestItem? selectedRequest;
+    RunnerRequestItem? selectedRequest;
 
     [ObservableProperty]
     RunnerStepViewModel? selectedResult;
@@ -162,7 +147,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         }
     }
 
-    public ObservableCollection<AiTestRunnerRequestItem> Requests { get; } = [];
+    public ObservableCollection<RunnerRequestItem> Requests { get; } = [];
     public ObservableCollection<RunnerStepViewModel> Results { get; } = [];
 
     public RelayCommand CancelCommand { get; }
@@ -179,7 +164,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
         Requests.Clear();
         foreach (var req in CollectionRunner.CollectRequests(Owner, Folder))
         {
-            var item = new AiTestRunnerRequestItem(req)
+            var item = new RunnerRequestItem(req)
             {
                 IsSelected = !hadAny || previousSelectedIds.Contains(req.Id),
             };
@@ -214,7 +199,7 @@ public sealed partial class AiTestRunnerViewModel : ObservableObject
 
     void OnRequestItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AiTestRunnerRequestItem.IsSelected))
+        if (e.PropertyName == nameof(RunnerRequestItem.IsSelected))
         {
             RunTestsCommand.NotifyCanExecuteChanged();
             GenerateAndRunCommand.NotifyCanExecuteChanged();
