@@ -168,7 +168,6 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Proxy and certificate settings (ADR 0076).</summary>
     public NetworkSettingsViewModel Network { get; }
     public GeminiViewModel Gemini { get; }
-    public static IReadOnlyList<string> GeminiModels => GeminiProvider.SupportedModels;
 
     /// <summary>How every request is sent (timeout, redirects, TLS); the Settings dialog edits it in place (ADR 0023).</summary>
     public RequestSettings Settings => data.Settings;
@@ -266,7 +265,6 @@ public partial class MainViewModel : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsSideBySide));
             OnPropertyChanged(nameof(PaneLayoutToggleTooltip));
-            OnPropertyChanged(nameof(PaneLayoutToggleGlyph));
         }
     }
 
@@ -275,8 +273,6 @@ public partial class MainViewModel : ObservableObject
     public string PaneLayoutToggleTooltip => IsSideBySide
         ? "Switch to stacked layout (Alt+L)"
         : "Switch to side-by-side layout (Alt+L)";
-
-    public string PaneLayoutToggleGlyph => IsSideBySide ? "\uE799" : "\uE740";
 
     public RelayCommand TogglePaneLayoutCommand { get; }
 

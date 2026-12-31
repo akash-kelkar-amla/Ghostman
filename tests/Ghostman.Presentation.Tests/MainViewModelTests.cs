@@ -630,18 +630,15 @@ public class MainViewModelTests
 
         Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
         Assert.False(vm.IsSideBySide);
-        Assert.Equal("\uE740", vm.PaneLayoutToggleGlyph);
         Assert.Contains("side-by-side", vm.PaneLayoutToggleTooltip, StringComparison.OrdinalIgnoreCase);
 
         vm.TogglePaneLayoutCommand.Execute(null);
 
         Assert.Equal(PaneLayout.SideBySide, vm.PaneLayout);
         Assert.True(vm.IsSideBySide);
-        Assert.Equal("\uE799", vm.PaneLayoutToggleGlyph);
         Assert.Contains("stacked", vm.PaneLayoutToggleTooltip, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(nameof(vm.PaneLayout), changes);
         Assert.Contains(nameof(vm.IsSideBySide), changes);
-        Assert.Contains(nameof(vm.PaneLayoutToggleGlyph), changes);
         Assert.Contains(nameof(vm.PaneLayoutToggleTooltip), changes);
 
         changes.Clear();
@@ -649,7 +646,6 @@ public class MainViewModelTests
 
         Assert.Equal(PaneLayout.Stacked, vm.PaneLayout);
         Assert.False(vm.IsSideBySide);
-        Assert.Equal("\uE740", vm.PaneLayoutToggleGlyph);
         Assert.Contains(nameof(vm.PaneLayout), changes);
         Assert.Contains(nameof(vm.IsSideBySide), changes);
     }
