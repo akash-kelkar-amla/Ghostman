@@ -235,7 +235,6 @@ public partial class RequestEditorViewModel : ObservableObject
 
     /// <summary>The raw body with its colour tokens, for the coloured copy shown under the editor; null when the language has no colours.</summary>
     public ColouredText? BodyColoured => BodyHighlighter.Tokenize(Body, RawLanguage) is { Count: > 0 } tokens ? new(Body, VariableScanner.Flag(tokens, Body, IsKnownVariable ?? (_ => true))) : null;
-    public bool UseColouredBody => BodyColoured != null;
 
     /// <summary>Tells whether a {{variable}} exists in the active environment; set by the app. Until set, every variable counts as known.</summary>
     public Func<string, bool>? IsKnownVariable { get; set; }
@@ -246,7 +245,6 @@ public partial class RequestEditorViewModel : ObservableObject
     void RaiseBodyColoured()
     {
         OnPropertyChanged(nameof(BodyColoured));
-        OnPropertyChanged(nameof(UseColouredBody));
         OnPropertyChanged(nameof(GraphQLVariablesColoured));
     }
     public ObservableCollection<KeyValue> Params => Request.Params;

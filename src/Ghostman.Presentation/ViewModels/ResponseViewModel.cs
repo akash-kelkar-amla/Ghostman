@@ -156,11 +156,6 @@ public partial class ResponseViewModel : ObservableObject
         return start.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) || start.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
     }
 
-    public bool UseRichView => Coloured != null;
-
-    /// <summary>The plain text box is shown only for bodies too large for the rich view.</summary>
-    public bool UsePlainBox => IsTextView && Coloured == null && Body.Length > 0;
-
     /// <summary>The text that Copy and Export use: the raw body in Raw view, otherwise indented when it is JSON.</summary>
     public string DisplayText => last == null ? "" : viewMode == ResponseView.Raw ? last.Body : BodyFormatter.Pretty(last.Body, IndentSize?.Invoke() ?? 2);
 
@@ -508,8 +503,6 @@ public partial class ResponseViewModel : ObservableObject
     {
         Body = DisplayText;
         Coloured = ComputeColoured();
-        OnPropertyChanged(nameof(UseRichView));
-        OnPropertyChanged(nameof(UsePlainBox));
         RebuildTree();
         RecomputeMatches();      // after Body so the highlight lands on the new text
         OnPropertyChanged(nameof(DisplayText));
