@@ -29,6 +29,7 @@ dotnet test                                 # all three test projects
 | `tests/Ghostman.Presentation.Tests` (view models) | 780 | Windows, Linux, macOS |
 | `tests/Ghostman.Desktop.Tests` (Avalonia headless) | 263 | Windows, Linux, macOS |
 
+- `Ghostman.slnx` opens in Visual Studio 2022 17.14 or later, or a current Rider. `nuget.config` restores from nuget.org only, so a private feed on your machine is not used.
 - **Close the running app before `dotnet build` / `dotnet test`**: it locks the output DLLs (MSB3021/MSB3027).
 - PostgreSQL tests (`PgSharedStoreTests`, `PgSoakTests`) run only when a test database is configured:
   `GHOSTMAN_TEST_PG`, or a connection string in `%LOCALAPPDATA%\Ghostman\test-pg.txt` (rebuild after adding it).
@@ -143,7 +144,7 @@ error with the line number.
 
 ## 4. Feature inventory
 
-The user-facing list is in [`README.md`](README.md); the QA view, with Postman's behaviour as baseline, in
+The user-facing list is in [`docs/features.md`](docs/features.md); the QA view, with Postman's behaviour as baseline, in
 [`qa/CHARTER.md`](qa/CHARTER.md). In short: tabs, request builder (URL ↔ params two-way sync, headers, bulk edit, path variables,
 body types incl. multipart files and binary, GraphQL client ADR 0094, beautify, per-request settings ADR 0086, Markdown Docs tab ADR 0087), auth (inherit, bearer, basic, API key, OAuth 1.0/2.0, Digest, AWS SigV4, NTLM, Hawk) with collection / folder
 inheritance, variable scopes + dynamic `{{$...}}` variables with highlighting / autocomplete / hover, scripts and tests (Jint, `gm` with `pm`

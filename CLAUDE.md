@@ -18,7 +18,7 @@ Postman clone on .NET 10: a cross-platform Avalonia desktop app (`src/Ghostman.D
 
 5. **Release / big-batch check**: run the `qa-engineer` agent (`qa/CHARTER.md`); fix or consciously defer what it reports, and keep the charter current when a feature ships.
 6. **Post-implementation updates** (after every implementation):
-   - **Update the documentation**: keep `docs/plans/remaining-requirements.md`, relevant ADRs in `docs/adr/`, `README.md`, `handover.md`, and `qa/CHARTER.md` in sync with the change (whichever apply).
+   - **Update the documentation**: keep `docs/plans/remaining-requirements.md`, relevant ADRs in `docs/adr/`, `docs/features.md` (feature detail; `README.md` stays a short overview), `handover.md`, and `qa/CHARTER.md` in sync with the change (whichever apply).
    - **Update graphify**: run `graphify update` so `graphify-out/` reflects the latest code changes (note: git commits may also trigger a background rebuild hook).
 
 A PR is ready only when steps 0, 2–3, and 6 are done, and 1/4 when they apply.

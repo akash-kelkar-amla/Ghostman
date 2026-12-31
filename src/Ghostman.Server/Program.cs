@@ -105,7 +105,7 @@ if (args.Length >= 1 && string.Equals(args[0], "prune-audit", StringComparison.O
 if (issuers.Count == 0 || issuers.Any(i => i.Issuer == "" || i.Audience == ""))
 {
     Console.Error.WriteLine($"No trusted sign-in issuer is configured (environment {environment}). Set Auth__Issuers__0__Issuer and " +
-                            "Auth__Issuers__0__Audience, and every Auth__Issuers__<n> listed needs both (see README, 'Sharing collections'). " +
+                            "Auth__Issuers__0__Audience, and every Auth__Issuers__<n> listed needs both (see docs/self-hosting.md). " +
                             "The shipped appsettings.json trusts none; the development tenant is only in appsettings.Development.json.");
     return 1;
 }
