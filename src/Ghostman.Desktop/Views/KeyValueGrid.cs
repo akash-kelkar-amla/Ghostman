@@ -168,10 +168,10 @@ public class KeyValueGrid : UserControl
     }
 
     /// <summary>A table line (WPF's DataGrid look): a hairline under the row, cells borderless until hovered or focused (Styles.axaml).</summary>
-    Border Ruled(Control row, double height)
+    internal static Border Ruled(Control row, double height)
     {
         var line = new Border { Child = row, MinHeight = height, BorderThickness = new Thickness(0, 0, 0, 1) };
-        line[!Border.BorderBrushProperty] = this.GetResourceObservable("BorderBrushX").ToBinding();
+        line[!Border.BorderBrushProperty] = line.GetResourceObservable("BorderBrushX").ToBinding();
         return line;
     }
 
