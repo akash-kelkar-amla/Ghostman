@@ -465,16 +465,6 @@ public class CodeEditor : TextEditor
         ToolTip.SetTip(this, null);
     }
 
-    public Rect GetRectFromCharacterIndex(int index)
-    {
-        if (Document == null || index < 0 || index > Document.TextLength) return default;
-        var loc = Document.GetLocation(index);
-        var pos = new TextViewPosition(loc);
-        var pTop = TextArea.TextView.GetVisualPosition(pos, VisualYPosition.LineTop);
-        var pBottom = TextArea.TextView.GetVisualPosition(pos, VisualYPosition.LineBottom);
-        return new Rect(pTop, new Size(8, Math.Max(16, pBottom.Y - pTop.Y)));
-    }
-
     internal sealed class VariableCompletionData(string name) : ICompletionData
     {
         public IImage? Image => null;
