@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Ghostman.Core.Updates;
 
-public sealed record ReleaseInfo(string Version, string ReleaseUrl, string? Notes = null, DateTimeOffset? PublishedAt = null);
+public sealed record ReleaseInfo(string Version, string ReleaseUrl);
 
 /// <summary><paramref name="RateLimitedUntil"/> is set when GitHub refused the check for its rate limit (DateTimeOffset.MaxValue: reset time unknown).</summary>
 public sealed record UpdateCheckResult(bool IsUpdateAvailable, string CurrentVersion, ReleaseInfo? Latest = null, string? Error = null,
@@ -124,12 +124,7 @@ public sealed class UpdateChecker : IUpdateChecker
         if (!SemVer.TryParse(tag, out var latestVer) || !SemVer.TryParse(currentVersion, out var currentVer))
             return new UpdateCheckResult(false, currentVersion, Error: "Could not parse version.");
 
-        DateTimeOffset? published = null;
-        if (TryGetString(root, "published_at") is { } pubStr && DateTimeOffset.TryParse(pubStr, out var dto))
-            published = dto;
-
-        var notes = TryGetString(root, "body");
-        var info = new ReleaseInfo(latestVer.ToString(), htmlUrl, notes, published);
+        var info = new ReleaseInfo(latestVer.ToString(), htmlUrl);
         var isNewer = latestVer.CompareTo(currentVer) > 0;
         return new UpdateCheckResult(isNewer, currentVersion, isNewer ? info : null);
     }
