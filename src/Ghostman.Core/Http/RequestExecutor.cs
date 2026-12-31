@@ -360,25 +360,8 @@ public class RequestExecutor : IDisposable
         lock (settings.BrowserHosts) return settings.BrowserHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
     }
 
-    internal static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders)
-    {
-        var sb = new StringBuilder();
-        Append(responseHeaders, sb);
-        Append(contentHeaders, sb);
-        return sb.ToString();
-
-        static void Append(HttpHeaders headers, StringBuilder sb)
-        {
-            foreach (var h in headers)
-            {
-                foreach (var v in h.Value)
-                {
-                    if (sb.Length > 0) sb.Append('\n');
-                    sb.Append(h.Key).Append(": ").Append(v);
-                }
-            }
-        }
-    }
+    internal static string FormatHeaders(HttpResponseHeaders responseHeaders, HttpContentHeaders contentHeaders) =>
+        string.Join('\n', responseHeaders.Concat(contentHeaders).SelectMany(h => h.Value.Select(v => $"{h.Key}: {v}")));
 
     static RequestExecutor() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);   // windows-1252 and friends
 
