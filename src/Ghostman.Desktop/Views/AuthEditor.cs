@@ -327,12 +327,9 @@ public class AuthEditor : UserControl
         var btn = new Button { Name = "OAuth2GetTokenButton", Content = "Get New Access Token" };
         btn.Click += async (_, _) =>
         {
-            if (currentAuth == null) return;
+            if (currentAuth == null || GetOAuth2TokenHandler(this) is not { } handler) return;   // the main window sets it
             status.Text = "Requesting token...";
-            var handler = GetOAuth2TokenHandler(this);
-            var res = handler != null
-                ? await handler(currentAuth)
-                : await Ghostman.Core.Http.OAuth2TokenClient.RequestTokenAsync(currentAuth, null);
+            var res = await handler(currentAuth);
             if (res.Success)
             {
                 currentAuth.OAuth2AccessToken = res.AccessToken;

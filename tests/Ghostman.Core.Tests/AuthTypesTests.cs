@@ -124,7 +124,7 @@ public class AuthTypesTests
         var handler = new StubHandler();
         var auth = new AuthDef { Type = AuthType.OAuth2, OAuth2GrantType = grant, OAuth2TokenUrl = "https://auth.example.com/token" };
 
-        var result = await OAuth2TokenClient.RequestTokenAsync(auth, null, new HttpClient(handler));
+        var result = await new OAuth2TokenClientService(new HttpClient(handler)).RequestTokenAsync(auth, null);
 
         Assert.False(result.Success);
         Assert.Contains("not supported yet", result.Error);
@@ -148,7 +148,7 @@ public class AuthTypesTests
             OAuth2ClientSecret = "csec",
         };
 
-        var result = await OAuth2TokenClient.RequestTokenAsync(auth, null, http: mockHttp);
+        var result = await new OAuth2TokenClientService(mockHttp).RequestTokenAsync(auth, null);
         Assert.True(result.Success);
         Assert.Equal("tok_123", result.AccessToken);
         Assert.Equal("Bearer", result.TokenType);

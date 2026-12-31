@@ -20,26 +20,15 @@ public interface IOAuth2TokenClient
         CancellationToken ct = default);
 }
 
-/// <summary>DI-friendly <see cref="IOAuth2TokenClient"/> backed by a shared <see cref="HttpClient"/>.</summary>
-public sealed class OAuth2TokenClientService(HttpClient http) : IOAuth2TokenClient
-{
-    public Task<OAuth2TokenResult> RequestTokenAsync(
-        AuthDef auth,
-        EnvironmentSet? env,
-        CancellationToken ct = default) =>
-        OAuth2TokenClient.RequestTokenAsync(auth, env, http, ct);
-}
-
 /// <summary>
 /// Acquires OAuth 2.0 access tokens for the Client Credentials, Password Credentials and Refresh Token flows.
 /// Authorization Code needs a browser sign-in, which does not exist yet.
 /// </summary>
-public static class OAuth2TokenClient
+public sealed class OAuth2TokenClientService(HttpClient http) : IOAuth2TokenClient
 {
-    public static async Task<OAuth2TokenResult> RequestTokenAsync(
+    public async Task<OAuth2TokenResult> RequestTokenAsync(
         AuthDef auth,
         EnvironmentSet? env,
-        HttpClient? http = null,
         CancellationToken ct = default)
     {
         var tokenUrl = Resolve(auth.OAuth2TokenUrl, env).Trim();
@@ -91,11 +80,9 @@ public static class OAuth2TokenClient
             req.Headers.Authorization = new("Basic", creds);
         }
 
-        using var owned = http == null ? new HttpClient() : null;
-        var client = http ?? owned!;
         try
         {
-            using var res = await client.SendAsync(req, ct);
+            using var res = await http.SendAsync(req, ct);
             var body = await res.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;

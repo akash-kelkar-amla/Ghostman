@@ -22,7 +22,7 @@ public partial class MainViewModel : ObservableObject
     readonly RequestExecutor executor;
     readonly CookieJarStore? cookieJar;
     readonly IAiClient aiClient;
-    readonly IOAuth2TokenClient? oauth2TokenClient;
+    readonly IOAuth2TokenClient oauth2TokenClient;
     readonly IFileSystem fileSystem;
     readonly Func<Collection, Ghostman.Core.Mock.IMockServer>? mockServerFactory;
 
@@ -38,7 +38,7 @@ public partial class MainViewModel : ObservableObject
         this.cookieJar = cookieJar;
         this.aiClient = aiClient ?? AiClient.Default;
         this.fileSystem = fileSystem ?? PhysicalFileSystem.Instance;
-        this.oauth2TokenClient = oauth2TokenClient;
+        this.oauth2TokenClient = oauth2TokenClient ?? new OAuth2TokenClientService(new HttpClient());
         this.mockServerFactory = mockServerFactory;
         data = store.Load();
 
@@ -710,11 +710,9 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(RunningMockSummary));
     }
 
-    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> when configured (ADR 0092).</summary>
+    /// <summary>Acquires an OAuth 2.0 access token using the injected <see cref="IOAuth2TokenClient"/> (ADR 0092).</summary>
     public Task<OAuth2TokenResult> RequestOAuth2TokenAsync(AuthDef auth, EnvironmentSet? env = null, CancellationToken ct = default) =>
-        oauth2TokenClient != null
-            ? oauth2TokenClient.RequestTokenAsync(auth, env, ct: ct)
-            : OAuth2TokenClient.RequestTokenAsync(auth, env, ct: ct);
+        oauth2TokenClient.RequestTokenAsync(auth, env, ct);
 
     void OpenMockServer(Collection collection)
     {
