@@ -89,6 +89,7 @@ public partial class GeminiViewModel : ObservableObject
 
     public AiProviderDescriptor SelectedProviderInfo => AiProviderFactory.Describe(SelectedProvider);
     public string ProviderDisplayName => SelectedProviderInfo.DisplayName;
+    string ProviderLabel => string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
     public bool IsCliProvider => SelectedProviderInfo.IsCliAgent;
     public bool IsApiProvider => !SelectedProviderInfo.IsCliAgent;
     public bool SupportsBaseUrl => SelectedProviderInfo.SupportsBaseUrl;
@@ -243,14 +244,11 @@ public partial class GeminiViewModel : ObservableObject
         try
         {
             await aiClient.TestConnectionAsync(SelectedProvider, settings);
-            sw.Stop();
             TestSucceeded = true;
             TestStatusText = $"Connected to {ProviderDisplayName} ({sw.ElapsedMilliseconds} ms).";
         }
         catch (Exception ex)
         {
-            sw.Stop();
-            TestSucceeded = false;
             TestStatusText = ex.Message;
         }
         finally
@@ -274,8 +272,7 @@ public partial class GeminiViewModel : ObservableObject
         {
             CanInsertTests = false;
             ResultText = await aiClient.ExplainResponseAsync(tab.Editor.Request, response, Prompt, settings, ct);
-            var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
-            StatusText = $"Explained using {label}.";
+            StatusText = $"Explained using {ProviderLabel}.";
         });
     }
 
@@ -293,8 +290,7 @@ public partial class GeminiViewModel : ObservableObject
         {
             ResultText = await aiClient.GenerateRequestTestsAsync(tab.Editor.Request, response, null, settings, ct);
             CanInsertTests = !string.IsNullOrWhiteSpace(ResultText);
-            var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
-            StatusText = $"Generated tests using {label}. Click 'Insert into Post-response' to apply.";
+            StatusText = $"Generated tests using {ProviderLabel}. Click 'Insert into Post-response' to apply.";
         });
     }
 
@@ -328,8 +324,7 @@ public partial class GeminiViewModel : ObservableObject
             ResultText = $"Built {generated.Method} {generated.Url}" +
                          (generated.Headers.Count > 0 ? $"\nHeaders: {generated.Headers.Count}" : "") +
                          (!string.IsNullOrWhiteSpace(generated.Body) ? $"\nBody ({generated.RawLanguage}):\n{generated.Body}" : "");
-            var label = string.IsNullOrWhiteSpace(SelectedModel) ? ProviderDisplayName : $"{ProviderDisplayName} ({SelectedModel})";
-            StatusText = $"Applied generated request using {label}.";
+            StatusText = $"Applied generated request using {ProviderLabel}.";
         });
     }
 
