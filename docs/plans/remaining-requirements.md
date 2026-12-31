@@ -197,6 +197,7 @@ All issues below from the earlier QA runs have been fixed in `dev` or confirmed 
 | #300 | `QA-073`: with personal sync on, sharing a collection uploads nothing | S2 | **Fixed** in `feature/sync-share-and-lost-reply`; close on GitHub |
 | #301 | `QA-074`: deleting an item after its first upload's reply was lost can leave it on the server | S2 | **Fixed** in `feature/sync-share-and-lost-reply`; close on GitHub |
 | (not filed) | With personal sync on, deleting a collection, folder, request or environment, clearing the globals or moving a request to another collection never reached the server | S2 | **Fixed** in `feature/personal-sync-deletes`, and for the last collection in `feature/delete-last-collection` (ADR 0054). What was deleted before the fix is still in the cloud |
+| (not filed) | With a team workspace selected, an imported or duplicated collection, or one made by Save as, stayed local: it was missing from the team and showed only under Personal / All workspaces | S2 | **Fixed** in `bugfix/import-into-team-workspace` (ADR 0089). Collections imported before the fix stay local; share them with the team from their Share dialog |
 | #60 | Known gaps vs Postman | S4 | Tracking only, see §9 and groomed backlog in §12 |
 
 ## 9. Not required (deferred or out of scope)
