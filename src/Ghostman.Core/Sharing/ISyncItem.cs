@@ -5,8 +5,13 @@ public interface ISyncItem
 {
     string Id { get; set; }
     string Name { get; }
-    /// <summary>Server revision this item was last synced at (0 = never synced).</summary>
+    /// <summary>Server revision this item was last synced at (0 = never synced, <see cref="Unacknowledged"/> = never synced, but the server has one).</summary>
     long Revision { get; set; }
+    /// <summary>
+    /// A push of ours landed without this device learning of it, and the server's version now differs. Matches no server
+    /// revision, so a push still reports the conflict; unlike 0, a delete here is still sent (ADR 0049).
+    /// </summary>
+    const long Unacknowledged = -1;
     /// <summary>Content hash at the last sync; a different <see cref="ContentHash"/> means unsynced local edits.</summary>
     string SyncedHash { get; set; }
     /// <summary>Hash of everything that is shared (sync bookkeeping and local UI state excluded).</summary>

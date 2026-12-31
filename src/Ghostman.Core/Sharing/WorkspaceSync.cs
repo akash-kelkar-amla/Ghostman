@@ -26,17 +26,33 @@ public static class WorkspaceSync
         return await SyncEngine.SyncAsync(new WorkspaceScope(data, client, workspaceId, initialLocalCollectionCount, isQuarantined));
     }
 
+    // A shared collection is synced by CollectionSync alone: its items' revisions are the shared collection's, not the workspace's.
+    static IEnumerable<Collection> Personal(AppData data) => data.Collections.Where(c => !c.IsShared);
+
     // Where a pulled folder or request goes: the collection it names, else the one that has it, else the one with its folder, else the first.
     static Collection? Home(AppData data, string? collectionId, string? folderId, Func<Collection, bool> holds) =>
-        data.Collections.FirstOrDefault(c => c.Id == collectionId)
-        ?? data.Collections.FirstOrDefault(holds)
-        ?? data.Collections.FirstOrDefault(c => c.Folders.Any(f => f.Id == folderId))
-        ?? data.Collections.FirstOrDefault();
+        Personal(data).FirstOrDefault(c => c.Id == collectionId)
+        ?? Personal(data).FirstOrDefault(holds)
+        ?? Personal(data).FirstOrDefault(c => c.Folders.Any(f => f.Id == folderId))
+        ?? Personal(data).FirstOrDefault();
+
+    /// <summary>
+    /// What the server says about the workspace, without the copies of a collection that has been shared from here since: they
+    /// stay in the cloud, and applying them would mark items as synced that the shared collection has never seen.
+    /// </summary>
+    static List<RemoteItem> WithoutShared(AppData data, IReadOnlyList<RemoteItem> items)
+    {
+        var shared = data.Collections.Where(c => c.IsShared).ToList();
+        var parents = shared.Select(c => c.Id).ToHashSet();
+        var ids = shared.SelectMany(c => c.Requests.Select(r => r.Id).Concat(c.Folders.Select(f => f.Id))).Concat(parents).ToHashSet();
+        ids.ExceptWith(Items(data).Select(i => i.Id)); // another device's share of a collection this one still holds personally
+        return items.Where(i => !ids.Contains(i.Id) && !parents.Contains(i.Request?.CollectionId ?? i.Folder?.CollectionId ?? "")).ToList();
+    }
 
     static IEnumerable<ISyncItem> Items(AppData data) =>
-        data.Collections.Cast<ISyncItem>()
-            .Concat(data.Collections.SelectMany(c => c.Folders))
-            .Concat(data.Collections.SelectMany(c => c.Requests))
+        Personal(data).Cast<ISyncItem>()
+            .Concat(Personal(data).SelectMany(c => c.Folders))
+            .Concat(Personal(data).SelectMany(c => c.Requests))
             .Concat(data.Envs)
             .Concat(data.Globals.Count > 0 || data.GlobalsRevision > 0 ? [new GlobalsSyncItem(data)] : Array.Empty<ISyncItem>());
 
@@ -178,11 +194,11 @@ public static class WorkspaceSync
     {
         if (conflict.Remote.Id == "globals")
         {
-            data.GlobalsRevision = conflict.Remote.Revision;
+            SyncEngine.Rebase(new GlobalsSyncItem(data), conflict.Remote);
         }
         else if (conflict.Local != null)
         {
-            conflict.Local.Revision = conflict.Remote.Revision;
+            SyncEngine.Rebase(conflict.Local, conflict.Remote);
         }
         else
         {
@@ -242,9 +258,20 @@ public static class WorkspaceSync
         public List<DeletedRequest> PendingDeletes => data.PendingDeletes;
         public bool MarkRemoteChanges => false;
 
-        public Task<PushResult?> ReceiptAsync(string key) => client.ReceiptScopeAsync(workspaceId, key);
-        public Task<ChangeSet> PullAsync(long since) => client.PullScopeAsync(workspaceId, since);
-        public Task<PushResult> PushAsync(IReadOnlyList<ItemChange> changes, string key) => client.PushScopeAsync(workspaceId, changes, key);
+        public async Task<PushResult?> ReceiptAsync(string key) =>
+            await client.ReceiptScopeAsync(workspaceId, key) is { } r ? WithoutShared(r) : null;
+
+        public async Task<ChangeSet> PullAsync(long since)
+        {
+            var pulled = await client.PullScopeAsync(workspaceId, since);
+            return pulled with { Items = WorkspaceSync.WithoutShared(data, pulled.Items) };
+        }
+
+        public async Task<PushResult> PushAsync(IReadOnlyList<ItemChange> changes, string key) =>
+            WithoutShared(await client.PushScopeAsync(workspaceId, changes, key));
+
+        PushResult WithoutShared(PushResult r) =>
+            r with { Accepted = WorkspaceSync.WithoutShared(data, r.Accepted), Conflicts = WorkspaceSync.WithoutShared(data, r.Conflicts) };
 
         public IEnumerable<ISyncItem> AllItems() => Items(data);
 

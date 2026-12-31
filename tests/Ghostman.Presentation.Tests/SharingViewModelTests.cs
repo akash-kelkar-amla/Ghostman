@@ -703,6 +703,31 @@ public class SharingViewModelTests : IAsyncLifetime
         return (data, store, ws.Id);
     }
 
+    [Fact] // QA-073
+    public async Task Sharing_a_collection_personal_sync_already_uploaded_gives_the_invitee_all_of_it()
+    {
+        var api = Local("API", "http://x/1", "http://x/2");
+        api.Requests[0].FolderId = api.AddFolder("F").Id;
+        var data = new AppData();
+        data.Collections.Add(api);
+        var alice = new SharingViewModel(data, Client("alice"), new FakeSignIn("alice@x.com"), new MemStore(data));
+        await alice.SyncAsync();
+        Assert.All(api.Requests, r => Assert.True(r.Revision > 0)); // personal sync has it
+
+        alice.Open(api);
+        await alice.Membership.ShareCommand.ExecuteAsync(null);
+        await Eventually(() => api.IsShared && !alice.IsSyncing);
+        await alice.SyncAsync();
+        alice.Membership.NewInvite = "bob@x.com";
+        await alice.Membership.InviteCommand.ExecuteAsync(null);
+        var bob = Someone("bob");
+        await bob.Vm.SyncAsync();
+        await bob.Vm.Membership.AcceptCommand.ExecuteAsync(Assert.Single(bob.Vm.Membership.Invitations));
+
+        Assert.Equal(["http://x/1", "http://x/2"], bob.Shared.Requests.Select(r => r.Url).Order());
+        Assert.Equal("F", Assert.Single(bob.Shared.Folders).Name);
+    }
+
     [Fact]
     public async Task FirstSignIn_WhenBothLocalAndRemoteExist_OffersChoice_MergeAndUpload()
     {

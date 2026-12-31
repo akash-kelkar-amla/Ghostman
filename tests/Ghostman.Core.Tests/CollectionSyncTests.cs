@@ -453,6 +453,45 @@ public class CollectionSyncTests
         Assert.Single(await CollectionSync.SyncAsync(alice, server)); // and the conflict stays until resolved
     }
 
+    [Fact] // QA-074
+    public async Task Keeping_mine_and_then_editing_back_to_the_last_synced_content_is_still_sent()
+    {
+        var alice = Shared(Req("r", "http://x/0"));
+        var bob = Shared();
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+        bob.Requests[0].Url = "http://x/bob";
+        await CollectionSync.SyncAsync(bob, server);
+        alice.Requests[0].Url = "http://x/alice";
+        CollectionSync.KeepMine(alice, Assert.Single(await CollectionSync.SyncAsync(alice, server)));
+
+        alice.Requests[0].Url = "http://x/0";
+        await CollectionSync.SyncAsync(alice, server);
+        await CollectionSync.SyncAsync(bob, server);
+
+        Assert.Equal("http://x/0", bob.Requests[0].Url);
+    }
+
+    [Fact] // QA-074
+    public async Task Deleting_a_request_the_server_got_without_my_knowing_asks_instead_of_forgetting_it()
+    {
+        var alice = Shared(Req("r", "http://x/0"));
+        await CollectionSync.SyncAsync(alice, server);
+        var restored = Shared();                    // alice's save from before that push was answered
+        restored.Requests.Add(new RequestDef { Id = alice.Requests[0].Id, Name = "r", Url = "http://x/edited" });
+        Assert.Single(await CollectionSync.SyncAsync(restored, server)); // left open
+
+        restored.RemoveRequest(restored.Requests[0]);
+        var conflict = Assert.Single(await CollectionSync.SyncAsync(restored, server));
+        Assert.Null(conflict.Local);
+        CollectionSync.KeepMine(restored, conflict);
+        Assert.Empty(await CollectionSync.SyncAsync(restored, server));
+
+        await CollectionSync.SyncAsync(alice, server);
+        Assert.Empty(alice.Requests);
+        Assert.Empty(restored.PendingDeletes);
+    }
+
     [Fact]
     public async Task Keeping_my_delete_removes_the_request_for_everyone()
     {

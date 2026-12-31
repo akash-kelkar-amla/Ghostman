@@ -69,6 +69,28 @@ public class WorkspaceSyncTests
 {
     readonly FakeWorkspaceServer server = new();
 
+    [Fact] // QA-073
+    public async Task WorkspaceSync_LeavesACollectionSharedSinceItsUploadAlone()
+    {
+        var col = new Collection { Name = "API", Requests = [new RequestDef { Name = "r", Url = "http://x/1" }] };
+        var data = new AppData { Collections = [col] };
+        await WorkspaceSync.SyncAsync(data, server);
+        col.Share("shared-1");
+
+        // Another device still has the personal copy and edits it; this one pulls the whole workspace again.
+        var other = new AppData();
+        await WorkspaceSync.SyncAsync(other, server);
+        other.Collections[0].Requests[0].Url = "http://x/other";
+        other.Collections[0].Requests.Add(new RequestDef { Name = "new" });
+        await WorkspaceSync.SyncAsync(other, server);
+        data.WorkspaceRevision = 0;
+        await WorkspaceSync.SyncAsync(data, server);
+
+        var r = Assert.Single(Assert.Single(data.Collections).Requests);
+        Assert.Equal(("http://x/1", 0), (r.Url, r.Revision)); // still to be uploaded to the shared collection
+        Assert.Equal(0, col.Revision);
+    }
+
     [Fact]
     public async Task WorkspaceSync_UploadsAndDownloadsCollectionsFoldersAndRequests()
     {

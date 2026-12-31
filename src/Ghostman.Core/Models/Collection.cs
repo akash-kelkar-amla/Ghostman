@@ -173,6 +173,13 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         SyncedHash = "";
     }
 
+    /// <summary>Links the collection to a new shared one. What personal sync noted on its items says nothing about that one, so all of it is uploaded.</summary>
+    public void Share(string id)
+    {
+        Unshare();
+        SharedId = id;
+    }
+
     /// <summary>Turns the collection back into a purely local one (stopped sharing, left, or lost access), keeping its requests and folders.</summary>
     public void Unshare()
     {
@@ -186,11 +193,11 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
         foreach (var f in Folders) { f.Revision = 0; f.SyncedHash = ""; }
     }
 
-    /// <summary>Removes a request and, if it was synced, remembers to delete it on the server too.</summary>
+    /// <summary>Removes a request and, if the server has it, remembers to delete it on the server too.</summary>
     public bool RemoveRequest(RequestDef r)
     {
         if (!Requests.Remove(r)) return false;
-        if (SharedId != null && r.Revision > 0) PendingDeletes.Add(new(r.Id, r.Revision));
+        if (SharedId != null && r.Revision != 0) PendingDeletes.Add(new(r.Id, r.Revision));
         return true;
     }
 
@@ -198,7 +205,7 @@ public class Collection : INotifyPropertyChanged, IRequestParent, ISyncItem
     bool RemoveFolder(Folder f)
     {
         if (!Folders.Remove(f)) return false;
-        if (SharedId != null && f.Revision > 0) PendingDeletes.Add(new(f.Id, f.Revision));
+        if (SharedId != null && f.Revision != 0) PendingDeletes.Add(new(f.Id, f.Revision));
         return true;
     }
 
