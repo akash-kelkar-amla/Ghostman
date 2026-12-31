@@ -128,22 +128,16 @@ public sealed class GrpcSchema
 
         // Dependencies first, as FileDescriptor.BuildFromByteStrings needs them.
         var ordered = new List<ByteString>();
-        var state = new Dictionary<string, bool>();   // false = being visited, true = done
+        var seen = new HashSet<string>();
         void Visit(string name)
         {
-            if (state.TryGetValue(name, out var done))
-            {
-                if (!done) throw new FormatException($"The schema imports itself in a loop through {name}.");
-                return;
-            }
-            state[name] = false;
+            if (!seen.Add(name)) return;   // an import loop leaves a file without its dependency, which BuildFromByteStrings refuses
             if (!byName.TryGetValue(name, out var file))
             {
                 if (!WellKnownFiles.TryGetValue(name, out var known)) throw new FormatException($"The schema imports {name}, which it does not include.");
                 file = (FileDescriptorProto.Parser.ParseFrom(known.SerializedData), known.SerializedData);
             }
             foreach (var dependency in file.Proto.Dependency) Visit(dependency);
-            state[name] = true;
             ordered.Add(file.Bytes);
         }
         foreach (var name in byName.Keys.ToList()) Visit(name);

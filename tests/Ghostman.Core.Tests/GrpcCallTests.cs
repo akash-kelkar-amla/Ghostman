@@ -198,6 +198,14 @@ public class GrpcCallTests(EchoGrpcServer server) : IClassFixture<EchoGrpcServer
     }
 
     [Fact]
+    public void A_descriptor_set_that_imports_itself_in_a_loop_is_a_format_error()
+    {
+        var loop = new FileDescriptorSet { File = { new FileDescriptorProto { Name = "a.proto", Dependency = { "b.proto" } }, new FileDescriptorProto { Name = "b.proto", Dependency = { "a.proto" } } } };
+
+        Assert.Throws<FormatException>(() => GrpcSchema.FromDescriptorSet(loop.ToByteArray()));
+    }
+
+    [Fact]
     public void An_HTTP_request_saves_and_hashes_as_before_gRPC_fields_and_all()
     {
         var http = new RequestDef { Name = "r", Url = "https://x" };
