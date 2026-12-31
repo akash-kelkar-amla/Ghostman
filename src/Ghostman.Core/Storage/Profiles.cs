@@ -148,12 +148,8 @@ public sealed class Profiles(string root)
                 foreach (var file in Directory.GetFiles(folder))
                     if (!Path.GetFileName(file).Equals(Path.GetFileName(data) + ".lock", StringComparison.OrdinalIgnoreCase)) File.Delete(file);
             }
-            // As in SafeMove: an antivirus or indexer briefly opens the lock file just let go of; a few retries get past it.
-            for (var attempt = 1; ; attempt++)
-            {
-                try { Directory.Delete(folder, recursive: true); return true; }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(50); }
-            }
+            SafeMove.Retry(() => Directory.Delete(folder, recursive: true));   // the lock file was only just let go of
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }

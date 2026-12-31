@@ -1,30 +1,23 @@
 namespace Ghostman.Core.Storage;
 
-/// <summary>The last step of an atomic save: moves the finished temp file over the real one.</summary>
+/// <summary>File moves and deletes that get past a brief lock; <see cref="Over"/> is the last step of an atomic save.</summary>
 public static class SafeMove
 {
-    /// <summary>
-    /// Like <see cref="File.Move(string, string, bool)"/> with overwrite, but retries for about half a second: on Windows an
-    /// antivirus or indexer briefly opens a just-written file, and the move then fails with "access denied" or a sharing
-    /// violation. A failure that lasts (a read-only file) is thrown as before.
-    /// </summary>
-    public static void Over(string from, string to)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try { File.Move(from, to, overwrite: true); return; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(50); }
-        }
-    }
+    /// <summary>Like <see cref="File.Move(string, string, bool)"/> with overwrite, but retries: moves the finished temp file over the real one.</summary>
+    public static void Over(string from, string to) => Retry(() => File.Move(from, to, overwrite: true));
+
+    /// <summary>Like <see cref="Directory.Move(string, string)"/>, but retries.</summary>
+    public static void Folder(string from, string to) => Retry(() => Directory.Move(from, to));
 
     /// <summary>
-    /// Like <see cref="Directory.Move(string, string)"/>, but retries on Windows when an antivirus or indexer briefly locks the folder.
+    /// Tries for about half a second: on Windows an antivirus or indexer briefly opens a just-written file, and the action
+    /// then fails with "access denied" or a sharing violation. A failure that lasts (a read-only file) is thrown as before.
     /// </summary>
-    public static void Folder(string from, string to)
+    public static void Retry(Action action)
     {
         for (var attempt = 1; ; attempt++)
         {
-            try { Directory.Move(from, to); return; }
+            try { action(); return; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(50); }
         }
     }
