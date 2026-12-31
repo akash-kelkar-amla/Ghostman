@@ -528,7 +528,7 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.Equal("Personal Workspace", scope.Name);
         Assert.Equal(0, scope.Revision);
 
-        // 2. POST /v1/scopes/{id}/changes (or /push)
+        // 2. POST /v1/scopes/{id}/changes
         var colDef = new CollectionDef("col-1", "PersonalCol", "a0", [new Variable { Key = "env", Value = "dev" }]);
         using var pushContent = JsonContent.Create(new[] { new ItemChange("col-1", 0, null, null, colDef) });
         using var pushReq = new HttpRequestMessage(HttpMethod.Post, $"v1/scopes/{scope.Id}/changes") { Content = pushContent };
@@ -558,9 +558,9 @@ public class SharingHttpTests : IAsyncLifetime
         Assert.NotNull(item.Collection);
         Assert.Equal("PersonalCol", item.Collection.Name);
 
-        // 6. POST /v1/scopes/{id}/push endpoint alias
+        // 6. A second push
         using var push2Content = JsonContent.Create(new[] { new ItemChange("col-1", 1, null, null, colDef with { Name = "PersonalColRenamed" }) });
-        using var push2Req = new HttpRequestMessage(HttpMethod.Post, $"v1/scopes/{scope.Id}/push") { Content = push2Content };
+        using var push2Req = new HttpRequestMessage(HttpMethod.Post, $"v1/scopes/{scope.Id}/changes") { Content = push2Content };
         push2Req.Headers.Add("Idempotency-Key", "scope-push-key-2");
         var push2Res = await http.SendAsync(push2Req);
         Assert.Equal(HttpStatusCode.OK, push2Res.StatusCode);
@@ -636,7 +636,7 @@ public class SharingHttpTests : IAsyncLifetime
         var canaryQuery = "CANARY_QUERY_SECRET_77777";
         var canaryBodySecret = "CANARY_PAYLOAD_BODY_SECRET_66666";
 
-        var req = new HttpRequestMessage(HttpMethod.Post, $"/v1/scopes/my-scope/push?token={canaryQuery}&api_key=SECRET_API_KEY");
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/v1/scopes/my-scope/changes?token={canaryQuery}&api_key=SECRET_API_KEY");
         req.Headers.Authorization = new("Bearer", canaryToken);
         req.Headers.Add("Cookie", $"session={canaryCookie}");
         req.Headers.Add("X-Ghostman-Client-Version", "1.5.0");

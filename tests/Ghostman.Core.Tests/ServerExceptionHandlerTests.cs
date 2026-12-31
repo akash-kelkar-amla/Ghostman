@@ -27,7 +27,7 @@ public class ServerExceptionHandlerTests
         using var client = app.Http("a|alice@x.com");
 
         const string canaryBodySecret = "CANARY_BODY_SECRET_500_TEST";
-        var res = await client.PostAsJsonAsync("/v1/collections/col-1/push", new[]
+        var res = await client.PostAsJsonAsync("/v1/collections/col-1/changes", new[]
         {
             new ItemChange("req-1", 0, new RequestDef
             {
@@ -51,7 +51,7 @@ public class ServerExceptionHandlerTests
 
         var errorLogs = loggerProvider.Snapshot(LogLevel.Error);
         Assert.NotEmpty(errorLogs);
-        Assert.Contains(errorLogs, e => e.Message.Contains("/v1/collections/col-1/push") && e.Exception is IOException);
+        Assert.Contains(errorLogs, e => e.Message.Contains("/v1/collections/col-1/changes") && e.Exception is IOException);
 
         foreach (var entry in loggerProvider.Snapshot())
             Assert.DoesNotContain(canaryBodySecret, entry.Message);

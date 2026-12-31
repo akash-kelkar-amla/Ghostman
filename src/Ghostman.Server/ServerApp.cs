@@ -491,8 +491,6 @@ public static class ServerApp
             var pushBody = new RequestSizeLimitAttribute((limits ?? StoreLimits.Default).MaxCollectionBytes + 1_000_000);
             group.MapPost("/{id}/changes", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, ISharedStore sharedStore, CancellationToken ct) =>
                 Results.Ok(await sharedStore.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
-            group.MapPost("/{id}/push", async (ClaimsPrincipal p, string id, List<ItemChange> changes, HttpRequest req, ISharedStore sharedStore, CancellationToken ct) =>
-                Results.Ok(await sharedStore.Push(Who(p), id, changes, IdempotencyKey(req), ct))).WithMetadata(pushBody);
             group.MapGet("/{id}/receipts/{key}", async (ClaimsPrincipal p, string id, string key, ISharedStore sharedStore, CancellationToken ct) =>
                 await sharedStore.Receipt(Who(p), id, key, ct) is { } receipt ? Results.Ok(receipt) : Results.Text("No such push.", statusCode: 404));
         }
