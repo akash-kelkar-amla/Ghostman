@@ -77,7 +77,7 @@
                                             <TextBlock Text="Globals" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                         </DockPanel>
                                         <TextBlock Classes="muted" Text="No global variables defined." IsVisible="{Binding !Variables.HasGlobals}"/>
-                                        <ItemsControl Name="QuickLookGlobalVars" ItemsSource="{Binding Variables.GlobalVars}"
+                                        <ItemsControl Name="QuickLookGlobalVars" ItemsSource="{Binding Variables.Globals}"
                                                       ItemTemplate="{StaticResource QuickLookRow}"/>
                                     </StackPanel>
                                 </ScrollViewer>

@@ -25,17 +25,15 @@ public class VariablesViewModelTests
         // 1. Initial empty state
         Assert.Equal("No environment", vm.ActiveEnvironmentTitle);
         Assert.Empty(vm.ActiveEnvironmentVars);
-        Assert.False(vm.HasActiveEnvironment);
         Assert.True(vm.IsActiveEnvironmentNone);
         Assert.False(vm.IsActiveEnvironmentEmpty);
 
         Assert.Equal("Collection Variables", vm.CollectionScopeTitle);
         Assert.Empty(vm.CollectionScopeVars);
-        Assert.False(vm.HasCollectionScope);
         Assert.True(vm.IsCollectionScopeNone);
         Assert.False(vm.IsCollectionScopeEmpty);
 
-        Assert.Empty(vm.GlobalVars);
+        Assert.Empty(vm.Globals);
         Assert.False(vm.HasGlobals);
 
         // 2. Select environment with no variables
@@ -46,12 +44,10 @@ public class VariablesViewModelTests
 
         Assert.Equal("Development", vm.ActiveEnvironmentTitle);
         Assert.Empty(vm.ActiveEnvironmentVars);
-        Assert.False(vm.HasActiveEnvironment);
         Assert.False(vm.IsActiveEnvironmentNone);
         Assert.True(vm.IsActiveEnvironmentEmpty);
         Assert.Contains(nameof(vm.ActiveEnvironmentTitle), changedProps);
         Assert.Contains(nameof(vm.ActiveEnvironmentVars), changedProps);
-        Assert.Contains(nameof(vm.HasActiveEnvironment), changedProps);
 
         // 3. Add variable to environment
         changedProps.Clear();
@@ -59,9 +55,8 @@ public class VariablesViewModelTests
         devEnv.Vars.Add(envVar);
 
         Assert.Single(vm.ActiveEnvironmentVars);
-        Assert.True(vm.HasActiveEnvironment);
         Assert.False(vm.IsActiveEnvironmentEmpty);
-        Assert.Contains(nameof(vm.HasActiveEnvironment), changedProps);
+        Assert.Contains(nameof(vm.IsActiveEnvironmentEmpty), changedProps);
 
         // 4. Edit environment variable
         changedProps.Clear();
@@ -83,12 +78,10 @@ public class VariablesViewModelTests
 
         Assert.Equal("Users API Variables", vm.CollectionScopeTitle);
         Assert.Single(vm.CollectionScopeVars);
-        Assert.True(vm.HasCollectionScope);
         Assert.False(vm.IsCollectionScopeNone);
         Assert.False(vm.IsCollectionScopeEmpty);
         Assert.Contains(nameof(vm.CollectionScopeTitle), changedProps);
         Assert.Contains(nameof(vm.CollectionScopeVars), changedProps);
-        Assert.Contains(nameof(vm.HasCollectionScope), changedProps);
 
         // 7. Rename collection
         changedProps.Clear();
@@ -101,9 +94,8 @@ public class VariablesViewModelTests
         var globVar = new Variable { Key = "glob_key", Value = "glob_val" };
         globals.Add(globVar);
 
-        Assert.Single(vm.GlobalVars);
+        Assert.Single(vm.Globals);
         Assert.True(vm.HasGlobals);
-        Assert.Contains(nameof(vm.GlobalVars), changedProps);
         Assert.Contains(nameof(vm.HasGlobals), changedProps);
 
         // 9. Remove environment
@@ -111,7 +103,6 @@ public class VariablesViewModelTests
         envVm.Selected = null;
         Assert.Equal("No environment", vm.ActiveEnvironmentTitle);
         Assert.Empty(vm.ActiveEnvironmentVars);
-        Assert.False(vm.HasActiveEnvironment);
         Assert.True(vm.IsActiveEnvironmentNone);
         Assert.Contains(nameof(vm.ActiveEnvironmentTitle), changedProps);
     }
@@ -143,7 +134,6 @@ public class VariablesViewModelTests
         Assert.Equal("Collection A Variables", mainVm.Variables.CollectionScopeTitle);
         Assert.Single(mainVm.Variables.CollectionScopeVars);
         Assert.Equal("a_key", mainVm.Variables.CollectionScopeVars[0].Key);
-        Assert.True(mainVm.Variables.HasCollectionScope);
 
         // Open Req B in a tab and select it
         var tabB = mainVm.Tabs.Open(reqB, reqB);
@@ -152,13 +142,11 @@ public class VariablesViewModelTests
         Assert.Equal("Collection B Variables", mainVm.Variables.CollectionScopeTitle);
         Assert.Single(mainVm.Variables.CollectionScopeVars);
         Assert.Equal("b_key", mainVm.Variables.CollectionScopeVars[0].Key);
-        Assert.True(mainVm.Variables.HasCollectionScope);
 
         // Create a new unsaved tab and select it
         mainVm.Tabs.NewCommand.Execute(null);
         Assert.Equal("Collection Variables", mainVm.Variables.CollectionScopeTitle);
         Assert.Empty(mainVm.Variables.CollectionScopeVars);
-        Assert.False(mainVm.Variables.HasCollectionScope);
         Assert.True(mainVm.Variables.IsCollectionScopeNone);
 
         // Switch back to tab A

@@ -34,17 +34,14 @@ public partial class VariablesViewModel : ObservableObject
 
     public string ActiveEnvironmentTitle => Environments.Selected?.Name ?? "No environment";
     public IReadOnlyList<Variable> ActiveEnvironmentVars => (IReadOnlyList<Variable>?)Environments.Selected?.Vars ?? Array.Empty<Variable>();
-    public bool HasActiveEnvironment => Environments.Selected != null && Environments.Selected.Vars.Count > 0;
     public bool IsActiveEnvironmentNone => Environments.Selected == null;
     public bool IsActiveEnvironmentEmpty => Environments.Selected != null && Environments.Selected.Vars.Count == 0;
 
     public string CollectionScopeTitle => Collection != null ? $"{Collection.Name} Variables" : "Collection Variables";
     public IReadOnlyList<Variable> CollectionScopeVars => (IReadOnlyList<Variable>?)Collection?.Variables ?? Array.Empty<Variable>();
-    public bool HasCollectionScope => Collection != null && Collection.Variables.Count > 0;
     public bool IsCollectionScopeNone => Collection == null;
     public bool IsCollectionScopeEmpty => Collection != null && Collection.Variables.Count == 0;
 
-    public IReadOnlyList<Variable> GlobalVars => Globals;
     public bool HasGlobals => Globals.Count > 0;
 
     /// <summary>The collection of the selected tab's stored request; null for an unsaved or history tab.</summary>
@@ -128,16 +125,13 @@ public partial class VariablesViewModel : ObservableObject
         VariablesChanged?.Invoke();
         OnPropertyChanged(nameof(ActiveEnvironmentTitle));
         OnPropertyChanged(nameof(ActiveEnvironmentVars));
-        OnPropertyChanged(nameof(HasActiveEnvironment));
         OnPropertyChanged(nameof(IsActiveEnvironmentNone));
         OnPropertyChanged(nameof(IsActiveEnvironmentEmpty));
         OnPropertyChanged(nameof(Collection));
         OnPropertyChanged(nameof(CollectionScopeTitle));
         OnPropertyChanged(nameof(CollectionScopeVars));
-        OnPropertyChanged(nameof(HasCollectionScope));
         OnPropertyChanged(nameof(IsCollectionScopeNone));
         OnPropertyChanged(nameof(IsCollectionScopeEmpty));
-        OnPropertyChanged(nameof(GlobalVars));
         OnPropertyChanged(nameof(HasGlobals));
     }
 }
