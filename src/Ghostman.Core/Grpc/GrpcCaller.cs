@@ -98,21 +98,9 @@ public static class GrpcCaller
 }
 
 /// <summary>An open gRPC call: send messages, complete, read the responses, then finish for the status (ADR 0080).</summary>
-public sealed class GrpcCall : IAsyncDisposable
+public sealed class GrpcCall(GrpcChannel channel, AsyncDuplexStreamingCall<byte[], byte[]> call, MethodDescriptor method, Stopwatch stopwatch) : IAsyncDisposable
 {
-    readonly GrpcChannel channel;
-    readonly AsyncDuplexStreamingCall<byte[], byte[]> call;
-    readonly MethodDescriptor method;
-    readonly Stopwatch stopwatch;
     Status? failure;
-
-    internal GrpcCall(GrpcChannel channel, AsyncDuplexStreamingCall<byte[], byte[]> call, MethodDescriptor method, Stopwatch stopwatch)
-    {
-        this.channel = channel;
-        this.call = call;
-        this.method = method;
-        this.stopwatch = stopwatch;
-    }
 
     /// <summary>Sends one message written as JSON. Returns null when sent, else why not (a bad message, or the call has ended).</summary>
     public async Task<string?> SendAsync(string json)
