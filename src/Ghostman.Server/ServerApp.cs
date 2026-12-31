@@ -92,9 +92,6 @@ public static class ServerApp
         IReadOnlyList<IssuerSettings> issuers,
         Action<AuthenticationBuilder> auth,
         string? requiredScope = null,
-        Action<RateLimiterOptions>? configureRateLimiting = null,
-        bool? killSwitch = null,
-        string? minClientVersion = null,
         SyncState? syncState = null,
         Action<ILoggingBuilder>? configureLogging = null,
         StoreLimits? limits = null,
@@ -138,8 +135,8 @@ public static class ServerApp
 
         var sync = syncState ?? new SyncState
         {
-            KillSwitch = killSwitch ?? (bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks),
-            MinClientVersion = !string.IsNullOrWhiteSpace(minClientVersion) ? minClientVersion : builder.Configuration["Sync:MinClientVersion"],
+            KillSwitch = bool.TryParse(builder.Configuration["Sync:KillSwitch"], out var ks) && ks,
+            MinClientVersion = builder.Configuration["Sync:MinClientVersion"],
             PersonalSyncEnabled = bool.TryParse(builder.Configuration["Sync:PersonalSyncEnabled"], out var pse) && pse,
             TeamsEnabled = !bool.TryParse(builder.Configuration["Sync:TeamsEnabled"], out var te) || te
         };
@@ -224,25 +221,18 @@ public static class ServerApp
                     QueueLimit = 0
                 }));
 
-            if (configureRateLimiting != null)
+            var limit = int.TryParse(builder.Configuration["RateLimit:PermitLimit"], out var l) ? l : 100;
+            var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
+            options.AddPolicy("v1", httpContext =>
             {
-                configureRateLimiting(options);
-            }
-            else
-            {
-                var limit = int.TryParse(builder.Configuration["RateLimit:PermitLimit"], out var l) ? l : 100;
-                var window = int.TryParse(builder.Configuration["RateLimit:WindowSeconds"], out var w) ? w : 60;
-                options.AddPolicy("v1", httpContext =>
+                var partitionKey = ResolveRateLimitPartitionKey(httpContext, issuers);
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
                 {
-                    var partitionKey = ResolveRateLimitPartitionKey(httpContext, issuers);
-                    return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = limit,
-                        Window = TimeSpan.FromSeconds(window),
-                        QueueLimit = 0
-                    });
+                    PermitLimit = limit,
+                    Window = TimeSpan.FromSeconds(window),
+                    QueueLimit = 0
                 });
-            }
+            });
         });
 
         var emailSettings = EmailSettings.FromConfig(builder.Configuration);
