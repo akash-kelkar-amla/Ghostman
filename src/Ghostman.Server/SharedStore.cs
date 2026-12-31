@@ -152,7 +152,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
             {
                 var (effectiveRole, viaTeams, viaTeamIds) = EffectiveAccessWithIds(s, user);
                 if (effectiveRole == null) continue;
-                var perms = TeamRbac.ResolveCollectionPermissions(user, s.Id, effectiveRole);
+                var perms = TeamRbac.ResolveCollectionPermissions(effectiveRole);
                 result.Add(new SharedCollectionInfo(
                     s.Id,
                     s.Name,
@@ -339,7 +339,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         var (effectiveRole, _) = s == null ? (null, []) : EffectiveAccess(s, user);
         if (s == null || effectiveRole == null) throw new AccessDeniedException("No such collection.");
         if (owner && effectiveRole != "owner") throw new AccessDeniedException("Only the owner can do that.");
-        if (!TeamRbac.EnforceCollection(user, id, effectiveRole, "collection", act))
+        if (!TeamRbac.EnforceCollection(effectiveRole, "collection", act))
             throw new AccessDeniedException($"Your role \"{effectiveRole}\" does not allow {act} on this collection.");
         return s;
     }
@@ -832,7 +832,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 ]
             };
             CommitTeams(next => next[id] = t);
-            var perms = TeamRbac.ResolveTeamPermissions(user, id, "owner", null);
+            var perms = TeamRbac.ResolveTeamPermissions("owner", null);
             return Task.FromResult(new TeamInfo(id, t.Name, "owner", createdAt, createdBy, perms));
         }
     }
@@ -848,7 +848,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 var me = FindTeamMember(t, user);
                 if (me == null) continue;
                 var custom = CustomRoleDict(t);
-                var perms = TeamRbac.ResolveTeamPermissions(user, t.Id, me.Role, custom);
+                var perms = TeamRbac.ResolveTeamPermissions(me.Role, custom);
                 list.Add(new TeamInfo(t.Id, t.Name, me.Role, t.CreatedAt, t.CreatedBy, perms));
             }
             return Task.FromResult<IReadOnlyList<TeamInfo>>(list);
@@ -906,11 +906,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 throw new InvalidInputException("Cannot invite a member as owner.");
             if (normalizedRole is not ("admin" or "member") && !t.CustomRoles.ContainsKey(normalizedRole))
                 throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
-            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles"))
+            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles"))
                 throw new AccessDeniedException("Only the team owner can invite admins.");
             if (normalizedRole != "member"
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "role", "manage_roles"))
+                && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles")
+                && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "role", "manage_roles"))
                 throw new AccessDeniedException("You do not have permission to assign roles on invite.");
 
             if (t.Members.Any(m => m.Email == email) || t.Invitations.Any(i => i.Email == email))
@@ -951,11 +951,11 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
             var isAdminChange = string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(target.Role, "admin", StringComparison.OrdinalIgnoreCase);
-            if (isAdminChange && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles"))
+            if (isAdminChange && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles"))
                 throw new AccessDeniedException("Only the team owner can promote or demote admins.");
 
-            if (!TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "role", "manage_roles"))
+            if (!TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "manage_roles")
+                && !TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "role", "manage_roles"))
                 throw new AccessDeniedException("You do not have permission to change member roles.");
 
             var updated = t.Copy();
@@ -1012,7 +1012,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
                 return Task.CompletedTask;
             }
 
-            if (!TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "member", "remove_member"))
+            if (!TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "member", "remove_member"))
                 throw new AccessDeniedException("You do not have permission to remove team members.");
 
             if (t.Invitations.Any(i => i.Email == normEmail))
@@ -1130,7 +1130,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
             var (effectiveColRole, _) = EffectiveAccess(col, user);
             var isColOwner = effectiveColRole == "owner";
-            var canTeamShare = TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "collection", "share");
+            var canTeamShare = TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "collection", "share");
             if (!isColOwner && (!canTeamShare || StoreRules.CollectionRoleRank(effectiveColRole) < StoreRules.CollectionRoleRank("editor")))
                 throw new AccessDeniedException("You do not have permission to share this collection with that team.");
 
@@ -1160,7 +1160,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
 
             var (effectiveColRole, _) = EffectiveAccess(col, user);
             var isColOwner = effectiveColRole == "owner";
-            var canTeamShare = me != null && TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), "collection", "share");
+            var canTeamShare = me != null && TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), "collection", "share");
             if (!isColOwner && !canTeamShare)
                 throw new AccessDeniedException("You do not have permission to unshare this collection from that team.");
 
@@ -1219,7 +1219,7 @@ public class SharedStore(string? path = null, StoreLimits? limits = null, string
         var t = teams.GetValueOrDefault(teamId);
         var me = t == null ? null : FindTeamMember(t, user);
         if (t == null || me == null) throw new AccessDeniedException("No such team.");
-        if (!TeamRbac.EnforceTeam(user, teamId, me.Role, CustomRoleDict(t), obj, act))
+        if (!TeamRbac.EnforceTeam(me.Role, CustomRoleDict(t), obj, act))
             throw new AccessDeniedException($"Your role \"{me.Role}\" does not allow that action.");
         return (t, me);
     }

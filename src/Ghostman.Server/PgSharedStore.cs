@@ -117,7 +117,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             {
                 var key = Key(kv.Key);
                 var role = kv.Value.Role!;
-                var perms = TeamRbac.ResolveCollectionPermissions(user, key, role);
+                var perms = TeamRbac.ResolveCollectionPermissions(role);
                 return new SharedCollectionInfo(
                     key,
                     kv.Value.Name,
@@ -332,7 +332,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
     {
         if (Parse(id) is not { } scope || await Find(c, tx, scope, user, ct, lockSeat) is not { } me) throw new AccessDeniedException("No such collection.");
         if (owner && me.Role != "owner") throw new AccessDeniedException("Only the owner can do that.");
-        if (!TeamRbac.EnforceCollection(user, id, me.Role, "collection", act))
+        if (!TeamRbac.EnforceCollection(me.Role, "collection", act))
             throw new AccessDeniedException($"Your role \"{me.Role}\" does not allow {act} on this collection.");
         return (scope, me);
     }
@@ -847,7 +847,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
                 ("tid", id), ("uid", uid), ("ukey", createdBy), ("email", StoreRules.Norm(user.Email)), ("at", now));
             await Audit(c, tx, uid, null, "create_team", ct, new { team_id = Key(id), name = trimmed });
             var key = Key(id);
-            return new TeamInfo(key, trimmed, "owner", now, createdBy, TeamRbac.ResolveTeamPermissions(user, key, "owner", null));
+            return new TeamInfo(key, trimmed, "owner", now, createdBy, TeamRbac.ResolveTeamPermissions("owner", null));
         }, ct: ct);
     }
 
@@ -866,7 +866,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         {
             var custom = await LoadCustomRoles(c, tx, r.Id, ct);
             var key = Key(r.Id);
-            var perms = TeamRbac.ResolveTeamPermissions(user, key, r.Role, custom);
+            var perms = TeamRbac.ResolveTeamPermissions(r.Role, custom);
             list.Add(new TeamInfo(key, r.Name, r.Role, r.CreatedAt, r.CreatedBy, perms));
         }
         return list;
@@ -915,11 +915,11 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
             var custom = await LoadCustomRoles(c, tx, tid, ct);
             if (normalizedRole is not ("admin" or "member") && !custom.ContainsKey(normalizedRole))
                 throw new InvalidInputException($"Unknown team role \"{normalizedRole}\".");
-            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles"))
+            if (normalizedRole == "admin" && !TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles"))
                 throw new AccessDeniedException("Only the team owner can invite admins.");
             if (normalizedRole != "member"
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "role", "manage_roles"))
+                && !TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles")
+                && !TeamRbac.EnforceTeam(me.Role, custom, "role", "manage_roles"))
                 throw new AccessDeniedException("You do not have permission to assign roles on invite.");
 
             if (await Count(c, tx, "select count(*) from team_members where team_id = @tid and email = @email", ct, ("tid", tid), ("email", email)) > 0
@@ -959,11 +959,11 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
             var isAdminChange = string.Equals(role, "admin", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(target.Role, "admin", StringComparison.OrdinalIgnoreCase);
-            if (isAdminChange && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles"))
+            if (isAdminChange && !TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles"))
                 throw new AccessDeniedException("Only the team owner can promote or demote admins.");
 
-            if (!TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "manage_roles")
-                && !TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "role", "manage_roles"))
+            if (!TeamRbac.EnforceTeam(me.Role, custom, "member", "manage_roles")
+                && !TeamRbac.EnforceTeam(me.Role, custom, "role", "manage_roles"))
                 throw new AccessDeniedException("You do not have permission to change member roles.");
 
             await Exec(c, tx, "update team_members set role = @role where team_id = @tid and user_id = @tuid", ct,
@@ -1018,7 +1018,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         }
 
         var custom = await LoadCustomRoles(c, tx, tid, ct);
-        if (!TeamRbac.EnforceTeam(user, teamId, me.Role, custom, "member", "remove_member"))
+        if (!TeamRbac.EnforceTeam(me.Role, custom, "member", "remove_member"))
             throw new AccessDeniedException("You do not have permission to remove team members.");
 
         if (await Exec(c, tx, "delete from team_invitations where team_id = @tid and email = @email", ct, ("tid", tid), ("email", normEmail)) > 0)
@@ -1113,7 +1113,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
 
             var custom = await LoadCustomRoles(c, tx, tid, ct);
             var isColOwner = colMe.Role == "owner";
-            var canTeamShare = TeamRbac.EnforceTeam(user, teamId, teamMe.Role, custom, "collection", "share");
+            var canTeamShare = TeamRbac.EnforceTeam(teamMe.Role, custom, "collection", "share");
             if (!isColOwner && (!canTeamShare || StoreRules.CollectionRoleRank(colMe.Role) < StoreRules.CollectionRoleRank("editor")))
                 throw new AccessDeniedException("You do not have permission to share this collection with that team.");
 
@@ -1134,7 +1134,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         var custom = await LoadCustomRoles(c, tx, tid, ct);
 
         var isColOwner = colMe.Role == "owner";
-        var canTeamShare = teamMe != null && TeamRbac.EnforceTeam(user, teamId, teamMe.Role, custom, "collection", "share");
+        var canTeamShare = teamMe != null && TeamRbac.EnforceTeam(teamMe.Role, custom, "collection", "share");
         if (!isColOwner && !canTeamShare)
             throw new AccessDeniedException("You do not have permission to unshare this collection from that team.");
 
@@ -1182,7 +1182,7 @@ public sealed class PgSharedStore : ISharedStore, IDisposable
         if (Parse(teamId) is not { } tid || await FindTeamMember(c, tx, tid, user, ct) is not { } me)
             throw new AccessDeniedException("No such team.");
         var custom = await LoadCustomRoles(c, tx, tid, ct);
-        if (!TeamRbac.EnforceTeam(user, teamId, me.Role, custom, obj, act))
+        if (!TeamRbac.EnforceTeam(me.Role, custom, obj, act))
             throw new AccessDeniedException($"Your role \"{me.Role}\" does not allow that action.");
         return (tid, me);
     }

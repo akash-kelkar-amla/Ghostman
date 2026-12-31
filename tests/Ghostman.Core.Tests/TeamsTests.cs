@@ -157,7 +157,7 @@ public class TeamsStoreTests
     }
 
     [Fact]
-    public async Task Custom_roles_with_Casbin_enforce_permissions_and_owner_floor()
+    public async Task Custom_roles_enforce_permissions_and_owner_floor()
     {
         var s = Open();
         var team = await s.CreateTeam(Alice, "SecOps");
