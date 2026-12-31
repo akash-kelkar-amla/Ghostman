@@ -91,7 +91,7 @@ public class UpdateCheckTests
         var settings = new RequestSettings();
         string? opened = null;
         var checker = new StubChecker(new UpdateCheckResult(true, "1.0.0", new ReleaseInfo("1.3.0", "https://example.test/v1.3.0")));
-        var vm = new UpdatesViewModel(settings, checker, url => opened = url);
+        var vm = new UpdatesViewModel(settings, checker) { OpenUrl = url => opened = url };
 
         await vm.CheckOnStartupAsync();
         Assert.True(vm.IsBannerVisible);
