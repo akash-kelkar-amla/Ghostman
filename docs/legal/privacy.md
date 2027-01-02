@@ -1,6 +1,6 @@
 # Ghostman Hosted Service Privacy Policy
 
-*Effective Date: November 19, 2026*
+*Effective Date: January 2, 2027*
 
 This Privacy Policy describes how Ghostman ("we", "us", or "our") collects, uses, stores, and protects personal data when you use the Ghostman cloud synchronization service ("Hosted Service"), as well as your rights under data protection laws, including the European Union General Data Protection Regulation (GDPR) and the California Consumer Privacy Act / California Privacy Rights Act (CCPA/CPRA).
 
@@ -46,8 +46,8 @@ In accordance with Ghostman architectural guarantees:
 
 ## 4. Data Hosting and Residency
 
-- **Primary Hosting Region**: The Hosted Service database and API infrastructure are deployed in a single designated region on Microsoft Azure: India South Central (`indiasouthcentral`) (ADR 0050, ADR 0052, ADR 0070).
-- **Data Sovereignty**: All synchronized collection data, member identities, and audit records reside in PostgreSQL databases located within this single region. No cross-border replication to jurisdictions without adequate data protection safeguards is performed.
+- **Hosting Regions**: The Hosted Service API runs on Microsoft Azure in India South Central (`indiasouthcentral`). Its database is hosted by Neon on Amazon Web Services in Singapore (`ap-southeast-1`) (ADR 0070, ADR 0099).
+- **Data Sovereignty**: All synchronized collection data, member identities, and audit records are stored in the PostgreSQL database in Singapore and pass through the API in India when you sync. The operator also keeps backup copies outside these providers, used only to restore the service.
 
 ---
 
@@ -72,7 +72,8 @@ You may permanently delete your account and associated personal data directly fr
 ## 6. Third-Party Subprocessors
 
 We rely only on essential infrastructure subprocessors to operate the service:
-- **Cloud Infrastructure & Database Hosting**: Microsoft Azure (`indiasouthcentral`), hosting our encrypted PostgreSQL database and App Service compute instance.
+- **API Hosting**: Microsoft Azure (`indiasouthcentral`), running the App Service that handles sync requests.
+- **Database Hosting**: Neon, on Amazon Web Services in Singapore (`ap-southeast-1`), storing our PostgreSQL database.
 - **Identity Providers (OIDC Brokers)**: Your chosen identity provider (e.g., Google Identity, GitHub OAuth) to verify identity claims. We do not share your synchronized data with these identity providers.
 
 We do not share, sell, or rent your data to any third-party brokers, advertisers, or analytics vendors.
@@ -83,7 +84,7 @@ We do not share, sell, or rent your data to any third-party brokers, advertisers
 
 We implement industry-standard technical and organizational security measures to protect your information:
 - **Encryption in Transit**: All traffic to and from the Hosted Service is strictly enforced over TLS 1.3 (HTTPS).
-- **Encryption at Rest**: Databases, disk storage, and automated point-in-time backups are encrypted at rest using AES-256 encryption keys.
+- **Encryption at Rest**: The database and the history its provider keeps are encrypted at rest using AES-256 encryption keys.
 - **Tenant Isolation**: Shared stores enforce strict scope-based authorization checks, ensuring that only authenticated members with appropriate roles can read or write collection data.
 - **Emergency Protection (Kill Switch)**: Operational controls allow immediate suspension of synchronization in the event of anomalies, protecting client data integrity (ADR 0051).
 

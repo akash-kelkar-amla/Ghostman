@@ -1,7 +1,7 @@
 # Deploying Ghostman.Server to Azure
 
-Runbook for the hosted service decided in ADR 0070: Azure App Service (Linux, B1) and Azure Database for PostgreSQL
-Flexible Server (Burstable). Any change to the Azure resources is a change to this file in the same PR.
+Runbook for the hosted service decided in ADR 0070 and changed by ADR 0099: Azure App Service (Linux, Free F1) and a
+Neon PostgreSQL database (Free, AWS Singapore). Any change to the hosted resources is a change to this file in the same PR.
 
 Commands are PowerShell with the Azure CLI (`az`). Values in `<angle brackets>` are yours to choose; keep them in
 a password manager, not in this repository.
@@ -9,8 +9,8 @@ a password manager, not in this repository.
 ## 0. Before you start
 - Azure CLI installed and signed in: `az login`, then `az account set --subscription "<subscription>"`.
 - .NET 10 SDK.
-- Region chosen (it goes into `docs/legal/privacy.md`). Check the monthly cost of a B1 plan and a Burstable B1ms
-  database for that region on the Azure pricing calculator.
+- Region chosen (it goes into `docs/legal/privacy.md`). The subscription must be pay-as-you-go: an ended
+  free trial stops the site. Set a small budget alert; F1 itself costs nothing.
 - The Auth0 tenant set up as in ADR 0033 (API with identifier `https://api.ghostman.dev`, post-login Action adding
   the email claims).
 
@@ -18,10 +18,6 @@ a password manager, not in this repository.
 $rg       = "rg-ghostman"
 $region   = "<region>"              # e.g. centralindia, westeurope
 $app      = "<app-name>"            # globally unique; becomes https://<app-name>.azurewebsites.net
-$pg       = "<pg-server-name>"      # globally unique; becomes <pg-server-name>.postgres.database.azure.com
-$pgAdmin  = "ghostadmin"
-$pgAdminPw = "<long random password>"
-$appPw     = "<another long random password>"
 ```
 
 ## 1. Resource group
@@ -29,42 +25,30 @@ $appPw     = "<another long random password>"
 az group create --name $rg --location $region
 ```
 
-## 2. PostgreSQL
-```powershell
-az postgres flexible-server create --resource-group $rg --name $pg --location $region `
-  --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 `
-  --admin-user $pgAdmin --admin-password $pgAdminPw `
-  --public-access 0.0.0.0 --backup-retention 35
-az postgres flexible-server db create --resource-group $rg --server-name $pg --database-name ghostman
-```
-`--public-access 0.0.0.0` allows connections from Azure services only. TLS is required by default; leave it on.
+## 2. PostgreSQL (Neon)
+Create a project on the Neon Free plan: AWS Singapore, PostgreSQL 16 or later. The server creates its tables on first start.
 
-Create the app's own role (it owns the database, so the server can create its tables on first start). Run once,
-from a machine with `psql`, after temporarily allowing your own address:
+Copy the connection string from **Connect** in the Neon console, then convert it: the server reads `Host=...;` strings, not
+`postgresql://` addresses, and uses the direct host because its migrations need a session.
 ```powershell
-az postgres flexible-server firewall-rule create --resource-group $rg --name $pg --rule-name owner-setup `
-  --start-ip-address <your-ip> --end-ip-address <your-ip>
-psql "host=$pg.postgres.database.azure.com dbname=postgres user=$pgAdmin sslmode=require" `
-  -c "CREATE ROLE ghostman_app LOGIN PASSWORD '$appPw';" `
-  -c "ALTER DATABASE ghostman OWNER TO ghostman_app;"
-psql "host=$pg.postgres.database.azure.com dbname=ghostman user=$pgAdmin sslmode=require" `
-  -c "ALTER SCHEMA public OWNER TO ghostman_app;" `
-  -c "GRANT ALL ON SCHEMA public TO ghostman_app;"
-az postgres flexible-server firewall-rule delete --resource-group $rg --name $pg --rule-name owner-setup --yes
+$u    = [Uri](Get-Clipboard -Raw).Trim()
+$user, $pw = $u.UserInfo.Split(':') | ForEach-Object { [Uri]::UnescapeDataString($_) }
+$neon = "Host=$($u.Host -replace '-pooler');Database=$($u.AbsolutePath.Trim('/'));Username=$user;Password=$pw;SSL Mode=VerifyFull"
 ```
 
 ## 3. App Service
 ```powershell
 az webapp list-runtimes --os linux | Select-String DOTNETCORE   # confirm DOTNETCORE:10.0 is offered
-az appservice plan create --resource-group $rg --name plan-ghostman --location $region --is-linux --sku B1
+az appservice plan create --resource-group $rg --name plan-ghostman --location $region --is-linux --sku F1
 az webapp create --resource-group $rg --plan plan-ghostman --name $app --runtime "DOTNETCORE:10.0"
 
 az webapp update --resource-group $rg --name $app --https-only true
 az webapp config set --resource-group $rg --name $app `
-  --always-on true --min-tls-version 1.2 --ftps-state Disabled --http20-enabled true `
-  --generic-configurations '{\"healthCheckPath\": \"/health\"}'
+  --always-on false --min-tls-version 1.2 --ftps-state Disabled --http20-enabled true
 az webapp log config --resource-group $rg --name $app --application-logging filesystem --level information
 ```
+Leave the platform health check off: its pings would keep the Neon database awake and use up its free hours.
+
 If `DOTNETCORE:10.0` is not listed in the region, publish self-contained instead (step 5, add
 `--self-contained -r linux-x64`) and set the startup command to `./Ghostman.Server`.
 
@@ -74,9 +58,8 @@ start in Production until `Auth__Issuers__0__Issuer` and `__Audience` are set (i
 `appsettings.Development.json` is not published and is never read here (App Service runs as `Production`; do not set
 `ASPNETCORE_ENVIRONMENT=Development`).
 ```powershell
-$conn = "Host=$pg.postgres.database.azure.com;Database=ghostman;Username=ghostman_app;Password=$appPw;SSL Mode=Require"
 az webapp config appsettings set --resource-group $rg --name $app --settings `
-  "Data__ConnectionString=$conn" `
+  "Data__ConnectionString=$neon" `
   "Auth__Issuers__0__Issuer=https://dev-odfsvxv3n6n4zi14.us.auth0.com/" `
   "Auth__Issuers__0__Audience=https://api.ghostman.dev" `
   "Auth__Issuers__0__EmailClaim=https://ghostman.dev/email" `
@@ -116,20 +99,20 @@ Plan step 2.4 now builds these values into `SharingConfig.Hosted`, so no `sharin
 ```
 Sign in, share a collection, invite a second account, accept, and see both sync (ADR 0070, How it is verified).
 
-## 7. Backups and restore drill
-- Automatic: point-in-time restore for 35 days (set in step 2).
-- Logical copy, before schema-changing deploys, kept outside Azure. Open the SSH console
-  (`az webapp ssh --resource-group $rg --name $app`) and run
-  `dotnet /home/site/wwwroot/Ghostman.Server.dll backup /home/backup-<date>.json`, then download it from
-  `https://<app-name>.scm.azurewebsites.net` (Kudu, file browser under `/home`) and delete it from the server.
-- Restore drill (before real users, then each quarter):
-  ```powershell
-  az postgres flexible-server restore --resource-group $rg --name "$pg-drill" --source-server $pg `
-    --restore-time "<UTC time, e.g. 2026-12-01T10:00:00Z>"
-  ```
-  Run the server locally against the restored database (`$env:Data__ConnectionString` naming `$pg-drill`; add a
-  firewall rule for your address as in step 2), check `/health` and one signed-in sync, then delete the drill
-  server: `az postgres flexible-server delete --resource-group $rg --name "$pg-drill" --yes`. Record it below.
+## 7. Backups and restore
+Neon Free keeps 6 hours of history, so these backups are the only real ones. Take one each month and before every deploy
+that changes the schema. From a machine with the published server (step 5) and `$neon` from step 2:
+```powershell
+$env:Data__ConnectionString = $neon
+dotnet publish/server/Ghostman.Server.dll backup "$HOME/ghostman-backup-$(Get-Date -Format yyyy-MM-dd).json"
+Remove-Item Env:Data__ConnectionString
+```
+Use the same server version as the deployed one: opening the database applies any newer migrations. The file holds users'
+data: keep it private and out of the repository.
+
+`restore <file>` in place of `backup <file>` **erases the database it points to** and loads the file. Drill it each quarter
+against a second Neon project: restore, back that project up again, compare the two files, delete the project, and record it
+below.
 
 ## 8. Operations
 - **Kill switch:** `az webapp config appsettings set -g $rg -n $app --settings Sync__KillSwitch=true` (the app
@@ -156,3 +139,5 @@ Sign in, share a collection, invite a second account, accept, and see both sync 
 | 2026-12-17 | Deployed `main` `e164a72` (release v1.1.0, server fixes #228, #230-#233) over `5966dab`; no schema change, so no logical backup. `/health` healthy, `/v1/status` ok, signed-out `/v1/workspace/personal` 401 | Akash |
 | 2026-12-20 | Deployed `main` `93e6af4` (release v1.2.0, Teams, Casbin RBAC, ownership transfer, TeamRbac enforcer cache) via OneDeploy `d95fdaff-3a8a-4778-8dc2-c7dfcc3a23a9`; startup migrations `007_teams.sql` and `008_team_invite_role.sql` applied with no errors in App Service logs. `/health` healthy, `/v1/status` ok (`teamsEnabled: true`), signed-out `/v1/teams` 401 | Akash |
 | 2026-12-22 | Deployed `main` `aad60b7` (release v1.3.0) over `93e6af4` via OneDeploy `05c3940d-6e77-4cef-ab86-437f8043251a`; server change is dependency injection of the store and the content root only, no schema change, so no logical backup. Start-up log clean, `/health` healthy, `/v1/status` ok, signed-out `/v1/collections`, `/v1/teams` and `/v1/workspace/personal` 401; no signed-in sync checked | Akash |
+| 2027-01-02 | Moved to ADR 0099 after the Azure free trial ended: data copied from `ghostman-pg` to Neon (AWS Singapore) with `backup` / `restore` and compared equal (1 user, 193 items), `plan-ghostman` scaled B1 -> F1, Always On and health check off. Server code unchanged (`aad60b7`). `/health` healthy, `/v1/status` ok, signed-in sync confirmed | Akash |
+| 2027-01-02 | Deleted the old database server `ghostman-pg` and its automatic backups; `rg-ghostman` now holds only `plan-ghostman` (F1) and `ghostman-api`. `/health` healthy afterwards | Akash |

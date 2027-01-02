@@ -158,7 +158,7 @@ profiles on one account shows each dialog, and each answer has the effect the AD
 | Id | Requirement | Priority |
 |---|---|---|
 | RQ-L1 (DONE) | Security review of server, sign-in and sync (reviewed 2026-12-04: `ServerApp.cs` routes require auth + `Who(p)` + `SharedStore`/`PgSharedStore` membership/owner checks, zero-body logging, rate limiting; `OidcSignIn.cs` uses S256 PKCE, `state`, loopback listener, encrypted `session.json`; `CanarySecretTests` + QA verify secrets never cross the wire). | Must |
-| RQ-L2 (DONE) | Hosting region chosen and stated in the privacy policy (Q3; Azure App Service + PostgreSQL in `indiasouthcentral`, ADR 0070, `docs/legal/privacy.md` §4 & §6). | Must |
+| RQ-L2 (DONE) | Hosting region chosen and stated in the privacy policy (Q3; App Service in `indiasouthcentral`, ADR 0070; database on Neon in Singapore since 2027-01-02, ADR 0099; `docs/legal/privacy.md` §4 & §6). | Must |
 | RQ-L3 (DONE) | Issuer host name confirmed or moved to an own domain while the user count is small (Q8; confirmed keeping `dev-odfsvxv3n6n4zi14.us.auth0.com` on 2026-12-05). | Must |
 | RQ-L4 (DONE) | Restore drill run on the hosted database and recorded (2026-12-01T14:14:33Z in `docs/deploy/azure.md`); kill switch and HTTP->HTTPS redirect tested against `https://ghostman-api.azurewebsites.net`. | Must |
 | RQ-L5 (DONE) | Terms and privacy policy published at a public URL linked from the sign-in flow (`Ghostman.Server` serves `/legal/terms` and `/legal/privacy` from `docs/legal/`; linked from Account menu and Sign-in tooltip in Desktop and WPF). | Must |
