@@ -112,8 +112,6 @@ public partial class SharingMembershipViewModel : ObservableObject
 
     public bool IsOwner => Target?.SharedId is { } id && roles.GetValueOrDefault(id) == "owner";
     public bool CanShareWithTeam => Target?.SharedId is { } id && (roles.GetValueOrDefault(id) == "owner" || (permissions.TryGetValue(id, out var p) && p.Contains("collection:share", StringComparer.OrdinalIgnoreCase)));
-    public string SharedViaSummary => Target?.SharedId is { } id && sharedViaTeams.TryGetValue(id, out var t) && t.Count > 0 ? $"Shared via teams: {string.Join(", ", t)}" : "";
-    public bool HasSharedViaTeams => !string.IsNullOrEmpty(SharedViaSummary);
     /// <summary>A member who is not the owner (the role is only known once signed in), so Leave applies.</summary>
     public bool CanLeave => Target?.SharedId is { } id && roles.TryGetValue(id, out var role) && role != "owner";
     /// <summary>The collection is still linked to the server but this account cannot see it (removed, owner stopped sharing, or the wrong account is signed in).</summary>
@@ -207,8 +205,6 @@ public partial class SharingMembershipViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsOwner));
         OnPropertyChanged(nameof(CanShareWithTeam));
-        OnPropertyChanged(nameof(SharedViaSummary));
-        OnPropertyChanged(nameof(HasSharedViaTeams));
         OnPropertyChanged(nameof(CanLeave));
         OnPropertyChanged(nameof(HasLostAccess));
         DisconnectCommand.NotifyCanExecuteChanged();

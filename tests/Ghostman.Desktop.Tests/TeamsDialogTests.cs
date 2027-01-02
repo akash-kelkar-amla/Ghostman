@@ -26,7 +26,8 @@ public class TeamsDialogTests
             return Task.CompletedTask;
         }
         public Task InviteAsync(string collectionId, string email) => Task.CompletedTask;
-        public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => Task.FromResult<IReadOnlyList<Member>>([]);
+        public Task<IReadOnlyList<Member>> MembersAsync(string collectionId) => Task.FromResult<IReadOnlyList<Member>>(CollectionMembers);
+        public List<Member> CollectionMembers { get; } = [];
         public Task RemoveMemberAsync(string collectionId, string email) => Task.CompletedTask;
         public Task DeleteAsync(string collectionId) => Task.CompletedTask;
         public Task<IReadOnlyList<Invitation>> InvitationsAsync() => Task.FromResult<IReadOnlyList<Invitation>>([]);
@@ -171,6 +172,38 @@ public class TeamsDialogTests
             Assert.NotNull(panel);
             Assert.True(panel!.IsVisible);
             Assert.Contains(dlg.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Platform");
+        }
+        finally
+        {
+            dlg.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("owner", new[] { "bob@x.com" }, true)]
+    [InlineData("editor", new string[0], false)]
+    public async Task ShareDialog_offers_only_the_removals_the_server_allows(string role, string[] removable, bool canShareWithTeam)
+    {
+        var server = new FakeServer();
+        server.CollectionMembers.AddRange([new("alice@x.com", "owner"), new("bob@x.com", "invited")]);
+        var col = new Collection { Name = "Orders", SharedId = "col-1" };
+        var membership = new SharingMembershipViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, _ => { });
+        membership.UpdateVisibleState([new SharedCollectionInfo("col-1", "Orders", role)], [], [col]);
+        membership.PrepareOpen(col);
+
+        var dlg = new ShareDialog(membership);
+        dlg.Show();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var shown = dlg.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+            Assert.Equal(removable, shown.Where(b => b.Name == "RemoveMemberButton").Select(b => ((Member)b.DataContext!).Email));
+            Assert.Equal(canShareWithTeam, shown.Any(b => b.Name == "UnshareTeamButton"));
+            Assert.Equal(canShareWithTeam, shown.Any(b => b.Name == "ShareWithTeamButton"));
+            Assert.Equal(role == "owner", shown.Any(b => b.Name == "StopSharingButton"));
+            Assert.Equal(role != "owner", shown.Any(b => b.Name == "LeaveButton"));
         }
         finally
         {

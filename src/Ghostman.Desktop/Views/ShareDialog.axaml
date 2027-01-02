@@ -5,7 +5,7 @@
         xmlns:sharing="using:Ghostman.Core.Sharing"
         x:Class="Ghostman.Desktop.Views.ShareDialog"
         x:DataType="vm:SharingMembershipViewModel"
-        Title="Share collection" Width="440" SizeToContent="Height" MaxHeight="620" CanResize="False" CanMinimize="False" CanMaximize="False"
+        Title="Share collection" Width="480" SizeToContent="Height" MaxHeight="680" CanResize="False" CanMinimize="False" CanMaximize="False"
         Background="{DynamicResource WindowBackground}"
         Foreground="{DynamicResource TextBrush}">
     <!-- Share a collection (ADR 0020, 0033), as the WPF ShareDialog. Esc or Close closes it. -->
@@ -13,85 +13,116 @@
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
     </Window.Styles>
-    <ScrollViewer>
-    <StackPanel Margin="14">
-        <TextBlock Name="ShareTitle" Text="{Binding Target.Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Name="ShareMessage" Text="{Binding DialogMessage}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource MissingVariableBrush}"
-                   IsVisible="{Binding DialogMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-
-        <!-- Not shared yet -->
-        <StackPanel Name="NotSharedPanel" Margin="0,8,0,0" IsVisible="{Binding !Target.IsShared}">
-            <TextBlock Classes="muted" Text="Share this collection to let people you invite see and edit its requests. Their saved changes reach you, and yours reach them, within a few seconds. Environments are not shared."/>
-            <TextBlock Classes="muted" Text="Requests are shared exactly as saved: do not put secrets in them; use {{variables}} from your own environment."/>
-            <TextBlock Classes="muted" Text="Everyone you invite can change the requests, folder auth and scripts that run on your machine; a change by someone else is marked in the tree until you look at it."/>
-            <Button Name="ShareButton" Content="Share this collection" Margin="0,10,0,0" Command="{Binding ShareCommand}"/>
-        </StackPanel>
-
-        <!-- Shared -->
-        <StackPanel Name="SharedPanel" Margin="0,8,0,0" IsVisible="{Binding Target.IsShared}">
-            <TextBlock Text="People with access"/>
-            <ListBox Name="MemberList" ItemsSource="{Binding Members}" Height="130" Margin="0,2,0,8">
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="sharing:Member">
-                        <DockPanel>
-                            <Button Name="RemoveMemberButton" DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" Padding="6"
-                                    ToolTip.Tip="Remove member" AutomationProperties.Name="Remove member"
-                                    IsVisible="{ReflectionBinding $parent[Window].DataContext.IsOwner}"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Role}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Email}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-            <DockPanel IsVisible="{Binding IsOwner}">
-                <Button Name="InviteButton" DockPanel.Dock="Right" Content="Invite" Margin="4,0,0,0" IsDefault="True" Command="{Binding InviteCommand}"/>
-                <TextBox Name="InviteBox" Text="{Binding NewInvite}" Watermark="Work email address" ToolTip.Tip="Work email address of the person to invite"
-                         AutomationProperties.Name="Email address to invite"/>
+    <DockPanel>
+        <!-- Footer: leaving or ending the share on the left, away from Close -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrushX}" BorderThickness="0,1,0,0" Padding="20,12">
+            <DockPanel LastChildFill="False">
+                <Button Name="CloseButton" DockPanel.Dock="Right" Content="Close" MinWidth="72" IsCancel="True"/>
+                <Button Name="StopSharingButton" Content="Stop sharing" Classes="quiet danger"
+                        ToolTip.Tip="Deletes the shared copy on the server for everyone; you keep a local copy"
+                        Command="{Binding StopSharingCommand}" IsVisible="{Binding IsOwner}"/>
+                <Button Name="LeaveButton" Content="Leave collection" Classes="quiet danger"
+                        ToolTip.Tip="You keep a local copy but no longer receive changes"
+                        Command="{Binding LeaveCommand}" IsVisible="{Binding CanLeave}"/>
+                <Button Name="DisconnectButton" Content="Disconnect"
+                        ToolTip.Tip="Stops syncing this collection and keeps your local copy"
+                        Command="{Binding DisconnectCommand}" IsVisible="{Binding HasLostAccess}"/>
             </DockPanel>
+        </Border>
 
-            <!-- Teams with access (ADR 0072) -->
-            <StackPanel Name="TeamsSharePanel" Margin="0,10,0,0" IsVisible="{Binding TeamsEnabled}">
-                <TextBlock Name="SharedViaSummaryText" Text="{Binding SharedViaSummary}" Classes="muted"
-                           IsVisible="{Binding HasSharedViaTeams}" Margin="0,0,0,4"/>
-                <TextBlock Text="Teams with access"/>
-                <ListBox Name="CollectionTeamList" ItemsSource="{Binding CollectionTeams}" Height="80" Margin="0,2,0,6">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="sharing:CollectionTeamShare">
-                            <DockPanel>
-                                <Button Name="UnshareTeamButton" DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" Padding="6"
-                                        ToolTip.Tip="Unshare from team" AutomationProperties.Name="Unshare from team"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding Role}" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding TeamName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <DockPanel IsVisible="{Binding CanShareWithTeam}">
-                    <Button Name="ShareWithTeamButton" DockPanel.Dock="Right" Content="Share with team" Margin="4,0,0,0" Command="{Binding ShareWithTeamCommand}"/>
-                    <ComboBox Name="TeamShareRoleBox" DockPanel.Dock="Right" Width="85" Margin="4,0,0,0"
-                              ItemsSource="{Binding TeamShareRoles}" SelectedItem="{Binding SelectedTeamShareRole}"
-                              AutomationProperties.Name="Team share role"/>
-                    <ComboBox Name="TeamPickerBox" ItemsSource="{Binding AvailableTeams}" SelectedItem="{Binding SelectedTeamToShare}"
-                              DisplayMemberBinding="{Binding Name}" AutomationProperties.Name="Team to share with"/>
-                </DockPanel>
+        <ScrollViewer>
+            <StackPanel Margin="20,18" Spacing="16">
+                <StackPanel Spacing="2">
+                    <TextBlock Name="ShareTitle" Text="{Binding Target.Name}" FontWeight="SemiBold" FontSize="17" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="muted" Text="Saved changes sync to everyone with access." IsVisible="{Binding Target.IsShared}"/>
+                </StackPanel>
+                <TextBlock Name="ShareMessage" Text="{Binding DialogMessage}" TextWrapping="Wrap" Foreground="{DynamicResource MissingVariableBrush}"
+                           AutomationProperties.LiveSetting="Assertive"
+                           IsVisible="{Binding DialogMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                <!-- Not shared yet -->
+                <StackPanel Name="NotSharedPanel" Spacing="10" IsVisible="{Binding !Target.IsShared}">
+                    <TextBlock Classes="muted" Text="Share this collection to let people you invite see and edit its requests. Their saved changes reach you, and yours reach them, within a few seconds. Environments are not shared."/>
+                    <TextBlock Classes="muted" Text="Requests are shared exactly as saved: do not put secrets in them; use {{variables}} from your own environment."/>
+                    <TextBlock Classes="muted" Text="Everyone you invite can change the requests, folder auth and scripts that run on your machine; a change by someone else is marked in the tree until you look at it."/>
+                    <Button Name="ShareButton" Content="Share this collection" Classes="accent" Margin="0,4,0,0" Command="{Binding ShareCommand}"/>
+                </StackPanel>
+
+                <!-- Shared -->
+                <StackPanel Name="SharedPanel" Spacing="20" IsVisible="{Binding Target.IsShared}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="People" Classes="name"/>
+                        <DockPanel IsVisible="{Binding IsOwner}">
+                            <Button Name="InviteButton" DockPanel.Dock="Right" Content="Invite" Classes="accent" MinWidth="72" Margin="8,0,0,0" IsDefault="True" Command="{Binding InviteCommand}"/>
+                            <TextBox Name="InviteBox" Text="{Binding NewInvite}" Watermark="Invite by work email" ToolTip.Tip="Work email address of the person to invite"
+                                     AutomationProperties.Name="Email address to invite"/>
+                        </DockPanel>
+                        <Border Classes="listFrame" IsVisible="{Binding Members.Count}">
+                            <ListBox Name="MemberList" ItemsSource="{Binding Members}" MaxHeight="190" AutomationProperties.Name="People with access">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="sharing:Member">
+                                        <DockPanel MinHeight="28">
+                                            <views:Icon Data="{StaticResource UserIcon}" Width="14" Height="14" Margin="0,0,10,0" TextElement.Foreground="{DynamicResource MutedBrush}"/>
+                                            <!-- The server refuses to remove the owner, so that row has no button. -->
+                                            <Button Name="RemoveMemberButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0" Padding="6" MinHeight="0"
+                                                    ToolTip.Tip="Remove member" AutomationProperties.Name="Remove member">
+                                                <Button.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <ReflectionBinding Path="$parent[Window].DataContext.IsOwner"/>
+                                                        <Binding Path="Role" Converter="{x:Static ObjectConverters.NotEqual}" ConverterParameter="owner"/>
+                                                    </MultiBinding>
+                                                </Button.IsVisible>
+                                                <views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/>
+                                            </Button>
+                                            <Border DockPanel.Dock="Right" Classes="pill" Margin="8,0,0,0"><TextBlock Text="{Binding Role}" Classes="pillText"/></Border>
+                                            <TextBlock Text="{Binding Email}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Teams with access (ADR 0072) -->
+                    <StackPanel Name="TeamsSharePanel" Spacing="8" IsVisible="{Binding TeamsEnabled}">
+                        <TextBlock Text="Teams" Classes="name"/>
+                        <DockPanel Name="TeamPickerRow">
+                            <DockPanel.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="CanShareWithTeam"/>
+                                    <Binding Path="!!AvailableTeams.Count"/>
+                                </MultiBinding>
+                            </DockPanel.IsVisible>
+                            <Button Name="ShareWithTeamButton" DockPanel.Dock="Right" Content="Share" MinWidth="72" Margin="8,0,0,0"
+                                    AutomationProperties.Name="Share with team" Command="{Binding ShareWithTeamCommand}"/>
+                            <ComboBox Name="TeamShareRoleBox" DockPanel.Dock="Right" Width="96" Margin="8,0,0,0"
+                                      ItemsSource="{Binding TeamShareRoles}" SelectedItem="{Binding SelectedTeamShareRole}"
+                                      AutomationProperties.Name="Team share role"/>
+                            <ComboBox Name="TeamPickerBox" HorizontalAlignment="Stretch" ItemsSource="{Binding AvailableTeams}" SelectedItem="{Binding SelectedTeamToShare}"
+                                      DisplayMemberBinding="{Binding Name}" AutomationProperties.Name="Team to share with"/>
+                        </DockPanel>
+                        <TextBlock Name="NoTeamsText" Classes="muted" Text="Not shared with a team yet." IsVisible="{Binding !CollectionTeams.Count}"/>
+                        <Border Classes="listFrame" IsVisible="{Binding CollectionTeams.Count}">
+                            <ListBox Name="CollectionTeamList" ItemsSource="{Binding CollectionTeams}" MaxHeight="130" AutomationProperties.Name="Teams with access">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="sharing:CollectionTeamShare">
+                                        <DockPanel MinHeight="28">
+                                            <views:Icon Data="{StaticResource UsersIcon}" Width="14" Height="14" Margin="0,0,10,0" TextElement.Foreground="{DynamicResource MutedBrush}"/>
+                                            <Button Name="UnshareTeamButton" DockPanel.Dock="Right" Classes="quiet" Margin="4,0,0,0" Padding="6" MinHeight="0"
+                                                    ToolTip.Tip="Unshare from team" AutomationProperties.Name="Unshare from team"
+                                                    IsVisible="{ReflectionBinding $parent[Window].DataContext.CanShareWithTeam}"><views:Icon Data="{StaticResource CloseIcon}" Width="12" Height="12"/></Button>
+                                            <Border DockPanel.Dock="Right" Classes="pill" Margin="8,0,0,0"><TextBlock Text="{Binding Role}" Classes="pillText"/></Border>
+                                            <TextBlock Text="{Binding TeamName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
             </StackPanel>
-
-            <Button Name="StopSharingButton" Content="Stop sharing" Margin="0,12,0,0"
-                    ToolTip.Tip="Deletes the shared copy on the server for everyone; you keep a local copy"
-                    Command="{Binding StopSharingCommand}" IsVisible="{Binding IsOwner}"/>
-            <Button Name="LeaveButton" Content="Leave" Margin="0,12,0,0"
-                    ToolTip.Tip="You keep a local copy but no longer receive changes"
-                    Command="{Binding LeaveCommand}" IsVisible="{Binding CanLeave}"/>
-        </StackPanel>
-
-        <Button Name="DisconnectButton" Content="Disconnect" Margin="0,12,0,0"
-                ToolTip.Tip="Stops syncing this collection and keeps your local copy"
-                Command="{Binding DisconnectCommand}" IsVisible="{Binding HasLostAccess}"/>
-
-        <Button Name="CloseButton" Content="Close" MinWidth="64" HorizontalContentAlignment="Center" Margin="0,12,0,0" HorizontalAlignment="Right" IsCancel="True"/>
-    </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </DockPanel>
 </views:DialogWindow>

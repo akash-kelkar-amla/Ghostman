@@ -232,7 +232,6 @@ public class TeamsViewModelTests
         membership.PrepareOpen(col);
         await Task.Delay(50);
 
-        Assert.Equal("Shared via teams: Platform", membership.SharedViaSummary);
         Assert.True(membership.CanShareWithTeam);
         Assert.Single(membership.AvailableTeams);
 
