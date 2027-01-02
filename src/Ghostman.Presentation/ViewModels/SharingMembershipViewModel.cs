@@ -22,6 +22,7 @@ public partial class SharingMembershipViewModel : ObservableObject
     readonly Dictionary<string, IReadOnlyList<string>> sharedViaTeamIds = new();
     readonly Dictionary<string, IReadOnlyList<string>> permissions = new();
     readonly HashSet<string> lostAccess = new();
+    bool accessLoaded;
 
     [ObservableProperty]
     string dialogMessage = "";
@@ -111,6 +112,10 @@ public partial class SharingMembershipViewModel : ObservableObject
     public RelayCommand OpenPrivacyCommand { get; }
 
     public bool IsOwner => Target?.SharedId is { } id && roles.GetValueOrDefault(id) == "owner";
+    /// <summary>The owner's collection has someone else on it (an open invite counts) or a team, so Stop sharing applies.</summary>
+    public bool IsSharedWithOthers => IsOwner && (Members.Any(m => m.Role != "owner") || CollectionTeams.Count > 0);
+    /// <summary>On the server but nobody else has access, so there is no sharing to stop, only the server copy to remove. False until the people and teams are known.</summary>
+    public bool CanMakeLocal => IsOwner && accessLoaded && !IsSharedWithOthers;
     public bool CanShareWithTeam => Target?.SharedId is { } id && (roles.GetValueOrDefault(id) == "owner" || (permissions.TryGetValue(id, out var p) && p.Contains("collection:share", StringComparer.OrdinalIgnoreCase)));
     /// <summary>A member who is not the owner (the role is only known once signed in), so Leave applies.</summary>
     public bool CanLeave => Target?.SharedId is { } id && roles.TryGetValue(id, out var role) && role != "owner";
@@ -126,7 +131,7 @@ public partial class SharingMembershipViewModel : ObservableObject
         Target = collection;
         DialogMessage = IsConfigured ? "" : "Sharing is not set up. Add sharing.json with an https server to %APPDATA%\\Ghostman (see the README).";
         NewInvite = "";
-        Members.Clear();
+        ClearAccess();
         if (HasLostAccess)
             DialogMessage = "This account can no longer see this collection (it was removed, sharing was stopped, or you are signed in as someone else). Disconnect keeps your local copy.";
         _ = collection.IsShared && !HasLostAccess ? RunAsync(RefreshMembersAsync) : Task.CompletedTask;
@@ -204,6 +209,8 @@ public partial class SharingMembershipViewModel : ObservableObject
     public void RaiseTarget()
     {
         OnPropertyChanged(nameof(IsOwner));
+        OnPropertyChanged(nameof(IsSharedWithOthers));
+        OnPropertyChanged(nameof(CanMakeLocal));
         OnPropertyChanged(nameof(CanShareWithTeam));
         OnPropertyChanged(nameof(CanLeave));
         OnPropertyChanged(nameof(HasLostAccess));
@@ -291,17 +298,23 @@ public partial class SharingMembershipViewModel : ObservableObject
     {
         onDetach(Target);
         Target!.Unshare();
-        Members.Clear();
+        ClearAccess();
         RaiseTarget();
+    }
+
+    void ClearAccess()
+    {
+        accessLoaded = false;
+        Members.Clear();
+        CollectionTeams.Clear();
     }
 
     async Task RefreshMembersAsync()
     {
         var list = await client!.MembersAsync(Target!.SharedId!);
-        Members.Clear();
+        ClearAccess();
         foreach (var m in list) Members.Add(m);
 
-        CollectionTeams.Clear();
         AvailableTeams.Clear();
         if (TeamsEnabled)
         {
@@ -315,6 +328,7 @@ public partial class SharingMembershipViewModel : ObservableObject
             }
             catch (NotSupportedException) { }
         }
+        accessLoaded = true;
     }
 
     async Task ShareWithTeamAsync()

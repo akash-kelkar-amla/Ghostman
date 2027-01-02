@@ -76,7 +76,8 @@ public class TeamsDialogTests
             return Task.CompletedTask;
         }
         public Task<IReadOnlyList<CollectionTeamShare>> CollectionTeamsAsync(string collectionId) =>
-            Task.FromResult<IReadOnlyList<CollectionTeamShare>>([new(collectionId, "t1", "Platform", "editor", "alice@x.com", DateTime.UtcNow)]);
+            Task.FromResult<IReadOnlyList<CollectionTeamShare>>(SharedWithTeam ? [new(collectionId, "t1", "Platform", "editor", "alice@x.com", DateTime.UtcNow)] : []);
+        public bool SharedWithTeam { get; init; } = true;
     }
 
     [AvaloniaFact]
@@ -204,6 +205,44 @@ public class TeamsDialogTests
             Assert.Equal(canShareWithTeam, shown.Any(b => b.Name == "ShareWithTeamButton"));
             Assert.Equal(role == "owner", shown.Any(b => b.Name == "StopSharingButton"));
             Assert.Equal(role != "owner", shown.Any(b => b.Name == "LeaveButton"));
+        }
+        finally
+        {
+            dlg.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, false, false, "MakeLocalButton")]
+    [InlineData(true, true, false, "StopSharingButton")]
+    [InlineData(true, false, true, "StopSharingButton")]
+    [InlineData(false, false, false, null)]
+    public async Task ShareDialog_offers_Stop_sharing_only_when_someone_else_has_access(bool onServer, bool invited, bool team, string? expected)
+    {
+        var server = new FakeServer { SharedWithTeam = team };
+        server.CollectionMembers.Add(new("alice@x.com", "owner"));
+        if (invited) server.CollectionMembers.Add(new("bob@x.com", "invited"));
+        var col = new Collection { Name = "Orders", SharedId = onServer ? "col-1" : null };
+        var membership = new SharingMembershipViewModel(server, new SharingAccountTests.FakeSignIn("alice@x.com"), () => Task.CompletedTask, e => e.Message, _ => { });
+        if (onServer) membership.UpdateVisibleState([new SharedCollectionInfo("col-1", "Orders", "owner")], [], [col]);
+        membership.PrepareOpen(col);
+
+        var dlg = new ShareDialog(membership);
+        dlg.Show();
+        await Task.Delay(50);
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            string?[] Shown() => dlg.GetVisualDescendants().OfType<Button>()
+                .Where(b => b is { IsEffectivelyVisible: true, Name: "StopSharingButton" or "MakeLocalButton" }).Select(b => b.Name).ToArray();
+            Assert.Equal(expected == null ? [] : [expected], Shown());
+
+            if (!onServer) return;
+            await membership.StopSharingCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(col.IsShared);
+            Assert.Empty(Shown());
         }
         finally
         {
