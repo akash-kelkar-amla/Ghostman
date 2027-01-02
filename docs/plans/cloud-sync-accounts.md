@@ -386,7 +386,7 @@ Gates:
 |---|---|---|---|
 | Q1 | Which sign-in providers does the hosted service offer, and is the issuer a broker you run (Keycloak) or buy (Auth0, Entra External ID)? | Phase 2 | **Answered 2026-11-12:** Auth0, offering Microsoft, Google and GitHub; the server stays generic OIDC (ADR 0033). |
 | Q2 | What happens to existing self-hosted Entra sharing deployments? | Phase 2 | **Answered 2026-11-12:** the server stays runnable by anyone but is unsupported; document moving to the hosted service (ADR 0033). |
-| Q3 | Where is the service hosted and in which region; any data-residency requirement? | Phase 3 | **Answered 2026-11-30 (ADR 0070):** Azure App Service (Linux, B1) and Azure Database for PostgreSQL Flexible Server, one region chosen when the resources are created and named in the privacy policy. Runbook: `docs/deploy/azure.md`. |
+| Q3 | Where is the service hosted and in which region; any data-residency requirement? | Phase 3 | **Changed 2027-01-02 (ADR 0099):** App Service Free and Neon in Singapore. **Answered 2026-11-30 (ADR 0070):** Azure App Service (Linux, B1) and Azure Database for PostgreSQL Flexible Server, one region chosen when the resources are created and named in the privacy policy. Runbook: `docs/deploy/azure.md`. |
 | Q4 | Free quota per account, and is paid capacity in scope? | Phase 3 | A fixed free quota; no billing in v1. |
 | Q5 | Tombstone retention and how long an offline device is supported | Phase 3 | 90 days, then full resync. |
 | Q6 | Supported OS versions | Phase 5 | Windows 10/11, macOS 13+, Ubuntu LTS. |

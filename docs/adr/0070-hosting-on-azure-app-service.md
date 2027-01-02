@@ -1,6 +1,7 @@
 # ADR 0070: The hosted service runs on Azure App Service with Azure Database for PostgreSQL
 
-Status: accepted (2026-11-30; plan step 3.4, answers plan question Q3 except the region)
+Status: accepted (2026-11-30; plan step 3.4, answers plan question Q3 except the region); decisions 1 (plan), 2, 3 and 5
+superseded by ADR 0099 (2027-01-02)
 
 ## Context
 Phase 3 needs the server somewhere public. Until it has an address, step 2.4 (the app reaches the hosted service
