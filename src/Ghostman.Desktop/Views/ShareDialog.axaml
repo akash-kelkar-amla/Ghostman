@@ -22,7 +22,11 @@
                 <Button Name="CloseButton" DockPanel.Dock="Right" Content="Close" MinWidth="72" IsCancel="True"/>
                 <Button Name="StopSharingButton" Content="Stop sharing" Classes="quiet danger"
                         ToolTip.Tip="Deletes the shared copy on the server for everyone; you keep a local copy"
-                        Command="{Binding StopSharingCommand}" IsVisible="{Binding IsOwner}"/>
+                        Command="{Binding StopSharingCommand}" IsVisible="{Binding IsSharedWithOthers}"/>
+                <!-- Nobody else has access: same command, but there is no sharing to stop. Needed because a collection on the server cannot be deleted locally. -->
+                <Button Name="MakeLocalButton" Content="Make local only" Classes="quiet"
+                        ToolTip.Tip="Removes the copy on the server; you keep a local copy"
+                        Command="{Binding StopSharingCommand}" IsVisible="{Binding CanMakeLocal}"/>
                 <Button Name="LeaveButton" Content="Leave collection" Classes="quiet danger"
                         ToolTip.Tip="You keep a local copy but no longer receive changes"
                         Command="{Binding LeaveCommand}" IsVisible="{Binding CanLeave}"/>
